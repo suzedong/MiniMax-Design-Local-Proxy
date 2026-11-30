@@ -5,7 +5,11 @@ import base64
 import copy
 import json
 import os
+import plistlib
 import queue
+import signal
+import subprocess
+import sys
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import yaml
@@ -60,6 +64,7 @@ _CONFIG_PATH.write_text(yaml.safe_dump(_CONFIG), encoding="utf-8")
 )
 os.environ["H3_PROXY_CONFIG"] = str(_CONFIG_PATH)
 
+import design_gateway  # noqa: E402
 import proxy  # noqa: E402
 import proxy_client  # noqa: E402
 from comfy import (  # noqa: E402
@@ -464,6 +469,21 @@ class ProxyStateTests(ProxyStateTestCase):
             with self.assertRaises(ComfyUISubmissionUnknown):
                 await client.submit({}, "comfy-timeout")
 
+    async def test_submit_non_object_json_is_submission_unknown(self) -> None:
+        for payload in ([], None):
+            with self.subTest(payload=payload):
+                def handler(request: httpx.Request) -> httpx.Response:
+                    return httpx.Response(200, json=payload)
+
+                client = RealComfyUIClient(_CONFIG["comfyui"] | {"base_url": "http://comfy.test"})
+                await client._client.aclose()
+                client._client = httpx.AsyncClient(
+                    transport=httpx.MockTransport(handler), base_url=client.base_url
+                )
+                async with client:
+                    with self.assertRaises(ComfyUISubmissionUnknown):
+                        await client.submit({}, "comfy-non-object")
+
     async def test_submit_node_errors_are_definitive_failures(self) -> None:
         def node_error_handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(
@@ -628,6 +648,7 @@ class ProxyStateTests(ProxyStateTestCase):
             health = await proxy.health()
             self.assertEqual(health["active_tasks"], 1)
             self.assertEqual(health["pid"], os.getpid())
+            self.assertEqual(health["project_root"], str(proxy.BASE_DIR))
             self.assertEqual(health["limits"]["max_request_body_bytes"], 128)
             self.assertEqual(health["limits"]["max_output_bytes"], 536870912)
             self.assertEqual(health["preflight"][base_url]["status"], "passed")
@@ -891,8 +912,8 @@ class ProxyStateTests(ProxyStateTestCase):
         outputs = {
             "9": {
                 "images": [
-                    {"filename": "first.png"},
-                    {"filename": "second.png"},
+                    {"filename": "first.png", "type": "output"},
+                    {"filename": "second.png", "type": "output"},
                 ]
             }
         }
@@ -916,7 +937,7 @@ class ProxyStateTests(ProxyStateTestCase):
         async with client:
             download = asyncio.create_task(
                 client._download_outputs(
-                    {"9": {"images": [{"filename": "blocking.png"}]}}, self.output_dir
+                    {"9": {"images": [{"filename": "blocking.png", "type": "output"}]}}, self.output_dir
                 )
             )
             await asyncio.wait_for(started.wait(), 1)
@@ -928,7 +949,7 @@ class ProxyStateTests(ProxyStateTestCase):
 
     async def test_wait_for_result_tolerates_transient_poll_errors(self) -> None:
         calls = {"history": 0}
-        outputs = {"9": {"images": [{"filename": "ok.png"}]}}
+        outputs = {"9": {"images": [{"filename": "ok.png", "type": "output"}]}}
 
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.path.startswith("/history/"):
@@ -983,7 +1004,7 @@ class ProxyStateTests(ProxyStateTestCase):
 
     async def test_wait_for_result_keeps_polling_while_queued(self) -> None:
         calls = {"history": 0}
-        outputs = {"9": {"images": [{"filename": "queued.png"}]}}
+        outputs = {"9": {"images": [{"filename": "queued.png", "type": "output"}]}}
 
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.path == "/queue":
@@ -1129,10 +1150,12 @@ class ProxyStateTests(ProxyStateTestCase):
         clamped = await proxy.recent_tasks(0)
         self.assertEqual(len(clamped["tasks"]), 1)
 
-    async def test_outputs_skip_temp_previews(self) -> None:
+    async def test_outputs_accept_only_explicit_output(self) -> None:
         outputs = {
             "9": {"images": [{"filename": "final.png", "type": "output"}]},
             "10": {"images": [{"filename": "preview.png", "type": "temp"}]},
+            "11": {"images": [{"filename": "missing.png"}]},
+            "12": {"images": [{"filename": "custom.png", "type": "custom"}]},
         }
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -1833,6 +1856,18 @@ class ProxyLimitTests(ProxyStateTestCase):
         self.assertEqual((status, body, received), (200, b"ok", b"12345678"))
         self.assertEqual(entered, [True])
 
+    async def test_request_body_limit_checks_unread_chunked_body(self):
+        async def downstream(scope, receive, send):
+            await Response(b"ok")(scope, receive, send)
+
+        app = proxy.RequestBodyLimitMiddleware(downstream, max_bytes=8)
+        for chunks, expected in (([b"12345", b"6789"], 413), ([b"12345678"], 200)):
+            with self.subTest(chunks=chunks):
+                status, body, _ = await self.asgi_call(app, chunks, "/unread")
+                self.assertEqual(status, expected)
+                if expected == 413:
+                    self.assertEqual(json.loads(body)["base_resp"]["status_code"], 413)
+
     async def test_request_body_413_has_no_task_side_effects(self):
         body = json.dumps({"prompt": "x" * 200}).encode()
         path = "/api/v2/image/minimax/generate"
@@ -2262,4 +2297,361 @@ class ProxyP1Tests(ProxyStateTestCase):
         self.assertEqual(image["base_resp"]["status_code"], 500)
 
 
+class DarwinCompatibilityTests(TestCase):
+    def worker(self) -> proxy_client.ProxyWorker:
+        return proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
 
+    def event(self, worker: proxy_client.ProxyWorker) -> proxy_client.WorkerEvent:
+        return worker.events.get_nowait()
+
+    def completed(self, returncode: int = 0, stdout: str = "", stderr: str = ""):
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+    def healthy(self, pid: int = 42, started_at: float = 123.5, root: str | None = None):
+        return {
+            "status": "ok",
+            "pid": pid,
+            "started_at": started_at,
+            "project_root": str(proxy_client.ROOT) if root is None else root,
+        }
+
+    def test_lsof_listener_states(self) -> None:
+        with patch.object(proxy_client.sys, "platform", "darwin"):
+            with patch.object(
+                proxy_client.subprocess, "run", return_value=self.completed(1)
+            ) as run:
+                self.assertIsNone(proxy_client._proxy_listener_pid())
+                self.assertNotIn("creationflags", run.call_args.kwargs)
+            with patch.object(
+                proxy_client.subprocess,
+                "run",
+                return_value=self.completed(stdout="42\n42\n"),
+            ):
+                self.assertEqual(proxy_client._proxy_listener_pid(), 42)
+            with patch.object(
+                proxy_client.subprocess,
+                "run",
+                return_value=self.completed(stdout="42\n43\n"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "多个监听进程"):
+                    proxy_client._proxy_listener_pid()
+            with patch.object(
+                proxy_client.subprocess,
+                "run",
+                return_value=self.completed(2, stderr="lsof failed"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "lsof failed"):
+                    proxy_client._proxy_listener_pid()
+
+    def test_design_ps_filters_helpers_and_record_rejects_pid_reuse(self) -> None:
+        executable = str(proxy_client.DESIGN_MAC_EXECUTABLES[0])
+        output = (
+            f" 42 Mon Nov 30 12:00:00 2026 {executable}\n"
+            f" 43 Mon Nov 30 12:00:01 2026 {executable} --type=renderer\n"
+            " 44 Mon Nov 30 12:00:02 2026 /Applications/Other.app/Contents/MacOS/Other\n"
+        )
+        with patch.object(
+            proxy_client.subprocess, "run", return_value=self.completed(stdout=output)
+        ):
+            processes = proxy_client._darwin_design_processes()
+        self.assertEqual(processes, {42: "Mon Nov 30 12:00:00 2026"})
+        record = {
+            "pid": 42,
+            "started_at": "2026-11-30T04:00:00Z",
+            "process_start_token": "Mon Nov 30 12:00:00 2026",
+            "proxy_url": proxy_client.PROXY_URL,
+            "platform": "darwin",
+        }
+        self.assertTrue(proxy_client._design_record_matches(record, processes))
+        self.assertFalse(
+            proxy_client._design_record_matches(
+                record, {42: "Mon Nov 30 12:00:03 2026"}
+            )
+        )
+        without_token = dict(record)
+        without_token.pop("process_start_token")
+        self.assertFalse(proxy_client._design_record_matches(without_token, processes))
+
+    def test_start_proxy_uses_darwin_popen_options(self) -> None:
+        process = MagicMock(pid=321)
+        process.poll.return_value = None
+        with tempfile.TemporaryDirectory(prefix="h3-darwin-start-") as temp:
+            with (
+                patch.object(proxy_client.sys, "platform", "darwin"),
+                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "stdout.log"),
+                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "stderr.log"),
+                patch.object(
+                    proxy_client, "_health", side_effect=[OSError("offline"), self.healthy(321)]
+                ),
+                patch.object(proxy_client.subprocess, "Popen", return_value=process) as popen,
+            ):
+                worker = self.worker()
+                worker._start_proxy(1, 1, 1)
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        self.assertNotIn("creationflags", popen.call_args.kwargs)
+        self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_owned_proxy_stop_uses_terminate_then_only_owned_kill(self) -> None:
+        process = MagicMock(pid=42)
+        process.poll.side_effect = [None, -15]
+        process.wait.return_value = -15
+        with patch.object(proxy_client.sys, "platform", "darwin"):
+            worker = self.worker()
+            worker.process = process
+            worker._stop_proxy(1, 1, 1)
+        process.terminate.assert_called_once_with()
+        process.kill.assert_not_called()
+        self.assertTrue(self.event(worker).payload["ok"])
+
+        process = MagicMock(pid=43)
+        process.poll.return_value = None
+        process.wait.side_effect = [
+            subprocess.TimeoutExpired("proxy", 1),
+            subprocess.TimeoutExpired("proxy", 1),
+        ]
+        with patch.object(proxy_client.sys, "platform", "darwin"):
+            worker = self.worker()
+            worker.process = process
+            worker._stop_proxy(2, 2, 2)
+        process.terminate.assert_called_once_with()
+        process.kill.assert_called_once_with()
+        self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_adopted_proxy_stop_rechecks_identity(self) -> None:
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(
+                proxy_client, "_proxy_listener_pid", side_effect=[42, 42, 42, None]
+            ),
+            patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(proxy_client.os, "kill") as kill,
+        ):
+            worker = self.worker()
+            worker._stop_proxy(1, 1, 1)
+        kill.assert_called_once_with(42, signal.SIGTERM)
+        self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_adopted_proxy_stop_rejects_wrong_owner_and_instance_change(self) -> None:
+        for health_values in (
+            [self.healthy(root="/other/project")],
+            [self.healthy(started_at=1), self.healthy(started_at=2)],
+        ):
+            with self.subTest(health_values=health_values):
+                with (
+                    patch.object(proxy_client.sys, "platform", "darwin"),
+                    patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+                    patch.object(proxy_client, "_health", side_effect=health_values),
+                    patch.object(proxy_client.os, "kill") as kill,
+                ):
+                    worker = self.worker()
+                    worker._stop_proxy(1, 1, 1)
+                kill.assert_not_called()
+                self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_adopted_proxy_timeout_does_not_force_kill(self) -> None:
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(proxy_client, "STOP_TIMEOUT", 0),
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+            patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(proxy_client.os, "kill") as kill,
+        ):
+            worker = self.worker()
+            worker._stop_proxy(1, 1, 1)
+        kill.assert_called_once_with(42, signal.SIGTERM)
+        self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_design_launch_and_open_generated_use_macos_commands(self) -> None:
+        with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
+            proxy_client.subprocess, "run", return_value=self.completed(stdout="started")
+        ) as run:
+            worker = self.worker()
+            worker._start_design(1, 1)
+        self.assertEqual(
+            run.call_args.args[0],
+            [sys.executable, str(proxy_client.ROOT / "design_gateway.py")],
+        )
+        self.assertNotIn("creationflags", run.call_args.kwargs)
+        self.assertTrue(self.event(worker).payload["ok"])
+
+        with tempfile.TemporaryDirectory(prefix="h3-darwin-open-") as temp:
+            with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
+                proxy_client, "ROOT", Path(temp)
+            ), patch.object(proxy_client.subprocess, "run") as run:
+                worker = self.worker()
+                worker._open_generated_files(2, 2)
+            self.assertEqual(
+                run.call_args.args[0],
+                ["/usr/bin/open", str(Path(temp) / "generated_files")],
+            )
+        self.assertTrue(self.event(worker).payload["ok"])
+
+
+class DesignGatewayTests(TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory(prefix="h3-design-gateway-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.backup_root = self.root / "backup"
+        self.original = (
+            b'const before = "original";\n'
+            + design_gateway.ORIGINAL.encode("utf-8")
+            + b'\nconst after = "unchanged";\n'
+        )
+        self.patched = self.original.replace(
+            design_gateway.ORIGINAL.encode("utf-8"),
+            design_gateway.PATCHED.encode("utf-8"),
+            1,
+        )
+        hashes = patch.multiple(
+            design_gateway,
+            ORIGINAL_SHA256=design_gateway.sha256(self.original),
+            PATCHED_SHA256=design_gateway.sha256(self.patched),
+        )
+        hashes.start()
+        self.addCleanup(hashes.stop)
+        self.installation = self.make_installation(self.original)
+
+    def make_installation(self, gateway_content: bytes) -> design_gateway.Installation:
+        app = self.root / "MiniMax Design.app"
+        contents = app / "Contents"
+        contents.mkdir(parents=True)
+        info = {
+            "CFBundleShortVersionString": design_gateway.SUPPORTED_VERSION,
+            "CFBundleVersion": design_gateway.SUPPORTED_BUILD,
+            "CFBundleIdentifier": design_gateway.SUPPORTED_BUNDLE_ID,
+            "CFBundleExecutable": "MiniMax Design",
+        }
+        (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+        executable = contents / "MacOS" / "MiniMax Design"
+        executable.parent.mkdir()
+        executable.write_bytes(b"#!/bin/sh\nexit 0\n")
+        executable.chmod(0o755)
+        gateway = contents / "Resources" / "gateway" / "dist" / "main.js"
+        gateway.parent.mkdir(parents=True)
+        gateway.write_bytes(gateway_content)
+        gateway.chmod(0o640)
+        return design_gateway.inspect_installation(app)
+
+    def test_patch_is_idempotent_and_never_overwrites_original_backup(self) -> None:
+        gateway = self.installation.gateway
+        self.assertTrue(design_gateway.apply_patch(self.installation, self.backup_root))
+        self.assertEqual(gateway.read_bytes(), self.patched)
+        self.assertEqual(gateway.stat().st_mode & 0o777, 0o640)
+        backup, manifest = design_gateway._backup_paths(self.installation, self.backup_root)
+        original_stat = backup.stat()
+        manifest_bytes = manifest.read_bytes()
+        self.assertEqual(backup.read_bytes(), self.original)
+
+        self.assertFalse(design_gateway.apply_patch(self.installation, self.backup_root))
+        self.assertEqual(backup.read_bytes(), self.original)
+        self.assertEqual(backup.stat().st_mtime_ns, original_stat.st_mtime_ns)
+        self.assertEqual(manifest.read_bytes(), manifest_bytes)
+
+    def test_patch_rejects_duplicate_signature_without_writing_backup(self) -> None:
+        duplicate = self.original + self.original
+        self.installation.gateway.write_bytes(duplicate)
+        with patch.multiple(
+            design_gateway,
+            ORIGINAL_SHA256=design_gateway.sha256(duplicate),
+            PATCHED_SHA256="unused",
+        ):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "特征不唯一"):
+                design_gateway.apply_patch(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), duplicate)
+        self.assertFalse(self.backup_root.exists())
+
+    def test_patch_failure_rolls_back_and_preserves_backup(self) -> None:
+        real_write = design_gateway._atomic_write
+        failed = False
+
+        def fail_after_patch(path: Path, data: bytes, mode: int = 0o600) -> None:
+            nonlocal failed
+            real_write(path, data, mode)
+            if path == self.installation.gateway and data == self.patched and not failed:
+                failed = True
+                raise OSError("simulated write verification failure")
+
+        with patch.object(design_gateway, "_atomic_write", side_effect=fail_after_patch):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "已回滚"):
+                design_gateway.apply_patch(self.installation, self.backup_root)
+        self.assertTrue(failed)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        backup, _ = design_gateway._backup_paths(self.installation, self.backup_root)
+        self.assertEqual(backup.read_bytes(), self.original)
+
+    def test_unwritable_patch_reports_unchanged_original(self) -> None:
+        real_write = design_gateway._atomic_write
+
+        def deny_patch(path: Path, data: bytes, mode: int = 0o600) -> None:
+            if path == self.installation.gateway and data == self.patched:
+                raise PermissionError("operation not permitted")
+            real_write(path, data, mode)
+
+        with patch.object(design_gateway, "_atomic_write", side_effect=deny_patch):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "原始文件未改变"):
+                design_gateway.apply_patch(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+
+    def test_restore_verifies_hash_and_refuses_mismatched_backup(self) -> None:
+        design_gateway.apply_patch(self.installation, self.backup_root)
+        _, manifest_path = design_gateway._backup_paths(self.installation, self.backup_root)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["build"] = "older-build"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(design_gateway.GatewayError, "不匹配"):
+            design_gateway.restore(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
+
+        manifest["build"] = design_gateway.SUPPORTED_BUILD
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertTrue(design_gateway.restore(self.installation, self.backup_root))
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertEqual(
+            design_gateway.sha256(self.installation.gateway.read_bytes()),
+            design_gateway.ORIGINAL_SHA256,
+        )
+        self.assertFalse(design_gateway.restore(self.installation, self.backup_root))
+
+    def test_launch_passes_both_gateway_variables_and_writes_record(self) -> None:
+        record = self.root / "state" / "design.json"
+        token = "Mon Nov 30 12:00:00 2026"
+        completed = SimpleNamespace(returncode=0, stdout="", stderr="")
+        with (
+            patch.object(design_gateway, "check_proxy_health", return_value={"status": "ok"}),
+            patch.object(
+                design_gateway,
+                "design_processes",
+                side_effect=[{}, {}, {4321: token}],
+            ),
+            patch.object(design_gateway.subprocess, "run", return_value=completed) as run,
+        ):
+            pid = design_gateway.launch(
+                self.installation, self.backup_root, record_path=record
+            )
+        self.assertEqual(pid, 4321)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:2], ["/usr/bin/open", "-n"])
+        self.assertIn(f"CLOUD_GATEWAY_BASE_URL={design_gateway.PROXY_URL}", command)
+        self.assertIn(f"HILO_LOCAL_CLOUD_GATEWAY_BASE_URL={design_gateway.PROXY_URL}", command)
+        saved = json.loads(record.read_text(encoding="utf-8"))
+        self.assertEqual(saved["pid"], 4321)
+        self.assertEqual(saved["process_start_token"], token)
+        self.assertEqual(saved["proxy_url"], design_gateway.PROXY_URL)
+        self.assertEqual(saved["platform"], "darwin")
+
+    def test_rejected_launch_restores_original_gateway(self) -> None:
+        completed = SimpleNamespace(returncode=1, stdout="", stderr="not permitted")
+        with (
+            patch.object(design_gateway, "check_proxy_health", return_value={"status": "ok"}),
+            patch.object(design_gateway, "design_processes", side_effect=[{}, {}, {}]),
+            patch.object(design_gateway.subprocess, "run", return_value=completed),
+        ):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "已恢复原始网关"):
+                design_gateway.launch(
+                    self.installation,
+                    self.backup_root,
+                    record_path=self.root / "design.json",
+                )
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertFalse((self.root / "design.json").exists())

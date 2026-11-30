@@ -1,0 +1,220 @@
+# MiniMax Design 本地代理
+
+> **适用范围**：当前目录中的 FastAPI 本地代理程序。
+> **核对日期**：2026-11-30。
+> **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
+> **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
+> **官方模板索引**：见 [_ref_官方模板/官方模板基准库总览.md](_ref_官方模板/官方模板基准库总览.md)；本文不重复模板清单。
+
+## 一、程序职责
+
+本程序默认监听 `127.0.0.1:8787`，作为 MiniMax Design 与官方云端、局域网 ComfyUI 之间的反向代理：
+
+```text
+MiniMax Design
+  │
+  ├─ 命中已接管的图像 / 视频生成路由
+  │    → FastAPI 创建本地任务
+  │    → 按 config.yaml 选择官方 API Format 工作流
+  │    → 写入 prompt、比例、时长、seed 等绑定值
+  │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
+  │    → 通过 /object_info 预检所选模板的节点和模型
+  │    → 续片提取末帧并上传所需首帧 / 参考图片 / 控制视频
+  │    → POST ComfyUI /prompt
+  │    → 轮询 /history/{prompt_id}
+  │    → 将 /view 输出流式下载到 generated_files/
+  │
+  └─ 其他请求
+       → 转发到 https://design.minimax.cn
+```
+
+节点和模型预检、模拟协议回归不等于真实生成已经验收。H3 enhancement 等未接管请求仍会透传云端。
+
+## 二、请求接管规则
+
+| 请求 | 当前处理 |
+| --- | --- |
+| `POST /api/v1/video/minimax-v3/generate` | 本地接管，按请求内容选择 H3 T2V、I2V、R2V、多帧或控制视频模板 |
+| `POST /api/v1/video/minimax-v3/continuation/generate` | 本地接管；先从 `video_url` 提取末帧，再使用官方续片模板 |
+| `GET /api/v1/video/minimax-v3/tasks/{task_id}` | 本地存在该任务时返回本地状态；否则转发云端 |
+| `GET /api/v1/video/minimax/files/{file_id}` | 本地存在该文件时返回本代理下载地址；否则转发云端 |
+| `POST /api/v2/image/{provider}/generate` | `minimax`、`openai`、`qwen`、`seedream` 本地接管；`seedream` 的图层拆分模型请求透传云端；其余 provider 转发云端 |
+| `GET /api/v2/image/{provider}/tasks/{task_id}` | 任务存在且 kind、provider 均匹配时返回本地状态；否则转发云端 |
+| `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
+| `GET /__proxy/health` | 返回配置地址、代理进程信息、持久化/活动任务数、指标计数及预检缓存摘要；不主动访问 ComfyUI |
+| `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要，默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
+| 其他路径 | 通过兜底路由转发官方云端 |
+
+`minimax` 是 H3 Image 路由；`openai`、`qwen`、`seedream` 是兼容接管路由，除 `seedream` 图层拆分模型透传外，当前同样映射到 H3 Image 官方模板，不能根据 URL 推断云端原始模型。
+
+### 2.1 MiniMax Design 4.0.18 图片工具路由调研
+
+以下结论来自对 `resources/app.asar` 内 V3 `CanvasPage` 工具分发和 `resources/gateway/dist/main.js` 实际网关路由的静态调用链核对，不是按工具名称推测，也未逐工具提交真实生成。
+
+| 截图工具 | 当前 V3 主链 | 本地代理结果 |
+| --- | --- | --- |
+| 重绘、擦除 | `POST /api/v2/image/seedream/generate`，携带原图 `image_paths` | 选择 H3 Image Edit |
+| 图层拆分 | 同一 Seedream 生成路径，但请求带 `model=seedream-5-layer-decompose` | 识别图层拆分模型并透传官方云端；不创建本地任务，后续查询也透传 |
+| 全景图 | 由动态模型目录和当前模型选择决定 | 受支持 provider 且带参考图时选择 Edit；无参考图时选择 T2I；其他 provider 透传云端 |
+| 高清 | `POST /api/v2/image/enhance/generate` | 透传云端 |
+| 扩图 | `POST /api/v2/image/nano_banana/generate` | 透传云端 |
+| 去背景 | `POST /api/v2/image/remove-background/generate` | 透传云端 |
+| 多角度、重打光、多宫格 | `POST /vibe/dag/{DAG_ID}/run` 等专用 Vibe DAG 请求 | 透传云端 |
+| 裁剪、水印、调色、旋转、标注、编辑工具栏 | 本地画布或图片处理 | 不提交生成任务 |
+| 宫格切分 | 普通切分为本地处理；可选“生成高清图片”走 `enhance` | 普通切分不生成；高清子动作透传云端 |
+
+接管边界：
+
+- 重绘的原图已占一个参考图输入；若再附加一张参考图，总计两张，会超过当前 H3 Image Edit 的恰好一张限制并失败。
+- 客户端包内还并存旧 `/api/edit/*-banana` 调用代码，但不属于本次截图对应的 V3 主链，不能与上述当前路由混为一谈。
+- MiniMax Design 文生图提供 `1K`、`2K`、`4K`，Image Edit 相关工具提供 `1K`、`2K`，均不区分大小写；具体节点映射见第四节。
+
+## 三、当前工作流
+
+### 3.1 实际模板
+
+| 配置项 | 执行文件 | 用途 |
+| --- | --- | --- |
+| `video.default.text_to_video` | `api_video_minimax_h3_t2v.json` | 文生视频 |
+| `video.default.image_to_video` | `api_video_minimax_h3_i2v.json` | 首帧图生视频 |
+| `video.default.reference_to_video` | `api_video_minimax_h3_r2v.json` | 1–2 张参考图生视频；单图时移除第二参考输入 |
+| `video.default.multiframe_reference` | `api_video_minimax_h3_multiframe_reference.json` | 官方多时间点模板，固定 4 张参考图 |
+| `video.default.control_video` | `api_video_minimax_h3_fun_controlnet_union.json` | 单个控制视频 |
+| `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
+| `image.default.t2i` | `api_image_minimax_h3_image_t2i.json` | H3 Image 文生图 |
+| `image.default.edit` | `api_image_minimax_h3_image_edit.json` | H3 Image 单参考图编辑 |
+
+以上文件均位于 `_ref_官方模板/H3/API/`。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
+
+启动时为三个实例并行执行全部生产模板的后台预检，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；预检失败时按轮询顺序尝试其余实例，全部未通过才终止当前任务，提交后不换实例。同一实例的并发检查共享一次 `/object_info` 请求，成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒），失败结果不作为成功缓存复用；失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）只作用于整实例预检失败（如 `/object_info` 不可达）或该模板自身失败，同实例其它已通过模板仍按成功缓存正常使用，缓存过期后会重新确认，不会被无关模板的失败连带拒绝。预检过程内部异常（如模板读取或兼容性计算失败）会统一记录为 `failed` 并返回明确错误，不会让实例状态停留在 `checking`。恢复任务不重新预检，也不会重新 POST。
+
+### 3.2 选择规则
+
+```text
+kind=video，provider=minimax_v3
+  ├─ 含 reference_videos
+  │    → control_video（不支持同时提供首帧或参考图片）
+  ├─ 含 1–2 张参考图
+  │    → reference_to_video（不支持同时提供 first_frame_image）
+  ├─ 含超过 2 张参考图
+  │    → multiframe_reference（实际要求恰好 4 张）
+  ├─ 含 first_frame_image
+  │    → image_to_video
+  └─ 其他
+       → text_to_video
+
+kind=video，provider=continuation
+  → continuation
+
+kind=image，provider=minimax / openai / qwen / seedream
+  ├─ 含参考图 → edit（恰好 1 张）
+  └─ 无参考图 → t2i
+```
+
+## 四、输入与节点绑定
+
+| 输入 | 当前行为 |
+| --- | --- |
+| `prompt` | 按当前模板的 `bindings` 写入文本节点；未提供时保留模板原值 |
+| `size` | 支持 `{ "width": ..., "height": ... }`、`1024x1024`、`1024*1024`；也可直接传 `width` / `height`；用于推导比例和 `megapixels`，与可识别的 `resolution` 同传时，后者覆盖 `megapixels`，但保留尺寸推导的比例 |
+| `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I 映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，Image Edit 映射为 `1K=1 MP`、`2K=4 MP`，不区分大小写 |
+| `duration`、`fps` | H3 视频时长直接按秒写入时长节点，默认 `fps=24`，不再使用 Wan 示例的 `4n+1` 帧数换算 |
+| `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
+| `aspect_ratio` / `ratio` | 映射到 `ResolutionSelector` 的实际选项，如 `16:9 (Widescreen)` |
+| `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
+| `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
+| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名，按模板限制数量 |
+| `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
+| `reference_audios` | 当前版本明确拒绝，本地任务失败 |
+
+图片和控制视频来源支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；不支持直接填写本机文件路径，`asset://` 引用也尚不支持。
+
+绑定路径格式为 `节点ID.inputs.字段`。字段名本身可以包含点号，例如 `136.inputs.ref_images.ref_image_0` 对应字面量输入键 `ref_images.ref_image_0`。节点不存在时会在渲染阶段报错；未配置绑定的请求字段不会自动写入节点。
+
+执行模板必须为 ComfyUI **API Format**：节点 ID 位于顶层，节点包含 `class_type` 与 `inputs`。UI Format 不能直接作为执行模板。
+
+## 五、启动与运行边界
+
+### 5.1 启动顺序
+
+```powershell
+# 1. 启动代理；缺少 .venv 时会创建环境，每次都会核对依赖
+.\start_proxy.ps1
+
+# 已有 .venv 时，也可改用桌面控制台启动，或接管现有代理的监控与停止
+.\.venv\Scripts\pythonw.exe .\proxy_client.py
+
+# 2. 完全退出 MiniMax Design（含托盘），再在另一个 PowerShell 窗口运行
+.\start_design.ps1
+```
+
+macOS 在终端中按相同顺序运行：
+
+```zsh
+# 1. 创建或复用 .venv、安装依赖并启动代理
+./start_proxy.command
+
+# 可选：使用桌面控制台；要求 .venv 的 Python 3.10+ 带有 tkinter
+./start_console.command
+
+# 2. 完全退出 MiniMax Design，再在另一个终端窗口启动
+./start_design.command
+
+# 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
+./start_design.command --restore
+```
+
+`start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.18（4.0.18.174，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.18-4.0.18.174/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。启动失败且未出现客户端主进程时会自动恢复原始网关。
+
+补丁会改变 App 内已签名文件，原始代码签名校验预期失效；适配器不会重签，也不会使用 `sudo`、关闭或绕过 Gatekeeper。系统权限不足时会停止并保留原始文件，不应通过禁用系统安全机制继续操作。
+
+控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Tk 主线程只通过 `after()` 消费队列并更新控件；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
+
+由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`；三个文件位于 Python `tempfile.gettempdir()` 目录（Windows 通常为 `%TEMP%`，macOS 通常为 `$TMPDIR`）。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭控制台只取消界面调度并销毁窗口，不等待 worker、也不停止代理；“停止代理”可停止由当前控制台启动的进程树，也可停止当前监听 8787 端口的已接管代理。macOS 接管停止前通过 `lsof`、健康接口的 PID、`project_root` 和启动时间复核所有权，并在发送 SIGTERM 前再次确认进程实例；身份不匹配或停止超时不会强杀其它进程。
+
+Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错并提示先启动代理；随后将 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 设为 `http://127.0.0.1:8787`。MiniMax Design 已运行时脚本会提示先退出，否则环境变量不会生效。补丁首次写入前把 `resources/gateway/dist/main.js` 备份为 `main.js.bak`，写入后回读校验；已打过补丁时跳过，代码特征不匹配时停止；`.\start_design.ps1 -Restore` 可从备份恢复原始文件（同样要求 Design 已退出）。启动记录包含 PID、高精度 UTC `started_at` 和 `proxy_url`；macOS 记录还包含平台与进程启动令牌。控制台只有同时匹配 PID 与进程启动身份才确认接管配置，缺少启动身份或 PID 被复用时均不会误判。
+
+当前 MiniMax Design 4.0.18 主进程会把内部网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址。Windows 和 macOS 启动入口因此都会检查已知配置代码，并增加优先级更高的可选变量 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；正常启动且不设置该变量时仍使用原逻辑。客户端升级后若版本、哈希或代码特征不匹配，脚本会停止而不会猜测替换位置，需重新核对兼容修改。
+
+### 5.2 任务与产物
+
+- 任务 ID 形如 `comfy_<uuid>`，ComfyUI 的 `prompt_id` 保存为 `provider_task_id`。
+- `config.yaml` 的 `comfyui.base_urls` 每项必须是 `http://` 或 `https://` 地址；启动构造实例池时即校验，非法配置直接报错，不会拖到预检或首个任务才暴露。
+- 图像任务返回全部识别到的图片 URL；视频任务只返回第一个识别到的视频文件。
+- 结果下载只接受显式 `type=output` 的输出；缺少 `type`、`type=input`、`type=temp`（如 `PreviewImage` 预览）及其他自定义类型都会被跳过，不再下载后再删除。
+- `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。下载失败、取消、未选中的视频输出或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。
+- 官方云端透传响应使用 `StreamingResponse` 分块返回，结束、异常或客户端断开时关闭 upstream；流式中途失败不会再伪造成新的 502 响应。
+- 任务状态、固定实例、`prompt_id` 和文件索引保存在 `proxy_state.sqlite3`；不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
+- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 30 秒，未命中会失败并提示确认后重新生成。
+- 重启后，已有 `prompt_id` 的 `running` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；`submitting/unknown` 任务只读对账，均不会重新 POST。仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。
+- 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
+- 等待超时（`comfyui.max_wait_seconds`）时，代理会在报错前尽力对 `/queue` 发送 `{"delete": [prompt_id]}`，只移除仍在待执行的同一 prompt，不会中断运行中的任务，也不影响同实例其它任务；删除失败只记录警告，超时错误仍按原样返回。
+- 恢复或提交后对账调用 `find_prompt_id` 时，每轮都查 `/queue`，全量 `/history` 只在首轮和之后每 3 轮查询一次，降低 history 较大时多实例轮询的开销；命中仍需 `client_id` 匹配。
+- 恢复与对账的每次 `/queue`、`/history` 探测使用 `comfyui.reconcile_timeout_seconds`（默认 10 秒）作为单次请求超时，避免某个离线实例以 120 秒的单请求超时拖住 30 秒对账窗口；提交工作流和结果下载仍使用 `request_timeout_seconds`。
+- `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方、状态、错误、文件数），默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示，按任务快照去重，未变化时不重建。
+- 状态为 `pending/submitting/running/unknown` 时，相同规范化请求复用原任务；`success/failed` 后指纹释放，相同提示词可以再次生成。列表顺序、URL、data URL 和显式 seed 均参与指纹，云端透传请求不去重。
+- 活动任务数量受 `server.max_active_tasks`（默认 `0`，即不限制）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时不再插入，`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`，不创建任务也不占用后台执行；同指纹请求仍可复用，不受上限拒绝。
+- 启动时若 `storage.retention_days` 大于 `0`，在 SQLite 中删除 `updated_at` 早于保留期的 `success/failed` 任务，并逐个删除其输出文件；活动任务不受影响，文件记录随任务级联删除。启用后由后台按 `storage.retention_check_interval_seconds`（默认 3600 秒）周期执行，设为 `0` 时只在启动清理一次。
+- 启动时总是清理输出目录中的 `.*.part` 临时文件；未被 SQLite 索引的 `comfy_file_*` 默认只统计并告警，只有设置 `storage.cleanup_orphan_files=true` 才会删除，避免误删启用 SQLite 前的历史产物。
+- 输入图片/视频通过 HTTP(S) 下载时，网络错误或 5xx 会按 `comfyui.input_download_retries`（默认 2 次）和 `comfyui.input_download_retry_backoff_seconds`（默认 0.5 秒，线性退避）重试；4xx 立即失败不重试，成功后才计入任务累计资产。
+- 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时沿用轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。释放采用向下取整，重复释放不会让计数低于 0。
+- 最长等待时间支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；未配置的类型回落到 `comfyui.max_wait_seconds`。该值在创建客户端时写入 `max_wait_seconds`，恢复任务也按其 `kind` 生效。
+- 首次启用 SQLite 前的旧内存任务和文件映射无法自动迁移；只有启用后的新记录支持上述恢复。
+- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`project_root` 供 macOS 控制台和 Design 适配器确认 8787 端口由本项目启动，避免接管或停止其它代理。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。其中 `passed` 仅表示节点与字面量模型的静态兼容性预检通过，不是显存、权重加载或真实生成就绪证明。
+- 任务标记为 `success` 但没有任何可用输出文件时按失败处理：`_wait_and_complete` 在下载结果为空时抛出明确错误，视频/图片查询接口遇到历史空文件记录返回 `status=failed`，而不是因索引缺失返回 500。
+
+### 5.3 请求体与输入资产限制
+
+| 配置项 | 默认值 | 限制对象 |
+| --- | --- | --- |
+| `server.max_request_body_bytes` | `268435456`（256 MiB） | 每个进入代理的 HTTP 请求体 |
+| `comfyui.max_image_bytes` | `33554432`（32 MiB） | 单张输入图片，含续片提取的首帧 |
+| `comfyui.max_video_bytes` | `134217728`（128 MiB） | 单个输入视频，含续片源视频 |
+| `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频及续片首帧的解码后累计大小 |
+
+- 请求体中间件同时检查声明的 `Content-Length` 和实际读取字节数，覆盖分块传输及声明长度不实的情况；即使下游路由未读取请求体，也会在首个响应开始前继续读取并核验剩余分块。超过限制时返回 HTTP 413，响应包含 `base_resp.status_code=413`，不会创建本地 SQLite 任务。恰好等于上限的请求体可通过。
+- 图片和视频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
+- 输入资产超限时当前本地任务以明确错误进入 `failed`，超限资产不会上传，任务不会向 ComfyUI 发送 `/prompt`；不会自动重试或切换实例。累计限制在多个资产之间生效，不撤销此前已成功上传的资产。
+- 续片源视频按视频限额读取一次，末帧由全局 `extract_last_frame(content)` 通过 FFmpeg stdin 从内存字节提取，不创建资产临时文件；源视频和随后上传的 PNG 首帧计入同一任务客户端的累计资产。控制视频继续使用现有 `/upload/image` multipart 协议，但通过独立的 `upload_video()` 应用视频限额。
+- ComfyUI 输出按 `comfyui.max_output_bytes`（默认 `536870912`，即 512 MiB）逐个文件校验，同时检查声明长度和实际累计字节数；超限时任务失败并清理 `.part` 临时文件，不登记文件记录。
+- 输入资产的 HTTP(S) 下载重试由 `comfyui.input_download_retries` 和 `comfyui.input_download_retry_backoff_seconds` 控制，属于下载容错而非大小限制；重试期间的半成品内容会被丢弃，只有最终成功的内容才计入累计资产。

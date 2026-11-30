@@ -345,20 +345,29 @@ class RequestBodyLimitMiddleware:
             return
 
         received = 0
+        request_complete = False
         response_started = False
 
         async def limited_receive():
-            nonlocal received
+            nonlocal received, request_complete
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
+                request_complete = not message.get("more_body", False)
                 if received > self.max_bytes:
                     raise _RequestBodyTooLarge
+            elif message["type"] == "http.disconnect":
+                request_complete = True
             return message
+
+        async def drain_request() -> None:
+            while not request_complete:
+                await limited_receive()
 
         async def limited_send(message):
             nonlocal response_started
             if message["type"] == "http.response.start":
+                await drain_request()
                 response_started = True
             await send(message)
 
@@ -752,6 +761,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "pid": os.getpid(),
         "started_at": STARTED_AT,
+        "project_root": str(BASE_DIR),
         "comfyui": comfy_pool.urls,
         "cloud": manager.config.get("cloud", {}).get("base_url"),
         "tasks": store.count(),

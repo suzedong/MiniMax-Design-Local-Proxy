@@ -5,6 +5,7 @@ import json
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,10 @@ STDERR_LOG = LOG_DIR / "minimax_h3_proxy.stderr.log"
 CLIENT_LOG = LOG_DIR / "minimax_h3_proxy.client.log"
 DESIGN_LAUNCH_RECORD = LOG_DIR / "minimax_h3_proxy.design.json"
 DESIGN_EXE = "MiniMax Design.exe"
+DESIGN_MAC_EXECUTABLES = tuple(
+    root / "MiniMax Design.app" / "Contents" / "MacOS" / "MiniMax Design"
+    for root in (Path("/Applications"), Path.home() / "Applications")
+)
 CREATE_NO_WINDOW = 0x08000000
 TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -104,7 +109,41 @@ def _process_start_filetime(pid: int) -> int | None:
         _CloseHandle(handle)
 
 
-def _design_processes() -> dict[int, int | None]:
+def _darwin_design_processes() -> dict[int, str]:
+    result = subprocess.run(
+        ["/bin/ps", "-axo", "pid=,lstart=,command="],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=10,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"检查 MiniMax Design 进程失败：{result.stderr.strip()}")
+    executables = {str(path) for path in DESIGN_MAC_EXECUTABLES}
+    processes: dict[int, str] = {}
+    for line in result.stdout.splitlines():
+        columns = line.strip().split(None, 6)
+        if len(columns) != 7:
+            continue
+        pid_text, command = columns[0], columns[6].strip()
+        if "--type=" in command or not any(
+            command == executable or command.startswith(executable + " ")
+            for executable in executables
+        ):
+            continue
+        try:
+            pid = int(pid_text)
+        except ValueError:
+            continue
+        processes[pid] = " ".join(columns[1:6])
+    return processes
+
+
+def _design_processes() -> dict[int, int | str | None]:
+    if sys.platform == "darwin":
+        return _darwin_design_processes()
     if sys.platform != "win32":
         return {}
     snapshot = _CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
@@ -173,10 +212,18 @@ def _design_record_matches(record: dict, processes: dict[int, int | str | None])
         return False
     if pid not in processes:
         return False
+    actual = processes[pid]
+    if record.get("platform") == "darwin":
+        expected_token = record.get("process_start_token")
+        return (
+            isinstance(record.get("started_at"), str)
+            and isinstance(expected_token, str)
+            and bool(expected_token)
+            and actual == expected_token
+        )
     expected = _started_at_filetime(record.get("started_at"))
     if expected is None:
         return False
-    actual = processes[pid]
     if isinstance(actual, str):
         actual = _started_at_filetime(actual)
     return actual is not None and actual == expected
@@ -300,6 +347,28 @@ def _recent_tasks(limit: int = 8) -> list[dict]:
 
 
 def _proxy_listener_pid() -> int | None:
+    if sys.platform == "darwin":
+        port = PROXY_ENDPOINT.rsplit(":", 1)[1]
+        result = subprocess.run(
+            ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+        )
+        if result.returncode == 1 and not result.stdout.strip():
+            return None
+        if result.returncode != 0:
+            raise RuntimeError(f"检查代理监听端口失败：{result.stderr.strip()}")
+        try:
+            pids = {int(line.strip()) for line in result.stdout.splitlines() if line.strip()}
+        except ValueError as exc:
+            raise RuntimeError("lsof 返回了无法识别的代理进程号。") from exc
+        if len(pids) > 1:
+            raise RuntimeError(f"8787 端口存在多个监听进程：{sorted(pids)}")
+        return next(iter(pids), None)
+
     result = subprocess.run(
         ["netstat", "-ano", "-p", "tcp"],
         capture_output=True,
@@ -321,6 +390,20 @@ def _proxy_listener_pid() -> int | None:
         ):
             return int(columns[4])
     return None
+
+
+def _darwin_proxy_started_at(pid: int) -> float:
+    if _proxy_listener_pid() != pid:
+        raise RuntimeError("代理监听进程已变化，拒绝停止。")
+    health = _health()
+    if health.get("status") != "ok" or health.get("pid") != pid:
+        raise RuntimeError("8787 端口健康信息与监听进程不一致，拒绝停止。")
+    if health.get("project_root") != str(ROOT):
+        raise RuntimeError("8787 端口不是本项目启动的代理，拒绝停止。")
+    started_at = health.get("started_at")
+    if isinstance(started_at, bool) or not isinstance(started_at, (int, float)):
+        raise RuntimeError("代理健康信息缺少有效启动时间，拒绝停止。")
+    return float(started_at)
 
 
 def _starts_log_record(line: str) -> bool:
@@ -460,13 +543,19 @@ class ProxyWorker:
             stdout = STDOUT_LOG.open("wb")
             stderr = STDERR_LOG.open("wb")
             try:
+                popen_options = {
+                    "cwd": ROOT,
+                    "stdout": stdout,
+                    "stderr": stderr,
+                    "stdin": subprocess.DEVNULL,
+                }
+                if sys.platform == "win32":
+                    popen_options["creationflags"] = CREATE_NO_WINDOW
+                elif sys.platform == "darwin":
+                    popen_options["start_new_session"] = True
                 process = subprocess.Popen(
                     [sys.executable, str(ROOT / "proxy.py")],
-                    cwd=ROOT,
-                    stdout=stdout,
-                    stderr=stderr,
-                    stdin=subprocess.DEVNULL,
-                    creationflags=CREATE_NO_WINDOW,
+                    **popen_options,
                 )
             finally:
                 stdout.close()
@@ -515,6 +604,9 @@ class ProxyWorker:
         )
 
     def _stop_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+        if sys.platform == "darwin":
+            self._stop_proxy_darwin(sequence, action_sequence, generation)
+            return
         process = self.process
         if process is not None and process.poll() is not None:
             self.process = None
@@ -582,22 +674,116 @@ class ProxyWorker:
             self._process_info(),
         )
 
-    def _start_design(self, sequence: int, action_sequence: int) -> None:
-        script = str(ROOT / "start_design.ps1").replace("'", "''")
-        command = (
-            "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
-            f"& '{script}'"
+    def _stop_proxy_darwin(
+        self, sequence: int, action_sequence: int, generation: int
+    ) -> None:
+        process = self.process
+        if process is not None and process.poll() is not None:
+            self.process = None
+            process = None
+        if process is not None:
+            pid = process.pid
+            self.stopping_generations.add(self.process_generation)
+            messages = [f"已向自有代理发送退出信号，PID={pid}"]
+            stopped = True
+            try:
+                process.terminate()
+                try:
+                    process.wait(timeout=STOP_TIMEOUT)
+                except subprocess.TimeoutExpired:
+                    messages.append("代理未在退出期限内结束，仅对自有进程发送强制退出信号。")
+                    process.kill()
+                    process.wait(timeout=STOP_TIMEOUT)
+            except ProcessLookupError:
+                pass
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                stopped = False
+                messages.append(f"代理进程尚未确认退出：{exc}")
+            else:
+                messages.append("代理进程已退出。")
+            if process.poll() is not None:
+                self.process = None
+            self._action_result(
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                stopped,
+                messages,
+                self._process_info(),
+            )
+            return
+
+        try:
+            pid = _proxy_listener_pid()
+            if pid is None:
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    True,
+                    ["未找到正在监听 8787 端口的代理进程。"],
+                    None,
+                )
+                return
+            started_at = _darwin_proxy_started_at(pid)
+            if _darwin_proxy_started_at(pid) != started_at:
+                raise RuntimeError("代理进程实例在停止前发生变化，拒绝停止。")
+            os.kill(pid, signal.SIGTERM)
+        except Exception as exc:
+            self._action_result(
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                False,
+                [f"停止代理失败：{exc}"],
+                None,
+            )
+            return
+
+        messages = [f"已向接管的代理发送退出信号，PID={pid}"]
+        stopped = True
+        deadline = time.monotonic() + STOP_TIMEOUT
+        while True:
+            try:
+                listener = _proxy_listener_pid()
+            except RuntimeError as exc:
+                stopped = False
+                messages.append(str(exc))
+                break
+            if listener is None:
+                messages.append("8787 端口监听已释放。")
+                break
+            if time.monotonic() >= deadline:
+                stopped = False
+                messages.append("8787 端口仍在监听；接管进程不会被强制终止。")
+                break
+            time.sleep(0.2)
+        self._action_result(
+            "stop_proxy", sequence, action_sequence, stopped, messages, None
         )
+
+    def _start_design(self, sequence: int, action_sequence: int) -> None:
+        if sys.platform == "darwin":
+            command = [sys.executable, str(ROOT / "design_gateway.py")]
+            run_options = {}
+        else:
+            script = str(ROOT / "start_design.ps1").replace("'", "''")
+            powershell_command = (
+                "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+                f"& '{script}'"
+            )
+            command = ["powershell.exe", "-NoProfile", "-Command", powershell_command]
+            run_options = {"creationflags": CREATE_NO_WINDOW}
         try:
             result = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-Command", command],
+                command,
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=30,
-                creationflags=CREATE_NO_WINDOW,
+                **run_options,
             )
         except Exception as exc:
             self._action_result(
@@ -631,7 +817,10 @@ class ProxyWorker:
         output_dir = ROOT / "generated_files"
         try:
             output_dir.mkdir(parents=True, exist_ok=True)
-            os.startfile(output_dir)
+            if sys.platform == "darwin":
+                subprocess.run(["/usr/bin/open", str(output_dir)], check=True, timeout=10)
+            else:
+                os.startfile(output_dir)
         except Exception as exc:
             self._action_result(
                 "open_generated",
@@ -757,7 +946,7 @@ class ProxyClient(tk.Tk):
         self.last_preflight_errors: tuple[str, ...] = ()
         self.last_metrics: tuple[int, ...] | None = None
         self.tasks_snapshot: tuple[tuple[str, ...], ...] | None = None
-        self.design_processes: dict[int, int | None] = {}
+        self.design_processes: dict[int, int | str | None] = {}
         self.owned_process: dict | None = None
         self.generation = 0
         self.stopping_generations: set[int] = set()

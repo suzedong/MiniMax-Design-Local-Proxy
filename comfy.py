@@ -352,6 +352,8 @@ class ComfyUIClient:
             data = response.json()
         except ValueError as exc:
             raise ComfyUISubmissionUnknown("/prompt 返回了无效 JSON，提交结果未知") from exc
+        if not isinstance(data, dict):
+            raise ComfyUISubmissionUnknown("/prompt 返回了非对象 JSON，提交结果未知")
         if data.get("node_errors"):
             raise ComfyUIError(
                 f"/prompt 返回节点错误：{json.dumps(data['node_errors'], ensure_ascii=False)[:2000]}"
@@ -534,7 +536,7 @@ class ComfyUIClient:
                     if (
                         not isinstance(item, dict)
                         or "filename" not in item
-                        or item.get("type", "output") in {"input", "temp"}
+                        or item.get("type") != "output"
                     ):
                         continue
                     key = (
