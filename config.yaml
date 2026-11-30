@@ -33,6 +33,8 @@ comfyui:
 
 # 非接管请求（登录、额度、文件上传等）原样转发到这里。
 cloud:
+  # 同时在途的官方云端透传请求数；0 或负数表示不限制。
+  max_concurrent_requests: 4
   base_url: "https://design.minimax.cn"
   timeout_seconds: 120
 

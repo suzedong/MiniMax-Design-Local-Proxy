@@ -113,13 +113,15 @@
 
 - 2026-11-30 完成本轮 macOS 启动诊断、输入重定向与分阶段耗时改动，使用标准 discover 命令执行 114 项 `unittest` 通过，并完成 `proxy.py`、`comfy.py`、`proxy_client.py`、`design_gateway.py`、`tests/test_proxy_state.py` 的 `py_compile`。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。覆盖 App 管理权限引导、超时 stdout/stderr 的 bytes/text/空值处理、控制台/命令行/未知启动来源状态、启动预算耗尽与恢复分支，302/307 相对重定向、缺失/非法/循环重定向、最终响应重试和大小限制、输出下载隔离，以及正常/提交未知/重启恢复耗时、固定 health 聚合、真实观察回调成功/失败/取消和回调异常隔离。当前行为见[启动顺序](README.md#51-启动顺序)、[任务与产物](README.md#52-任务与产物)和[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。本轮仅使用模拟子进程、控制台状态、临时文件、MockTransport 和 Fake 客户端，未修改真实 MiniMax Design、未部署生产代理、未消耗真实 GPU。
 
+- 2026-11-30 云端并发与日志增长限制回归：`.venv/bin/python -m py_compile proxy.py proxy_client.py tests/test_proxy_state.py` 通过，`.venv/bin/python -m unittest discover -s tests -p 'test_*.py'` 共 `122` 项通过。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。覆盖上限为 `1` 时第二请求在首个响应流结束前不读取请求体，正常结束、提前关闭、流异常、请求体失败/取消和云端 `502` 的许可释放，非正数配置及 health 返回，Tk 末尾换行下的 `2000/2001` 行边界，UTF-8 日志跨阈值滚动和单备份覆盖，以及 `100/101` 事件分批与 FIFO 顺序。当前行为见[启动顺序](README.md#51-启动顺序)和[任务与产物](README.md#52-任务与产物)。
+
 ## 未验证
 
 - 新增的 `start_console.ps1` 尚未在 Windows/PowerShell 实际执行；本轮 macOS 启动器验证使用临时项目和桩控制台，不代表真实 GUI、Windows 依赖安装或 `pythonw.exe` 启动已验收。
 - macOS 真机目前覆盖 MiniMax Design 4.0.18.174 的当前版本补丁启动、重复启动拒绝、H3 Image T2I、macOS 控制台“启动 MiniMax Design”按钮、正常退出与恢复验签；未验证客户端升级后重新补丁、其他版本及 macOS H3 视频端到端。
 - 真实 ComfyUI `/view` 连接中断、流中途失败及 5xx 故障注入未执行；当前输出重试结论来自 MockTransport 模拟。
 - 请求体和资产超限边界主要由模拟回归覆盖；部署后的真实任务仅使用正常大小输入做 R2V 单图和控制视频短回归，未真实传输超限大文件。
-- 并发方面只验证了 3 个 T2I 任务同时提交并分别落到三个实例各 1 条；未做更高并发、同实例排队、显存峰值或长时间压力测试。
+- 并发方面只验证了 3 个 T2I 任务同时提交并分别落到三个实例各 1 条；未做更高并发、同实例排队、显存峰值或长时间压力测试。新增云端并发与日志限制使用模拟云端、临时文件和组件测试，未对真实云端执行并发、断连及慢响应压测，也未长时间运行 GUI 验证内存、句柄和磁盘增长；原始代理 stdout/stderr 文件仍无运行期轮转。
 - 本轮新增的 App 管理权限诊断、启动预算耗尽/清理、35 秒外层超时输出保留及 `launch_source` 状态仅由模拟测试覆盖；未在真实权限拒绝、真实启动挂起或真实外部/控制台交替启动场景复验，既有真机授权启动记录不代表这些新增分支已验收。
 - 输入 302/307、相对 `Location`、非法目标和重定向上限仅由 MockTransport 覆盖；未通过真实 HTTP 服务、CDN 或签名 URL 验证网络重定向，也未对真实 ComfyUI 输出做重定向故障注入。
 - 分阶段耗时日志与 health 固定聚合仅由模拟任务和真实 `ComfyUIClient` 观察回调单元测试覆盖；未在真实慢速上传、排队、生成或输出下载中测量，也未据此作性能优化结论。

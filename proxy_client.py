@@ -30,6 +30,10 @@ LOG_DIR = Path(tempfile.gettempdir())
 STDOUT_LOG = LOG_DIR / "minimax_h3_proxy.stdout.log"
 STDERR_LOG = LOG_DIR / "minimax_h3_proxy.stderr.log"
 CLIENT_LOG = LOG_DIR / "minimax_h3_proxy.client.log"
+CLIENT_LOG_BACKUP = Path(f"{CLIENT_LOG}.1")
+LOG_TEXT_MAX_LINES = 2000
+CLIENT_LOG_MAX_BYTES = 1024 * 1024
+EVENT_BATCH_SIZE = 100
 DESIGN_LAUNCH_RECORD = LOG_DIR / "minimax_h3_proxy.design.json"
 DESIGN_EXE = "MiniMax Design.exe"
 DESIGN_MAC_EXECUTABLES = tuple(
@@ -1093,12 +1097,21 @@ class ProxyClient(tk.Tk):
     def _append(widget: scrolledtext.ScrolledText, message: str) -> None:
         widget.configure(state=tk.NORMAL)
         widget.insert(tk.END, message)
+        line_count = int(widget.index("end-1c").split(".", 1)[0])
+        if widget.get("end-2c", "end-1c") == "\n":
+            line_count -= 1
+        if line_count > LOG_TEXT_MAX_LINES:
+            widget.delete("1.0", f"{line_count - LOG_TEXT_MAX_LINES + 1}.0")
         widget.see(tk.END)
         widget.configure(state=tk.DISABLED)
 
     def log_event(self, message: str) -> None:
         line = f"[{datetime.now():%H:%M:%S}] {message}\n"
         self._append(self.runtime_text, line)
+        encoded = line.encode("utf-8")
+        size = CLIENT_LOG.stat().st_size if CLIENT_LOG.exists() else 0
+        if size > 0 and size + len(encoded) > CLIENT_LOG_MAX_BYTES:
+            CLIENT_LOG.replace(CLIENT_LOG_BACKUP)
         with CLIENT_LOG.open("a", encoding="utf-8") as stream:
             stream.write(line)
 
@@ -1173,9 +1186,11 @@ class ProxyClient(tk.Tk):
     def _drain_events(self) -> None:
         if self.closed:
             return
+        processed = 0
         try:
-            while True:
+            while processed < EVENT_BATCH_SIZE:
                 event = self.events.get_nowait()
+                processed += 1
                 if event.kind == "refresh":
                     self._handle_refresh(event)
                 elif event.kind == "action":

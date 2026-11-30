@@ -263,6 +263,7 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
         proxy.reconcile_seconds = 0.05
         proxy.comfy_pool = ComfyUIInstancePool(_CONFIG["comfyui"])
         proxy.preflight = proxy.CompatibilityPreflight()
+        proxy.app.state.cloud_request_semaphore = None
         proxy.recovery_tasks.clear()
         proxy.metrics.clear()
         for values in proxy.timing_metrics.values():
@@ -285,10 +286,12 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
         return client
 
     @staticmethod
-    def json_request(payload: dict) -> Request:
+    def json_request(payload: dict, on_body=None) -> Request:
         body = json.dumps(payload).encode("utf-8")
 
         async def receive():
+            if on_body is not None:
+                on_body()
             return {"type": "http.request", "body": body, "more_body": False}
 
         return Request(
@@ -905,6 +908,184 @@ class ProxyStateTests(ProxyStateTestCase):
                     self.assertNotIn("content-length", response.headers)
                 finally:
                     await cloud.aclose()
+
+    async def test_cloud_concurrency_waits_for_entire_response_stream(self) -> None:
+        semaphore = asyncio.Semaphore(1)
+        proxy.app.state.cloud_request_semaphore = semaphore
+        body_reads: list[str] = []
+        streams: list[AsyncChunks] = []
+        first_started = asyncio.Event()
+        release_first = asyncio.Event()
+
+        def cloud_handler(_request: httpx.Request) -> httpx.Response:
+            if not streams:
+                stream = AsyncChunks(
+                    [b"first"], started=first_started, block=release_first
+                )
+            else:
+                stream = AsyncChunks([b"second"])
+            streams.append(stream)
+            return httpx.Response(200, stream=stream)
+
+        async def collect(response: Response) -> bytes:
+            return b"".join([chunk async for chunk in response.body_iterator])
+
+        cloud = httpx.AsyncClient(transport=httpx.MockTransport(cloud_handler))
+        proxy.app.state.cloud_client = cloud
+        try:
+            first = await proxy.forward(
+                self.json_request(
+                    {"request": "first"}, on_body=lambda: body_reads.append("first")
+                ),
+                "v2/cloud",
+            )
+            second_task = asyncio.create_task(
+                proxy.forward(
+                    self.json_request(
+                        {"request": "second"},
+                        on_body=lambda: body_reads.append("second"),
+                    ),
+                    "v2/cloud",
+                )
+            )
+            await asyncio.sleep(0)
+            self.assertEqual(body_reads, ["first"])
+            self.assertFalse(second_task.done())
+
+            first_task = asyncio.create_task(collect(first))
+            await asyncio.wait_for(first_started.wait(), 1)
+            self.assertEqual(body_reads, ["first"])
+            self.assertFalse(second_task.done())
+
+            release_first.set()
+            self.assertEqual(await asyncio.wait_for(first_task, 1), b"first")
+            second = await asyncio.wait_for(second_task, 1)
+            self.assertEqual(body_reads, ["first", "second"])
+            self.assertEqual(await collect(second), b"second")
+            self.assertEqual(semaphore._value, 1)
+            self.assertTrue(all(stream.closed for stream in streams))
+        finally:
+            release_first.set()
+            await cloud.aclose()
+
+    async def test_cloud_permit_released_when_response_stream_closes_early(self) -> None:
+        semaphore = asyncio.Semaphore(1)
+        proxy.app.state.cloud_request_semaphore = semaphore
+        stream = AsyncChunks([b"first", b"second"])
+
+        def cloud_handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, stream=stream)
+
+        cloud = httpx.AsyncClient(transport=httpx.MockTransport(cloud_handler))
+        proxy.app.state.cloud_client = cloud
+        try:
+            response = await proxy.forward(self.json_request({}), "v2/cloud")
+            iterator = response.body_iterator.__aiter__()
+            self.assertEqual(await iterator.__anext__(), b"first")
+            await iterator.aclose()
+            self.assertTrue(stream.closed)
+            self.assertEqual(semaphore._value, 1)
+        finally:
+            await cloud.aclose()
+
+    async def test_cloud_permit_released_after_stream_error_and_502(self) -> None:
+        semaphore = asyncio.Semaphore(1)
+        proxy.app.state.cloud_request_semaphore = semaphore
+        stream = AsyncChunks([b"partial"], error=httpx.ReadError("broken stream"))
+
+        def broken_stream_handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, stream=stream)
+
+        cloud = httpx.AsyncClient(
+            transport=httpx.MockTransport(broken_stream_handler)
+        )
+        proxy.app.state.cloud_client = cloud
+        try:
+            response = await proxy.forward(self.json_request({}), "v2/cloud")
+            with self.assertLogs(proxy.logger.name, level="WARNING"):
+                with self.assertRaises(httpx.ReadError):
+                    _ = [chunk async for chunk in response.body_iterator]
+            self.assertTrue(stream.closed)
+            self.assertEqual(semaphore._value, 1)
+        finally:
+            await cloud.aclose()
+
+        def offline_handler(_request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("offline")
+
+        cloud = httpx.AsyncClient(transport=httpx.MockTransport(offline_handler))
+        proxy.app.state.cloud_client = cloud
+        try:
+            response = await proxy.forward(self.json_request({}), "v2/cloud")
+            self.assertEqual(response.status_code, 502)
+            self.assertEqual(json.loads(response.body)["base_resp"]["status_code"], 502)
+            self.assertEqual(semaphore._value, 1)
+        finally:
+            await cloud.aclose()
+
+    async def test_cloud_permit_released_after_body_failure_and_cancellation(self) -> None:
+        semaphore = asyncio.Semaphore(1)
+        proxy.app.state.cloud_request_semaphore = semaphore
+
+        async def failed_receive():
+            raise RuntimeError("body failed")
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "app": proxy.app,
+                "path": "/",
+                "query_string": b"",
+                "headers": [],
+            },
+            failed_receive,
+        )
+        with self.assertRaisesRegex(RuntimeError, "body failed"):
+            await proxy.forward(request, "v2/cloud")
+        self.assertEqual(semaphore._value, 1)
+
+        body_started = asyncio.Event()
+        body_block = asyncio.Event()
+
+        async def blocked_receive():
+            body_started.set()
+            await body_block.wait()
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "app": proxy.app,
+                "path": "/",
+                "query_string": b"",
+                "headers": [],
+            },
+            blocked_receive,
+        )
+        task = asyncio.create_task(proxy.forward(request, "v2/cloud"))
+        await asyncio.wait_for(body_started.wait(), 1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(semaphore._value, 1)
+
+    async def test_cloud_concurrency_configuration_and_health(self) -> None:
+        for limit in (4, 0, -1):
+            with self.subTest(limit=limit):
+                with patch.object(proxy, "cloud_max_concurrent_requests", limit):
+                    async with proxy.lifespan(proxy.app):
+                        semaphore = proxy.app.state.cloud_request_semaphore
+                        if limit > 0:
+                            self.assertEqual(semaphore._value, limit)
+                        else:
+                            self.assertIsNone(semaphore)
+                        health = await proxy.health()
+                        self.assertEqual(
+                            health["limits"]["max_cloud_concurrent_requests"], limit
+                        )
+                    self.assertIsNone(proxy.app.state.cloud_request_semaphore)
 
     async def test_streamed_output_order_atomic_completion_and_video_selection(self) -> None:
         image_outputs = {
@@ -1968,6 +2149,112 @@ class ConsoleStateTests(TestCase):
         without_start = dict(record)
         without_start.pop("started_at")
         self.assertFalse(proxy_client._design_record_matches(without_start, {42: started}))
+
+    def test_log_text_keeps_latest_2000_lines(self) -> None:
+        class TextWidget:
+            def __init__(self):
+                self.content = ""
+                self.deletes: list[tuple[str, str]] = []
+
+            def configure(self, **_kwargs):
+                pass
+
+            def insert(self, _index, message):
+                self.content += message
+
+            def index(self, _index):
+                return f"{self.content.count(chr(10)) + 1}.0"
+
+            def get(self, _start, _end):
+                return self.content[-1:]
+
+            def delete(self, start, end):
+                self.deletes.append((start, end))
+                first = int(start.split(".", 1)[0]) - 1
+                last = int(end.split(".", 1)[0]) - 1
+                lines = self.content.splitlines(keepends=True)
+                del lines[first:last]
+                self.content = "".join(lines)
+
+            def see(self, _index):
+                pass
+
+        widget = TextWidget()
+        for number in range(proxy_client.LOG_TEXT_MAX_LINES):
+            proxy_client.ProxyClient._append(widget, f"line-{number}\n")
+        self.assertEqual(len(widget.content.splitlines()), 2000)
+        self.assertEqual(widget.deletes, [])
+
+        proxy_client.ProxyClient._append(widget, "line-2000\n")
+        lines = widget.content.splitlines()
+        self.assertEqual(widget.deletes, [("1.0", "2.0")])
+        self.assertEqual(len(lines), 2000)
+        self.assertEqual(lines[0], "line-1")
+        self.assertEqual(lines[-1], "line-2000")
+
+    def test_client_log_rotation_uses_utf8_size_and_replaces_backup(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-console-client-log-test-") as temp:
+            root = Path(temp)
+            log = root / "client.log"
+            backup = root / "client.log.1"
+            initial = ("旧" * 19 + "\n").encode("utf-8")
+            log.write_bytes(initial)
+            backup.write_bytes(b"stale backup")
+            console = self.console()
+            console.runtime_text = object()
+            with (
+                patch.object(proxy_client, "CLIENT_LOG", log),
+                patch.object(proxy_client, "CLIENT_LOG_BACKUP", backup),
+                patch.object(proxy_client, "CLIENT_LOG_MAX_BYTES", 64),
+            ):
+                proxy_client.ProxyClient.log_event(console, "中文")
+                self.assertEqual(backup.read_bytes(), initial)
+                self.assertIn("中文", log.read_text(encoding="utf-8"))
+                self.assertNotIn("旧", log.read_text(encoding="utf-8"))
+
+                proxy_client.ProxyClient.log_event(console, "next")
+                content = log.read_text(encoding="utf-8")
+                self.assertIn("中文", content)
+                self.assertIn("next", content)
+                self.assertEqual(backup.read_bytes(), initial)
+                self.assertLessEqual(log.stat().st_size, 64)
+
+    def test_event_drain_processes_100_per_round_in_fifo_order(self) -> None:
+        console = self.console()
+        console.events = queue.Queue()
+        for sequence in range(101):
+            kind = "refresh" if sequence % 2 == 0 else "action"
+            console.events.put(proxy_client.WorkerEvent(kind, sequence, 0, {}))
+        handled: list[tuple[str, int]] = []
+        console._handle_refresh = lambda event: handled.append((event.kind, event.sequence))
+        console._handle_action = lambda event: handled.append((event.kind, event.sequence))
+        scheduled = []
+
+        def after(delay, callback):
+            scheduled.append((delay, callback))
+            return len(scheduled)
+
+        console.after = after
+        drain = proxy_client.ProxyClient._drain_events
+        console._drain_events = lambda: drain(console)
+        drain(console)
+        self.assertEqual(len(handled), 100)
+        self.assertEqual(console.events.qsize(), 1)
+        self.assertEqual(
+            handled,
+            [
+                ("refresh" if sequence % 2 == 0 else "action", sequence)
+                for sequence in range(100)
+            ],
+        )
+        self.assertEqual(len(scheduled), 1)
+        self.assertEqual(scheduled[0][0], 50)
+
+        drain(console)
+        self.assertEqual(handled[-1], ("refresh", 100))
+        self.assertTrue(console.events.empty())
+        self.assertEqual(len(scheduled), 2)
+        self.assertEqual(scheduled[1][0], 50)
 
     def test_log_truncation_resets_offset_without_replaying_old_content(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-console-log-test-") as temp:

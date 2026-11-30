@@ -37,6 +37,9 @@ store = TaskStore(
     storage_path("state_db", "proxy_state.sqlite3"),
 )
 comfy_pool = ComfyUIInstancePool(manager.config.get("comfyui", {}))
+cloud_max_concurrent_requests = int(
+    manager.config.get("cloud", {}).get("max_concurrent_requests", 4)
+)
 reconcile_seconds = float(
     manager.config.get("comfyui", {}).get("submission_reconcile_seconds", 30)
 )
@@ -288,6 +291,11 @@ async def lifespan(_: FastAPI):
     for base_url in comfy_pool.urls:
         preflight.start(base_url)
 
+    app.state.cloud_request_semaphore = (
+        asyncio.Semaphore(cloud_max_concurrent_requests)
+        if cloud_max_concurrent_requests > 0
+        else None
+    )
     timeout = float(manager.config.get("cloud", {}).get("timeout_seconds", 120))
     async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         app.state.cloud_client = client
@@ -305,6 +313,7 @@ async def lifespan(_: FastAPI):
                 pending.append(retention_task)
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
+            app.state.cloud_request_semaphore = None
 
 
 app = FastAPI(
@@ -314,6 +323,8 @@ app = FastAPI(
     openapi_url=None,
     lifespan=lifespan,
 )
+# 直接调用 forward() 的测试不经过 lifespan，默认不限制；正式运行按配置创建。
+app.state.cloud_request_semaphore = None
 
 
 def base_resp(code: int = 0, message: str = "success") -> dict[str, Any]:
@@ -410,53 +421,68 @@ async def read_payload(request: Request) -> dict[str, Any]:
 
 
 async def forward(request: Request, path: str | None = None) -> Response:
-    cloud_base = str(
-        manager.config.get("cloud", {}).get("base_url", "https://design.minimax.cn")
-    ).rstrip("/")
-    route = request.url.path if path is None else "/" + path.lstrip("/")
-    body = await request.body()
-    headers = [
-        (key, value)
-        for key, value in request.headers.raw
-        if key.decode("latin-1").lower()
-        not in HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
-    ]
-    client: httpx.AsyncClient = request.app.state.cloud_client
+    semaphore = getattr(request.app.state, "cloud_request_semaphore", None)
+    acquired = False
+    handed_off = False
+    if semaphore is not None:
+        await semaphore.acquire()
+        acquired = True
     try:
-        upstream_request = client.build_request(
-            request.method,
-            cloud_base + route,
-            params=list(request.query_params.multi_items()),
-            content=body,
-            headers=headers,
-        )
-        upstream = await client.send(upstream_request, stream=True)
-    except httpx.HTTPError as exc:
-        return JSONResponse(
-            status_code=502,
-            content={"base_resp": base_resp(502, f"官方云端请求失败：{exc}")},
-        )
-
-    excluded = HOP_BY_HOP | {"content-length", "content-encoding"}
-    raw_headers = [
-        (key, value)
-        for key, value in upstream.headers.raw
-        if key.decode("latin-1").lower() not in excluded
-    ]
-
-    async def stream_body():
+        cloud_base = str(
+            manager.config.get("cloud", {}).get("base_url", "https://design.minimax.cn")
+        ).rstrip("/")
+        route = request.url.path if path is None else "/" + path.lstrip("/")
+        body = await request.body()
+        headers = [
+            (key, value)
+            for key, value in request.headers.raw
+            if key.decode("latin-1").lower()
+            not in HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
+        ]
+        client: httpx.AsyncClient = request.app.state.cloud_client
         try:
-            async for chunk in upstream.aiter_bytes():
-                yield chunk
-        except httpx.HTTPError:
-            logger.warning("官方云端响应流中断：%s %s", request.method, route)
-            raise
-        finally:
-            await upstream.aclose()
+            upstream_request = client.build_request(
+                request.method,
+                cloud_base + route,
+                params=list(request.query_params.multi_items()),
+                content=body,
+                headers=headers,
+            )
+            upstream = await client.send(upstream_request, stream=True)
+        except httpx.HTTPError as exc:
+            return JSONResponse(
+                status_code=502,
+                content={"base_resp": base_resp(502, f"官方云端请求失败：{exc}")},
+            )
 
-    response = StreamingResponse(stream_body(), status_code=upstream.status_code)
-    response.raw_headers = raw_headers
-    return response
+        excluded = HOP_BY_HOP | {"content-length", "content-encoding"}
+        raw_headers = [
+            (key, value)
+            for key, value in upstream.headers.raw
+            if key.decode("latin-1").lower() not in excluded
+        ]
+
+        async def stream_body():
+            try:
+                async for chunk in upstream.aiter_bytes():
+                    yield chunk
+            except httpx.HTTPError:
+                logger.warning("官方云端响应流中断：%s %s", request.method, route)
+                raise
+            finally:
+                try:
+                    await upstream.aclose()
+                finally:
+                    if semaphore is not None:
+                        semaphore.release()
+
+        response = StreamingResponse(stream_body(), status_code=upstream.status_code)
+        response.raw_headers = raw_headers
+        handed_off = True
+        return response
+    finally:
+        if acquired and not handed_off:
+            semaphore.release()
 
 
 def _record_timing(
@@ -1026,6 +1052,7 @@ async def health() -> dict[str, Any]:
                     "max_request_body_bytes", 268435456
                 )
             ),
+            "max_cloud_concurrent_requests": cloud_max_concurrent_requests,
             "max_active_tasks": int(
                 manager.config.get("server", {}).get("max_active_tasks", 0)
             ),
