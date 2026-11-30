@@ -246,7 +246,7 @@ def check_proxy_health() -> dict:
             health = json.load(response)
     except Exception as exc:
         raise GatewayError(
-            f"本地代理未响应：{PROXY_URL}/__proxy/health。请先运行 start_proxy.command。"
+            f"本地代理未响应：{PROXY_URL}/__proxy/health。请先通过控制台启动代理；无界面运行时可使用 start_proxy.command。"
         ) from exc
     if not isinstance(health, dict) or health.get("status") != "ok":
         raise GatewayError("本地代理健康检查异常。")

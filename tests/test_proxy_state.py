@@ -1362,6 +1362,31 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(console.owned_process, {"generation": 2, "pid": 123})
         self.assertEqual(console.logs, ["current"])
 
+    def test_start_design_action_and_button_states(self) -> None:
+        console = self.console()
+        console.commands = queue.Queue()
+        for name in ("start_button", "stop_button", "design_button", "generated_button"):
+            setattr(console, name, MagicMock())
+        console._begin_action = lambda action: proxy_client.ProxyClient._begin_action(
+            console, action
+        )
+        console._update_buttons = lambda: proxy_client.ProxyClient._update_buttons(console)
+
+        proxy_client.ProxyClient.start_design(console)
+        self.assertEqual(console.commands.get_nowait(), ("start_design", 1, 1, {}))
+        self.assertEqual(console.busy_action, "start_design")
+        console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
+
+        proxy_client.ProxyClient.start_design(console)
+        self.assertTrue(console.commands.empty())
+
+        console.busy_action = None
+        proxy_client.ProxyClient._update_buttons(console)
+        console.design_button.configure.assert_called_with(state=proxy_client.tk.NORMAL)
+        console.design_processes = {42: "process-start-token"}
+        proxy_client.ProxyClient._update_buttons(console)
+        console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
+
     def test_out_of_order_refresh_and_old_exit_do_not_replace_new_process(self) -> None:
         console = self.console()
         console.action_sequence = 2

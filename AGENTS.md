@@ -19,13 +19,14 @@
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `_ref_官方模板/H3/API/` | 当前生产配置直接读取的官方 H3 API Format JSON，不修改参考件 |
 | `workflows/` | 早期 Wan/SD 示例，当前生产配置不再引用 |
-| `start_proxy.ps1` | 创建虚拟环境、安装依赖并启动代理 |
-| `proxy_client.py` | Tkinter 桌面控制台：启动/停止代理，显示运行状态、运行事件及筛选后的关键请求/ComfyUI/错误日志 |
-| `start_design.ps1` | Windows 应用内部网关本地地址兼容修改、设置网关环境变量并启动 MiniMax Design |
+| `start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
+| `start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
+| `proxy_client.py` | Tkinter 桌面控制台主程序：启动/停止代理，显示运行状态、运行事件及筛选后的关键请求/ComfyUI/错误日志 |
+| `start_design.ps1` | Windows 应用内部网关本地地址兼容修改、设置网关环境变量并启动 MiniMax Design；供控制台调用及命令行诊断/恢复 |
 | `design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录 |
-| `start_proxy.command` | macOS 创建或复用虚拟环境、安装依赖并启动代理 |
-| `start_console.command` | macOS 检查项目 Python/Tk 环境并启动桌面控制台 |
-| `start_design.command` | macOS 选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
+| `start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
+| `start_console.command` | macOS 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
+| `start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
 | `generated_files/` | 本地生成结果保存目录 |
 | `proxy_state.sqlite3` | 任务、ComfyUI 提交信息和文件索引的持久化数据库 |
 

@@ -36,7 +36,7 @@ if ($Restore) {
 try {
     $Health = Invoke-RestMethod -Uri "$ProxyUrl/__proxy/health" -TimeoutSec 3
 } catch {
-    throw "本地代理未响应：$ProxyUrl/__proxy/health。请先运行 .\start_proxy.ps1 或通过控制台启动代理。"
+    throw "本地代理未响应：$ProxyUrl/__proxy/health。请先通过控制台启动代理；无界面运行时可使用 .\start_proxy.ps1。"
 }
 if (-not $Health -or $Health.status -ne "ok") {
     throw "本地代理健康检查异常：$ProxyUrl/__proxy/health"

@@ -137,27 +137,44 @@ kind=image，provider=minimax / openai / qwen / seedream
 
 ### 5.1 启动顺序
 
+日常入口是桌面控制台。启动器只负责准备环境并打开 `proxy_client.py`，不会自动启动代理或修改客户端。
+
+Windows PowerShell：
+
 ```powershell
-# 1. 启动代理；缺少 .venv 时会创建环境，每次都会核对依赖
-.\start_proxy.ps1
-
-# 已有 .venv 时，也可改用桌面控制台启动，或接管现有代理的监控与停止
-.\.venv\Scripts\pythonw.exe .\proxy_client.py
-
-# 2. 完全退出 MiniMax Design（含托盘），再在另一个 PowerShell 窗口运行
-.\start_design.ps1
+.\start_console.ps1
 ```
 
-macOS 在终端中按相同顺序运行：
+macOS 终端：
 
 ```zsh
-# 1. 创建或复用 .venv、安装依赖并启动代理
-./start_proxy.command
-
-# 可选：使用桌面控制台；要求 .venv 的 Python 3.10+ 带有 tkinter
 ./start_console.command
+```
 
-# 2. 完全退出 MiniMax Design，再在另一个终端窗口启动
+启动器会创建或复用项目 `.venv`，检查 Python 3.10+ 和 Tk，每次启动核对依赖。macOS 优先查找 Homebrew 的版本化及默认 Python 路径，再查找 PATH；Windows 优先使用 `py -3`，没有 Python Launcher 时使用 PATH 中的 `python`，最终通过 `pythonw.exe` 打开控制台。
+
+打开控制台后：
+
+1. 点击“启动代理”；已有本项目代理时会接管，不会重复启动。
+2. 确认代理健康、ComfyUI 预检正常。
+3. 完全退出 MiniMax Design（Windows 含托盘），再点击“启动 MiniMax Design”；补丁操作需要前述 macOS“App 管理”权限。
+
+macOS 控制台按钮复用同一 `design_gateway.py` 适配器，执行代理健康检查、精确版本/哈希校验、外部备份、原子补丁和环境变量注入。启动期间或 Design 已运行时按钮禁用；启动成功后显示 PID、两个网关环境变量及运行状态。需通过已获“App 管理”权限的终端启动控制台；从其他应用间接启动的控制台可能不继承该权限，点击后会显示明确错误且不会改变原始文件。
+
+无界面运行或命令行诊断时，仍可绕过控制台使用原脚本：
+
+```powershell
+# Windows：分别在不同终端运行
+.\start_proxy.ps1
+.\start_design.ps1
+
+# 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
+.\start_design.ps1 -Restore
+```
+
+```zsh
+# macOS：分别在不同终端运行
+./start_proxy.command
 ./start_design.command
 
 # 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
@@ -167,6 +184,8 @@ macOS 在终端中按相同顺序运行：
 `start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.18（4.0.18.174，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.18-4.0.18.174/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。启动失败且未出现客户端主进程时会自动恢复原始网关。
 
 补丁会改变 App 内已签名文件，原始代码签名校验预期失效；适配器不会重签，也不会使用 `sudo`、关闭或绕过 Gatekeeper。系统权限不足时会停止并保留原始文件，不应通过禁用系统安全机制继续操作。
+
+macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中为实际执行命令的终端应用授权并重启该终端，再重试补丁或恢复；无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
 
 控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Tk 主线程只通过 `after()` 消费队列并更新控件；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
 
