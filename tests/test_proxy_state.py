@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -73,6 +74,7 @@ from comfy import (  # noqa: E402
     ComfyUIClient as RealComfyUIClient,
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
+    MAX_INPUT_REDIRECTS,
 )
 from tasks import TaskStore, request_fingerprint  # noqa: E402
 
@@ -141,6 +143,7 @@ class FakeComfyUIClient:
     wait_calls: list[tuple[str, str, str]] = []
     object_info_calls: list[str] = []
     upload_calls: list[str] = []
+    deadline_calls: list[tuple[str, float]] = []
     clients: list[FakeComfyUIClient] = []
 
     @classmethod
@@ -156,6 +159,7 @@ class FakeComfyUIClient:
         cls.wait_calls = []
         cls.object_info_calls = []
         cls.upload_calls = []
+        cls.deadline_calls = []
         cls.clients = []
 
     def __init__(self, settings: dict):
@@ -172,8 +176,12 @@ class FakeComfyUIClient:
     async def aclose(self) -> None:
         return None
 
-    async def submit(self, workflow: dict, client_id: str) -> str:
+    async def submit(
+        self, workflow: dict, client_id: str, *, deadline: float | None = None
+    ) -> str:
         type(self).submit_calls.append((self.base_url, client_id, workflow))
+        if deadline is not None:
+            type(self).deadline_calls.append(("submit", deadline))
         if type(self).submit_unknown:
             type(self).prompts[client_id] = type(self).prompt_id
             raise ComfyUISubmissionUnknown("模拟 /prompt 响应丢失")
@@ -184,16 +192,26 @@ class FakeComfyUIClient:
         client_id: str,
         include_history: bool = True,
         timeout: float | None = None,
+        *,
+        deadline: float | None = None,
     ) -> str | None:
         type(self).find_calls.append(client_id)
+        if deadline is not None:
+            type(self).deadline_calls.append(("find", deadline))
         if len(type(self).find_calls) < type(self).visible_after:
             return None
         return type(self).prompts.get(client_id)
 
     async def prompt_exists(
-        self, prompt_id: str, timeout: float | None = None
+        self,
+        prompt_id: str,
+        timeout: float | None = None,
+        *,
+        deadline: float | None = None,
     ) -> bool:
         type(self).exists_calls.append(prompt_id)
+        if deadline is not None:
+            type(self).deadline_calls.append(("exists", deadline))
         return type(self).prompt_exists_result
 
     async def object_info(self) -> dict[str, Any]:
@@ -201,11 +219,22 @@ class FakeComfyUIClient:
         return compatible_object_info()
 
     async def wait_for_result(
-        self, prompt_id: str, output_kind: str, output_dir: Path
+        self,
+        prompt_id: str,
+        output_kind: str,
+        output_dir: Path,
+        *,
+        deadline: float | None = None,
+        phase_observer=None,
     ) -> list[ComfyFile]:
         type(self).wait_calls.append((self.base_url, prompt_id, output_kind))
+        if deadline is not None:
+            type(self).deadline_calls.append(("wait", deadline))
         if type(self).wait_event is not None:
             await type(self).wait_event.wait()
+        if phase_observer is not None:
+            phase_observer("queue_execute", "success", 0.001)
+            phase_observer("output_download", "success", 0.002)
         suffix = ".mp4" if output_kind == "video" else ".png"
         media_type = "video/mp4" if output_kind == "video" else "image/png"
         return [
@@ -236,6 +265,8 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
         proxy.preflight = proxy.CompatibilityPreflight()
         proxy.recovery_tasks.clear()
         proxy.metrics.clear()
+        for values in proxy.timing_metrics.values():
+            values.update(count=0, total_ms=0, avg_ms=0, max_ms=0)
         self.output_dir = proxy.store.output_dir
         FakeComfyUIClient.reset()
 
@@ -571,6 +602,58 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(result.provider_task_id, FakeComfyUIClient.prompt_id)
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertGreaterEqual(len(FakeComfyUIClient.find_calls), 2)
+        submit_deadline = next(
+            value for operation, value in FakeComfyUIClient.deadline_calls
+            if operation == "submit"
+        )
+        wait_deadline = next(
+            value for operation, value in FakeComfyUIClient.deadline_calls
+            if operation == "wait"
+        )
+        find_deadlines = [
+            value for operation, value in FakeComfyUIClient.deadline_calls
+            if operation == "find"
+        ]
+        self.assertEqual(submit_deadline, wait_deadline)
+        self.assertEqual(len(set(find_deadlines)), 1)
+        self.assertLessEqual(find_deadlines[0], submit_deadline)
+
+    async def test_recovery_multi_instance_reconcile_shares_budget(self) -> None:
+        class SplitRecoveryClient(FakeComfyUIClient):
+            async def find_prompt_id(
+                self,
+                client_id: str,
+                include_history: bool = True,
+                timeout: float | None = None,
+                *,
+                deadline: float | None = None,
+            ) -> str | None:
+                type(self).find_calls.append(client_id)
+                if deadline is not None:
+                    type(self).deadline_calls.append(("find", deadline))
+                if len(type(self).find_calls) == 1:
+                    return None
+                return "prompt-split-recovery"
+
+        SplitRecoveryClient.reset()
+        task = self.new_task()
+        proxy.store.mark_submitting(task.id)
+        proxy.store.mark_unknown(task.id, "submit response lost")
+        with patch.object(proxy, "ComfyUIClient", SplitRecoveryClient):
+            await proxy.recover_task(task.id)
+        self.assertEqual(proxy.store.get(task.id).status, "success")
+        self.assertEqual(SplitRecoveryClient.submit_calls, [])
+        self.assertGreaterEqual(len(SplitRecoveryClient.find_calls), 2)
+        find_deadlines = [
+            value for operation, value in SplitRecoveryClient.deadline_calls
+            if operation == "find"
+        ]
+        wait_deadline = next(
+            value for operation, value in SplitRecoveryClient.deadline_calls
+            if operation == "wait"
+        )
+        self.assertEqual(len(set(find_deadlines)), 1)
+        self.assertLessEqual(find_deadlines[0], wait_deadline)
 
     async def test_lifespan_pending_failure_and_recovery_cancellation(self) -> None:
         pending = self.new_task()
@@ -720,9 +803,15 @@ class ProxyStateTests(ProxyStateTestCase):
                 type(self).operations.append("upload")
                 return await super().upload_image(source)
 
-            async def submit(self, workflow: dict[str, Any], client_id: str) -> str:
+            async def submit(
+                self,
+                workflow: dict[str, Any],
+                client_id: str,
+                *,
+                deadline: float | None = None,
+            ) -> str:
                 type(self).operations.append("submit")
-                return await super().submit(workflow, client_id)
+                return await super().submit(workflow, client_id, deadline=deadline)
 
         OrderedClient.reset()
         OrderedClient.operations = []
@@ -917,7 +1006,7 @@ class ProxyStateTests(ProxyStateTestCase):
                 ]
             }
         }
-        client = await self.download_client(failing_handler)
+        client = await self.download_client(failing_handler, output_download_retries=0)
         async with client:
             with self.assertRaises(ComfyUIError):
                 await client._download_outputs(outputs, self.output_dir)
@@ -928,12 +1017,19 @@ class ProxyStateTests(ProxyStateTestCase):
         block = asyncio.Event()
         blocking_stream = AsyncChunks([b"partial"], started=started, block=block)
 
-        def blocking_handler(_request: httpx.Request) -> httpx.Response:
+        blocking_calls = []
+
+        def blocking_handler(request: httpx.Request) -> httpx.Response:
+            blocking_calls.append(request)
             return httpx.Response(
                 200, headers={"content-type": "image/png"}, stream=blocking_stream
             )
 
-        client = await self.download_client(blocking_handler)
+        client = await self.download_client(
+            blocking_handler,
+            output_download_retries=3,
+            output_download_retry_backoff_seconds=0,
+        )
         async with client:
             download = asyncio.create_task(
                 client._download_outputs(
@@ -944,6 +1040,7 @@ class ProxyStateTests(ProxyStateTestCase):
             download.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await download
+        self.assertEqual(len(blocking_calls), 1)
         self.assertEqual(list(self.output_dir.glob(".*.part")), [])
         self.assertTrue(blocking_stream.closed)
 
@@ -1035,7 +1132,7 @@ class ProxyStateTests(ProxyStateTestCase):
             RealComfyUIClient._cleanup_paths(files)
         self.assertEqual(list(self.output_dir.glob(".*.part")), [])
 
-    async def test_wait_for_result_timeout_removes_pending_prompt(self) -> None:
+    async def test_wait_for_result_timeout_does_not_delete_after_budget(self) -> None:
         deletes: list[dict] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -1058,7 +1155,63 @@ class ProxyStateTests(ProxyStateTestCase):
         async with client:
             with self.assertRaisesRegex(ComfyUIError, "超时"):
                 await client.wait_for_result("prompt-5", "image", self.output_dir)
-        self.assertEqual(deletes, [{"delete": ["prompt-5"]}])
+        self.assertEqual(deletes, [])
+
+    async def test_expired_budget_skips_http_request(self) -> None:
+        calls = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request)
+            return httpx.Response(200, json={})
+
+        client = await self.download_client(handler)
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "总等待时间已超时"):
+                await client._request(
+                    "GET", "/history/expired", deadline=time.monotonic() - 1
+                )
+        self.assertEqual(calls, [])
+
+    async def test_blocking_poll_stops_at_total_budget(self) -> None:
+        calls = []
+        started = asyncio.Event()
+        blocker = asyncio.Event()
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.path)
+            started.set()
+            await blocker.wait()
+            return httpx.Response(200, json={})
+
+        client = await self.download_client(handler, poll_interval_seconds=0.01)
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "总等待时间已超时"):
+                await client.wait_for_result(
+                    "prompt-blocked",
+                    "image",
+                    self.output_dir,
+                    deadline=time.monotonic() + 0.03,
+                )
+        self.assertTrue(started.is_set())
+        self.assertEqual(calls, ["/history/prompt-blocked"])
+
+    async def test_submit_budget_timeout_is_submission_unknown(self) -> None:
+        calls = []
+        blocker = asyncio.Event()
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request)
+            await blocker.wait()
+            return httpx.Response(200, json={"prompt_id": "late"})
+
+        client = await self.download_client(handler)
+        async with client:
+            with self.assertRaises(ComfyUISubmissionUnknown):
+                await client.submit(
+                    {}, "task-blocked", deadline=time.monotonic() + 0.03
+                )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].url.path, "/prompt")
 
     async def test_find_prompt_id_can_skip_full_history(self) -> None:
         requests: list[str] = []
@@ -1283,6 +1436,316 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertIs(result, expected)
         forward.assert_awaited_once()
 
+    async def test_process_records_ordered_phase_timings_and_health_aggregates(self) -> None:
+        task = self.new_task()
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        with (
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+            patch.object(proxy, "_record_timing", wraps=proxy._record_timing) as record,
+        ):
+            await proxy.process_task(
+                task.id,
+                "image",
+                "minimax",
+                {"prompt": "image"},
+                proxy.manager.spec_for("image", "minimax", {}),
+            )
+
+        calls = record.call_args_list
+        self.assertEqual(
+            [call.args[1] for call in calls],
+            ["prepare", "submit", "queue_execute", "output_download"],
+        )
+        self.assertTrue(all(call.args[0] == task.id for call in calls))
+        self.assertEqual(calls[1].kwargs["prompt_id"], "prompt-fake")
+        self.assertEqual(calls[2].kwargs["instance_url"], "http://comfy-0.test")
+        self.assertTrue(all(call.args[3] == "success" for call in calls))
+        health = await proxy.health()
+        for phase in ("prepare", "submit", "queue_execute", "output_download"):
+            self.assertEqual(health["timings"][phase]["count"], 1)
+        self.assertEqual(health["timings"]["queue_execute"]["total_ms"], 1)
+        self.assertEqual(health["timings"]["output_download"]["total_ms"], 2)
+
+    async def test_submission_unknown_records_separate_reconcile_phase(self) -> None:
+        task = self.new_task()
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        FakeComfyUIClient.submit_unknown = True
+        with (
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+            patch.object(proxy, "_record_timing", wraps=proxy._record_timing) as record,
+        ):
+            await proxy.process_task(
+                task.id,
+                "image",
+                "minimax",
+                {"prompt": "image"},
+                proxy.manager.spec_for("image", "minimax", {}),
+            )
+
+        phases = {call.args[1]: call for call in record.call_args_list}
+        self.assertEqual(
+            list(phases),
+            ["prepare", "submit", "reconcile", "queue_execute", "output_download"],
+        )
+        self.assertEqual(phases["submit"].args[3], "unknown")
+        self.assertEqual(phases["reconcile"].args[3], "success")
+        self.assertEqual(phases["reconcile"].kwargs["prompt_id"], "prompt-fake")
+        self.assertEqual(proxy.store.get(task.id).status, "success")
+
+    async def test_recovery_records_only_post_restart_phases(self) -> None:
+        task = self.new_task()
+        proxy.store.set_instance(task.id, "http://comfy-0.test")
+        proxy.store.mark_submitting(task.id)
+        proxy.store.mark_running(task.id, "prompt-running", "http://comfy-0.test")
+        with (
+            patch.object(proxy, "ComfyUIClient", FakeComfyUIClient),
+            patch.object(proxy, "_record_timing", wraps=proxy._record_timing) as record,
+        ):
+            await proxy.recover_task(task.id)
+
+        calls = record.call_args_list
+        self.assertEqual(
+            [call.args[1] for call in calls],
+            ["recovery_probe", "queue_execute", "output_download"],
+        )
+        self.assertEqual(proxy.store.get(task.id).status, "success")
+        self.assertTrue(all(call.kwargs["recovered"] for call in calls))
+        self.assertTrue(all(call.kwargs["initial_status"] == "running" for call in calls))
+        health = await proxy.health()
+        self.assertEqual(health["timings"]["prepare"]["count"], 0)
+        self.assertEqual(health["timings"]["submit"]["count"], 0)
+        self.assertEqual(health["timings"]["recovery_probe"]["count"], 1)
+
+    async def test_health_timing_aggregation_and_structured_fields(self) -> None:
+        with self.assertLogs(proxy.logger.name, level="INFO") as captured:
+            proxy._record_timing(
+                "task-timing",
+                "prepare",
+                0.01,
+                "success",
+                instance_url="http://comfy-0.test",
+            )
+            proxy._record_timing(
+                "task-timing",
+                "prepare",
+                0.02,
+                "failed",
+                prompt_id="prompt-timing",
+            )
+        health = await proxy.health()
+        self.assertEqual(set(health["timings"]), set(proxy.TIMING_PHASES))
+        self.assertEqual(
+            health["timings"]["prepare"],
+            {"count": 2, "total_ms": 30, "avg_ms": 15.0, "max_ms": 20},
+        )
+        message = "\n".join(captured.output)
+        for field in (
+            "task_id=task-timing",
+            "prompt_id=prompt-timing",
+            "instance_url=http://comfy-0.test",
+            "phase=prepare",
+            "duration_ms=20",
+            "outcome=failed",
+            "recovered=false",
+        ):
+            self.assertIn(field, message)
+
+    async def test_wait_observer_covers_success_failure_and_cancellation(self) -> None:
+        outputs = {
+            "9": {
+                "images": [{"filename": "done.png", "type": "output"}]
+            }
+        }
+        calls: list[str] = []
+
+        def success_handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.path)
+            if request.url.path.startswith("/history/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "prompt-observer": {
+                            "status": {"status_str": "success", "completed": True},
+                            "outputs": outputs,
+                        }
+                    },
+                )
+            return httpx.Response(
+                200, content=b"image", headers={"Content-Type": "image/png"}
+            )
+
+        client = await self.download_client(success_handler)
+        observations: list[tuple[str, str, float]] = []
+        async with client:
+            files = await client.wait_for_result(
+                "prompt-observer",
+                "image",
+                self.output_dir,
+                phase_observer=lambda *args: observations.append(args),
+            )
+        self.assertEqual(files[0].path.read_bytes(), b"image")
+        self.assertEqual(
+            [(phase, outcome) for phase, outcome, _ in observations],
+            [("queue_execute", "success"), ("output_download", "success")],
+        )
+        self.assertTrue(all(duration >= 0 for _, _, duration in observations))
+
+        def error_handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "prompt-error": {
+                        "status": {"status_str": "error", "messages": ["boom"]}
+                    }
+                },
+            )
+
+        client = await self.download_client(error_handler)
+        observations = []
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "boom"):
+                await client.wait_for_result(
+                    "prompt-error",
+                    "image",
+                    self.output_dir,
+                    phase_observer=lambda *args: observations.append(args),
+                )
+        self.assertEqual(
+            [(phase, outcome) for phase, outcome, _ in observations],
+            [("queue_execute", "failed")],
+        )
+
+        def download_error_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.startswith("/history/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "prompt-download-error": {
+                            "status": {"status_str": "success", "completed": True},
+                            "outputs": outputs,
+                        }
+                    },
+                )
+            return httpx.Response(500, content=b"download failed")
+
+        client = await self.download_client(
+            download_error_handler,
+            output_download_retries=0,
+            output_download_retry_backoff_seconds=0,
+        )
+        observations = []
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "HTTP 500"):
+                await client.wait_for_result(
+                    "prompt-download-error",
+                    "image",
+                    self.output_dir,
+                    phase_observer=lambda *args: observations.append(args),
+                )
+        self.assertEqual(
+            [(phase, outcome) for phase, outcome, _ in observations],
+            [("queue_execute", "success"), ("output_download", "failed")],
+        )
+
+        started = asyncio.Event()
+        blocked = asyncio.Event()
+
+        def blocked_download_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.startswith("/history/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "prompt-download-cancelled": {
+                            "status": {"status_str": "success", "completed": True},
+                            "outputs": outputs,
+                        }
+                    },
+                )
+            return httpx.Response(
+                200,
+                stream=AsyncChunks([b"image"], started=started, block=blocked),
+                headers={"Content-Type": "image/png"},
+            )
+
+        client = await self.download_client(blocked_download_handler)
+        observations = []
+        async with client:
+            downloading = asyncio.create_task(
+                client.wait_for_result(
+                    "prompt-download-cancelled",
+                    "image",
+                    self.output_dir,
+                    phase_observer=lambda *args: observations.append(args),
+                )
+            )
+            await asyncio.wait_for(started.wait(), timeout=1)
+            downloading.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await downloading
+        self.assertEqual(
+            [(phase, outcome) for phase, outcome, _ in observations],
+            [("queue_execute", "success"), ("output_download", "cancelled")],
+        )
+
+        history_calls = 0
+
+        def pending_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal history_calls
+            history_calls += 1
+            return httpx.Response(200, json={})
+
+        client = await self.download_client(pending_handler, poll_interval_seconds=10)
+        observations = []
+        async with client:
+            pending = asyncio.create_task(
+                client.wait_for_result(
+                    "prompt-cancelled",
+                    "image",
+                    self.output_dir,
+                    phase_observer=lambda *args: observations.append(args),
+                )
+            )
+            while history_calls == 0:
+                await asyncio.sleep(0)
+            pending.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await pending
+        self.assertEqual(
+            [(phase, outcome) for phase, outcome, _ in observations],
+            [("queue_execute", "cancelled")],
+        )
+
+    async def test_wait_observer_failure_does_not_change_task_result(self) -> None:
+        outputs = {
+            "9": {"images": [{"filename": "done.png", "type": "output"}]}
+        }
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.startswith("/history/"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "prompt-observer-error": {
+                            "status": {"status_str": "success", "completed": True},
+                            "outputs": outputs,
+                        }
+                    },
+                )
+            return httpx.Response(200, content=b"image")
+
+        def broken_observer(*args) -> None:
+            raise RuntimeError("observer failed")
+
+        client = await self.download_client(handler)
+        async with client:
+            files = await client.wait_for_result(
+                "prompt-observer-error",
+                "image",
+                self.output_dir,
+                phase_observer=broken_observer,
+            )
+        self.assertEqual(files[0].path.read_bytes(), b"image")
+
 
 class ConsoleStateTests(TestCase):
     @staticmethod
@@ -1386,6 +1849,45 @@ class ConsoleStateTests(TestCase):
         console.design_processes = {42: "process-start-token"}
         proxy_client.ProxyClient._update_buttons(console)
         console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
+
+    def test_design_status_distinguishes_console_and_external_sources(self) -> None:
+        console = self.console()
+        console.design_processes = {42: "process-token"}
+        console.design_status_var = MagicMock()
+        console.last_design_status = None
+        record = {
+            "pid": 42,
+            "started_at": "2026-01-01T00:00:00Z",
+            "process_start_token": "process-token",
+            "proxy_url": proxy_client.PROXY_URL,
+            "platform": "darwin",
+            "launch_source": "console",
+        }
+        refresh = proxy_client.ProxyClient._refresh_design_status
+        refresh(console, record)
+        self.assertIn("已由控制台接管", console.design_status_var.set.call_args.args[0])
+
+        for source in ("command_line", None):
+            with self.subTest(source=source):
+                external = dict(record)
+                if source is None:
+                    external.pop("launch_source")
+                else:
+                    external["launch_source"] = source
+                refresh(console, external)
+                status = console.design_status_var.set.call_args.args[0]
+                if source == "command_line":
+                    self.assertIn("检测到外部启动（命令行）", status)
+                else:
+                    self.assertIn("启动来源未确认", status)
+                self.assertIn("请完全退出 MiniMax Design 后再通过控制台启动", status)
+                self.assertNotIn("请通过控制台重新启动", status)
+
+        for unmatched in ({}, dict(record, pid=43)):
+            refresh(console, unmatched)
+            status = console.design_status_var.set.call_args.args[0]
+            self.assertIn("启动来源未确认", status)
+            self.assertIn("请完全退出 MiniMax Design 后再通过控制台启动", status)
 
     def test_out_of_order_refresh_and_old_exit_do_not_replace_new_process(self) -> None:
         console = self.console()
@@ -1973,8 +2475,11 @@ class ProxyLimitTests(ProxyStateTestCase):
             await cloud.aclose()
 
     async def test_output_download_declared_and_actual_limits_clean_parts(self):
+        calls = []
+
         def handler(request):
             filename = request.url.params["filename"]
+            calls.append(filename)
             if filename == "declared.png":
                 return httpx.Response(
                     200,
@@ -2009,6 +2514,233 @@ class ProxyLimitTests(ProxyStateTestCase):
             self.assertEqual(exact.filename, "exact.png")
             self.assertEqual(exact.path.read_bytes(), b"12345678")
             RealComfyUIClient._cleanup_path(exact.path)
+        self.assertEqual(calls.count("declared.png"), 1)
+        self.assertEqual(calls.count("actual.png"), 1)
+        self.assertEqual(calls.count("exact.png"), 1)
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+
+    async def test_output_download_retries_transient_failures(self) -> None:
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            if len(calls) == 1:
+                raise httpx.ConnectError("boom", request=request)
+            if len(calls) == 2:
+                return httpx.Response(503, text="busy")
+            return httpx.Response(
+                200,
+                headers={"content-type": "image/png"},
+                stream=AsyncChunks([b"complete"]),
+            )
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=2,
+            output_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            result = await client._download_output(
+                {"filename": "result.png", "subfolder": "", "type": "output"},
+                self.output_dir,
+            )
+            self.assertEqual(result.filename, "result.png")
+            self.assertEqual(result.media_type, "image/png")
+            self.assertEqual(result.path.read_bytes(), b"complete")
+            RealComfyUIClient._cleanup_path(result.path)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_retries_partial_stream_without_mixing_content(self) -> None:
+        calls = []
+        streams = []
+
+        def handler(request):
+            calls.append(request)
+            stream = (
+                AsyncChunks([b"partial"], error=httpx.ReadError("interrupted"))
+                if len(calls) == 1
+                else AsyncChunks([b"complete"])
+            )
+            streams.append(stream)
+            return httpx.Response(
+                200, headers={"content-type": "image/png"}, stream=stream
+            )
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=1,
+            output_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            result = await client._download_output(
+                {"filename": "result.png", "type": "output"}, self.output_dir
+            )
+            self.assertEqual(result.path.read_bytes(), b"complete")
+            RealComfyUIClient._cleanup_path(result.path)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(stream.closed for stream in streams))
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_retry_exhaustion_cleans_parts(self) -> None:
+        for failure in ("network", "http"):
+            with self.subTest(failure=failure):
+                calls = []
+
+                def handler(request):
+                    calls.append(request)
+                    if failure == "network":
+                        raise httpx.ConnectError("boom", request=request)
+                    return httpx.Response(503, text="busy")
+
+                client = await self.download_client(
+                    handler,
+                    output_download_retries=2,
+                    output_download_retry_backoff_seconds=0,
+                )
+                async with client:
+                    expected = "boom" if failure == "network" else "HTTP 503"
+                    with self.assertRaisesRegex(ComfyUIError, expected):
+                        await client._download_output(
+                            {"filename": "result.png", "type": "output"},
+                            self.output_dir,
+                        )
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_budget_timeout_cleans_part_without_retry(self) -> None:
+        calls = []
+        streams = []
+        started = asyncio.Event()
+        blocker = asyncio.Event()
+
+        def handler(request):
+            calls.append(request)
+            stream = AsyncChunks([], started=started, block=blocker)
+            streams.append(stream)
+            return httpx.Response(
+                200, headers={"content-type": "image/png"}, stream=stream
+            )
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=3,
+            output_download_retry_backoff_seconds=0,
+            request_timeout_seconds=10,
+        )
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "总等待时间已超时"):
+                await client._download_output(
+                    {"filename": "blocked.png", "type": "output"},
+                    self.output_dir,
+                    deadline=time.monotonic() + 0.03,
+                )
+        self.assertTrue(started.is_set())
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(all(stream.closed for stream in streams))
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_retry_backoff_consumes_total_budget(self) -> None:
+        calls = []
+        clock = [100.0]
+
+        def handler(request):
+            calls.append(request)
+            raise httpx.ConnectError("boom", request=request)
+
+        async def advance(delay):
+            clock[0] += delay
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=3,
+            output_download_retry_backoff_seconds=1,
+            request_timeout_seconds=10,
+        )
+        with (
+            patch("comfy.time.monotonic", side_effect=lambda: clock[0]),
+            patch("comfy.asyncio.sleep", side_effect=advance) as sleep,
+        ):
+            async with client:
+                with self.assertRaisesRegex(ComfyUIError, "总等待时间已超时"):
+                    await client._download_output(
+                        {"filename": "retry.png", "type": "output"},
+                        self.output_dir,
+                        deadline=100.25,
+                    )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sleep.await_count, 1)
+        self.assertAlmostEqual(sleep.await_args.args[0], 0.25)
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_does_not_retry_4xx(self) -> None:
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(404, text="missing")
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=3,
+            output_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "HTTP 404"):
+                await client._download_output(
+                    {"filename": "missing.png", "type": "output"}, self.output_dir
+                )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_retries_zero_disables_retry(self) -> None:
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(503, text="busy")
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=0,
+            output_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "HTTP 503"):
+                await client._download_output(
+                    {"filename": "result.png", "type": "output"}, self.output_dir
+                )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_download_retry_uses_linear_backoff(self) -> None:
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            if len(calls) < 3:
+                raise httpx.ConnectError("boom", request=request)
+            return httpx.Response(
+                200, headers={"content-type": "image/png"}, content=b"complete"
+            )
+
+        client = await self.download_client(
+            handler,
+            output_download_retries=2,
+            output_download_retry_backoff_seconds=0.25,
+        )
+        with patch("comfy.asyncio.sleep", new=AsyncMock()) as sleep:
+            async with client:
+                result = await client._download_output(
+                    {"filename": "result.png", "type": "output"}, self.output_dir
+                )
+                self.assertEqual(result.path.read_bytes(), b"complete")
+                RealComfyUIClient._cleanup_path(result.path)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(
+            [item.args[0] for item in sleep.await_args_list], [0.25, 0.5]
+        )
         self.assertEqual(list(self.output_dir.glob(".*.part")), [])
 
 
@@ -2124,6 +2856,171 @@ class ProxyP2Tests(ProxyStateTestCase):
             self.assertEqual(client._asset_bytes, 0)
         self.assertEqual(len(calls), 1)
 
+    async def test_input_302_and_307_follow_relative_location_to_final_asset(self) -> None:
+        for status_code in (302, 307):
+            with self.subTest(status_code=status_code):
+                calls: list[str] = []
+
+                def handler(request: httpx.Request) -> httpx.Response:
+                    calls.append(request.url.path)
+                    if request.url.path == "/media/start":
+                        return httpx.Response(
+                            status_code,
+                            headers={"Location": "../assets/final.png"},
+                            content=b"redirect explanation, not an image",
+                        )
+                    if request.url.path == "/assets/final.png":
+                        return httpx.Response(
+                            200,
+                            content=b"final image",
+                            headers={"Content-Type": "image/png"},
+                        )
+                    self.assertEqual(request.url.path, "/upload/image")
+                    return httpx.Response(200, json={"name": "input.png"})
+
+                client = await self.download_client(handler)
+                async with client:
+                    self.assertEqual(
+                        await client.upload_image("https://cdn.test/media/start"),
+                        "input.png",
+                    )
+                self.assertEqual(
+                    calls, ["/media/start", "/assets/final.png", "/upload/image"]
+                )
+
+    async def test_input_redirect_errors_are_not_retried(self) -> None:
+        cases = (
+            ({"Location": "file:///tmp/asset.png"}, "仅支持 HTTP/HTTPS", 1),
+            ({}, "缺少 Location", 1),
+            ({"Location": "/media/start"}, "超过 5 跳", MAX_INPUT_REDIRECTS + 1),
+        )
+        for headers, message, expected_calls in cases:
+            with self.subTest(message=message):
+                calls = 0
+
+                def handler(request: httpx.Request) -> httpx.Response:
+                    nonlocal calls
+                    calls += 1
+                    return httpx.Response(302, headers=headers, content=b"not an asset")
+
+                client = await self.download_client(
+                    handler,
+                    input_download_retries=3,
+                    input_download_retry_backoff_seconds=0,
+                )
+                async with client:
+                    with self.assertRaisesRegex(ComfyUIError, message):
+                        await client.upload_image("https://cdn.test/media/start")
+                self.assertEqual(calls, expected_calls)
+
+    async def test_redirected_final_response_preserves_retry_and_size_limits(self) -> None:
+        final_calls = 0
+
+        def retry_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal final_calls
+            if request.url.path == "/start":
+                return httpx.Response(302, headers={"Location": "/final"})
+            if request.url.path == "/final":
+                final_calls += 1
+                if final_calls == 1:
+                    return httpx.Response(503, content=b"temporary")
+                return httpx.Response(
+                    200, content=b"image", headers={"Content-Type": "image/png"}
+                )
+            return httpx.Response(200, json={"name": "input.png"})
+
+        client = await self.download_client(
+            retry_handler,
+            input_download_retries=1,
+            input_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            self.assertEqual(await client.upload_image("https://cdn.test/start"), "input.png")
+        self.assertEqual(final_calls, 2)
+
+        for mode in ("declared", "actual"):
+            with self.subTest(mode=mode):
+                def size_handler(request: httpx.Request) -> httpx.Response:
+                    if request.url.path == "/start":
+                        return httpx.Response(307, headers={"Location": "/final"})
+                    if mode == "declared":
+                        return httpx.Response(
+                            200,
+                            stream=AsyncChunks([b"12345"]),
+                            headers={"Content-Length": "5"},
+                        )
+                    return httpx.Response(200, stream=AsyncChunks([b"123", b"45"]))
+
+                client = await self.download_client(size_handler, max_image_bytes=4)
+                async with client:
+                    with self.assertRaisesRegex(ComfyUIError, "单文件"):
+                        await client.upload_image("https://cdn.test/start")
+
+        calls = 0
+
+        def not_found(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            if request.url.path == "/start":
+                return httpx.Response(302, headers={"Location": "/final"})
+            return httpx.Response(404, content=b"missing")
+
+        client = await self.download_client(
+            not_found,
+            input_download_retries=3,
+            input_download_retry_backoff_seconds=0,
+        )
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "HTTP 404"):
+                await client.upload_image("https://cdn.test/start")
+        self.assertEqual(calls, 2)
+
+    async def test_redirected_final_asset_still_counts_toward_total_limit(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/one":
+                return httpx.Response(200, content=b"1234")
+            if request.url.path == "/two":
+                return httpx.Response(302, headers={"Location": "/final"})
+            if request.url.path == "/final":
+                return httpx.Response(200, content=b"5")
+            return httpx.Response(200, json={"name": "input.png"})
+
+        client = await self.download_client(
+            handler, max_image_bytes=4, max_total_asset_bytes=4
+        )
+        async with client:
+            self.assertEqual(await client.upload_image("https://cdn.test/one"), "input.png")
+            with self.assertRaisesRegex(ComfyUIError, "累计"):
+                await client.upload_image("https://cdn.test/two")
+
+    async def test_output_download_does_not_inherit_input_redirect_handling(self) -> None:
+        calls: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.path)
+            if request.url.path == "/view":
+                return httpx.Response(
+                    302, headers={"Location": "/other"}, content=b"redirect body"
+                )
+            if request.url.path == "/view-meta":
+                return httpx.Response(200, content=b"meta")
+            return httpx.Response(200, content=b"result")
+
+        outputs = {
+            "9": {
+                "images": [
+                    {"filename": "source.png", "type": "output"},
+                    {"filename": "meta.png", "type": "output"},
+                ]
+            }
+        }
+        client = await self.download_client(handler)
+        async with client:
+            files = await client._download_outputs(outputs, self.output_dir)
+        self.assertEqual(files[0].filename, "source.png")
+        self.assertEqual(files[0].path.read_bytes(), b"redirect body")
+        self.assertNotIn("/other", calls)
+
 
 class ProxyP1Tests(ProxyStateTestCase):
     async def test_recovery_prompt_exists_retries_transient_errors(self) -> None:
@@ -2135,7 +3032,7 @@ class ProxyP1Tests(ProxyStateTestCase):
                 self.outcomes = list(outcomes)
                 self.calls = 0
 
-            async def prompt_exists(self, prompt_id, timeout=None):
+            async def prompt_exists(self, prompt_id, timeout=None, *, deadline=None):
                 self.calls += 1
                 index = min(self.calls - 1, len(self.outcomes) - 1)
                 outcome = self.outcomes[index]
@@ -2293,7 +3190,9 @@ class ProxyP1Tests(ProxyStateTestCase):
 
     async def test_empty_output_fails_task_and_queries_report_failure(self) -> None:
         class EmptyOutputClient(FakeComfyUIClient):
-            async def wait_for_result(self, prompt_id, output_kind, output_dir):
+            async def wait_for_result(
+                self, prompt_id, output_kind, output_dir, *, deadline=None, phase_observer=None
+            ):
                 type(self).wait_calls.append((self.base_url, prompt_id, output_kind))
                 return []
 
@@ -2494,7 +3393,15 @@ class DarwinCompatibilityTests(TestCase):
             worker._start_design(1, 1)
         self.assertEqual(
             run.call_args.args[0],
-            [sys.executable, str(proxy_client.ROOT / "design_gateway.py")],
+            [
+                sys.executable,
+                str(proxy_client.ROOT / "design_gateway.py"),
+                "--launch-source",
+                "console",
+            ],
+        )
+        self.assertEqual(
+            run.call_args.kwargs["timeout"], design_gateway.CONSOLE_LAUNCH_TIMEOUT
         )
         self.assertNotIn("creationflags", run.call_args.kwargs)
         self.assertTrue(self.event(worker).payload["ok"])
@@ -2510,6 +3417,77 @@ class DarwinCompatibilityTests(TestCase):
                 ["/usr/bin/open", str(Path(temp) / "generated_files")],
             )
         self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_permission_failures_include_actionable_guidance(self) -> None:
+        worker = self.worker()
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(
+                proxy_client.subprocess,
+                "run",
+                return_value=self.completed(
+                    returncode=1,
+                    stderr="[Errno 1] Operation not permitted: '/Applications/MiniMax Design.app'",
+                ),
+            ),
+        ):
+            worker._start_design(2, 4)
+        message = self.event(worker).payload["messages"][0]
+        self.assertIn("Operation not permitted", message)
+        self.assertIn("系统设置 → 隐私与安全性 → App 管理", message)
+        self.assertIn("实际启动控制台的宿主", message)
+        self.assertIn("不会从另一终端自动继承", message)
+        self.assertIn("./start_console.command", message)
+
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(
+                proxy_client.subprocess,
+                "run",
+                side_effect=PermissionError(1, "Operation not permitted", "gateway/main.js"),
+            ),
+        ):
+            worker._start_design(2, 5)
+        direct = self.event(worker).payload["messages"][0]
+        self.assertIn("Operation not permitted", direct)
+        self.assertIn("App 管理", direct)
+
+    def test_design_timeout_preserves_bytes_text_and_empty_output(self) -> None:
+        worker = self.worker()
+        cases = (
+            (b"stdout bytes", b"stderr bytes", "stdout bytes", "stderr bytes"),
+            ("stdout text", "stderr text", "stdout text", "stderr text"),
+            (None, None, "无输出", None),
+        )
+        for index, (stdout, stderr, expected_stdout, expected_stderr) in enumerate(cases):
+            with self.subTest(stdout=stdout, stderr=stderr):
+                error = subprocess.TimeoutExpired(
+                    "design_gateway.py",
+                    design_gateway.CONSOLE_LAUNCH_TIMEOUT,
+                    output=stdout,
+                    stderr=stderr,
+                )
+                with (
+                    patch.object(proxy_client.sys, "platform", "darwin"),
+                    patch.object(proxy_client.subprocess, "run", side_effect=error),
+                ):
+                    worker._start_design(2, 10 + index)
+                event = self.event(worker)
+                self.assertFalse(event.payload["ok"])
+                message = event.payload["messages"][0]
+                self.assertIn("外层超时", message)
+                self.assertIn(expected_stdout, message)
+                if expected_stderr is not None:
+                    self.assertIn(expected_stderr, message)
+
+    def test_design_outer_timeout_derives_from_internal_budget(self) -> None:
+        self.assertGreater(
+            design_gateway.CONSOLE_LAUNCH_TIMEOUT, design_gateway.LAUNCH_BUDGET
+        )
+        self.assertEqual(
+            design_gateway.CONSOLE_LAUNCH_TIMEOUT,
+            design_gateway.LAUNCH_BUDGET + design_gateway.LAUNCH_CLEANUP_GRACE,
+        )
 
 
 class DesignGatewayTests(TestCase):
@@ -2652,7 +3630,10 @@ class DesignGatewayTests(TestCase):
             patch.object(design_gateway.subprocess, "run", return_value=completed) as run,
         ):
             pid = design_gateway.launch(
-                self.installation, self.backup_root, record_path=record
+                self.installation,
+                self.backup_root,
+                record_path=record,
+                launch_source="console",
             )
         self.assertEqual(pid, 4321)
         command = run.call_args.args[0]
@@ -2664,6 +3645,37 @@ class DesignGatewayTests(TestCase):
         self.assertEqual(saved["process_start_token"], token)
         self.assertEqual(saved["proxy_url"], design_gateway.PROXY_URL)
         self.assertEqual(saved["platform"], "darwin")
+        self.assertEqual(saved["launch_source"], "console")
+
+    def test_launch_waits_share_budget_and_timeout_restores_original(self) -> None:
+        record = self.root / "launch.json"
+        clock = [100.0]
+
+        def advance(seconds: float) -> None:
+            clock[0] += seconds
+
+        with (
+            patch.object(design_gateway, "check_proxy_health") as check,
+            patch.object(design_gateway, "apply_patch", return_value=True),
+            patch.object(design_gateway, "restore", return_value=True) as restore,
+            patch.object(design_gateway, "design_processes", return_value={}) as processes,
+            patch.object(
+                design_gateway.subprocess,
+                "run",
+                return_value=SimpleNamespace(returncode=0, stdout="", stderr=""),
+            ) as run,
+            patch.object(design_gateway.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(design_gateway.time, "sleep", side_effect=advance),
+        ):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "总预算"):
+                design_gateway.launch(self.installation, self.backup_root, record)
+
+        self.assertEqual(check.call_args.kwargs["timeout"], 3.0)
+        self.assertEqual(processes.call_args_list[0].kwargs["timeout"], 10.0)
+        self.assertEqual(run.call_args.kwargs["timeout"], 15.0)
+        self.assertAlmostEqual(clock[0], 100.0 + design_gateway.LAUNCH_BUDGET)
+        restore.assert_called_once_with(self.installation, self.backup_root)
+        self.assertFalse(record.exists())
 
     def test_rejected_launch_restores_original_gateway(self) -> None:
         completed = SimpleNamespace(returncode=1, stdout="", stderr="not permitted")

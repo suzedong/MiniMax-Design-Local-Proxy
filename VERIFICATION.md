@@ -108,14 +108,22 @@
 - 2026-11-30 为 macOS 控制台“启动 MiniMax Design”按钮补充事件分发、忙碌时禁止重复操作、空闲时恢复可用及 Design 运行时禁用状态的回归测试；完整 86 项 `unittest`、相关 Python 文件 `py_compile` 通过。按钮及 Darwin 启动分支已在既有 macOS 兼容实现中，本轮未重复修改生产代码。
 - 同日完成真实 Tk 控制台按钮验收：从当前执行环境启动的控制台点击后明确报告 App 同目录临时文件 `Operation not permitted`，原始文件未改变；改由已获“App 管理”权限的“终端”运行 `start_console.command` 后再次点击，控制台显示启动完成、PID `23383` 和两个指向 `http://127.0.0.1:8787` 的网关环境变量。实际进程为主进程 `23383` 和网关子进程 `23487/23488`，启动记录的 PID、启动令牌及代理地址匹配。正常退出后三个进程全部消失，原始网关 SHA-256 恢复为 `39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c3118f8`，`codesign --verify --deep --strict` 与 `/usr/sbin/spctl --assess --type execute` 均通过；本轮未提交生成任务。测试代理与控制台随后停止，8787 连接拒绝，相关测试 PID 均已退出。
 - 2026-11-30 按[启动顺序](README.md#51-启动顺序)完成控制台主入口改造：新增 `start_console.ps1`，扩展 `start_console.command` 自行创建或复用 `.venv`、选择带 Tk 的 Python 3.10+（含 Homebrew 版本化路径）、核对依赖并启动控制台；Windows/macOS Design 健康检查失败提示改为控制台优先。完整 86 项 `unittest`、相关 Python 文件 `py_compile`、三个 `.command` 的 `zsh -n` 通过。使用临时项目副本和桩 `proxy_client.py` 实际执行 macOS 启动器，复用项目环境和全新创建环境两条路径均成功；未打开真实 GUI、未启动代理或消耗 GPU。
+- 2026-11-30：ComfyUI 输出下载重试已完成 MockTransport 模拟回归；使用 `.venv/bin/python -m unittest discover -s tests -p 'test_*.py'` 执行 92 项测试通过。覆盖 `ConnectError → 503 → 200`、部分流中断后完整重下、网络/5xx 重试耗尽、4xx/声明/实际大小超限不重试、零重试、线性退避及 `.part` 清理；当前行为见[任务与产物](README.md#52-任务与产物)和[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。本轮未执行真实 ComfyUI 故障注入。
+- 2026-11-30：`max_wait_seconds` 及按任务类型的覆盖值已改为单次 ComfyUI 执行共享墙钟总预算；使用标准 discover 命令执行 98 项 `unittest` 通过，并完成 `comfy.py`、`proxy.py`、`tests/test_proxy_state.py` 的 `py_compile`。覆盖提交前建立预算、阻塞提交转为提交未知、多实例恢复对账共享预算、对账后不重置等待、阻塞轮询、过期预算零请求、输出流超时清理 `.part` 且不重试、重试退避耗尽预算后不再请求，以及总预算耗尽后不删除队列；当前行为见[任务与产物](README.md#52-任务与产物)。本轮仅使用 MockTransport、事件门控、伪时钟和 Fake 客户端模拟，未执行真实 ComfyUI 故障注入。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。
+
+- 2026-11-30 完成本轮 macOS 启动诊断、输入重定向与分阶段耗时改动，使用标准 discover 命令执行 114 项 `unittest` 通过，并完成 `proxy.py`、`comfy.py`、`proxy_client.py`、`design_gateway.py`、`tests/test_proxy_state.py` 的 `py_compile`。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。覆盖 App 管理权限引导、超时 stdout/stderr 的 bytes/text/空值处理、控制台/命令行/未知启动来源状态、启动预算耗尽与恢复分支，302/307 相对重定向、缺失/非法/循环重定向、最终响应重试和大小限制、输出下载隔离，以及正常/提交未知/重启恢复耗时、固定 health 聚合、真实观察回调成功/失败/取消和回调异常隔离。当前行为见[启动顺序](README.md#51-启动顺序)、[任务与产物](README.md#52-任务与产物)和[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。本轮仅使用模拟子进程、控制台状态、临时文件、MockTransport 和 Fake 客户端，未修改真实 MiniMax Design、未部署生产代理、未消耗真实 GPU。
 
 ## 未验证
 
 - 新增的 `start_console.ps1` 尚未在 Windows/PowerShell 实际执行；本轮 macOS 启动器验证使用临时项目和桩控制台，不代表真实 GUI、Windows 依赖安装或 `pythonw.exe` 启动已验收。
 - macOS 真机目前覆盖 MiniMax Design 4.0.18.174 的当前版本补丁启动、重复启动拒绝、H3 Image T2I、macOS 控制台“启动 MiniMax Design”按钮、正常退出与恢复验签；未验证客户端升级后重新补丁、其他版本及 macOS H3 视频端到端。
+- 真实 ComfyUI `/view` 连接中断、流中途失败及 5xx 故障注入未执行；当前输出重试结论来自 MockTransport 模拟。
 - 请求体和资产超限边界主要由模拟回归覆盖；部署后的真实任务仅使用正常大小输入做 R2V 单图和控制视频短回归，未真实传输超限大文件。
 - 并发方面只验证了 3 个 T2I 任务同时提交并分别落到三个实例各 1 条；未做更高并发、同实例排队、显存峰值或长时间压力测试。
-- 超时后从 ComfyUI 队列删除待执行任务、恢复对账 history 降频仅由模拟回归和单元测试覆盖，未在真实超时或大 history 场景验证。
+- 本轮新增的 App 管理权限诊断、启动预算耗尽/清理、35 秒外层超时输出保留及 `launch_source` 状态仅由模拟测试覆盖；未在真实权限拒绝、真实启动挂起或真实外部/控制台交替启动场景复验，既有真机授权启动记录不代表这些新增分支已验收。
+- 输入 302/307、相对 `Location`、非法目标和重定向上限仅由 MockTransport 覆盖；未通过真实 HTTP 服务、CDN 或签名 URL 验证网络重定向，也未对真实 ComfyUI 输出做重定向故障注入。
+- 分阶段耗时日志与 health 固定聚合仅由模拟任务和真实 `ComfyUIClient` 观察回调单元测试覆盖；未在真实慢速上传、排队、生成或输出下载中测量，也未据此作性能优化结论。
+- 单次 ComfyUI 执行共享总预算、预算耗尽后不执行队列删除、恢复对账 history 降频仅由模拟回归和单元测试覆盖；未在真实阻塞提交、慢速轮询/输出流、真实超时、多实例离线或大 history 场景验证。本地线程写盘、SQLite 等不可抢占操作不提供硬实时强制终止保证。
 - `start_design.ps1 -Restore` 与客户端升级后的重新补丁未在真实升级场景执行；目前只验证了语法解析、代理未就绪分支和既有补丁的幂等跳过逻辑。
 - 对账短超时只验证了参数传递与正常路径；未在真实离线实例上测量恢复耗时，也未在真实 ComfyUI 上验证 `/queue` 删除行为。
 - 真实 MiniMax Design 客户端端到端仍只验证 H3 Image T2I 和 H3 T2V；其他图片工具分类属于静态调研，尚未逐一提交真实工具任务，也未验证所有兼容 provider 的客户端入口。

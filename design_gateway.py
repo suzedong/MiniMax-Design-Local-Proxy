@@ -26,7 +26,9 @@ ORIGINAL_SHA256 = "39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c311
 PATCHED_SHA256 = "b757be048854e7933dc8cae20794c83ab1ee4a5fd9ee0bbf3355ec3aab9ab00b"
 BACKUP_ROOT = Path.home() / "Library" / "Application Support" / "MiniMaxDesignLocalProxy"
 LAUNCH_RECORD = Path(tempfile.gettempdir()) / "minimax_h3_proxy.design.json"
-LAUNCH_TIMEOUT = 12.0
+LAUNCH_BUDGET = 30.0
+LAUNCH_CLEANUP_GRACE = 5.0
+CONSOLE_LAUNCH_TIMEOUT = LAUNCH_BUDGET + LAUNCH_CLEANUP_GRACE
 
 
 class GatewayError(RuntimeError):
@@ -240,9 +242,9 @@ def restore(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool
     return True
 
 
-def check_proxy_health() -> dict:
+def check_proxy_health(timeout: float = 3.0) -> dict:
     try:
-        with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=3) as response:
+        with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=timeout) as response:
             health = json.load(response)
     except Exception as exc:
         raise GatewayError(
@@ -255,14 +257,14 @@ def check_proxy_health() -> dict:
     return health
 
 
-def design_processes(executable: Path) -> dict[int, str]:
+def design_processes(executable: Path, timeout: float = 10.0) -> dict[int, str]:
     result = subprocess.run(
         ["/bin/ps", "-axo", "pid=,lstart=,command="],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=10,
+        timeout=timeout,
         env={**os.environ, "LC_ALL": "C"},
     )
     if result.returncode != 0:
@@ -286,28 +288,48 @@ def design_processes(executable: Path) -> dict[int, str]:
     return processes
 
 
-def _write_launch_record(record_path: Path, pid: int, token: str) -> None:
+def _write_launch_record(
+    record_path: Path, pid: int, token: str, launch_source: str
+) -> None:
     record = {
         "pid": pid,
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "process_start_token": token,
         "proxy_url": PROXY_URL,
         "platform": "darwin",
+        "launch_source": launch_source,
     }
     _atomic_write(record_path, json.dumps(record, ensure_ascii=False).encode("utf-8"))
+
+
+def _launch_remaining(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise GatewayError(f"MiniMax Design 启动超过 {LAUNCH_BUDGET:g} 秒总预算")
+    return remaining
+
+
+def _launch_operation_timeout(deadline: float, limit: float) -> float:
+    return min(limit, _launch_remaining(deadline))
 
 
 def launch(
     installation: Installation,
     backup_root: Path = BACKUP_ROOT,
     record_path: Path = LAUNCH_RECORD,
+    launch_source: str = "command_line",
 ) -> int:
-    check_proxy_health()
-    if design_processes(installation.executable):
+    deadline = time.monotonic() + LAUNCH_BUDGET
+    check_proxy_health(timeout=_launch_operation_timeout(deadline, 3.0))
+    if design_processes(
+        installation.executable, timeout=_launch_operation_timeout(deadline, 10.0)
+    ):
         raise GatewayError("MiniMax Design 已在运行。请先完全退出（包括托盘），再重新启动。")
 
     apply_patch(installation, backup_root)
-    if design_processes(installation.executable):
+    if design_processes(
+        installation.executable, timeout=_launch_operation_timeout(deadline, 10.0)
+    ):
         raise GatewayError("检测到 MiniMax Design 同时被启动，本次不再重复启动。")
     command = [
         "/usr/bin/open",
@@ -319,23 +341,38 @@ def launch(
         str(installation.app),
     ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=_launch_operation_timeout(deadline, 15.0),
+        )
         if result.returncode != 0:
             raise GatewayError(result.stderr.strip() or result.stdout.strip() or "open 启动失败")
-        deadline = time.monotonic() + LAUNCH_TIMEOUT
         while True:
-            processes = design_processes(installation.executable)
+            processes = design_processes(
+                installation.executable,
+                timeout=_launch_operation_timeout(deadline, 10.0),
+            )
             if len(processes) == 1:
                 pid, token = next(iter(processes.items()))
-                _write_launch_record(record_path, pid, token)
+                _write_launch_record(record_path, pid, token, launch_source)
                 return pid
             if len(processes) > 1:
                 raise GatewayError(f"检测到多个新客户端主进程，无法记录启动身份：{sorted(processes)}")
-            if time.monotonic() >= deadline:
-                raise GatewayError("客户端主进程未在启动期限内出现，可能被系统拒绝启动。")
-            time.sleep(0.2)
+            time.sleep(min(0.2, _launch_remaining(deadline)))
     except Exception as exc:
-        if design_processes(installation.executable):
+        cleanup_deadline = deadline + LAUNCH_CLEANUP_GRACE
+        try:
+            processes = design_processes(
+                installation.executable,
+                timeout=min(10.0, _launch_remaining(cleanup_deadline)),
+            )
+        except Exception as check_error:
+            raise GatewayError(
+                f"客户端启动失败，且无法确认进程状态：{exc}；{check_error}；未自动恢复网关"
+            ) from exc
+        if processes:
             raise GatewayError(f"客户端已启动，但启动身份确认失败：{exc}") from exc
         try:
             restore(installation, backup_root)
@@ -347,6 +384,12 @@ def launch(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="MiniMax Design macOS 本地网关适配器")
     parser.add_argument("--restore", action="store_true", help="恢复原始网关文件，不启动客户端")
+    parser.add_argument(
+        "--launch-source",
+        choices=("command_line", "console"),
+        default="command_line",
+        help="记录启动来源，供控制台显示接管状态",
+    )
     args = parser.parse_args(argv)
     if sys.platform != "darwin":
         parser.error("此适配器仅支持 macOS；Windows 请使用 start_design.ps1。")
@@ -359,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
             print("已恢复原始客户端网关。" if changed else "客户端网关已经是原始版本。")
             print(f"SHA-256={sha256(installation.gateway.read_bytes())}")
         else:
-            pid = launch(installation)
+            pid = launch(installation, launch_source=args.launch_source)
             print(f"MiniMax Design 已启动，PID={pid}")
             print(f"CLOUD_GATEWAY_BASE_URL={PROXY_URL}")
             print(f"HILO_LOCAL_CLOUD_GATEWAY_BASE_URL={PROXY_URL}")

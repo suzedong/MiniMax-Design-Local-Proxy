@@ -47,6 +47,18 @@ reconcile_timeout = float(
 recovery_tasks: set[asyncio.Task[None]] = set()
 STARTED_AT = time.time()
 metrics: collections.Counter[str] = collections.Counter()
+TIMING_PHASES = (
+    "prepare",
+    "submit",
+    "reconcile",
+    "recovery_probe",
+    "queue_execute",
+    "output_download",
+)
+timing_metrics: dict[str, dict[str, int | float]] = {
+    phase: {"count": 0, "total_ms": 0, "avg_ms": 0, "max_ms": 0}
+    for phase in TIMING_PHASES
+}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("h3-comfy-proxy")
@@ -447,6 +459,41 @@ async def forward(request: Request, path: str | None = None) -> Response:
     return response
 
 
+def _record_timing(
+    task_id: str,
+    phase: str,
+    duration_seconds: float,
+    outcome: str,
+    *,
+    instance_url: str | None = None,
+    prompt_id: str | None = None,
+    recovered: bool = False,
+    initial_status: str | None = None,
+) -> None:
+    try:
+        duration_ms = max(0, round(duration_seconds * 1000))
+        aggregate = timing_metrics[phase]
+        aggregate["count"] += 1
+        aggregate["total_ms"] += duration_ms
+        aggregate["avg_ms"] = round(aggregate["total_ms"] / aggregate["count"], 1)
+        aggregate["max_ms"] = max(aggregate["max_ms"], duration_ms)
+        logger.info(
+            "任务 %s 阶段耗时：task_id=%s prompt_id=%s instance_url=%s "
+            "phase=%s duration_ms=%d outcome=%s recovered=%s initial_status=%s",
+            task_id,
+            task_id,
+            prompt_id or "-",
+            instance_url or "-",
+            phase,
+            duration_ms,
+            outcome,
+            str(recovered).lower(),
+            initial_status or "-",
+        )
+    except Exception:
+        logger.exception("记录任务 %s 的 %s 阶段耗时失败", task_id, phase)
+
+
 def _count_terminal_metric(task_id: str) -> None:
     """按任务最终状态累计 completed/failed；读取失败不影响任务本身。"""
     try:
@@ -459,30 +506,71 @@ def _count_terminal_metric(task_id: str) -> None:
 
 
 async def _wait_and_complete(
-    task_id: str, kind: str, comfy: ComfyUIClient, prompt_id: str
+    task_id: str,
+    kind: str,
+    comfy: ComfyUIClient,
+    prompt_id: str,
+    *,
+    deadline: float | None = None,
+    recovered: bool = False,
+    initial_status: str | None = None,
 ) -> None:
-    files = await comfy.wait_for_result(prompt_id, kind, store.output_dir)
+    def observe(phase: str, outcome: str, duration_seconds: float) -> None:
+        _record_timing(
+            task_id,
+            phase,
+            duration_seconds,
+            outcome,
+            instance_url=comfy.base_url,
+            prompt_id=prompt_id,
+            recovered=recovered,
+            initial_status=initial_status,
+        )
+
+    files = await comfy.wait_for_result(
+        prompt_id,
+        kind,
+        store.output_dir,
+        deadline=deadline,
+        phase_observer=observe,
+    )
     if not files:
         raise ComfyUIError(f"ComfyUI 任务 {prompt_id} 没有返回可用的输出文件")
+    try:
+        _raise_if_budget_exceeded(deadline)
+    except ComfyUIError:
+        await asyncio.to_thread(ComfyUIClient._cleanup_paths, files)
+        raise
     store.complete(task_id, files, prompt_id)
     logger.info("任务 %s 已完成，ComfyUI prompt_id=%s", task_id, prompt_id)
 
 
 async def _find_prompt_id(
-    task_id: str, clients: list[ComfyUIClient], timeout_seconds: float
+    task_id: str,
+    clients: list[ComfyUIClient],
+    timeout_seconds: float,
+    *,
+    deadline: float | None = None,
 ) -> tuple[ComfyUIClient, str] | None:
-    deadline = time.monotonic() + timeout_seconds
+    window_deadline = time.monotonic() + timeout_seconds
+    if deadline is not None:
+        window_deadline = min(window_deadline, deadline)
     last_error = ""
     attempt = 0
     while True:
+        _raise_if_budget_exceeded(deadline)
         # 每轮都查 /queue；全量 /history 只在首轮和之后每 3 轮查询，减少历史较大时的开销。
         include_history = attempt % 3 == 0
         for comfy in clients:
+            _raise_if_budget_exceeded(deadline)
+            if time.monotonic() >= window_deadline:
+                break
             try:
                 prompt_id = await comfy.find_prompt_id(
                     task_id,
                     include_history=include_history,
                     timeout=reconcile_timeout,
+                    deadline=window_deadline,
                 )
             except ComfyUIError as exc:
                 last_error = str(exc)
@@ -490,8 +578,9 @@ async def _find_prompt_id(
             if prompt_id:
                 return comfy, prompt_id
         attempt += 1
-        remaining = deadline - time.monotonic()
+        remaining = window_deadline - time.monotonic()
         if remaining <= 0:
+            _raise_if_budget_exceeded(deadline)
             if last_error:
                 logger.warning("任务 %s 对账最后错误：%s", task_id, last_error)
             return None
@@ -499,10 +588,36 @@ async def _find_prompt_id(
 
 
 async def _reconcile_submission(
-    task_id: str, kind: str, comfy: ComfyUIClient, reason: str
+    task_id: str,
+    kind: str,
+    comfy: ComfyUIClient,
+    reason: str,
+    *,
+    deadline: float | None = None,
 ) -> None:
     store.mark_unknown(task_id, reason)
-    found = await _find_prompt_id(task_id, [comfy], reconcile_seconds)
+    reconcile_started = time.monotonic()
+    try:
+        found = await _find_prompt_id(
+            task_id, [comfy], reconcile_seconds, deadline=deadline
+        )
+    except BaseException as exc:
+        _record_timing(
+            task_id,
+            "reconcile",
+            time.monotonic() - reconcile_started,
+            "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+            instance_url=comfy.base_url,
+        )
+        raise
+    _record_timing(
+        task_id,
+        "reconcile",
+        time.monotonic() - reconcile_started,
+        "success" if found else "not_found",
+        instance_url=found[0].base_url if found else comfy.base_url,
+        prompt_id=found[1] if found else None,
+    )
     if not found:
         error = (
             f"{reason}；{reconcile_seconds:g} 秒内未找到对应 ComfyUI 任务；"
@@ -514,34 +629,55 @@ async def _reconcile_submission(
     selected, prompt_id = found
     store.mark_running(task_id, prompt_id, selected.base_url)
     logger.info("任务 %s 对账成功，ComfyUI prompt_id=%s", task_id, prompt_id)
-    await _wait_and_complete(task_id, kind, selected, prompt_id)
+    await _wait_and_complete(task_id, kind, selected, prompt_id, deadline=deadline)
+
+
+def _max_wait_seconds(kind: str | None) -> float:
+    settings = manager.config.get("comfyui", {})
+    max_wait = float(settings.get("max_wait_seconds", 1800))
+    if kind:
+        override = settings.get(f"{kind}_max_wait_seconds")
+        if isinstance(override, (int, float)):
+            max_wait = float(override)
+    return max_wait
 
 
 def _instance_settings(base_url: str, kind: str | None = None) -> dict[str, Any]:
     settings = dict(manager.config.get("comfyui", {}))
     if kind:
-        override = settings.get(f"{kind}_max_wait_seconds")
-        if isinstance(override, (int, float)):
-            settings["max_wait_seconds"] = float(override)
+        settings["max_wait_seconds"] = _max_wait_seconds(kind)
     settings["base_url"] = base_url
     return settings
+
+
+def _raise_if_budget_exceeded(deadline: float | None) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise ComfyUIError("ComfyUI 任务总等待时间已超时")
 
 
 preflight = CompatibilityPreflight()
 
 
-async def _prompt_exists_with_grace(comfy: ComfyUIClient, prompt_id: str) -> bool:
+async def _prompt_exists_with_grace(
+    comfy: ComfyUIClient, prompt_id: str, *, deadline: float | None = None
+) -> bool:
     """确认 prompt 是否仍存在；网络类错误在宽限期内重试，避免瞬时故障被当成任务丢失。"""
     grace = float(getattr(comfy, "poll_error_grace", 60))
     interval = float(getattr(comfy, "poll_interval", 2))
-    deadline = time.monotonic() + grace
+    window_deadline = time.monotonic() + grace
+    if deadline is not None:
+        window_deadline = min(window_deadline, deadline)
     last_error = ""
     while True:
+        _raise_if_budget_exceeded(deadline)
         try:
-            return await comfy.prompt_exists(prompt_id, timeout=reconcile_timeout)
+            return await comfy.prompt_exists(
+                prompt_id, timeout=reconcile_timeout, deadline=window_deadline
+            )
         except ComfyUIError as exc:
+            _raise_if_budget_exceeded(deadline)
             last_error = str(exc)
-            remaining = deadline - time.monotonic()
+            remaining = window_deadline - time.monotonic()
             if remaining <= 0:
                 raise ComfyUIError(
                     f"恢复任务时连续 {grace:.0f} 秒无法确认 prompt_id={prompt_id} "
@@ -554,7 +690,9 @@ async def recover_task(task_id: str) -> None:
     task = store.get(task_id)
     if not task or task.status not in {"submitting", "running", "unknown"}:
         return
+    initial_status = task.status
     selected_url: str | None = None
+    deadline = time.monotonic() + _max_wait_seconds(task.kind)
     try:
         if task.status == "running" and task.provider_task_id:
             if not task.instance_url:
@@ -562,7 +700,34 @@ async def recover_task(task_id: str) -> None:
             async with ComfyUIClient(
                 _instance_settings(task.instance_url, task.kind)
             ) as comfy:
-                if not await _prompt_exists_with_grace(comfy, task.provider_task_id):
+                probe_started = time.monotonic()
+                try:
+                    prompt_exists = await _prompt_exists_with_grace(
+                        comfy, task.provider_task_id, deadline=deadline
+                    )
+                except BaseException as exc:
+                    _record_timing(
+                        task_id,
+                        "recovery_probe",
+                        time.monotonic() - probe_started,
+                        "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                        instance_url=task.instance_url,
+                        prompt_id=task.provider_task_id,
+                        recovered=True,
+                        initial_status=initial_status,
+                    )
+                    raise
+                _record_timing(
+                    task_id,
+                    "recovery_probe",
+                    time.monotonic() - probe_started,
+                    "success" if prompt_exists else "not_found",
+                    instance_url=task.instance_url,
+                    prompt_id=task.provider_task_id,
+                    recovered=True,
+                    initial_status=initial_status,
+                )
+                if not prompt_exists:
                     raise ComfyUIError(
                         f"重启后未在 ComfyUI {task.instance_url} 的队列或历史中找到 "
                         f"prompt_id={task.provider_task_id}；未自动重试，请确认后重新生成"
@@ -572,7 +737,15 @@ async def recover_task(task_id: str) -> None:
                 logger.info(
                     "恢复任务 %s 的结果轮询，prompt_id=%s", task_id, task.provider_task_id
                 )
-                await _wait_and_complete(task_id, task.kind, comfy, task.provider_task_id)
+                await _wait_and_complete(
+                    task_id,
+                    task.kind,
+                    comfy,
+                    task.provider_task_id,
+                    deadline=deadline,
+                    recovered=True,
+                    initial_status=initial_status,
+                )
             return
 
         reason = task.error or "代理重启时 ComfyUI 提交结果未知"
@@ -587,7 +760,32 @@ async def recover_task(task_id: str) -> None:
                     )
             if not clients:
                 raise ComfyUIError("恢复任务没有可用于对账的 ComfyUI 实例")
-            found = await _find_prompt_id(task_id, clients, reconcile_seconds)
+            reconcile_started = time.monotonic()
+            try:
+                found = await _find_prompt_id(
+                    task_id, clients, reconcile_seconds, deadline=deadline
+                )
+            except BaseException as exc:
+                _record_timing(
+                    task_id,
+                    "reconcile",
+                    time.monotonic() - reconcile_started,
+                    "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                    instance_url=task.instance_url,
+                    recovered=True,
+                    initial_status=initial_status,
+                )
+                raise
+            _record_timing(
+                task_id,
+                "reconcile",
+                time.monotonic() - reconcile_started,
+                "success" if found else "not_found",
+                instance_url=found[0].base_url if found else task.instance_url,
+                prompt_id=found[1] if found else None,
+                recovered=True,
+                initial_status=initial_status,
+            )
             if not found:
                 error = (
                     f"{reason}；重启后 {reconcile_seconds:g} 秒内对账未命中；"
@@ -601,7 +799,15 @@ async def recover_task(task_id: str) -> None:
             selected_url = selected.base_url
             store.mark_running(task_id, prompt_id, selected.base_url)
             logger.info("重启后对账恢复任务 %s，prompt_id=%s", task_id, prompt_id)
-            await _wait_and_complete(task_id, task.kind, selected, prompt_id)
+            await _wait_and_complete(
+                task_id,
+                task.kind,
+                selected,
+                prompt_id,
+                deadline=deadline,
+                recovered=True,
+                initial_status=initial_status,
+            )
         finally:
             if clients:
                 await asyncio.gather(
@@ -655,10 +861,11 @@ async def process_task(
     spec: dict[str, Any],
 ) -> None:
     selected: ComfyUIClient | None = None
+    prepare_started = time.monotonic()
     try:
-        comfy = await _select_instance(task_id, kind, spec)
-        selected = comfy
         try:
+            comfy = await _select_instance(task_id, kind, spec)
+            selected = comfy
             if provider == "continuation":
                 payload = dict(payload)
                 payload["first_frame_image"] = await comfy.extract_last_frame(
@@ -667,12 +874,57 @@ async def process_task(
             workflow = await manager.render(
                 spec, payload, comfy.upload_image, comfy.upload_video
             )
+        except BaseException as exc:
+            _record_timing(
+                task_id,
+                "prepare",
+                time.monotonic() - prepare_started,
+                "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                instance_url=selected.base_url if selected else None,
+            )
+            raise
+        _record_timing(
+            task_id,
+            "prepare",
+            time.monotonic() - prepare_started,
+            "success",
+            instance_url=comfy.base_url,
+        )
+        try:
+            deadline = time.monotonic() + _max_wait_seconds(kind)
             store.mark_submitting(task_id)
+            submit_started = time.monotonic()
             try:
-                prompt_id = await comfy.submit(workflow, task_id)
+                prompt_id = await comfy.submit(workflow, task_id, deadline=deadline)
             except ComfyUISubmissionUnknown as exc:
-                await _reconcile_submission(task_id, kind, comfy, str(exc))
+                _record_timing(
+                    task_id,
+                    "submit",
+                    time.monotonic() - submit_started,
+                    "unknown",
+                    instance_url=comfy.base_url,
+                )
+                await _reconcile_submission(
+                    task_id, kind, comfy, str(exc), deadline=deadline
+                )
                 return
+            except BaseException as exc:
+                _record_timing(
+                    task_id,
+                    "submit",
+                    time.monotonic() - submit_started,
+                    "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                    instance_url=comfy.base_url,
+                )
+                raise
+            _record_timing(
+                task_id,
+                "submit",
+                time.monotonic() - submit_started,
+                "success",
+                instance_url=comfy.base_url,
+                prompt_id=prompt_id,
+            )
             store.mark_running(task_id, prompt_id, comfy.base_url)
             logger.info(
                 "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
@@ -680,7 +932,9 @@ async def process_task(
                 comfy.base_url,
                 prompt_id,
             )
-            await _wait_and_complete(task_id, kind, comfy, prompt_id)
+            await _wait_and_complete(
+                task_id, kind, comfy, prompt_id, deadline=deadline
+            )
         finally:
             await comfy.aclose()
     except Exception as exc:
@@ -785,6 +1039,7 @@ async def health() -> dict[str, Any]:
         "instances": comfy_pool.active_counts(),
         "preflight": preflight.summary(),
         "metrics": dict(metrics),
+        "timings": {phase: dict(values) for phase, values in timing_metrics.items()},
     }
 
 

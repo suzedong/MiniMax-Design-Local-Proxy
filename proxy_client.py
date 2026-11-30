@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tkinter import scrolledtext, ttk
 
+from design_gateway import CONSOLE_LAUNCH_TIMEOUT
+
 ROOT = Path(__file__).resolve().parent
 ICON_ICO = ROOT / "assets" / "h3_proxy.ico"
 ICON_PNG = ROOT / "assets" / "h3_proxy.png"
@@ -231,6 +233,33 @@ def _design_record_matches(record: dict, processes: dict[int, int | str | None])
 
 def _is_current_result(sequence: int, latest_sequence: int) -> bool:
     return sequence == latest_sequence
+
+
+def _process_output(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _combined_process_output(stdout: object, stderr: object) -> str:
+    return "\n".join(
+        part
+        for part in (_process_output(stdout).strip(), _process_output(stderr).strip())
+        if part
+    )
+
+
+def _design_failure_message(message: str) -> str:
+    if "operation not permitted" not in message.casefold():
+        return message
+    return (
+        f"{message}\n"
+        "macOS 权限提示：请在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。"
+        "该权限属于宿主，不会从另一终端自动继承。授权并重启宿主后，"
+        "请从已授权终端运行 ./start_console.command 重新启动控制台，再重试。"
+    )
 
 
 @dataclass(frozen=True)
@@ -764,7 +793,12 @@ class ProxyWorker:
 
     def _start_design(self, sequence: int, action_sequence: int) -> None:
         if sys.platform == "darwin":
-            command = [sys.executable, str(ROOT / "design_gateway.py")]
+            command = [
+                sys.executable,
+                str(ROOT / "design_gateway.py"),
+                "--launch-source",
+                "console",
+            ]
             run_options = {}
         else:
             script = str(ROOT / "start_design.ps1").replace("'", "''")
@@ -782,27 +816,47 @@ class ProxyWorker:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=30,
+                timeout=CONSOLE_LAUNCH_TIMEOUT,
                 **run_options,
             )
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout if exc.stdout is not None else exc.output
+            output = _combined_process_output(stdout, exc.stderr)
+            message = (
+                f"MiniMax Design 启动超过 {CONSOLE_LAUNCH_TIMEOUT:g} 秒外层超时："
+                f"{output or '无输出'}"
+            )
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                False,
+                [_design_failure_message(message)],
+                self._process_info(),
+            )
+            return
         except Exception as exc:
             self._action_result(
                 "start_design",
                 sequence,
                 action_sequence,
                 False,
-                [f"MiniMax Design 启动失败：{exc}"],
+                [_design_failure_message(f"MiniMax Design 启动失败：{exc}")],
                 self._process_info(),
             )
             return
-        output = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+        output = _combined_process_output(result.stdout, result.stderr)
         if result.returncode != 0:
+            message = (
+                f"MiniMax Design 启动失败（退出码={result.returncode}）："
+                f"{output or '无输出'}"
+            )
             self._action_result(
                 "start_design",
                 sequence,
                 action_sequence,
                 False,
-                [f"MiniMax Design 启动失败（退出码={result.returncode}）：{output or '无输出'}"],
+                [_design_failure_message(message)],
                 self._process_info(),
             )
             return
@@ -1360,14 +1414,24 @@ class ProxyClient(tk.Tk):
             status = "MiniMax Design：○ 未运行"
         else:
             configured = _design_record_matches(record, self.design_processes)
-            if not configured:
-                status = "MiniMax Design：● 运行中 · 接管未确认（请通过控制台重新启动）"
-            elif self.health_state.online is False:
-                status = "MiniMax Design：● 运行中 · 已配置接管，但代理离线"
-            elif self.health_state.online is None:
-                status = "MiniMax Design：● 运行中 · 已配置接管，代理状态检查中"
+            launch_source = record.get("launch_source") if configured else None
+            if launch_source == "console":
+                if self.health_state.online is False:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管，但代理离线"
+                elif self.health_state.online is None:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管，代理状态检查中"
+                else:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管"
             else:
-                status = "MiniMax Design：● 运行中 · 本地代理接管已配置"
+                source = (
+                    "检测到外部启动（命令行）"
+                    if launch_source == "command_line"
+                    else "启动来源未确认"
+                )
+                status = (
+                    f"MiniMax Design：● 运行中 · {source}；"
+                    "请完全退出 MiniMax Design 后再通过控制台启动"
+                )
         self.design_status_var.set(status)
         if status != self.last_design_status:
             self.log_event(status)

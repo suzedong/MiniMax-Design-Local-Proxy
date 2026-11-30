@@ -12,13 +12,16 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-from urllib.parse import unquote, urlparse
+from typing import Any, Callable
+from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 import imageio_ffmpeg
 
 logger = logging.getLogger("h3-comfy-proxy.comfy")
+
+INPUT_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+MAX_INPUT_REDIRECTS = 5
 
 
 class ComfyUIError(RuntimeError):
@@ -26,6 +29,10 @@ class ComfyUIError(RuntimeError):
 
 
 class ComfyUISubmissionUnknown(ComfyUIError):
+    pass
+
+
+class _ComfyBudgetExceeded(ComfyUIError):
     pass
 
 
@@ -151,11 +158,17 @@ class ComfyUIClient:
         self.input_download_retry_backoff = float(
             settings.get("input_download_retry_backoff_seconds", 0.5)
         )
+        self.output_download_retries = max(
+            0, int(settings.get("output_download_retries", 2))
+        )
+        self.output_download_retry_backoff = float(
+            settings.get("output_download_retry_backoff_seconds", 0.5)
+        )
         self._asset_bytes = 0
-        timeout = float(settings.get("request_timeout_seconds", 60))
+        self.request_timeout = float(settings.get("request_timeout_seconds", 60))
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(timeout, connect=10),
+            timeout=httpx.Timeout(self.request_timeout, connect=10),
             trust_env=False,
         )
 
@@ -168,13 +181,66 @@ class ComfyUIClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def _request(
-        self, method: str, url: str, *, timeout: float | None = None, **kwargs: Any
-    ) -> httpx.Response:
-        if timeout is not None:
-            kwargs["timeout"] = timeout
+    @staticmethod
+    def _remaining(deadline: float) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _ComfyBudgetExceeded("ComfyUI 任务总等待时间已超时")
+        return remaining
+
+    async def _with_deadline(
+        self, operation: Callable[[], Any], deadline: float | None
+    ) -> Any:
+        if deadline is None:
+            return await operation()
+        remaining = self._remaining(deadline)
         try:
-            response = await self._client.request(method, url, **kwargs)
+            return await asyncio.wait_for(operation(), timeout=remaining)
+        except TimeoutError as exc:
+            raise _ComfyBudgetExceeded("ComfyUI 任务总等待时间已超时") from exc
+
+    async def _sleep_with_deadline(
+        self, delay: float, deadline: float | None
+    ) -> None:
+        if deadline is None:
+            await asyncio.sleep(delay)
+            return
+        await asyncio.sleep(min(delay, self._remaining(deadline)))
+        self._remaining(deadline)
+
+    async def _send_request(
+        self,
+        method: str,
+        url: str,
+        *,
+        timeout: float | None = None,
+        deadline: float | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        effective_timeout = self.request_timeout if timeout is None else timeout
+        if deadline is not None:
+            effective_timeout = min(effective_timeout, self._remaining(deadline))
+        if timeout is not None or deadline is not None:
+            kwargs["timeout"] = httpx.Timeout(
+                effective_timeout, connect=min(10, effective_timeout)
+            )
+        return await self._with_deadline(
+            lambda: self._client.request(method, url, **kwargs), deadline
+        )
+
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        timeout: float | None = None,
+        deadline: float | None = None,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        try:
+            response = await self._send_request(
+                method, url, timeout=timeout, deadline=deadline, **kwargs
+            )
         except httpx.HTTPError as exc:
             raise ComfyUIError(f"请求 ComfyUI 失败（{self.base_url}）：{exc}") from exc
         if response.is_error:
@@ -246,38 +312,66 @@ class ComfyUIClient:
         for attempt in range(attempts):
             content = bytearray()
             retryable = False
+            completed = False
+            current_url = source
             try:
-                async with self._client.stream("GET", source) as response:
-                    if response.is_error:
-                        detail = bytearray()
-                        async for chunk in response.aiter_bytes():
-                            detail.extend(chunk[: 2000 - len(detail)])
-                            if len(detail) >= 2000:
-                                break
-                        message = detail.decode("utf-8", errors="replace")
-                        if response.status_code >= 500:
-                            last_error = f"HTTP {response.status_code}：{message}"
-                            retryable = True
-                        else:
+                for redirect_count in range(MAX_INPUT_REDIRECTS + 1):
+                    async with self._client.stream("GET", current_url) as response:
+                        if response.status_code in INPUT_REDIRECT_STATUSES:
+                            location = response.headers.get("location", "").strip()
+                            if not location:
+                                raise ComfyUIError(
+                                    f"{label}下载收到 HTTP {response.status_code}，但缺少 Location"
+                                )
+                            if redirect_count >= MAX_INPUT_REDIRECTS:
+                                raise ComfyUIError(
+                                    f"{label}下载重定向超过 {MAX_INPUT_REDIRECTS} 跳上限"
+                                )
+                            target = urljoin(str(response.url), location)
+                            parsed = urlparse(target)
+                            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                                raise ComfyUIError(
+                                    f"{label}下载重定向仅支持 HTTP/HTTPS：{target[:120]}"
+                                )
+                            current_url = target
+                            continue
+                        if 300 <= response.status_code < 400:
                             raise ComfyUIError(
-                                f"{label}下载返回 HTTP {response.status_code}：{message}"
+                                f"{label}下载返回不支持的重定向 HTTP {response.status_code}"
                             )
-                    else:
-                        try:
-                            declared = int(response.headers.get("content-length", ""))
-                        except ValueError:
-                            declared = -1
-                        if declared >= 0:
-                            self._check_asset_size(declared, asset_kind)
-                        async for chunk in response.aiter_bytes():
-                            self._check_asset_size(
-                                len(content) + len(chunk), asset_kind
-                            )
-                            content.extend(chunk)
-                        media_type = response.headers.get(
-                            "content-type", ""
-                        ).split(";", 1)[0]
+                        if response.is_error:
+                            detail = bytearray()
+                            async for chunk in response.aiter_bytes():
+                                detail.extend(chunk[: 2000 - len(detail)])
+                                if len(detail) >= 2000:
+                                    break
+                            message = detail.decode("utf-8", errors="replace")
+                            if response.status_code >= 500:
+                                last_error = f"HTTP {response.status_code}：{message}"
+                                retryable = True
+                            else:
+                                raise ComfyUIError(
+                                    f"{label}下载返回 HTTP {response.status_code}：{message}"
+                                )
+                        else:
+                            try:
+                                declared = int(response.headers.get("content-length", ""))
+                            except ValueError:
+                                declared = -1
+                            if declared >= 0:
+                                self._check_asset_size(declared, asset_kind)
+                            async for chunk in response.aiter_bytes():
+                                self._check_asset_size(
+                                    len(content) + len(chunk), asset_kind
+                                )
+                                content.extend(chunk)
+                            media_type = response.headers.get(
+                                "content-type", ""
+                            ).split(";", 1)[0]
+                            completed = True
                         break
+                if completed:
+                    break
             except httpx.HTTPError as exc:
                 last_error = str(exc)
                 retryable = True
@@ -328,11 +422,20 @@ class ComfyUIClient:
     async def upload_video(self, source: Any) -> str:
         return await self._upload(source, "video")
 
-    async def submit(self, workflow: dict[str, Any], client_id: str) -> str:
+    async def submit(
+        self, workflow: dict[str, Any], client_id: str, *, deadline: float | None = None
+    ) -> str:
         try:
-            response = await self._client.post(
-                "/prompt", json={"prompt": workflow, "client_id": client_id}
+            response = await self._send_request(
+                "POST",
+                "/prompt",
+                deadline=deadline,
+                json={"prompt": workflow, "client_id": client_id},
             )
+        except _ComfyBudgetExceeded as exc:
+            raise ComfyUISubmissionUnknown(
+                f"/prompt 超过任务总等待预算，提交结果未知：{exc}"
+            ) from exc
         except httpx.TimeoutException as exc:
             raise ComfyUISubmissionUnknown(f"/prompt 请求超时，提交结果未知：{exc}") from exc
         except httpx.ConnectError as exc:
@@ -366,76 +469,134 @@ class ComfyUIClient:
         return prompt_id
 
     async def wait_for_result(
-        self, prompt_id: str, output_kind: str, output_dir: Path
+        self,
+        prompt_id: str,
+        output_kind: str,
+        output_dir: Path,
+        *,
+        deadline: float | None = None,
+        phase_observer: Callable[[str, str, float], None] | None = None,
     ) -> list[ComfyFile]:
-        deadline = time.monotonic() + self.max_wait
+        if deadline is None:
+            deadline = time.monotonic() + self.max_wait
+
+        def observe(phase: str, started_at: float, outcome: str) -> None:
+            if phase_observer is None:
+                return
+            try:
+                phase_observer(phase, outcome, time.monotonic() - started_at)
+            except Exception:
+                logger.exception("记录 ComfyUI 任务 %s 的 %s 阶段耗时失败", prompt_id, phase)
+
+        active_phase = "queue_execute"
+        phase_started = time.monotonic()
         poll_error_since: float | None = None
         last_poll_error = ""
         missing_since: float | None = None
-        while time.monotonic() < deadline:
-            now = time.monotonic()
-            try:
-                response = await self._request("GET", f"/history/{prompt_id}")
-                history = response.json()
-                if not isinstance(history, dict):
-                    raise ComfyUIError("ComfyUI /history 返回了非对象 JSON")
-                entry = history.get(prompt_id)
-                queued = False if entry else await self._prompt_in_queue(prompt_id)
-            except (ComfyUIError, ValueError) as exc:
-                last_poll_error = str(exc)
-                if poll_error_since is None:
-                    poll_error_since = now
-                    logger.warning("轮询 ComfyUI 任务 %s 状态失败：%s", prompt_id, exc)
-                elif now - poll_error_since >= self.poll_error_grace:
-                    raise ComfyUIError(
-                        f"等待 ComfyUI 任务 {prompt_id} 期间连续 "
-                        f"{now - poll_error_since:.0f} 秒无法获取状态：{last_poll_error}"
-                    ) from exc
-                await asyncio.sleep(self.poll_interval)
-                continue
-
-            if poll_error_since is not None:
-                logger.warning(
-                    "ComfyUI 任务 %s 状态轮询已恢复（此前错误：%s）",
-                    prompt_id,
-                    last_poll_error,
-                )
-                poll_error_since = None
-
-            if entry:
-                missing_since = None
-                status = entry.get("status", {})
-                status_name = str(status.get("status_str", "")).lower()
-                if status_name == "error":
-                    raise ComfyUIError(self._history_error(status))
-                if status.get("completed") or status_name == "success" or entry.get("outputs"):
-                    files = await self._download_outputs(entry.get("outputs", {}), output_dir)
-                    try:
-                        selected = self._select_outputs(files, output_kind)
-                    except BaseException:
-                        await asyncio.to_thread(self._cleanup_paths, files)
-                        raise
-                    selected_paths = {file.path for file in selected}
-                    await asyncio.to_thread(
-                        self._cleanup_paths,
-                        [file for file in files if file.path not in selected_paths],
+        try:
+            while True:
+                self._remaining(deadline)
+                now = time.monotonic()
+                try:
+                    response = await self._request(
+                        "GET", f"/history/{prompt_id}", deadline=deadline
                     )
-                    return selected
-            elif queued:
-                missing_since = None
-            else:
-                if missing_since is None:
-                    missing_since = now
-                elif now - missing_since >= self.missing_prompt_seconds:
-                    raise ComfyUIError(
-                        f"ComfyUI 队列和历史中均找不到任务 {prompt_id}（已持续 "
-                        f"{now - missing_since:.0f} 秒），可能已被取消或 ComfyUI 已重启；"
-                        "未自动重试，请确认后重新生成"
+                    history = response.json()
+                    if not isinstance(history, dict):
+                        raise ComfyUIError("ComfyUI /history 返回了非对象 JSON")
+                    entry = history.get(prompt_id)
+                    queued = (
+                        False
+                        if entry
+                        else await self._prompt_in_queue(prompt_id, deadline=deadline)
                     )
-            await asyncio.sleep(self.poll_interval)
+                except _ComfyBudgetExceeded:
+                    raise
+                except (ComfyUIError, ValueError) as exc:
+                    last_poll_error = str(exc)
+                    now = time.monotonic()
+                    if poll_error_since is None:
+                        poll_error_since = now
+                        logger.warning("轮询 ComfyUI 任务 %s 状态失败：%s", prompt_id, exc)
+                    elif now - poll_error_since >= self.poll_error_grace:
+                        raise ComfyUIError(
+                            f"等待 ComfyUI 任务 {prompt_id} 期间连续 "
+                            f"{now - poll_error_since:.0f} 秒无法获取状态：{last_poll_error}"
+                        ) from exc
+                    await self._sleep_with_deadline(self.poll_interval, deadline)
+                    continue
 
-        await self.cancel_pending(prompt_id)
-        raise ComfyUIError(f"等待 ComfyUI 任务 {prompt_id} 超时（{self.max_wait:.0f} 秒）")
+                if poll_error_since is not None:
+                    logger.warning(
+                        "ComfyUI 任务 %s 状态轮询已恢复（此前错误：%s）",
+                        prompt_id,
+                        last_poll_error,
+                    )
+                    poll_error_since = None
+
+                if entry:
+                    missing_since = None
+                    status = entry.get("status", {})
+                    status_name = str(status.get("status_str", "")).lower()
+                    if status_name == "error":
+                        raise ComfyUIError(self._history_error(status))
+                    if (
+                        status.get("completed")
+                        or status_name == "success"
+                        or entry.get("outputs")
+                    ):
+                        observe(active_phase, phase_started, "success")
+                        active_phase = "output_download"
+                        phase_started = time.monotonic()
+                        files = await self._download_outputs(
+                            entry.get("outputs", {}), output_dir, deadline=deadline
+                        )
+                        observe(active_phase, phase_started, "success")
+                        active_phase = ""
+                        try:
+                            self._remaining(deadline)
+                            selected = self._select_outputs(files, output_kind)
+                            selected_paths = {file.path for file in selected}
+                            await asyncio.to_thread(
+                                self._cleanup_paths,
+                                [
+                                    file
+                                    for file in files
+                                    if file.path not in selected_paths
+                                ],
+                            )
+                            self._remaining(deadline)
+                            return selected
+                        except BaseException:
+                            await asyncio.to_thread(self._cleanup_paths, files)
+                            raise
+                elif queued:
+                    missing_since = None
+                else:
+                    now = time.monotonic()
+                    self._remaining(deadline)
+                    if missing_since is None:
+                        missing_since = now
+                    elif now - missing_since >= self.missing_prompt_seconds:
+                        raise ComfyUIError(
+                            f"ComfyUI 队列和历史中均找不到任务 {prompt_id}（已持续 "
+                            f"{now - missing_since:.0f} 秒），可能已被取消或 ComfyUI 已重启；"
+                            "未自动重试，请确认后重新生成"
+                        )
+                await self._sleep_with_deadline(self.poll_interval, deadline)
+        except _ComfyBudgetExceeded:
+            if active_phase:
+                observe(active_phase, phase_started, "failed")
+            logger.warning("任务 %s 总预算已耗尽，未执行 ComfyUI 队列删除", prompt_id)
+            raise
+        except asyncio.CancelledError:
+            if active_phase:
+                observe(active_phase, phase_started, "cancelled")
+            raise
+        except BaseException:
+            if active_phase:
+                observe(active_phase, phase_started, "failed")
+            raise
 
     @staticmethod
     def _entry_client_id(entry: Any) -> str | None:
@@ -452,8 +613,12 @@ class ComfyUIClient:
         client_id: str,
         include_history: bool = True,
         timeout: float | None = None,
+        *,
+        deadline: float | None = None,
     ) -> str | None:
-        response = await self._request("GET", "/queue", timeout=timeout)
+        response = await self._request(
+            "GET", "/queue", timeout=timeout, deadline=deadline
+        )
         queue = response.json()
         for key in ("queue_running", "queue_pending"):
             for entry in queue.get(key, []):
@@ -464,7 +629,9 @@ class ComfyUIClient:
 
         if not include_history:
             return None
-        response = await self._request("GET", "/history", timeout=timeout)
+        response = await self._request(
+            "GET", "/history", timeout=timeout, deadline=deadline
+        )
         history = response.json()
         for prompt_id, entry in history.items():
             if not isinstance(entry, dict):
@@ -474,9 +641,15 @@ class ComfyUIClient:
         return None
 
     async def _prompt_in_queue(
-        self, prompt_id: str, timeout: float | None = None
+        self,
+        prompt_id: str,
+        timeout: float | None = None,
+        *,
+        deadline: float | None = None,
     ) -> bool:
-        response = await self._request("GET", "/queue", timeout=timeout)
+        response = await self._request(
+            "GET", "/queue", timeout=timeout, deadline=deadline
+        )
         queue = response.json()
         if not isinstance(queue, dict):
             raise ComfyUIError("ComfyUI /queue 返回了非对象 JSON")
@@ -490,19 +663,31 @@ class ComfyUIClient:
                     return True
         return False
 
-    async def prompt_exists(self, prompt_id: str, timeout: float | None = None) -> bool:
-        if await self._prompt_in_queue(prompt_id, timeout=timeout):
+    async def prompt_exists(
+        self,
+        prompt_id: str,
+        timeout: float | None = None,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
+        if await self._prompt_in_queue(
+            prompt_id, timeout=timeout, deadline=deadline
+        ):
             return True
         response = await self._request(
-            "GET", f"/history/{prompt_id}", timeout=timeout
+            "GET", f"/history/{prompt_id}", timeout=timeout, deadline=deadline
         )
         history = response.json()
         return isinstance(history, dict) and prompt_id in history
 
-    async def cancel_pending(self, prompt_id: str) -> bool:
+    async def cancel_pending(
+        self, prompt_id: str, *, deadline: float | None = None
+    ) -> bool:
         """尽力从 ComfyUI 待执行队列删除任务；运行中的任务不会被中断。"""
         try:
-            await self._request("POST", "/queue", json={"delete": [prompt_id]})
+            await self._request(
+                "POST", "/queue", json={"delete": [prompt_id]}, deadline=deadline
+            )
             return True
         except ComfyUIError as exc:
             logger.warning("从 ComfyUI 队列删除任务 %s 失败：%s", prompt_id, exc)
@@ -522,7 +707,11 @@ class ComfyUIClient:
         return "ComfyUI 执行失败：" + ("；".join(details) if details else str(status))
 
     async def _download_outputs(
-        self, outputs: dict[str, Any], output_dir: Path
+        self,
+        outputs: dict[str, Any],
+        output_dir: Path,
+        *,
+        deadline: float | None = None,
     ) -> list[ComfyFile]:
         descriptors: list[dict[str, Any]] = []
         seen: set[tuple[str, str, str]] = set()
@@ -552,60 +741,107 @@ class ComfyUIClient:
         files: list[ComfyFile] = []
         try:
             for item in descriptors:
-                files.append(await self._download_output(item, output_dir))
+                files.append(
+                    await self._download_output(item, output_dir, deadline=deadline)
+                )
+            if deadline is not None:
+                self._remaining(deadline)
+            return files
         except BaseException:
             await asyncio.to_thread(self._cleanup_paths, files)
             raise
-        return files
 
-    async def _download_output(self, item: dict[str, Any], output_dir: Path) -> ComfyFile:
+    async def _download_output(
+        self,
+        item: dict[str, Any],
+        output_dir: Path,
+        *,
+        deadline: float | None = None,
+    ) -> ComfyFile:
         source_name = str(item["filename"])
         params = {
             "filename": item["filename"],
             "subfolder": item.get("subfolder", ""),
             "type": item.get("type", "output"),
         }
-        temporary_path = output_dir / f".{uuid.uuid4().hex}.part"
-        try:
-            async with self._client.stream("GET", "/view", params=params) as response:
-                if response.is_error:
-                    detail = (await response.aread()).decode("utf-8", errors="replace")[:2000]
-                    raise ComfyUIError(
-                        f"ComfyUI 返回 HTTP {response.status_code}（GET /view）：{detail}"
+        attempts = self.output_download_retries + 1
+        last_error = ""
+        for attempt in range(attempts):
+            temporary_path = output_dir / f".{uuid.uuid4().hex}.part"
+            retryable = False
+
+            async def download_attempt() -> ComfyFile | None:
+                nonlocal last_error, retryable
+                async with self._client.stream("GET", "/view", params=params) as response:
+                    if response.is_error:
+                        detail = (await response.aread()).decode(
+                            "utf-8", errors="replace"
+                        )[:2000]
+                        if response.status_code >= 500:
+                            last_error = f"HTTP {response.status_code}：{detail}"
+                            retryable = True
+                            return None
+                        raise ComfyUIError(
+                            f"ComfyUI 返回 HTTP {response.status_code}（GET /view）：{detail}"
+                        )
+                    try:
+                        declared = int(response.headers.get("content-length", ""))
+                    except ValueError:
+                        declared = -1
+                    if declared > self.max_output_bytes:
+                        raise ComfyUIError(
+                            f"ComfyUI 输出 {source_name} 声明大小 {declared} 字节，"
+                            f"超过上限 {self.max_output_bytes} 字节"
+                        )
+                    written = 0
+                    with temporary_path.open("xb") as output:
+                        async for chunk in response.aiter_bytes():
+                            written += len(chunk)
+                            if written > self.max_output_bytes:
+                                raise ComfyUIError(
+                                    f"ComfyUI 输出 {source_name} 超过上限 "
+                                    f"{self.max_output_bytes} 字节"
+                                )
+                            await asyncio.to_thread(output.write, chunk)
+                    media_type = response.headers.get("content-type", "").split(
+                        ";", 1
+                    )[0]
+                    filename = Path(source_name).name
+                    return ComfyFile(
+                        filename=filename,
+                        path=temporary_path,
+                        media_type=media_type
+                        or mimetypes.guess_type(filename)[0]
+                        or "application/octet-stream",
                     )
-                try:
-                    declared = int(response.headers.get("content-length", ""))
-                except ValueError:
-                    declared = -1
-                if declared > self.max_output_bytes:
-                    raise ComfyUIError(
-                        f"ComfyUI 输出 {source_name} 声明大小 {declared} 字节，"
-                        f"超过上限 {self.max_output_bytes} 字节"
-                    )
-                written = 0
-                with temporary_path.open("xb") as output:
-                    async for chunk in response.aiter_bytes():
-                        written += len(chunk)
-                        if written > self.max_output_bytes:
-                            raise ComfyUIError(
-                                f"ComfyUI 输出 {source_name} 超过上限 "
-                                f"{self.max_output_bytes} 字节"
-                            )
-                        await asyncio.to_thread(output.write, chunk)
-                media_type = response.headers.get("content-type", "").split(";", 1)[0]
-        except BaseException as exc:
+
+            try:
+                file = await self._with_deadline(download_attempt, deadline)
+                if deadline is not None:
+                    self._remaining(deadline)
+                if file is not None:
+                    return file
+            except httpx.HTTPError as exc:
+                last_error = str(exc)
+                retryable = True
+            except BaseException:
+                await asyncio.to_thread(self._cleanup_path, temporary_path)
+                raise
             await asyncio.to_thread(self._cleanup_path, temporary_path)
-            if isinstance(exc, httpx.HTTPError):
-                raise ComfyUIError(f"下载 ComfyUI 输出失败（{self.base_url}）：{exc}") from exc
-            raise
-        filename = Path(source_name).name
-        return ComfyFile(
-            filename=filename,
-            path=temporary_path,
-            media_type=media_type
-            or mimetypes.guess_type(filename)[0]
-            or "application/octet-stream",
-        )
+            if not retryable or attempt + 1 >= attempts:
+                raise ComfyUIError(
+                    f"下载 ComfyUI 输出 {source_name} 失败（{self.base_url}）：{last_error}"
+                )
+            logger.warning(
+                "下载 ComfyUI 输出 %s 失败（第 %d/%d 次）：%s，稍后重试",
+                source_name,
+                attempt + 1,
+                attempts,
+                last_error,
+            )
+            await self._sleep_with_deadline(
+                self.output_download_retry_backoff * (attempt + 1), deadline
+            )
 
     @staticmethod
     def _cleanup_path(path: Path) -> None:
