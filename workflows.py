@@ -1,0 +1,336 @@
+from __future__ import annotations
+
+import copy
+import json
+import math
+import re
+import secrets
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+import yaml
+
+
+class WorkflowError(RuntimeError):
+    pass
+
+
+class WorkflowManager:
+    def __init__(self, config_path: Path):
+        self.config_path = config_path.resolve()
+        self.base_dir = self.config_path.parent
+        try:
+            self.config = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
+        except FileNotFoundError as exc:
+            raise WorkflowError(f"找不到配置文件：{self.config_path}") from exc
+        except yaml.YAMLError as exc:
+            raise WorkflowError(f"配置文件 YAML 格式错误：{exc}") from exc
+
+    def template_path(self, spec: dict[str, Any]) -> Path:
+        template = spec.get("template")
+        if not isinstance(template, str) or not template:
+            raise WorkflowError("工作流配置缺少有效的 template")
+        return (self.base_dir / template).resolve()
+
+    def load_template(self, spec: dict[str, Any]) -> dict[str, Any]:
+        template_path = self.template_path(spec)
+        try:
+            workflow = json.loads(template_path.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise WorkflowError(f"找不到工作流模板：{template_path}") from exc
+        except json.JSONDecodeError as exc:
+            raise WorkflowError(f"工作流模板不是有效 JSON：{template_path}：{exc}") from exc
+        if not isinstance(workflow, dict):
+            raise WorkflowError("工作流必须使用 ComfyUI 的 API 格式（节点 ID 为顶层键）")
+        for node_id, node in workflow.items():
+            if (
+                not isinstance(node, dict)
+                or not isinstance(node.get("class_type"), str)
+                or not node["class_type"]
+                or not isinstance(node.get("inputs"), dict)
+            ):
+                raise WorkflowError(f"模板 {template_path} 的节点 {node_id} 不是有效 API Format 节点")
+        return workflow
+
+    def production_specs(self) -> list[tuple[str, str, dict[str, Any]]]:
+        result: list[tuple[str, str, dict[str, Any]]] = []
+
+        def collect(kind: str, path: tuple[str, ...], value: Any) -> None:
+            if not isinstance(value, dict):
+                return
+            if value.get("template"):
+                result.append((kind, ".".join(path), value))
+                return
+            for name, child in value.items():
+                collect(kind, (*path, str(name)), child)
+
+        for kind, group in self.config.get("workflows", {}).items():
+            collect(str(kind), (), group)
+        return result
+
+    def spec_key(self, kind: str, spec: dict[str, Any]) -> str:
+        return f"{kind}:{self.template_path(spec)}"
+
+    def compatibility_errors(
+        self, kind: str, spec: dict[str, Any], object_info: dict[str, Any]
+    ) -> list[str]:
+        template_path = self.template_path(spec)
+        try:
+            workflow = self.load_template(spec)
+        except WorkflowError as exc:
+            return [str(exc)]
+        if not isinstance(object_info, dict):
+            return [f"{template_path}：ComfyUI /object_info 响应必须是对象"]
+
+        errors: list[str] = []
+        class_types: set[str] = set()
+        model_fields = {
+            "unet_name",
+            "clip_name",
+            "clip_name1",
+            "clip_name2",
+            "clip_name3",
+            "clip_name4",
+            "vae_name",
+            "lora_name",
+        }
+        for node_id, node in workflow.items():
+            class_type = node["class_type"]
+            class_types.add(class_type)
+            node_info = object_info.get(class_type)
+            if node_info is None:
+                errors.append(f"{template_path} 节点 {node_id}：实例缺少节点 {class_type}")
+                continue
+            if not isinstance(node_info, dict):
+                errors.append(f"{template_path} 节点 {node_id}：{class_type} 的 object_info 结构无效")
+                continue
+            inputs_schema = node_info.get("input")
+            if not isinstance(inputs_schema, dict):
+                continue
+            schemas: dict[str, Any] = {}
+            for group in ("required", "optional"):
+                group_schema = inputs_schema.get(group)
+                if isinstance(group_schema, dict):
+                    schemas.update(group_schema)
+            for field in model_fields.intersection(node["inputs"]):
+                value = node["inputs"][field]
+                if not isinstance(value, str):
+                    continue
+                schema = schemas.get(field)
+                if not isinstance(schema, (list, tuple)) or not schema:
+                    continue
+                choices = schema[0]
+                if not isinstance(choices, (list, tuple)) or not all(
+                    isinstance(choice, str) for choice in choices
+                ):
+                    continue
+                if value not in choices:
+                    errors.append(
+                        f"{template_path} 节点 {node_id}：{class_type}.{field} "
+                        f"引用的模型 {value!r} 不在实例可用列表中"
+                    )
+
+        output_type = "SaveImage" if kind == "image" else "SaveVideo"
+        if output_type not in class_types:
+            errors.append(f"{template_path}：{kind} 工作流缺少 {output_type} 输出节点")
+        return errors
+
+    def spec_for(
+        self, kind: str, provider: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        group = self.config.get("workflows", {}).get(kind, {})
+        spec = group.get(provider) or group.get("default")
+        references = self._reference_sources(payload)
+        if isinstance(spec, dict) and not spec.get("template"):
+            if kind == "video":
+                if payload.get("reference_videos"):
+                    if references or payload.get("first_frame_image"):
+                        raise WorkflowError("控制视频模板不支持同时使用首帧或参考图片")
+                    mode = "control_video"
+                elif references:
+                    if payload.get("first_frame_image"):
+                        raise WorkflowError("参考生视频模板不支持同时使用 first_frame_image")
+                    mode = "multiframe_reference" if len(references) > 2 else "reference_to_video"
+                else:
+                    mode = "image_to_video" if payload.get("first_frame_image") else "text_to_video"
+            elif kind == "image":
+                mode = "edit" if references else "t2i"
+            else:
+                mode = ""
+            spec = spec.get(mode)
+        if not isinstance(spec, dict) or not spec.get("template"):
+            raise WorkflowError(f"config.yaml 未配置 {kind}/{provider} 对应模式的工作流模板")
+        selected = copy.deepcopy(spec)
+        minimum = selected.get("min_reference_images")
+        maximum = selected.get("max_reference_images")
+        if minimum is not None and len(references) < int(minimum):
+            raise WorkflowError(f"所选工作流至少需要 {minimum} 张参考图片，当前为 {len(references)} 张")
+        if maximum is not None and len(references) > int(maximum):
+            raise WorkflowError(f"所选工作流最多支持 {maximum} 张参考图片，当前为 {len(references)} 张")
+        return selected
+
+    async def render(
+        self,
+        spec: dict[str, Any],
+        payload: dict[str, Any],
+        upload_image: Callable[[Any], Awaitable[str]],
+        upload_video: Callable[[Any], Awaitable[str]] | None = None,
+    ) -> dict[str, Any]:
+        workflow = self.load_template(spec)
+
+        bindings = spec.get("bindings", {})
+        if not isinstance(bindings, dict):
+            raise WorkflowError("工作流配置的 bindings 必须是映射")
+        context = self._context(spec, payload, bindings)
+
+        if payload.get("reference_audios"):
+            raise WorkflowError("当前版本不支持 H3 参考音频，请移除该参数")
+
+        for key in ("first_frame_image", "last_frame_image"):
+            if not context.get(key):
+                continue
+            if key not in bindings:
+                raise WorkflowError(f"请求包含 {key}，但工作流未配置对应节点绑定")
+            context[key] = await upload_image(context[key])
+
+        references = self._reference_sources(payload)
+        if references:
+            has_binding = "reference_images" in bindings or any(
+                key.startswith("reference_image_") for key in bindings
+            )
+            if not has_binding:
+                raise WorkflowError("请求包含参考图片，但工作流未配置 reference_images 节点绑定")
+            uploaded = [await upload_image(source) for source in references]
+            context["reference_images"] = uploaded
+            for index, name in enumerate(uploaded, 1):
+                context[f"reference_image_{index}"] = name
+
+        videos = payload.get("reference_videos") or []
+        if not isinstance(videos, list):
+            videos = [videos]
+        if videos:
+            if "reference_videos" not in bindings and not any(
+                key.startswith("reference_video_") for key in bindings
+            ):
+                raise WorkflowError("请求包含控制视频，但工作流未配置 reference_videos 节点绑定")
+            video_uploader = upload_video or upload_image
+            uploaded_videos = [await video_uploader(source) for source in videos]
+            if "reference_videos" not in bindings:
+                capacity = sum(key.startswith("reference_video_") for key in bindings)
+                if len(videos) > capacity:
+                    raise WorkflowError(f"所选工作流最多支持 {capacity} 个控制视频，当前为 {len(videos)} 个")
+            context["reference_videos"] = uploaded_videos
+            for index, name in enumerate(uploaded_videos, 1):
+                context[f"reference_video_{index}"] = name
+
+        value_maps = {
+            **self.config.get("value_maps", {}),
+            **spec.get("value_maps", {}),
+        }
+
+        def mapped_value(key: str, value: Any) -> Any:
+            mapping = value_maps.get(key, {})
+            if isinstance(value, list):
+                return [mapping.get(str(item), item) for item in value]
+            return mapping.get(str(value), value)
+
+        for key, destination in bindings.items():
+            value = context.get(key)
+            if value is None:
+                continue
+            value = mapped_value(key, value)
+            if isinstance(destination, list):
+                values = value if isinstance(value, list) else [value]
+                if len(values) > len(destination):
+                    raise WorkflowError(
+                        f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
+                    )
+                for item, path in zip(values, destination):
+                    self._set_value(workflow, str(path), item)
+            else:
+                self._set_value(workflow, str(destination), value)
+
+        for key, paths in spec.get("optional_inputs", {}).items():
+            values = context.get(key) or []
+            if not isinstance(values, list):
+                values = [values]
+            for path in list(paths)[len(values):]:
+                self._remove_value(workflow, str(path))
+        return workflow
+
+    @staticmethod
+    def _context(
+        spec: dict[str, Any], payload: dict[str, Any], bindings: dict[str, Any]
+    ) -> dict[str, Any]:
+        context = dict(payload)
+        if "ratio" not in context and "aspect_ratio" in payload:
+            context["ratio"] = payload["aspect_ratio"]
+
+        size = payload.get("size")
+        if isinstance(size, dict):
+            context.setdefault("width", size.get("width"))
+            context.setdefault("height", size.get("height"))
+        elif isinstance(size, str):
+            match = re.fullmatch(r"\s*(\d+)\s*[xX*]\s*(\d+)\s*", size)
+            if match:
+                context.setdefault("width", int(match.group(1)))
+                context.setdefault("height", int(match.group(2)))
+
+        width = context.get("width")
+        height = context.get("height")
+        if width and height:
+            divisor = math.gcd(int(width), int(height))
+            context.setdefault("ratio", f"{int(width) // divisor}:{int(height) // divisor}")
+            context["megapixels"] = round(int(width) * int(height) / 1_000_000, 2)
+        resolution_sizes = spec.get("resolution_megapixels", {})
+        resolution = context.get("resolution")
+        if isinstance(resolution, str):
+            resolution = resolution.upper()
+        if resolution in resolution_sizes:
+            context["megapixels"] = resolution_sizes[resolution]
+
+        fps = payload.get("fps", spec.get("fps"))
+        if fps is not None:
+            context["fps"] = int(fps)
+        if context.get("duration") is not None and context.get("frames") is None and fps:
+            frames = int(round(float(context["duration"]) * float(fps)))
+            context["frames"] = max(1, frames + int(spec.get("frames_offset", 0)))
+        if "seed" in bindings and context.get("seed") is None:
+            context["seed"] = secrets.randbelow(2**31)
+        return context
+
+    @staticmethod
+    def _reference_sources(payload: dict[str, Any]) -> list[Any]:
+        value = payload.get("reference_images")
+        if value is None:
+            for key in ("image_paths", "image_urls", "images", "reference_image_urls", "image"):
+                if payload.get(key) is not None:
+                    value = payload[key]
+                    break
+        if value is None:
+            return []
+        return value if isinstance(value, list) else [value]
+
+    @staticmethod
+    def _set_value(workflow: dict[str, Any], path: str, value: Any) -> None:
+        parts = path.split(".")
+        if len(parts) < 3 or parts[1] != "inputs":
+            raise WorkflowError(f"节点路径格式应为 节点ID.inputs.字段，实际为：{path}")
+        node = workflow.get(parts[0])
+        if not isinstance(node, dict):
+            raise WorkflowError(f"工作流中不存在节点 {parts[0]}（绑定路径：{path}）")
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            raise WorkflowError(f"工作流节点路径不可写入：{path}")
+        # ComfyUI 的输入名本身可以包含点号，例如 ref_images.ref_image_0。
+        inputs[".".join(parts[2:])] = value
+
+    @staticmethod
+    def _remove_value(workflow: dict[str, Any], path: str) -> None:
+        parts = path.split(".")
+        node = workflow.get(parts[0]) if len(parts) >= 3 and parts[1] == "inputs" else None
+        if not isinstance(node, dict):
+            raise WorkflowError(f"工作流中不存在节点 {parts[0]}（裁剪路径：{path}）")
+        inputs = node.get("inputs")
+        if isinstance(inputs, dict):
+            inputs.pop(".".join(parts[2:]), None)

@@ -1,0 +1,202 @@
+# 三个实例按任务轮询分配；上传、执行和结果下载始终使用同一实例。
+comfyui:
+  base_urls:
+    - "http://10.203.3.52:8000"
+    - "http://10.203.3.52:8001"
+    - "http://10.203.3.52:8002"
+  poll_interval_seconds: 2
+  # 轮询期间 /history 或 /queue 短暂失败时，在此宽限内继续重试而不是立刻判定任务失败。
+  poll_error_grace_seconds: 60
+  # 任务既不在 ComfyUI 队列也不在历史中持续这么久，视为被取消或实例重启并快速失败。
+  missing_prompt_seconds: 30
+  max_wait_seconds: 3600
+  # 按任务类型覆盖最长等待时间；未配置的类型回落到 max_wait_seconds。
+  video_max_wait_seconds: 3600
+  image_max_wait_seconds: 900
+  request_timeout_seconds: 120
+  submission_reconcile_seconds: 30
+  # 恢复任务与提交后对账探测使用的单次请求超时；短于普通请求，避免离线实例拖住对账窗口。
+  reconcile_timeout_seconds: 10
+  preflight_cache_seconds: 300
+  preflight_failure_cache_seconds: 10
+  max_image_bytes: 33554432
+  max_video_bytes: 134217728
+  max_total_asset_bytes: 201326592
+  max_output_bytes: 536870912
+  # 输入图片/视频 HTTP(S) 下载遇到网络错误或 5xx 时的重试次数与线性退避基数（秒）。
+  input_download_retries: 2
+  input_download_retry_backoff_seconds: 0.5
+
+# 非接管请求（登录、额度、文件上传等）原样转发到这里。
+cloud:
+  base_url: "https://design.minimax.cn"
+  timeout_seconds: 120
+
+server:
+  host: "127.0.0.1"
+  port: 8787
+  public_base_url: "http://127.0.0.1:8787"
+  max_request_body_bytes: 268435456
+  # 同时活动的本地任务上限；0 表示不限制。
+  max_active_tasks: 0
+
+storage:
+  output_dir: "generated_files"
+  state_db: "proxy_state.sqlite3"
+  # 启动时清理超过该天数的成功/失败任务及输出文件；0 表示不清理。
+  retention_days: 0
+  # 启用保留清理后，按此间隔在后台重复执行；0 表示只在启动时清理一次。
+  retention_check_interval_seconds: 3600
+  # 是否在启动时删除未被 SQLite 索引的 comfy_file_* 文件；默认关闭，避免误删启用 SQLite 前的历史产物。
+  cleanup_orphan_files: false
+
+# ComfyUI ResolutionSelector 使用的选项，与三个在线实例的实际节点定义一致。
+value_maps:
+  ratio:
+    "1:1": "1:1 (Square)"
+    "4:3": "4:3 (Classic)"
+    "3:4": "3:4 (Portrait)"
+    "3:2": "3:2 (Photo)"
+    "2:3": "2:3 (Portrait)"
+    "16:9": "16:9 (Widescreen)"
+    "9:16": "9:16 (Portrait)"
+    "21:9": "21:9 (Ultrawide)"
+
+workflows:
+  video:
+    # 标准 H3 /generate，根据请求参数自动选择以下模式。
+    default:
+      text_to_video:
+        template: "_ref_官方模板/H3/API/api_video_minimax_h3_t2v.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        bindings:
+          prompt: "140:131.inputs.prompt"
+          seed: "140:129.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "140:133.inputs.value"
+          fps: "140:130.inputs.fps"
+
+      image_to_video:
+        template: "_ref_官方模板/H3/API/api_video_minimax_h3_i2v.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        bindings:
+          prompt: "105:104.inputs.prompt"
+          seed: "105:15.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "105:111.inputs.value"
+          fps: "105:91.inputs.fps"
+          first_frame_image: "114.inputs.image"
+
+      # 1 或 2 张参考图；只有 1 张时自动移除第二个参考图输入链接。
+      reference_to_video:
+        template: "_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        min_reference_images: 1
+        max_reference_images: 2
+        bindings:
+          prompt: "138.inputs.value"
+          seed: "129.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "132.inputs.value"
+          fps: "130.inputs.fps"
+          reference_images:
+            - "137.inputs.image"
+            - "139.inputs.image"
+        optional_inputs:
+          reference_images:
+            - "136.inputs.ref_images.ref_image_0"
+            - "136.inputs.ref_images.ref_image_1"
+
+      # 官方多时间点模板固定使用 4 张关键帧。
+      multiframe_reference:
+        template: "_ref_官方模板/H3/API/api_video_minimax_h3_multiframe_reference.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        min_reference_images: 4
+        max_reference_images: 4
+        bindings:
+          prompt: "138.inputs.value"
+          seed: "129.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "132.inputs.value"
+          fps: "130.inputs.fps"
+          reference_images:
+            - "164.inputs.image"
+            - "157.inputs.image"
+            - "159.inputs.image"
+            - "167.inputs.image"
+
+      control_video:
+        template: "_ref_官方模板/H3/API/api_video_minimax_h3_fun_controlnet_union.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        bindings:
+          prompt: "138.inputs.value"
+          seed: "129.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "132.inputs.value"
+          fps: "130.inputs.fps"
+          reference_video_1: "174.inputs.file"
+
+    # /continuation/generate：代理先从 video_url 提取末帧，再作为首帧输入。
+    continuation:
+      template: "_ref_官方模板/H3/API/api_video_minimax_h3_i2v_continuation.json"
+      fps: 24
+      resolution_megapixels:
+        "768P": 1
+        "2K": 1
+      bindings:
+        prompt: "105:104.inputs.prompt"
+        seed: "105:15.inputs.noise_seed"
+        ratio: "115.inputs.aspect_ratio"
+        megapixels: "115.inputs.megapixels"
+        duration: "105:111.inputs.value"
+        fps: "105:91.inputs.fps"
+        first_frame_image: "114.inputs.image"
+
+  image:
+    # H3 Image 的 /minimax/* 以及此前接管的 openai/qwen/seedream 均使用此默认映射。
+    default:
+      t2i:
+        template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json"
+        resolution_megapixels:
+          "1K": 1
+          "2K": 4
+          "4K": 16
+        bindings:
+          prompt: "23:24.inputs.value"
+          seed: "23:7.inputs.seed"
+          ratio: "14.inputs.aspect_ratio"
+          megapixels: "14.inputs.megapixels"
+
+      edit:
+        template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_edit.json"
+        resolution_megapixels:
+          "1K": 1
+          "2K": 4
+        min_reference_images: 1
+        max_reference_images: 1
+        bindings:
+          prompt: "43.inputs.value"
+          seed: "38.inputs.seed"
+          megapixels: "56.inputs.resize_type.megapixels"
+          reference_images:
+            - "45.inputs.image"

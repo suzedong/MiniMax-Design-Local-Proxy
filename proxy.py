@@ -1,0 +1,922 @@
+from __future__ import annotations
+
+import asyncio
+import collections
+import logging
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+
+from comfy import (
+    ComfyUIClient,
+    ComfyUIError,
+    ComfyUIInstancePool,
+    ComfyUISubmissionUnknown,
+)
+from tasks import TaskStore, request_fingerprint
+from workflows import WorkflowError, WorkflowManager
+
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = Path(os.environ.get("H3_PROXY_CONFIG", BASE_DIR / "config.yaml"))
+manager = WorkflowManager(CONFIG_PATH)
+
+
+def storage_path(name: str, default: str) -> Path:
+    path = Path(manager.config.get("storage", {}).get(name, default))
+    return path if path.is_absolute() else manager.base_dir / path
+
+
+store = TaskStore(
+    storage_path("output_dir", "generated_files"),
+    storage_path("state_db", "proxy_state.sqlite3"),
+)
+comfy_pool = ComfyUIInstancePool(manager.config.get("comfyui", {}))
+reconcile_seconds = float(
+    manager.config.get("comfyui", {}).get("submission_reconcile_seconds", 30)
+)
+# 恢复与对账探测使用较短超时，避免单个离线实例拖住整个对账窗口。
+reconcile_timeout = float(
+    manager.config.get("comfyui", {}).get("reconcile_timeout_seconds", 10)
+)
+recovery_tasks: set[asyncio.Task[None]] = set()
+STARTED_AT = time.time()
+metrics: collections.Counter[str] = collections.Counter()
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("h3-comfy-proxy")
+
+HOP_BY_HOP = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+}
+
+
+class CompatibilityPreflight:
+    def __init__(self) -> None:
+        self.cache_seconds = float(
+            manager.config.get("comfyui", {}).get("preflight_cache_seconds", 300)
+        )
+        self.failure_cache_seconds = float(
+            manager.config.get("comfyui", {}).get(
+                "preflight_failure_cache_seconds", 10
+            )
+        )
+        self._states: dict[str, dict[str, Any]] = {}
+        self._inflight: dict[str, asyncio.Task[None]] = {}
+
+    def tasks(self) -> list[asyncio.Task[None]]:
+        return list(self._inflight.values())
+
+    def start(self, base_url: str) -> asyncio.Task[None]:
+        current = self._inflight.get(base_url)
+        if current and not current.done():
+            return current
+        task = asyncio.create_task(self._check(base_url))
+        self._inflight[base_url] = task
+
+        def remove(done: asyncio.Task[None]) -> None:
+            if self._inflight.get(base_url) is done:
+                self._inflight.pop(base_url, None)
+
+        task.add_done_callback(remove)
+        return task
+
+    async def ensure(self, base_url: str, kind: str, spec: dict[str, Any]) -> None:
+        key = manager.spec_key(kind, spec)
+        state = self._states.get(base_url, {})
+        spec_state = state.get("specs", {}).get(key, {})
+        checked_at = state.get("checked_at")
+        if (
+            state.get("status") != "checking"
+            and spec_state.get("status") == "passed"
+            and isinstance(checked_at, (int, float))
+            and time.time() - checked_at < self.cache_seconds
+        ):
+            return
+
+        # 失败退避只针对整实例预检失败（specs 为空，如 /object_info 不可达）
+        # 或当前模板明确失败；同实例其它模板失败不影响本模板重新确认。
+        if (
+            state.get("status") == "failed"
+            and isinstance(checked_at, (int, float))
+            and time.time() - checked_at < self.failure_cache_seconds
+            and (not state.get("specs") or spec_state.get("status") == "failed")
+        ):
+            error = (
+                spec_state.get("error")
+                or state.get("error")
+                or "所选工作流未完成预检"
+            )
+            raise ComfyUIError(f"ComfyUI 实例兼容性预检失败（{base_url}）：{error}")
+
+        await asyncio.shield(self.start(base_url))
+        state = self._states.get(base_url, {})
+        spec_state = state.get("specs", {}).get(key, {})
+        if spec_state.get("status") == "passed":
+            return
+        error = spec_state.get("error") or state.get("error") or "所选工作流未完成预检"
+        raise ComfyUIError(f"ComfyUI 实例兼容性预检失败（{base_url}）：{error}")
+
+    async def _check(self, base_url: str) -> None:
+        previous = self._states.get(base_url, {})
+        self._states[base_url] = {
+            "status": "checking",
+            "checked_at": previous.get("checked_at"),
+            "error": None,
+            "specs": previous.get("specs", {}),
+        }
+        try:
+            async with ComfyUIClient(_instance_settings(base_url)) as comfy:
+                object_info = await comfy.object_info()
+        except Exception as exc:
+            self._states[base_url] = {
+                "status": "failed",
+                "checked_at": time.time(),
+                "error": str(exc),
+                "specs": {},
+            }
+            logger.warning("ComfyUI %s 兼容性预检失败：%s", base_url, exc)
+            return
+
+        specs: dict[str, dict[str, Any]] = {}
+        try:
+            for kind, name, spec in manager.production_specs():
+                key = manager.spec_key(kind, spec)
+                errors = manager.compatibility_errors(kind, spec, object_info)
+                specs[key] = {
+                    "name": name,
+                    "kind": kind,
+                    "template": str(manager.template_path(spec)),
+                    "status": "failed" if errors else "passed",
+                    "error": "；".join(errors) if errors else None,
+                }
+            failures = [item["error"] for item in specs.values() if item["error"]]
+        except Exception as exc:
+            self._states[base_url] = {
+                "status": "failed",
+                "checked_at": time.time(),
+                "error": f"预检内部错误：{exc}",
+                "specs": {},
+            }
+            logger.exception("ComfyUI %s 预检内部错误", base_url)
+            return
+        self._states[base_url] = {
+            "status": "failed" if failures else "passed",
+            "checked_at": time.time(),
+            "error": "；".join(failures) if failures else None,
+            "specs": specs,
+        }
+        if failures:
+            logger.warning("ComfyUI %s 有 %d 个工作流未通过兼容性预检", base_url, len(failures))
+        else:
+            logger.info("ComfyUI %s 的 %d 个工作流兼容性预检通过", base_url, len(specs))
+
+    def summary(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for base_url in comfy_pool.urls:
+            state = self._states.get(
+                base_url,
+                {"status": "checking", "checked_at": None, "error": None, "specs": {}},
+            )
+            result[base_url] = {
+                "status": state.get("status"),
+                "checked_at": state.get("checked_at"),
+                "error": state.get("error"),
+                "specs": {
+                    key: dict(value) for key, value in state.get("specs", {}).items()
+                },
+            }
+        return result
+
+
+async def _retention_loop(interval: float, retention_days: float) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            tasks_deleted, files_deleted = await asyncio.to_thread(
+                store.purge_expired, time.time() - retention_days * 86400
+            )
+        except Exception:
+            logger.exception("定时清理过期任务失败")
+            continue
+        if tasks_deleted:
+            logger.info(
+                "定时清理超过 %.1f 天保留期的终态任务 %d 个、输出文件 %d 个",
+                retention_days,
+                tasks_deleted,
+                files_deleted,
+            )
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    retention_days = float(
+        manager.config.get("storage", {}).get("retention_days", 0)
+    )
+    stale_parts, orphan_files = store.cleanup_stale_files(
+        remove_orphans=bool(
+            manager.config.get("storage", {}).get("cleanup_orphan_files", False)
+        )
+    )
+    if stale_parts:
+        logger.info("清理输出目录遗留临时文件 %d 个", stale_parts)
+    if orphan_files:
+        if manager.config.get("storage", {}).get("cleanup_orphan_files", False):
+            logger.info("清理输出目录未登记文件 %d 个", orphan_files)
+        else:
+            logger.warning(
+                "发现输出目录中 %d 个未被 SQLite 索引的 comfy_file_* 文件；"
+                "默认未删除，如确认无历史产物可设置 storage.cleanup_orphan_files=true",
+                orphan_files,
+            )
+
+    retention_task: asyncio.Task[None] | None = None
+    if retention_days > 0:
+        tasks_deleted, files_deleted = await asyncio.to_thread(
+            store.purge_expired, time.time() - retention_days * 86400
+        )
+        logger.info(
+            "清理超过 %.1f 天保留期的终态任务 %d 个、输出文件 %d 个",
+            retention_days,
+            tasks_deleted,
+            files_deleted,
+        )
+        interval = float(
+            manager.config.get("storage", {}).get(
+                "retention_check_interval_seconds", 3600
+            )
+        )
+        if interval > 0:
+            retention_task = asyncio.create_task(
+                _retention_loop(interval, retention_days)
+            )
+
+    for task in store.recoverable():
+        if task.status == "pending":
+            error = "代理重启时任务仍处于提交前阶段；未自动重试，请重新生成"
+            store.fail(task.id, error)
+            logger.error("任务 %s：%s", task.id, error)
+            continue
+        recovery = asyncio.create_task(recover_task(task.id))
+        recovery_tasks.add(recovery)
+        recovery.add_done_callback(recovery_tasks.discard)
+
+    for base_url in comfy_pool.urls:
+        preflight.start(base_url)
+
+    timeout = float(manager.config.get("cloud", {}).get("timeout_seconds", 120))
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+        app.state.cloud_client = client
+        try:
+            yield
+        finally:
+            if retention_task is not None:
+                retention_task.cancel()
+            for recovery in list(recovery_tasks):
+                recovery.cancel()
+            for check in preflight.tasks():
+                check.cancel()
+            pending = list(recovery_tasks) + preflight.tasks()
+            if retention_task is not None:
+                pending.append(retention_task)
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+
+
+app = FastAPI(
+    title="MiniMax H3 to ComfyUI Proxy",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
+
+
+def base_resp(code: int = 0, message: str = "success") -> dict[str, Any]:
+    return {"status_code": code, "status_msg": message}
+
+
+class _RequestBodyTooLarge(RuntimeError):
+    pass
+
+
+class RequestBodyLimitMiddleware:
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def _reject(self, scope, receive, send) -> None:
+        metrics["request_rejected"] += 1
+        response = JSONResponse(
+            status_code=413,
+            content={
+                "base_resp": base_resp(
+                    413, f"请求体超过 {self.max_bytes} 字节上限"
+                )
+            },
+            headers={"connection": "close"},
+        )
+        await response(scope, receive, send)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        try:
+            declared = int(headers.get(b"content-length", b""))
+        except ValueError:
+            declared = -1
+        if declared > self.max_bytes:
+            await self._reject(scope, receive, send)
+            return
+
+        received = 0
+        response_started = False
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _RequestBodyTooLarge
+            return message
+
+        async def limited_send(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, limited_send)
+        except _RequestBodyTooLarge:
+            if response_started:
+                raise
+            await self._reject(scope, receive, send)
+
+
+app.add_middleware(
+    RequestBodyLimitMiddleware,
+    max_bytes=int(
+        manager.config.get("server", {}).get("max_request_body_bytes", 268435456)
+    ),
+)
+
+
+async def read_payload(request: Request) -> dict[str, Any]:
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise WorkflowError("生成请求不是有效的 JSON")
+    if not isinstance(payload, dict):
+        raise WorkflowError("生成请求 JSON 必须是对象")
+    return payload
+
+
+async def forward(request: Request, path: str | None = None) -> Response:
+    cloud_base = str(
+        manager.config.get("cloud", {}).get("base_url", "https://design.minimax.cn")
+    ).rstrip("/")
+    route = request.url.path if path is None else "/" + path.lstrip("/")
+    body = await request.body()
+    headers = [
+        (key, value)
+        for key, value in request.headers.raw
+        if key.decode("latin-1").lower()
+        not in HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
+    ]
+    client: httpx.AsyncClient = request.app.state.cloud_client
+    try:
+        upstream_request = client.build_request(
+            request.method,
+            cloud_base + route,
+            params=list(request.query_params.multi_items()),
+            content=body,
+            headers=headers,
+        )
+        upstream = await client.send(upstream_request, stream=True)
+    except httpx.HTTPError as exc:
+        return JSONResponse(
+            status_code=502,
+            content={"base_resp": base_resp(502, f"官方云端请求失败：{exc}")},
+        )
+
+    excluded = HOP_BY_HOP | {"content-length", "content-encoding"}
+    raw_headers = [
+        (key, value)
+        for key, value in upstream.headers.raw
+        if key.decode("latin-1").lower() not in excluded
+    ]
+
+    async def stream_body():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        except httpx.HTTPError:
+            logger.warning("官方云端响应流中断：%s %s", request.method, route)
+            raise
+        finally:
+            await upstream.aclose()
+
+    response = StreamingResponse(stream_body(), status_code=upstream.status_code)
+    response.raw_headers = raw_headers
+    return response
+
+
+def _count_terminal_metric(task_id: str) -> None:
+    """按任务最终状态累计 completed/failed；读取失败不影响任务本身。"""
+    try:
+        record = store.get(task_id)
+    except Exception:
+        logger.exception("读取任务 %s 最终状态用于指标统计失败", task_id)
+        return
+    if record is not None and record.status in {"success", "failed"}:
+        metrics["completed" if record.status == "success" else "failed"] += 1
+
+
+async def _wait_and_complete(
+    task_id: str, kind: str, comfy: ComfyUIClient, prompt_id: str
+) -> None:
+    files = await comfy.wait_for_result(prompt_id, kind, store.output_dir)
+    if not files:
+        raise ComfyUIError(f"ComfyUI 任务 {prompt_id} 没有返回可用的输出文件")
+    store.complete(task_id, files, prompt_id)
+    logger.info("任务 %s 已完成，ComfyUI prompt_id=%s", task_id, prompt_id)
+
+
+async def _find_prompt_id(
+    task_id: str, clients: list[ComfyUIClient], timeout_seconds: float
+) -> tuple[ComfyUIClient, str] | None:
+    deadline = time.monotonic() + timeout_seconds
+    last_error = ""
+    attempt = 0
+    while True:
+        # 每轮都查 /queue；全量 /history 只在首轮和之后每 3 轮查询，减少历史较大时的开销。
+        include_history = attempt % 3 == 0
+        for comfy in clients:
+            try:
+                prompt_id = await comfy.find_prompt_id(
+                    task_id,
+                    include_history=include_history,
+                    timeout=reconcile_timeout,
+                )
+            except ComfyUIError as exc:
+                last_error = str(exc)
+                continue
+            if prompt_id:
+                return comfy, prompt_id
+        attempt += 1
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if last_error:
+                logger.warning("任务 %s 对账最后错误：%s", task_id, last_error)
+            return None
+        await asyncio.sleep(min(clients[0].poll_interval, remaining))
+
+
+async def _reconcile_submission(
+    task_id: str, kind: str, comfy: ComfyUIClient, reason: str
+) -> None:
+    store.mark_unknown(task_id, reason)
+    found = await _find_prompt_id(task_id, [comfy], reconcile_seconds)
+    if not found:
+        error = (
+            f"{reason}；{reconcile_seconds:g} 秒内未找到对应 ComfyUI 任务；"
+            "未自动重试，请确认后重新生成"
+        )
+        store.fail(task_id, error)
+        logger.error("任务 %s：%s", task_id, error)
+        return
+    selected, prompt_id = found
+    store.mark_running(task_id, prompt_id, selected.base_url)
+    logger.info("任务 %s 对账成功，ComfyUI prompt_id=%s", task_id, prompt_id)
+    await _wait_and_complete(task_id, kind, selected, prompt_id)
+
+
+def _instance_settings(base_url: str, kind: str | None = None) -> dict[str, Any]:
+    settings = dict(manager.config.get("comfyui", {}))
+    if kind:
+        override = settings.get(f"{kind}_max_wait_seconds")
+        if isinstance(override, (int, float)):
+            settings["max_wait_seconds"] = float(override)
+    settings["base_url"] = base_url
+    return settings
+
+
+preflight = CompatibilityPreflight()
+
+
+async def _prompt_exists_with_grace(comfy: ComfyUIClient, prompt_id: str) -> bool:
+    """确认 prompt 是否仍存在；网络类错误在宽限期内重试，避免瞬时故障被当成任务丢失。"""
+    grace = float(getattr(comfy, "poll_error_grace", 60))
+    interval = float(getattr(comfy, "poll_interval", 2))
+    deadline = time.monotonic() + grace
+    last_error = ""
+    while True:
+        try:
+            return await comfy.prompt_exists(prompt_id, timeout=reconcile_timeout)
+        except ComfyUIError as exc:
+            last_error = str(exc)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ComfyUIError(
+                    f"恢复任务时连续 {grace:.0f} 秒无法确认 prompt_id={prompt_id} "
+                    f"状态：{last_error}"
+                ) from exc
+            await asyncio.sleep(min(interval, remaining))
+
+
+async def recover_task(task_id: str) -> None:
+    task = store.get(task_id)
+    if not task or task.status not in {"submitting", "running", "unknown"}:
+        return
+    selected_url: str | None = None
+    try:
+        if task.status == "running" and task.provider_task_id:
+            if not task.instance_url:
+                raise ComfyUIError("恢复任务缺少固定 ComfyUI 实例地址")
+            async with ComfyUIClient(
+                _instance_settings(task.instance_url, task.kind)
+            ) as comfy:
+                if not await _prompt_exists_with_grace(comfy, task.provider_task_id):
+                    raise ComfyUIError(
+                        f"重启后未在 ComfyUI {task.instance_url} 的队列或历史中找到 "
+                        f"prompt_id={task.provider_task_id}；未自动重试，请确认后重新生成"
+                    )
+                comfy_pool.acquire(task.instance_url)
+                selected_url = task.instance_url
+                logger.info(
+                    "恢复任务 %s 的结果轮询，prompt_id=%s", task_id, task.provider_task_id
+                )
+                await _wait_and_complete(task_id, task.kind, comfy, task.provider_task_id)
+            return
+
+        reason = task.error or "代理重启时 ComfyUI 提交结果未知"
+        store.mark_unknown(task_id, reason)
+        base_urls = [task.instance_url] if task.instance_url else comfy_pool.urls
+        clients: list[ComfyUIClient] = []
+        try:
+            for base_url in base_urls:
+                if base_url:
+                    clients.append(
+                        ComfyUIClient(_instance_settings(base_url, task.kind))
+                    )
+            if not clients:
+                raise ComfyUIError("恢复任务没有可用于对账的 ComfyUI 实例")
+            found = await _find_prompt_id(task_id, clients, reconcile_seconds)
+            if not found:
+                error = (
+                    f"{reason}；重启后 {reconcile_seconds:g} 秒内对账未命中；"
+                    "未自动重试，请确认后重新生成"
+                )
+                store.fail(task_id, error)
+                logger.error("任务 %s：%s", task_id, error)
+                return
+            selected, prompt_id = found
+            comfy_pool.acquire(selected.base_url)
+            selected_url = selected.base_url
+            store.mark_running(task_id, prompt_id, selected.base_url)
+            logger.info("重启后对账恢复任务 %s，prompt_id=%s", task_id, prompt_id)
+            await _wait_and_complete(task_id, task.kind, selected, prompt_id)
+        finally:
+            if clients:
+                await asyncio.gather(
+                    *(client.__aexit__() for client in clients), return_exceptions=True
+                )
+    except Exception as exc:
+        store.fail(task_id, str(exc))
+        logger.exception("恢复任务 %s 失败", task_id)
+    finally:
+        if selected_url is not None:
+            comfy_pool.release(selected_url)
+        _count_terminal_metric(task_id)
+
+
+async def _select_instance(
+    task_id: str, kind: str, spec: dict[str, Any]
+) -> ComfyUIClient:
+    """按实例活动任务数选择第一个通过预检的实例；切换发生在任何上传和提交之前。"""
+    errors: list[str] = []
+    for settings in comfy_pool.candidates():
+        comfy = ComfyUIClient(_instance_settings(settings["base_url"], kind))
+        try:
+            await preflight.ensure(comfy.base_url, kind, spec)
+        except ComfyUIError as exc:
+            errors.append(str(exc))
+            logger.warning(
+                "ComfyUI %s 预检失败，尝试下一个实例：%s", comfy.base_url, exc
+            )
+            await comfy.aclose()
+            continue
+        except BaseException:
+            await comfy.aclose()
+            raise
+        if errors:
+            metrics["instance_switches"] += 1
+        try:
+            store.set_instance(task_id, comfy.base_url)
+        except BaseException:
+            await comfy.aclose()
+            raise
+        comfy_pool.acquire(comfy.base_url)
+        return comfy
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+
+
+async def process_task(
+    task_id: str,
+    kind: str,
+    provider: str,
+    payload: dict[str, Any],
+    spec: dict[str, Any],
+) -> None:
+    selected: ComfyUIClient | None = None
+    try:
+        comfy = await _select_instance(task_id, kind, spec)
+        selected = comfy
+        try:
+            if provider == "continuation":
+                payload = dict(payload)
+                payload["first_frame_image"] = await comfy.extract_last_frame(
+                    payload.get("video_url")
+                )
+            workflow = await manager.render(
+                spec, payload, comfy.upload_image, comfy.upload_video
+            )
+            store.mark_submitting(task_id)
+            try:
+                prompt_id = await comfy.submit(workflow, task_id)
+            except ComfyUISubmissionUnknown as exc:
+                await _reconcile_submission(task_id, kind, comfy, str(exc))
+                return
+            store.mark_running(task_id, prompt_id, comfy.base_url)
+            logger.info(
+                "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
+                task_id,
+                comfy.base_url,
+                prompt_id,
+            )
+            await _wait_and_complete(task_id, kind, comfy, prompt_id)
+        finally:
+            await comfy.aclose()
+    except Exception as exc:
+        store.fail(task_id, str(exc))
+        logger.exception("任务 %s 失败", task_id)
+    finally:
+        if selected is not None:
+            comfy_pool.release(selected.base_url)
+        _count_terminal_metric(task_id)
+
+
+def schedule_generation(
+    kind: str,
+    provider: str,
+    payload: dict[str, Any],
+    background_tasks: BackgroundTasks,
+):
+    try:
+        spec = manager.spec_for(kind, provider, payload)
+    except WorkflowError as exc:
+        metrics["rejected"] += 1
+        return JSONResponse(
+            status_code=503, content={"base_resp": base_resp(503, str(exc))}
+        )
+    fingerprint = request_fingerprint(kind, provider, payload)
+    max_active = int(manager.config.get("server", {}).get("max_active_tasks", 0))
+    task, created = store.get_or_create(kind, provider, fingerprint, max_active=max_active)
+    if task is None:
+        metrics["rejected"] += 1
+        logger.warning(
+            "拒绝 %s/%s 生成任务：活动任务已达上限 %d", kind, provider, max_active
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "base_resp": base_resp(
+                    503, f"本地任务已达 {max_active} 个上限，请稍后重试"
+                )
+            },
+        )
+    if created:
+        metrics["accepted"] += 1
+        background_tasks.add_task(process_task, task.id, kind, provider, payload, spec)
+        logger.info("接管 %s/%s 生成任务 %s", kind, provider, task.id)
+    else:
+        metrics["reused"] += 1
+        logger.info("复用进行中的 %s/%s 任务 %s", kind, provider, task.id)
+    return {"task_id": task.id, "base_resp": base_resp()}
+
+
+@app.get("/__proxy/tasks")
+async def recent_tasks(limit: int = 10) -> dict[str, Any]:
+    count = max(1, min(int(limit), 50))
+    return {
+        "tasks": [
+            {
+                "task_id": task.id,
+                "kind": task.kind,
+                "provider": task.provider,
+                "status": task.status,
+                "error": task.error,
+                "provider_task_id": task.provider_task_id,
+                "instance_url": task.instance_url,
+                "file_count": len(task.file_ids),
+                "created_at": task.created_at,
+                "updated_at": task.updated_at,
+            }
+            for task in store.recent(count)
+        ],
+        "base_resp": base_resp(),
+    }
+
+
+@app.get("/__proxy/health")
+async def health() -> dict[str, Any]:
+    comfy = manager.config.get("comfyui", {})
+    return {
+        "status": "ok",
+        "pid": os.getpid(),
+        "started_at": STARTED_AT,
+        "comfyui": comfy_pool.urls,
+        "cloud": manager.config.get("cloud", {}).get("base_url"),
+        "tasks": store.count(),
+        "active_tasks": store.active_count(),
+        "limits": {
+            "max_request_body_bytes": int(
+                manager.config.get("server", {}).get(
+                    "max_request_body_bytes", 268435456
+                )
+            ),
+            "max_active_tasks": int(
+                manager.config.get("server", {}).get("max_active_tasks", 0)
+            ),
+            "max_image_bytes": int(comfy.get("max_image_bytes", 33554432)),
+            "max_video_bytes": int(comfy.get("max_video_bytes", 134217728)),
+            "max_total_asset_bytes": int(
+                comfy.get("max_total_asset_bytes", 201326592)
+            ),
+            "max_output_bytes": int(comfy.get("max_output_bytes", 536870912)),
+        },
+        "instances": comfy_pool.active_counts(),
+        "preflight": preflight.summary(),
+        "metrics": dict(metrics),
+    }
+
+
+@app.post("/api/v1/video/minimax-v3/generate")
+async def generate_video(request: Request, background_tasks: BackgroundTasks):
+    try:
+        payload = await read_payload(request)
+    except WorkflowError as exc:
+        return JSONResponse(
+            status_code=400, content={"base_resp": base_resp(400, str(exc))}
+        )
+    return schedule_generation("video", "minimax_v3", payload, background_tasks)
+
+
+@app.post("/api/v1/video/minimax-v3/continuation/generate")
+async def continue_video(request: Request, background_tasks: BackgroundTasks):
+    try:
+        payload = await read_payload(request)
+    except WorkflowError as exc:
+        return JSONResponse(
+            status_code=400, content={"base_resp": base_resp(400, str(exc))}
+        )
+    return schedule_generation("video", "continuation", payload, background_tasks)
+
+
+@app.get("/api/v1/video/minimax-v3/tasks/{task_id}")
+async def query_video_task(task_id: str, request: Request):
+    task = store.get(task_id)
+    if not task or task.kind != "video":
+        return await forward(request)
+    if task.status == "failed":
+        return {"status": "failed", "base_resp": base_resp(500, task.error or "生成失败")}
+    if task.status != "success":
+        return {"status": "pending", "base_resp": base_resp()}
+    if not task.file_ids:
+        message = "任务没有可用的输出文件"
+        return {"status": "failed", "base_resp": base_resp(500, message)}
+    return {
+        "status": "success",
+        "file_id": task.file_ids[0],
+        "provider_task_id": task.provider_task_id,
+        "base_resp": base_resp(),
+    }
+
+
+@app.get("/api/v1/video/minimax/files/{file_id}")
+async def retrieve_video_file(file_id: str, request: Request):
+    stored = store.get_file(file_id)
+    if not stored:
+        return await forward(request)
+    public_base = str(
+        manager.config.get("server", {}).get(
+            "public_base_url", "http://127.0.0.1:8787"
+        )
+    ).rstrip("/")
+    return {
+        "file": {
+            "file_id": file_id,
+            "filename": stored.filename,
+            "download_url": f"{public_base}/__proxy/files/{file_id}",
+        },
+        "base_resp": base_resp(),
+    }
+
+
+@app.post("/api/v2/image/{provider}/generate")
+async def generate_image(provider: str, request: Request, background_tasks: BackgroundTasks):
+    if provider not in {"minimax", "openai", "qwen", "seedream"}:
+        return await forward(request)
+    try:
+        payload = await read_payload(request)
+    except WorkflowError as exc:
+        return JSONResponse(
+            status_code=400, content={"base_resp": base_resp(400, str(exc))}
+        )
+    model = str(payload.get("model", "")).lower().replace("_", "-")
+    if provider == "seedream" and "layer-decompose" in model:
+        logger.info("图层拆分请求透传官方云端，model=%s", model)
+        return await forward(request)
+    return schedule_generation("image", provider, payload, background_tasks)
+
+
+@app.get("/api/v2/image/{provider}/tasks/{task_id}")
+async def query_image_task(provider: str, task_id: str, request: Request):
+    task = store.get(task_id)
+    if not task or task.kind != "image" or task.provider != provider:
+        return await forward(request)
+    public_base = str(
+        manager.config.get("server", {}).get(
+            "public_base_url", "http://127.0.0.1:8787"
+        )
+    ).rstrip("/")
+    if task.status == "failed":
+        message = task.error or "生成失败"
+        return {
+            "status": "failed",
+            "base_resp": base_resp(500, message),
+            "base": {"message": message, "user_message": message},
+        }
+    if task.status != "success":
+        return {"status": "pending", "base_resp": base_resp()}
+    if not task.file_ids:
+        message = "任务没有可用的输出文件"
+        return {
+            "status": "failed",
+            "base_resp": base_resp(500, message),
+            "base": {"message": message, "user_message": message},
+        }
+    urls = [f"{public_base}/__proxy/files/{file_id}" for file_id in task.file_ids]
+    return {
+        "status": "success",
+        "image_urls": urls,
+        "image_url": urls[0],
+        "provider_task_id": task.provider_task_id,
+        "base_resp": base_resp(),
+    }
+
+
+@app.get("/__proxy/files/{file_id}")
+async def serve_generated_file(file_id: str):
+    stored = store.get_file(file_id)
+    if not stored or not stored.path.is_file():
+        return JSONResponse(status_code=404, content={"detail": "文件不存在或记录不可用"})
+    return FileResponse(stored.path, media_type=stored.media_type)
+
+
+@app.api_route(
+    "/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+    include_in_schema=False,
+)
+async def passthrough(path: str, request: Request):
+    return await forward(request, path)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    server = manager.config.get("server", {})
+    uvicorn.run(
+        "proxy:app",
+        host=str(server.get("host", "127.0.0.1")),
+        port=int(server.get("port", 8787)),
+        reload=False,
+    )
