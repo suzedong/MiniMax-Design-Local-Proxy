@@ -1,6 +1,6 @@
-/.screenshots
-/.trae
-/.trae-html-share-packages
-/.venv
-/generated_files
-/__pycache__
+.screenshots
+.trae
+.trae-html-share-packages
+.venv
+generated_files
+__pycache__
