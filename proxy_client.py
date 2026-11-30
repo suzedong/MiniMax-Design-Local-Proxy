@@ -684,7 +684,11 @@ class ProxyWorker:
                     self.offsets[path] = stream.tell()
                 if not data:
                     continue
-                text = data.decode("utf-8", errors="replace")
+                complete_end = data.rfind(b"\n") + 1
+                self.offsets[path] -= len(data) - complete_end
+                if not complete_end:
+                    continue
+                text = data[:complete_end].decode("utf-8", errors="replace")
                 lines = (self._format_proxy_log(path, label, line) for line in text.splitlines())
                 output = "".join(line for line in lines if line is not None)
                 if output:

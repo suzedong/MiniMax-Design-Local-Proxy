@@ -1443,6 +1443,35 @@ class ConsoleStateTests(TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(worker.offsets[stdout], stdout.stat().st_size)
 
+    def test_log_read_waits_for_complete_utf8_line(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-console-log-test-") as temp:
+            root = Path(temp)
+            stdout = root / "stdout.log"
+            stderr = root / "stderr.log"
+            worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+            worker.offsets = {stdout: 0, stderr: 0}
+            worker.tracebacks = {stdout: False, stderr: False}
+            with (
+                patch.object(proxy_client, "STDOUT_LOG", stdout),
+                patch.object(proxy_client, "STDERR_LOG", stderr),
+            ):
+                message = "WARNING 发现输出目录中 33 个未被 SQLite 索引的文件\n"
+                encoded = message.encode("utf-8")
+                split_at = encoded.index("发".encode("utf-8")) + 1
+                stdout.write_bytes(encoded[:split_at])
+                first, errors = worker._read_proxy_logs()
+                self.assertEqual(first, "")
+                self.assertEqual(errors, [])
+                self.assertEqual(worker.offsets[stdout], 0)
+
+                with stdout.open("ab") as stream:
+                    stream.write(encoded[split_at:])
+                second, errors = worker._read_proxy_logs()
+                self.assertIn(message.strip(), second)
+                self.assertNotIn("�", second)
+                self.assertEqual(errors, [])
+                self.assertEqual(worker.offsets[stdout], stdout.stat().st_size)
+
     def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
         self.assertIsNone(proxy_client.ProxyClient._metric_counts(None))
         self.assertIsNone(proxy_client.ProxyClient._metric_counts([]))
