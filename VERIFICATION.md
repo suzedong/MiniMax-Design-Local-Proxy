@@ -3,6 +3,7 @@
 > **适用范围**：当前目录中的 FastAPI 本地代理程序。
 > **核对日期**：2026-12-01。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
+> **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
 ## 已核验
 
@@ -133,59 +134,22 @@
 - 代理文件 `generated_files/comfy_file_680d26f358ce416b912d5b6a844cb57b.mp3` 与 Design 保存文件 `C:\Users\SZD\Movies\Hub\Projects\未命名项目\store\ver_97d03a725817.mp3` 均为 1,829,067 字节，SHA-256 均为 `76f100851855e2e3850c968c86538a8447632d7552256237f7dba6a0431ff410`，Design 的 `MediaPrepare` 记录为 MP3 直通。
 - 最终复核：代理保持运行且活动任务为 0，SQLite `PRAGMA integrity_check` 为 `ok`、WAL 为 `wal`，`generated_files/` 无 `.part` 残留；MiniMax Design 保留在当前项目，音乐处于暂停状态。
 
-### 2026-12-01 局域网 ComfyUI 官方模板包快照
+### 2026-12-01 本地回归、生产请求体与真实输出故障补验
 
-- 对 `10.203.3.52:8000/8001/8002` 执行只读查询：通过 `/system_stats` 核对版本，通过 `/templates/index.json` 读取官方模板包索引，并在 `8000` 核对 `/api/workflow_templates` 与 `/workflow_templates`。未提交 `/prompt`，未消耗 GPU。
-- 三个实例均为 ComfyUI `0.45.3`，官方模板包 `comfyui-workflow-templates` 均为 `0.11.107`。三份索引均包含 12 个顶层分类、678 个模板且模板名称均唯一；按 UTF-8 文本计算的 SHA-256 均为 `b1fc46781bcac88fa02f0f8245c9bf020696d4fdcf67f63ca6419193cac36c19`。这是三实例共享的同一套 678 项索引，不应累计为 2034 项。
-- 官方索引分类及主要模型/用途如下；完整明细可在同版本实例的 `/templates/index.json` 重新读取：
+- 执行 `.venv/bin/python -m unittest discover -s tests -v`，131 项测试全部通过。只读查询确认 `10.203.3.52:8000/8001/8002` 均为 ComfyUI `0.45.3`，`queue_running` 和 `queue_pending` 均为空；检查开始时本机 8787 代理未运行。上述检查没有提交云端任务或 ComfyUI `/prompt`。
+- 使用临时配置、临时 SQLite、独立监听端口和隔离输出目录启动真实 FastAPI/uvicorn，保持生产 `server.max_request_body_bytes=268435456`，云端和 ComfyUI 地址均改为不可用的 `127.0.0.1:9`。通过真实 TCP/HTTP 发送不带 `Content-Length` 的 chunked POST，实际发送 257 MiB（269,484,032 字节）后收到 HTTP 413，响应为 `{"base_resp":{"status_code":413,"status_msg":"请求体超过 268435456 字节上限"}}`。该项验证的是生产请求体字节上限，不涉及真实资产下载，也没有访问云端或提交 GPU 任务。
+- 复用 `10.203.3.52:8002` 已有输出 `minimax_h3_image_t2i_00029_.png`，只读真实 `/view`，文件为 1,721,766 字节，SHA-256 为 `a4c317460349aa6f96d8526dc1d2803463a3487971c7f3eb49f17a240c58ffe3`。在本机转发层依次注入 HTTP 503、声明完整长度但只发送一半内容的 HTTP 200、完整 HTTP 200；`ComfyUIClient._download_output()` 共请求 3 次，最终文件大小和 SHA-256 与真实输出完全一致，失败尝试未遗留陈旧 `.part`。成功下载自身使用的临时 `.part` 属于当前正常实现，由上层后续重命名，不计为失败残留。本次未提交新生成，故障由本机注入，不代表 ComfyUI 服务自身产生了 503 或断流。
 
-| 分类 | 数量 | 主要模型或用途示例 |
-| --- | ---: | --- |
-| 基础 / 图像 | 222 | FLUX、Qwen-Image、FLUX.2 Klein、Grok、Recraft、HiDream |
-| 基础 / 图像工具 | 48 | Topaz、BRIA、Magnific、SeedVR2、Marigold |
-| 基础 / 视频 | 211 | Wan、MiniMax H3、Seedance、LTX、Vidu |
-| 基础 / 视频工具 | 37 | 重构图、镜头控制、口型同步、角色替换、视频增强 |
-| 基础 / 音频 | 43 | ACE-Step、ElevenLabs、Fish Audio、Stable Audio、MiniMax Music 3 |
-| 基础 / 3D 模型 | 50 | Hunyuan3D、Meshy、Tripo、Rodin |
-| 基础 / 矢量图 | 9 | Quiver、Recraft、Ideogram |
-| 基础 / LLM | 22 | Claude、ChatGPT、Gemini、Qwen |
-| 基础 / 节点基础 | 5 | 基础节点和入门流程 |
-| 应用 / 产品与广告 | 11 | 商品图、产品视频、广告素材 |
-| 应用 / 角色与时尚 | 12 | 角色一致性、换装、时尚编辑 |
-| 应用 / 品牌与设计 | 8 | 品牌视觉、海报及设计素材 |
+## 调研与对照
 
-- MiniMax 相关条目覆盖 H3 文生视频、图生视频、参考图生视频、多关键帧、续片、Fun ControlNet Union，H3 Max/Turbo API、FastH3、Pika H3 等视频变体，H3/H3 Image 文生图与图像编辑，以及 MiniMax Music 3 文生音乐。[当前生产配置](README.md#31-实际模板)使用的 6 个视频、2 个 H3 Image 和 1 个 Music3 模板名称均出现在该索引中。
-- `8000` 的 `/api/workflow_templates` 与 `/workflow_templates` 均只返回 `comfyui-kjnodes` 下的 `leapfusion_hunyuuanvideo_i2v_native_testing`；它属于自定义节点示例，不计入上述官方模板包的 678 项。
-- 本记录是带日期的在线索引快照，不替代[本地官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)中的 20 份参考件清单。模板被索引收录不等于对应模型、自定义节点或权重已经安装；本次未逐一下载和核验 678 份工作流，也不构成这些模板的真实生成验收。
-
-### 2026-12-01 MiniMax Design 模型服务计费调研
-
-- 调研范围为 MiniMax Design 国内版客户端、MiniMax 开放平台 API 与本地 ComfyUI 三套独立计费体系；资料是带日期的快照，后续应以提交任务时的官方规则和实际计费结果为准。本轮只读调研，未提交模型任务、未修改官方参考件或代理行为。
-- Design 官方[积分规则](https://design.minimax.cn/media-plan/protocol/points-rules)将视频、图片、TTS、音乐、Agent/LLM 和部分 AI 工具列为积分服务；积分类型包括充值积分、订阅会员权益积分、运营活动赠送积分和兑换码积分。存在免费积分不等于模型永久免费，失败、审核拦截、提交失败或超时的退积分规则以官方条款为准。
-- 国内版[订阅页](https://design.minimax.cn/media-plan/subscribe)当时列出 Starter、Plus、Pro 月付价格分别为 ¥65、¥499、¥1,399，每月积分分别为 10,000、87,000、270,000；新用户免费积分自到账起 3 天有效，会员积分 31 天，充值积分 1 年。Music 3.0 套餐预计数量分别为 500、4,350、13,500 首，折算均约 20 积分/首；这只是订阅页套餐参考值，不是所有参数和任务下的固定单价。
-- 本机官方应用 `GET /api/v1/billing/promotion` 与 `GET /api/v1/models/config` 均返回 HTTP 200。普通 H3 Image 的活动字段为 `priority_free_count`，表示优先使用免费次数；H3 Image Highspeed 的 `ruleDesc` 明确为“当前模型不参与免费次数活动”。因此只能记录普通 H3 Image 当时存在限次免费活动，不能扩展成 H3 Image 全部模式或其他模型永久免费；免费次数余额、适用账户、活动期限和结束后的积分单价均未取得。
-- promotion 中各套餐存在 `grantsAmount=3000`，但 `ruleDesc=""`，不能仅凭该字段断言所有新注册用户无条件获得 3000 积分。公开计费表另显示“年卡活动：购买年卡，未来1年年卡有效期内H3系列+Wan3.0+图片模型消耗永久降低20%”；这是年卡有效期内的折扣，不是免费。
-- 当时 models/config 列出的模型如下；除上述普通 H3 Image 限次活动外，没有取得这些模型永久免费的官方依据，逐项积分单价仍未确认：
-
-| 类别 | 模型 |
-| --- | --- |
-| 文本 | MiniMax-M3、K3 |
-| 图片 | Seedream-5.5、Seedream-5.0、Nano-Banana-Pro、Nano-Banana-2、Nano-Banana |
-| 视频 | MiniMax-H3、MiniMax-H3-Max、Vidu-Q3、Kling-3.0、Wan-3.0、Sora-2、Grok-Imagine、Veo-3.1、Seedance-2.0 |
-| 音频 | Speech-2.8-HD、Speech-2.8-Turbo、Music-3.0、MiniMax-Voice-Clone |
-
-- 官方订阅页链接的[线上模型参数选项与计费明细](https://vrfi1sk8a0.feishu.cn/wiki/NSOPwofCnikYPqkSqUzcsbW1nGe?sheet=1c8YYE)可识别 `【视频】模型计费`、`【图片】模型计费`、`【音频】模型计费`、`【文本】模型计费` 四个子表，但匿名访问均提示“暂无当前工作表查看权限”，未读到完整单元格。未初始化 Lark 账户授权，也未修改表格；因此未把表格外壳或订阅页预计数量写成完整逐模型价格。
-- `GET /api/v1/billing/pricing` 返回 HTTP 500，错误为 `missing user_id` / `user_id must be a positive integer`。未猜测或盗用用户 ID，登录账户对应的完整价格响应、实际扣分及免费次数余额均未验证。
-- [开放平台按量价格](https://platform.minimaxi.com/docs/guides/pricing-paygo)当时列出 H3 768P ¥0.50/秒、2K ¥0.80/秒，H3-Max 480P ¥0.33/秒、768P ¥0.50/秒；H3 输入音频免费，5 张以内输入图片免费，超出部分 ¥0.20/张，输入视频按时长和生成分辨率收费。这些价格仅属于开放平台 API，不能套用到 Design 客户端积分。
-- 开放平台音乐部分明确：自 2026-08-20 起，付费音乐/歌词 API 不再面向新用户，Music-3.0-free、Music-2.6-free、music-cover-free 已停止；表中 Music-3.0 ¥1/首和歌词 ¥0.05 为已下线项目。这不代表 Design 客户端 Music-3.0 免费或下线。
-- [H3 官方页面](https://design.minimaxi.com/h3)将开放权重免费与托管 API 按量收费分开；本地运行仍承担自有硬件和电力成本。本地代理接管与官方计费是正交维度：当前真实 Design 端到端范围以[未验证](#未验证)中的边界为准，本轮没有进行账户积分前后对照，不能声称本地接管后 Design 客户端完全零扣分；未接管工具仍走官方云端并遵循其规则。
+MiniMax Design 模型服务计费、模型目录截图、ComfyUI 官方模板包快照，以及四类能力与代理的对照关系统一维护在 [MiniMax Design 与 ComfyUI 能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。本文只保留真实核验证据和未验证项，不重复调研明细。
 
 ## 未验证
 
 - `start_console.ps1` 的无 Tk 环境自动安装仍未验证。
 - macOS 真机目前覆盖 MiniMax Design 4.0.18.174 的当前版本补丁启动、重复启动拒绝、H3 Image T2I、macOS 控制台“启动 MiniMax Design”按钮、正常退出与恢复验签；未验证客户端升级后重新补丁、其他版本及 macOS H3 视频端到端。
-- 真实 ComfyUI `/view` 连接中断、流中途失败、5xx 及重定向故障注入未执行。
-- 生产 256 MiB 请求体上限及真实超限大文件/资产仍未传输验证；缩小的隔离限额不能替代生产规模验收。
+- 真实 ComfyUI 输出的 503、连接中途断开、重试后内容一致性和失败 `.part` 清理已补验；输出重定向故障注入仍未执行。
+- 生产 256 MiB 请求体上限已通过隔离真实 HTTP 的 257 MiB chunked 请求验证；真实超限大文件上传、192 MiB 累计资产及 512 MiB 输出边界仍未传输验证。
 - 并发方面只验证了 3 个 T2I 任务同时提交并分别落到三个实例各 1 条；未做更高并发、同实例排队、显存峰值或长时间压力测试。新增云端并发与日志限制使用模拟云端、临时文件和组件测试，未对真实云端执行并发、断连及慢响应压测，也未长时间运行 GUI 验证内存、句柄和磁盘增长；原始代理 stdout/stderr 文件仍无运行期轮转。
 - 本轮新增的 App 管理权限诊断、启动预算耗尽/清理和 35 秒外层超时输出保留仅由模拟测试覆盖；未在真实权限拒绝或真实启动挂起场景复验。Windows `launch_source` 已按上条实机补验，macOS `launch_source` 状态仍未单独复验，既有真机授权启动记录不代表这些新增分支已验收。
 - 真实 CDN、签名 URL 的输入重定向及真实 ComfyUI 输出重定向故障注入仍未验证。
@@ -196,7 +160,7 @@
 - 真实 MiniMax Design 客户端端到端目前覆盖 H3 Image T2I、H3 T2V 及 Music-3.0 器乐音乐生成；其他图片工具分类属于静态调研，尚未逐一提交真实工具任务，也未验证所有兼容 provider 的客户端入口。
 - Music-3.0 当前只验证器乐生成；带歌词人声的真实器乐/人声生成、其他音乐模型、音乐封面/续写、`reference_audios` 真实上传以及 `/api/v1/audio/lyrics/generate` 的真实云端链路仍未验证，其模拟接管/透传边界不能替代真实验收。
 - 视频 `768P` 与 `2K` 别名均已在真实视频任务中按 history 的 1 MP 和实际输出核验（两者当前都映射 1 MP）；未采集显存峰值或进行并发压测。
-- `asset://` 引用和 H3 参考音频尚未支持。
+- `asset://` 引用和 H3 参考音频尚未支持；R2V 参考音频的 Design 静态来源与后续本地消费链路见[专项调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-01-h3-r2v-参考音频来源与代理消费链路调研)。真实含音频 R2V 请求、ComfyUI 音频上传及声音/画面联合生成仍未验证。
 - H3 enhancement 及其他未接管能力仍走官方云端；Music-3.0 仅接管第 2.2 节允许的普通器乐/带歌词人声请求，其他音频能力仍透传云端。
 
 因此，当前状态是“当前生产配置中的 H3 T2V、I2V、R2V 单/双图、四图多帧、控制视频、续片、H3 Image T2I/Edit 及 Music-3.0 器乐音乐生成均已完成真实生成验收，T2I 的 1K/2K/4K 和 Image Edit 的 1K/2K 已核验真实输出尺寸；真实 MiniMax Design 客户端端到端覆盖 H3 Image T2I、H3 T2V 和 Music-3.0”。这不代表所有客户端工具、provider 入口、音乐人声或封面/续写、并发场景或未接管云端能力均已真机验收。

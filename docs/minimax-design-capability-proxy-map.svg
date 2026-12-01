@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1540" viewBox="0 0 1800 1540" role="img" aria-labelledby="svgTitle svgDesc">
+  <title id="svgTitle">MiniMax Design 四类模型能力与本地代理关系图</title>
+  <desc id="svgDesc">文本通过 Ark 原生第三方接入；图片、视频和音乐部分请求通过本地 FastAPI 接管到 ComfyUI；未接管能力继续走 MiniMax Design 官方云端，并列出可用于补齐的代表性 ComfyUI 官方模板。</desc>
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="7" flood-color="#17233c" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrowNavy" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#334563"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#16866b"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#3478d4"/>
+    </marker>
+    <marker id="arrowGray" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#8792a6"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #17233c; }
+      .title { font-size: 34px; font-weight: 700; letter-spacing: 0.5px; }
+      .subtitle { font-size: 16px; fill: #637088; }
+      .section { font-size: 15px; font-weight: 700; fill: #637088; letter-spacing: 1px; }
+      .box-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 26px; font-weight: 700; }
+      .body { font-size: 17px; fill: #334563; }
+      .small { font-size: 14px; fill: #637088; }
+      .tiny { font-size: 13px; fill: #6f7b90; }
+      .green-text { fill: #117258; }
+      .blue-text { fill: #2868ba; }
+      .amber-text { fill: #9a5b09; }
+      .muted-text { fill: #637088; }
+      .label { font-size: 14px; font-weight: 600; }
+      .flow { fill: none; stroke: #334563; stroke-width: 2.5; marker-end: url(#arrowNavy); }
+      .flow-green { fill: none; stroke: #16866b; stroke-width: 2.8; marker-end: url(#arrowGreen); }
+      .flow-blue { fill: none; stroke: #3478d4; stroke-width: 2.8; marker-end: url(#arrowBlue); }
+      .flow-gray { fill: none; stroke: #8792a6; stroke-width: 2.4; stroke-dasharray: 8 7; marker-end: url(#arrowGray); }
+      .card { fill: #ffffff; stroke: #dfe5ee; stroke-width: 1.4; filter: url(#shadow); }
+    </style>
+  </defs>
+
+  <rect width="1800" height="1540" fill="#f5f7fb"/>
+  <path d="M0 0 H1800 V8 H0 Z" fill="#243b64"/>
+
+  <text x="64" y="66" class="title">MiniMax Design 能力 × 本地代理关系</text>
+  <text x="64" y="103" class="subtitle">四类模型服务按“业务能力”归并；一种业务保留一个代表实现，不逐一复制同类模型</text>
+
+  <g transform="translate(1110,48)">
+    <rect x="0" y="0" width="16" height="16" rx="4" fill="#3478d4"/>
+    <text x="25" y="14" class="small">Ark 直连</text>
+    <rect x="135" y="0" width="16" height="16" rx="4" fill="#20a37f"/>
+    <text x="160" y="14" class="small">本地已接管</text>
+    <rect x="305" y="0" width="16" height="16" rx="4" fill="#e9a23b"/>
+    <text x="330" y="14" class="small">模板可补齐</text>
+    <rect x="480" y="0" width="16" height="16" rx="4" fill="#a4adbb"/>
+    <text x="505" y="14" class="small">云端 / 无需处理</text>
+  </g>
+
+  <text x="64" y="140" class="section">01  实际请求流向</text>
+
+  <rect x="64" y="160" width="300" height="140" rx="18" class="card"/>
+  <rect x="64" y="160" width="7" height="140" rx="3.5" fill="#243b64"/>
+  <text x="92" y="202" class="box-title">MiniMax Design</text>
+  <text x="92" y="234" class="body">4.0.18 · 内部网关</text>
+  <text x="92" y="265" class="small">文本 / 图片 / 视频 / 音频</text>
+
+  <rect x="560" y="145" width="300" height="80" rx="16" fill="#edf5ff" stroke="#86b6ed" stroke-width="1.6"/>
+  <text x="590" y="179" class="box-title blue-text">Ark</text>
+  <text x="590" y="207" class="body">文本 LLM · 已接入</text>
+
+  <rect x="520" y="265" width="380" height="140" rx="18" class="card"/>
+  <rect x="520" y="265" width="7" height="140" rx="3.5" fill="#334563"/>
+  <text x="550" y="305" class="box-title">本地 FastAPI 代理</text>
+  <text x="550" y="337" class="body">127.0.0.1:8787</text>
+  <text x="550" y="368" class="small">命中路由 → 本地；否则 → 云端</text>
+
+  <rect x="1050" y="145" width="330" height="110" rx="16" fill="#f0f2f6" stroke="#c6ceda" stroke-width="1.5"/>
+  <text x="1080" y="184" class="box-title muted-text">MiniMax Design 云端</text>
+  <text x="1080" y="216" class="body muted-text">未接管 / 不支持请求</text>
+  <text x="1080" y="240" class="small">保持原认证、响应与轮询语义</text>
+
+  <rect x="1050" y="300" width="330" height="110" rx="16" fill="#edf9f4" stroke="#77c5aa" stroke-width="1.6"/>
+  <text x="1080" y="339" class="box-title green-text">ComfyUI 三实例</text>
+  <text x="1080" y="371" class="body">8000 / 8001 / 8002</text>
+  <text x="1080" y="396" class="small">官方工作流 · 轮询选择实例</text>
+
+  <rect x="1490" y="300" width="246" height="110" rx="16" fill="#edf9f4" stroke="#77c5aa" stroke-width="1.6"/>
+  <text x="1518" y="339" class="box-title green-text">本地产物</text>
+  <text x="1518" y="371" class="body">generated_files</text>
+  <text x="1518" y="396" class="small">本地 URL / 下载</text>
+
+  <path d="M364 195 H460 V185 H560" class="flow-blue"/>
+  <text x="405" y="174" class="small blue-text">文本原生接入</text>
+  <path d="M364 245 H450 V335 H520" class="flow"/>
+  <text x="394" y="294" class="small">媒体请求</text>
+  <path d="M900 300 H980 V200 H1050" class="flow-gray"/>
+  <text x="927" y="273" class="small muted-text">透传</text>
+  <path d="M900 355 H1050" class="flow-green"/>
+  <text x="932" y="340" class="small green-text">本地执行</text>
+  <path d="M1380 355 H1490" class="flow-green"/>
+  <path d="M1613 410 V447 H214 V300" class="flow-green"/>
+  <rect x="756" y="428" width="310" height="30" rx="15" fill="#edf9f4"/>
+  <text x="911" y="449" text-anchor="middle" class="small green-text">本地产物 URL 返回 Design</text>
+
+  <text x="64" y="493" class="section">02  能力覆盖与最小补齐方案</text>
+  <text x="94" y="516" class="small">Design 能力</text>
+  <text x="404" y="516" class="small">当前路径与实现状态</text>
+  <text x="1200" y="516" class="small">ComfyUI 官方模板 / 推荐路径</text>
+
+  <!-- 文本 -->
+  <rect x="64" y="532" width="270" height="130" rx="17" fill="#edf5ff" stroke="#b8d3f3"/>
+  <text x="90" y="574" class="row-title blue-text">文本</text>
+  <text x="90" y="607" class="body">Agent / LLM</text>
+  <text x="90" y="636" class="small">MiniMax-M3、Kimi-K3 等</text>
+
+  <rect x="374" y="532" width="750" height="130" rx="17" fill="#edf5ff" stroke="#86b6ed" stroke-width="1.5"/>
+  <rect x="398" y="551" width="112" height="26" rx="13" fill="#3478d4"/>
+  <text x="454" y="570" text-anchor="middle" class="label" fill="#ffffff" style="fill:#ffffff">已接入 Ark</text>
+  <text x="398" y="608" class="box-title blue-text">Design 原生第三方能力 → Ark</text>
+  <text x="398" y="639" class="body">不经过本地 FastAPI / ComfyUI；覆盖 Agent、文案和提示词任务</text>
+
+  <rect x="1170" y="532" width="566" height="130" rx="17" fill="#f0f2f6" stroke="#c6ceda"/>
+  <text x="1198" y="574" class="box-title muted-text">无需新增 ComfyUI 模型</text>
+  <text x="1198" y="607" class="body">Qwen3.5 等 LLM 模板仅作备选</text>
+  <text x="1198" y="636" class="small">保留 Ark 这条更短、更直接的链路</text>
+
+  <path d="M334 597 H374" class="flow-blue"/>
+  <path d="M1124 597 H1170" class="flow-gray"/>
+
+  <!-- 图片 -->
+  <rect x="64" y="687" width="270" height="300" rx="17" fill="#fff8e9" stroke="#ead4a7"/>
+  <text x="90" y="731" class="row-title amber-text">图片</text>
+  <text x="90" y="766" class="body">文生图 / 图片编辑</text>
+  <text x="90" y="797" class="body">AI 图片工具 / Vibe DAG</text>
+  <text x="90" y="835" class="small">Seedream、Nano-Banana</text>
+  <text x="90" y="862" class="small">Qwen、H3 Image 等</text>
+  <text x="90" y="907" class="small">另有裁剪、旋转、抠图等</text>
+  <text x="90" y="934" class="small">Design 本地画布操作</text>
+
+  <rect x="374" y="687" width="750" height="300" rx="17" class="card"/>
+  <path d="M374 704 Q374 687 391 687 H1107 Q1124 687 1124 704 V808 H374 Z" fill="#edf9f4"/>
+  <rect x="398" y="706" width="130" height="26" rx="13" fill="#20a37f"/>
+  <text x="463" y="725" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
+  <text x="398" y="763" class="box-title green-text">H3 Image T2I / Image Edit</text>
+  <text x="398" y="793" class="body">文生图、重绘、擦除、单图编辑；4 个 provider 路由复用 2 个工作流</text>
+  <text x="398" y="842" class="box-title muted-text">其余专用工具仍走官方云端</text>
+  <text x="398" y="877" class="body">图层拆分 / 全景 / 高清 / 扩图 / 去背景</text>
+  <text x="398" y="908" class="body">多角度 / 重打光 / 多宫格等 Vibe DAG</text>
+  <text x="398" y="946" class="small">本地裁剪、旋转等操作无需代理；图层拆分虽透传，但尚未真实云端验收</text>
+  <text x="398" y="970" class="tiny">Image Edit 当前仅支持恰好 1 张参考图，不能直接承载原图 + 参考图的双图输入</text>
+
+  <rect x="1170" y="687" width="566" height="300" rx="17" fill="#fff8e9" stroke="#e9bd72" stroke-width="1.5"/>
+  <text x="1198" y="728" class="box-title amber-text">按缺口各选一个代表模板</text>
+  <text x="1198" y="765" class="body">图层 → Qwen-Image-Layered</text>
+  <text x="1198" y="798" class="body">全景 → Qwen Image 2512 · 360 Panorama</text>
+  <text x="1198" y="831" class="body">高清 → SeedVR2 3B Int8</text>
+  <text x="1198" y="864" class="body">扩图 → Flux.1 Outpaint</text>
+  <text x="1198" y="897" class="body">去背景 → BiRefNet</text>
+  <text x="1198" y="930" class="body">多角度 / 重打光 → Qwen-Image-Edit</text>
+  <text x="1198" y="965" class="small amber-text">模板存在 ≠ 已安装、已接入或已验收</text>
+
+  <path d="M334 837 H374" class="flow"/>
+  <path d="M1124 837 H1170" class="flow-gray"/>
+
+  <!-- 视频 -->
+  <rect x="64" y="1012" width="270" height="170" rx="17" fill="#edf9f4" stroke="#adddca"/>
+  <text x="90" y="1055" class="row-title green-text">视频</text>
+  <text x="90" y="1090" class="body">文生 / 图生 / 参考生视频</text>
+  <text x="90" y="1121" class="body">多帧 / 控制 / 续片</text>
+  <text x="90" y="1154" class="small">H3 为主，其余同类模型不展开</text>
+
+  <rect x="374" y="1012" width="750" height="170" rx="17" fill="#edf9f4" stroke="#77c5aa" stroke-width="1.5"/>
+  <rect x="398" y="1031" width="130" height="26" rx="13" fill="#20a37f"/>
+  <text x="463" y="1050" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
+  <text x="398" y="1087" class="box-title green-text">6 类 H3 工作流均有真实生成记录</text>
+  <text x="398" y="1120" class="body">T2V / I2V / R2V / 多帧参考 / 控制视频 / 续片</text>
+  <text x="398" y="1153" class="small">MiniMax Design 客户端端到端已验证 H3 T2V；其余模式为 ComfyUI 真实生成验收</text>
+
+  <rect x="1170" y="1012" width="566" height="170" rx="17" fill="#f0f2f6" stroke="#c6ceda"/>
+  <text x="1198" y="1055" class="box-title muted-text">同类模型不逐一接入</text>
+  <text x="1198" y="1090" class="body">H3 已覆盖视频主业务</text>
+  <text x="1198" y="1121" class="body">其他模型继续官方云端，按需再替换</text>
+  <text x="1198" y="1153" class="small">避免多套视频模型的重复部署与维护</text>
+
+  <path d="M334 1097 H374" class="flow-green"/>
+  <path d="M1124 1097 H1170" class="flow-gray"/>
+
+  <!-- 音频 -->
+  <rect x="64" y="1207" width="270" height="220" rx="17" fill="#fff8e9" stroke="#ead4a7"/>
+  <text x="90" y="1251" class="row-title amber-text">音频</text>
+  <text x="90" y="1286" class="body">音乐 / TTS / 声音克隆</text>
+  <text x="90" y="1317" class="body">歌词 / 封面 / 续写</text>
+  <text x="90" y="1355" class="small">Music-3.0</text>
+  <text x="90" y="1382" class="small">Speech-2.8 HD / Turbo</text>
+  <text x="90" y="1409" class="small">Voice Clone 等</text>
+
+  <rect x="374" y="1207" width="750" height="220" rx="17" class="card"/>
+  <path d="M374 1224 Q374 1207 391 1207 H1107 Q1124 1207 1124 1224 V1319 H374 Z" fill="#edf9f4"/>
+  <rect x="398" y="1226" width="130" height="26" rx="13" fill="#20a37f"/>
+  <text x="463" y="1245" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
+  <text x="398" y="1282" class="box-title green-text">Music-3.0 普通音乐生成</text>
+  <text x="398" y="1311" class="small">器乐已端到端验收；带歌词人声共用模板，但尚未端到端验收</text>
+  <text x="398" y="1352" class="box-title muted-text">其余音频能力仍走官方云端</text>
+  <text x="398" y="1385" class="body">TTS / 声音克隆 / 歌词 / 音乐封面与续写</text>
+  <text x="398" y="1413" class="small">参考音频输入当前未接入本地 Music3</text>
+
+  <rect x="1170" y="1207" width="566" height="220" rx="17" fill="#fff8e9" stroke="#e9bd72" stroke-width="1.5"/>
+  <text x="1198" y="1248" class="box-title amber-text">最小补齐建议</text>
+  <text x="1198" y="1284" class="body">TTS → Fish Audio: Text to Speech</text>
+  <text x="1198" y="1317" class="body">克隆 → Fish Audio: Voice Clone to Speech</text>
+  <text x="1198" y="1350" class="body">歌词 → 优先复用 Ark，无需 ComfyUI</text>
+  <text x="1198" y="1383" class="body">音乐封面 → YuE2: Music Cover（可选）</text>
+  <text x="1198" y="1413" class="small amber-text">Fish Audio 是 API 模板，仍依赖外部服务</text>
+
+  <path d="M334 1317 H374" class="flow"/>
+  <path d="M1124 1317 H1170" class="flow-gray"/>
+
+  <line x1="64" y1="1460" x2="1736" y2="1460" stroke="#d9e0ea"/>
+  <text x="64" y="1490" class="small">结论：文本、图片、视频、音频四类主业务均已有至少一条路径；优先补图片专用工具与 TTS / 声音克隆，不横向复制全部模型。</text>
+  <text x="64" y="1519" class="tiny">依据：仓库 README / config.yaml / VERIFICATION（2026-12-01）及 ComfyUI workflow-templates 0.11.107 索引；Ark 接入按用户提供现状。模板候选均未因此图而视为已部署。</text>
+</svg>

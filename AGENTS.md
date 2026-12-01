@@ -4,6 +4,7 @@
 > **核对日期**：2026-12-01。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
+> **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
 ## 一、文件职责
 
@@ -12,6 +13,8 @@
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
+| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
+| `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
 | `docs/desktop-app-plan.md` | 待开发的独立桌面应用改造方案，不作为当前能力说明 |
 | `proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
 | `workflows.py` | 读取配置、选择模板、转换输入并写入节点绑定 |
@@ -58,7 +61,7 @@
 
 ### 3.2 单一来源与去重
 
-- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，历史核验证据只写入 [VERIFICATION.md](VERIFICATION.md)。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
+- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，两端调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，历史核验证据只写入 [VERIFICATION.md](VERIFICATION.md)。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
 - 新增内容前先搜索现有文档，优先更新原章节，不另建并行说明、重复摘要或一次性变更文档；确需新增长期文档时，必须明确其独立职责和权威范围。
 - 删除或替换过时内容，不让新旧规则并存。确需保留已失效的历史结论时，标注失效原因、日期及当前说明链接，不得继续将其作为当前行为引用。
 - [VERIFICATION.md](VERIFICATION.md) 是带日期的历史证据，不是当前行为说明书；新记录只写验证范围、结果和必要证据，并链接对应当前章节，不重复整套功能说明。
