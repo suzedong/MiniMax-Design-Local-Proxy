@@ -14,7 +14,7 @@
 
 同类模型不逐项展开，按“一种业务保留一个代表实现”归并。
 
-| 类别 | MiniMax Design 能力 | 当前实现与代理关系 | ComfyUI 官方模板／建议 |
+| 类别 | MiniMax Design 能力 | 当前实现与代理关系 | 本地候选／处理 |
 | --- | --- | --- | --- |
 | 文本 | Agent、LLM，M3、K3 等 | **已接入 Ark**。使用 Design 原生第三方接入，不经过 FastAPI 和 ComfyUI | 无需新增；Qwen3.5 等 LLM 模板仅作备选 |
 | 图片 | 文生图 | **已本地接管**：4 个 provider 路由复用 H3 Image T2I；H3 的 `minimax` 路由已完成客户端端到端验收 | 保留现有实现 |
@@ -27,23 +27,23 @@
 | 图片 | 多角度、重打光 | Vibe DAG 请求当前走云端 | 多角度选 **Qwen Multiangle**；重打光选 **Qwen-Image-Edit Relight** |
 | 图片 | 多宫格 | Vibe DAG 请求当前走云端 | 建议编排现有图片生成，不必单独引入模型 |
 | 图片 | 裁剪、旋转、翻转、本地抠图等 | Design 本地画布操作 | 无需代理、无需 ComfyUI |
-| 视频 | T2V、I2V、R2V、多帧、控制视频、续片 | **6 类 H3 工作流均已接管并有真实生成记录**；其中 T2V 已完成 Design 客户端端到端验收 | 现有 H3 已覆盖视频主业务，无需新增 |
-| 视频 | R2V 参考音频消费 | Design 会提交 `reference_audios`，当前代理明确拒绝，尚未本地执行 | 复用 H3 R2V，后续补音频下载/上传、`LoadAudio` 和节点绑定，见下文专项调研 |
+| 视频 | T2V、I2V、R2V、多帧、控制视频、续片 | **6 类 H3 工作流均已接管并有真实生成记录**；其中 T2V、I2V 已完成 Design 客户端端到端验收 | 现有 H3 已覆盖视频主业务，无需新增 |
+| 视频 | R2V 参考图与独立音频消费 | **已本地接管**：支持 1–9 张参考图和 0–3 路独立音频；直接代理 API 真实生成、文件校验及既有任务 history 逐槽绑定通过；模型参考效果不属于代理验收范围 | 使用代理派生 H3 R2V 模板；实现与证据见下文 |
 | 视频 | Vidu、Kling、Wan、Sora、Veo 等其他同类模型 | 未逐一接管，通常继续官方云端 | 官方虽有对应模板，但按当前目标无需重复接入 |
-| 音频 | Music-3.0 普通音乐生成 | **已本地接管**；器乐已完成端到端验收；带歌词人声共用模板，但尚未端到端验收 | 保留现有 Music3 |
-| 音频 | Speech-2.8 HD/Turbo，TTS | 当前走云端 | **Fish Audio: Text to Speech** 或 ElevenLabs TTS，任选一种 |
-| 音频 | Voice Clone | 当前走云端 | **Fish Audio: Voice Clone to Speech**；还需增加参考音频上传和节点绑定 |
-| 音频 | 歌词生成 | 当前走云端 | **优先复用 Ark**，新增协议适配即可，不必经过 ComfyUI |
+| 音频 | Music-3.0 普通音乐生成 | **已本地接管**；器乐与带歌词人声均已通过 Design GUI 端到端；代理验收覆盖歌词绑定、真实生成和媒体有效，不评价唱词模型效果 | 保留现有 Music3 |
+| 音频 | Speech-2.8 HD/Turbo，TTS | 当前走云端 | 使用云端 |
+| 音频 | Voice Clone | 当前走云端 | 使用云端 |
+| 音频 | 歌词生成 | 当前走云端 | 使用云端 |
 | 音频 | 音乐封面、续写、参考音频 | 当前走云端；参考音频尚未接入本地 Music3 | 封面可选 **YuE2: Music Cover**；其余可暂缓 |
 
 最小建设范围：
 
 1. 直接保留 Ark 文本、H3 图片主生成、H3 六类视频和 Music-3.0。
-2. 优先补齐 TTS、声音克隆、图层拆分、高清和去背景。
+2. 优先核验图层拆分、高清和去背景等本地候选；TTS、声音克隆使用云端。
 3. 按需扩展全景、扩图、多角度、重打光和音乐封面。
 4. 无需建设其他同类视频模型、本地画布操作或多宫格专用模型。
 
-上述模板候选来自对同版本 ComfyUI `/templates/index.json` 的只读查询，仅说明官方工作流存在。Fish Audio、ElevenLabs 等属于 ComfyUI API 节点模板，仍依赖外部服务，不等于纯本地或免费。实际接入前仍需核验节点、模型或 API Key、输入输出协议及真实生成；详细验收边界见 [VERIFICATION 未验证项](../VERIFICATION.md#未验证)。
+上述候选来自对同版本 ComfyUI `/templates/index.json` 的只读查询，仅说明官方工作流存在，不代表符合 [README 设计原则](../README.md#一程序职责)或已具备接入条件。实际接入前仍需核验节点、模型、输入输出协议及真实生成；依赖付费外部 API 或其他不满足条件的业务使用云端。详细验收边界见 [VERIFICATION 未验证项](../VERIFICATION.md#未验证)。
 
 ## 二、MiniMax Design 端调研
 
@@ -118,7 +118,7 @@
 
 ### 2026-12-01 H3 R2V 参考音频来源与代理消费链路调研
 
-- 调研对象为本机 MiniMax Design `4.0.18.174` 的 `/Applications/MiniMax Design.app/Contents/Resources/gateway/dist/main.js`，其版本和 SHA-256 与 [VERIFICATION 静态环境](../VERIFICATION.md#静态环境)记录一致；同时核对当前 `proxy.py`、`workflows.py`、`comfy.py` 和官方 H3 R2V UI/API Format 参考件。本轮是静态代码与模板调研，未抓取或提交真实含参考音频的 R2V 请求，未修改代码、配置或官方参考件。
+- 调研对象为本机 MiniMax Design `4.0.18.174` 的 `/Applications/MiniMax Design.app/Contents/Resources/gateway/dist/main.js`，其版本和 SHA-256 与 [VERIFICATION 已核验](../VERIFICATION.md#已核验)中的 macOS 实机记录一致；同时核对当时的 `proxy.py`、`workflows.py`、`comfy.py` 和官方 H3 R2V UI/API Format 参考件。本轮调研是静态代码与模板调研，未抓取或提交真实含参考音频的 R2V 请求，未修改代码、配置或官方参考件。
 - **R2V 不隐式生产参考音频。**Design 的 R2V 调用链没有自动调用 TTS、声音克隆、声音设计或音乐生成；它消费用户已有音频或已有音频资产。客户端静态代码中另有独立的 `/api/v2/audio/tts`、`/api/v1/audio/voice_clone`、`/api/v1/audio/voice_design`、`/api/v1/music/generation` 等接口，可以先生成音频再作为后续任务素材，但不能据此声称 R2V 内部会自动完成这些前置任务。
 
 Design 静态代码显示的提交链路：
@@ -127,19 +127,15 @@ Design 静态代码显示的提交链路：
 2. 本地音频会先解码/探测；需要转换的格式经 FFmpeg 转为 MP3，再以 `file_prefix=audio` 上传。已有远程 URL 可直接复用。通用上传实现使用 `POST /api/v1/files/upload`，取得音频 URL；本轮未验证 `asset://` 的完整解析和上传路径。
 3. 最终提交给 `POST /api/v1/video/minimax-v3/generate` 的 `payload.reference_audios` 是音频 URL 字符串数组，与 `provider`、`model`、提示词及其他生成参数一起提交。即“音频生产/上传”和“R2V 消费”是两个环节，不应在视频代理中隐式增加一次 TTS。
 
-当前代理与模板缺口：
+调研后的当前实现与证据：
 
-- `files/upload` 未命中专用路由，继续透传官方云端；视频生成路由则由本地接管。当前 [R2V 输入说明](../README.md#33-输入说明)只支持参考图片，非空 `reference_audios` 会在 `WorkflowManager.render()` 中明确报错。
-- `ComfyUIClient._fetch()`、`_upload()` 现有资产类型只覆盖图片和控制视频，配置也只有单图、视频和累计资产限额，没有音频 MIME、单音频大小和音频上传绑定；`asset://` 当前不能由现有下载器解析。
-- 官方 [R2V UI 参考件](../_ref_官方模板/H3/UI/05_参考生视频/video_minimax_h3_r2v.json)已暴露 `ref_audios.ref_audio_0` 至 `ref_audio_2`，但默认 `link=null`；说明文字允许最多 3 段独立参考音频，并要求提示词按连接顺序使用 `<Audio 1>` 等标签。当前生产读取的 [R2V API Format 参考件](../_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json)没有 `LoadAudio` 节点和相应连接，不能只修改请求校验就宣称支持。
-
-后续实现 R2V 音频消费链路时，按以下约束推进；这些是调研后的实施要求，不是当前已完成能力：
-
-1. 保持音频生产边界：TTS、声音克隆、声音设计和音乐仍由各自独立路由处理，当前可继续官方云端透传；本地 R2V 只消费已有音频 URL。Music-3.0 和 H3 输出 Audio VAE 都不能冒充语音参考生成器。若要求语音也本地化，应另立 TTS/声音克隆接入任务。
-2. 实现 `reference_audios URL → 流式下载与限额校验 → ComfyUI 上传 → LoadAudio → MiniMaxH3ReferenceToVideo.ref_audios.ref_audio_N`；扩展现有下载/上传重试逻辑时增加音频类型、MIME、单文件和累计大小限制，并在目标 ComfyUI 实测音频上传接口及 `LoadAudio` 可识别格式，不能直接套用图片或视频限额。
-3. 在 `_ref_官方模板` 之外建立代理专用派生 API 工作流，增加音频节点及连接，在 `config.yaml` 配置真实节点绑定；多段音频必须保持请求、上传、`ref_audio_0..2` 和 `<Audio 1..3>` 的顺序一致，不改变原提示词语义。
-4. 只对具有音频绑定的 H3 R2V 放开 `reference_audios` 校验，其他工作流继续明确拒绝；Music-3.0 的参考音频语义单独处理。`asset://` 需要独立解析器或继续明确拒绝，不能误当 HTTP URL 下载。
-5. 先完成数组/兼容输入解析、顺序绑定、上传失败、数量/大小/类型限制和模拟 `/prompt` 回归，再提交真实 R2V 任务检查 history、音频输入、画面、声音及 `<Audio N>` 引用效果。日志只记录数量和安全元数据，不记录完整签名 URL；真实生成通过前仍列入未验证项。
+- `POST /api/v1/files/upload` 仍未命中专用路由，继续透传官方云端；本地 H3 R2V 消费该上传链路返回的音频 URL，也接受 HTTP(S) URL、data URL 或包含 `url` / `download_url` 的对象。`asset://` 仍明确不支持。具体输入、数量和顺序规则见 [README 输入与节点绑定](../README.md#四输入与节点绑定)。
+- `ComfyUIClient` 已实现 `reference_audios → 下载与音频 MIME/限额校验 → /upload/image → LoadAudio → MiniMaxH3ReferenceToVideo.ref_audios.ref_audio_N`，音频与图片、控制视频共用累计资产限额，另有独立单音频上限；代理不做音频转码。限额和重试规则见 [README 请求体与输入资产限制](../README.md#53-请求体与输入资产限制)。
+- 当前生产使用独立派生模板 `workflows/api_video_minimax_h3_r2v_audio.json`：`137/139/150–156` 的 `LoadImage` 分别连接 `136.inputs.ref_images.ref_image_0..8`，`147/148/149` 的 `LoadAudio` 分别连接 `136.inputs.ref_audios.ref_audio_0..2`。R2V 支持 1–9 图和 0–3 个音频，未使用的尾部节点和连接会删除；请求、上传和槽位保持顺序，调用方按同一顺序使用 `<Picture 1..9>`、`<Audio 1..3>`，代理不改写提示词。
+- 官方 [R2V UI 参考件](../_ref_官方模板/H3/UI/05_参考生视频/video_minimax_h3_r2v.json)的说明文字明确列出 **最多 9 张参考图、3 个参考视频（每个可带配对音轨）和 3 段独立参考音频**。UI/API 默认序列化的槽位数量不能用于推断能力上限；`8000/object_info` 已直接确认 `ref_images`、`ref_audios` 均为 `COMFY_AUTOGROW_V3`，上限分别为 9 和 3，三实例启动预检另行确认了节点与模型兼容性。官方 [R2V API Format 参考件](../_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json)仍未修改。
+- **路由兼容规则**：默认 `reference_mode=auto` 时，4 图且无独立音频仍进入固定 4 图多时间点模板，其余参考图请求进入 R2V；4 图带独立音频也进入 R2V。普通 4 图 R2V 可显式传 `reference_mode=reference_to_video`，固定多时间点可传 `reference_mode=multiframe_reference`，后者必须恰好 4 图且不支持独立音频。
+- **后续扩展边界**：参考视频及其配对音轨仍未实现或验收，不能把现有运动控制视频或独立音频当作此能力。0–3 路独立音频及 9 图 + 3 独立音频的直接代理 API 真实生成、文件校验和既有任务 history 逐槽绑定已通过。代理保持请求中的资产顺序和提示词，不评价参考音色或 `<Picture N>` / `<Audio N>` 的模型语义效果，这些不作为代理补验项。证据与限制见 [VERIFICATION](../VERIFICATION.md#已核验)。
+- 音频生产边界不变：本地 R2V 不隐式执行 TTS、声音克隆、声音设计或音乐生成；Music-3.0 的 `audio_url` / `reference_audios` 继续云端透传。
 
 ## 三、ComfyUI 端调研
 

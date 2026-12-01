@@ -156,7 +156,19 @@ class WorkflowManager:
                 elif references:
                     if payload.get("first_frame_image"):
                         raise WorkflowError("参考生视频模板不支持同时使用 first_frame_image")
-                    mode = "multiframe_reference" if len(references) > 2 else "reference_to_video"
+                    reference_mode = payload.get("reference_mode", "auto")
+                    if reference_mode not in {"auto", "reference_to_video", "multiframe_reference"}:
+                        raise WorkflowError(
+                            "reference_mode 仅支持 auto、reference_to_video 或 multiframe_reference"
+                        )
+                    if reference_mode == "auto":
+                        mode = (
+                            "multiframe_reference"
+                            if len(references) == 4 and not self._audio_sources(payload)
+                            else "reference_to_video"
+                        )
+                    else:
+                        mode = reference_mode
                 else:
                     mode = "image_to_video" if payload.get("first_frame_image") else "text_to_video"
             elif kind == "image":
@@ -169,13 +181,37 @@ class WorkflowManager:
         if not isinstance(spec, dict) or not spec.get("template"):
             raise WorkflowError(f"config.yaml 未配置 {kind}/{provider} 对应模式的工作流模板")
         selected = copy.deepcopy(spec)
-        minimum = selected.get("min_reference_images")
-        maximum = selected.get("max_reference_images")
+        self._validate_reference_support(selected, references)
+        self._validate_audio_support(selected, self._audio_sources(payload))
+        return selected
+
+    @staticmethod
+    def _validate_reference_support(spec: dict[str, Any], references: list[Any]) -> None:
+        minimum = spec.get("min_reference_images")
+        maximum = spec.get("max_reference_images")
         if minimum is not None and len(references) < int(minimum):
             raise WorkflowError(f"所选工作流至少需要 {minimum} 张参考图片，当前为 {len(references)} 张")
         if maximum is not None and len(references) > int(maximum):
             raise WorkflowError(f"所选工作流最多支持 {maximum} 张参考图片，当前为 {len(references)} 张")
-        return selected
+
+    @staticmethod
+    def _validate_audio_support(spec: dict[str, Any], audios: list[Any]) -> None:
+        if not audios:
+            return
+        maximum = spec.get("max_reference_audios")
+        bindings = spec.get("bindings", {})
+        if maximum is None or not isinstance(bindings, dict) or "reference_audios" not in bindings:
+            raise WorkflowError("参考音频仅支持至少包含 1 张参考图的 H3 R2V 工作流")
+        if len(audios) > int(maximum):
+            raise WorkflowError(
+                f"所选工作流最多支持 {maximum} 个参考音频，当前为 {len(audios)} 个"
+            )
+        destination = bindings["reference_audios"]
+        capacity = len(destination) if isinstance(destination, list) else 1
+        if len(audios) > capacity:
+            raise WorkflowError(
+                f"所选工作流只配置了 {capacity} 个参考音频节点，当前为 {len(audios)} 个"
+            )
 
     async def render(
         self,
@@ -183,6 +219,7 @@ class WorkflowManager:
         payload: dict[str, Any],
         upload_image: Callable[[Any], Awaitable[str]],
         upload_video: Callable[[Any], Awaitable[str]] | None = None,
+        upload_audio: Callable[[Any], Awaitable[str]] | None = None,
     ) -> dict[str, Any]:
         workflow = self.load_template(spec)
 
@@ -191,8 +228,12 @@ class WorkflowManager:
             raise WorkflowError("工作流配置的 bindings 必须是映射")
         context = self._context(spec, payload, bindings)
 
-        if payload.get("reference_audios"):
-            raise WorkflowError("当前版本不支持 H3 参考音频，请移除该参数")
+        references = self._reference_sources(payload)
+        self._validate_reference_support(spec, references)
+        reference_audios = self._audio_sources(payload)
+        self._validate_audio_support(spec, reference_audios)
+        if reference_audios and not isinstance(upload_audio, Callable):
+            raise WorkflowError("所选工作流缺少音频上传器")
 
         for key in ("first_frame_image", "last_frame_image"):
             if not context.get(key):
@@ -201,7 +242,6 @@ class WorkflowManager:
                 raise WorkflowError(f"请求包含 {key}，但工作流未配置对应节点绑定")
             context[key] = await upload_image(context[key])
 
-        references = self._reference_sources(payload)
         if references:
             has_binding = "reference_images" in bindings or any(
                 key.startswith("reference_image_") for key in bindings
@@ -212,6 +252,11 @@ class WorkflowManager:
             context["reference_images"] = uploaded
             for index, name in enumerate(uploaded, 1):
                 context[f"reference_image_{index}"] = name
+
+        if reference_audios:
+            context["reference_audios"] = [
+                await upload_audio(source) for source in reference_audios
+            ]
 
         videos = payload.get("reference_videos") or []
         if not isinstance(videos, list):
@@ -264,6 +309,14 @@ class WorkflowManager:
                 values = [values]
             for path in list(paths)[len(values):]:
                 self._remove_value(workflow, str(path))
+
+        for key, node_ids in spec.get("optional_nodes", {}).items():
+            values = context.get(key) or []
+            if not isinstance(values, list):
+                values = [values]
+            for node_id in list(node_ids)[len(values):]:
+                if workflow.pop(str(node_id), None) is None:
+                    raise WorkflowError(f"可选节点路径不存在：{node_id}")
         return workflow
 
     @staticmethod
@@ -318,6 +371,22 @@ class WorkflowManager:
         if value is None:
             return []
         return value if isinstance(value, list) else [value]
+
+    @staticmethod
+    def _audio_sources(payload: dict[str, Any]) -> list[Any]:
+        value = payload.get("reference_audios")
+        if value is None:
+            return []
+        values = value if isinstance(value, list) else [value]
+        for index, item in enumerate(values, 1):
+            candidate = item
+            if isinstance(item, dict):
+                candidate = item.get("url") or item.get("download_url")
+            if not isinstance(candidate, str) or not candidate.strip():
+                raise WorkflowError(
+                    f"第 {index} 个参考音频必须是非空 URL 或包含 url/download_url 的对象"
+                )
+        return values
 
     @staticmethod
     def _set_value(workflow: dict[str, Any], path: str, value: Any) -> None:

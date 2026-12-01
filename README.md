@@ -11,16 +11,18 @@
 
 本程序默认监听 `127.0.0.1:8787`，作为 MiniMax Design 与官方云端、局域网 ComfyUI 之间的反向代理：
 
+**设计原则：仅接管本地免费能力，官方云端兜底。** 只有能够由局域网 ComfyUI 工作流（包括基于这些工作流派生的变体）实现、且不依赖付费外部服务的业务，才由本代理接管，以避免云端模型调用费用；其他业务继续透传 MiniMax Design 官方云端服务。工作流模板存在不代表业务已可本地接管，仍须完成路由、输入输出绑定与核验。
+
 ```text
 MiniMax Design
   │
   ├─ 命中已接管的图像 / 视频 / Music-3.0 音乐生成路由
   │    → FastAPI 创建本地任务
-  │    → 按 config.yaml 选择官方 API Format 工作流
+  │    → 按 config.yaml 选择官方或代理派生的 API Format 工作流
   │    → 写入 prompt、比例、时长、歌词、seed 等绑定值
   │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
   │    → 通过 /object_info 预检所选模板的节点和模型
-  │    → 续片提取末帧并上传所需首帧 / 参考图片 / 控制视频
+  │    → 续片提取末帧并上传所需首帧 / 参考图片 / 控制视频 / 参考音频
   │    → POST ComfyUI /prompt
   │    → 轮询 /history/{prompt_id}
   │    → 将 /view 输出流式下载到 generated_files/
@@ -39,6 +41,7 @@ MiniMax Design
 | `POST /api/v1/video/minimax-v3/continuation/generate` | 本地接管；先从 `video_url` 提取末帧，再使用官方续片模板 |
 | `GET /api/v1/video/minimax-v3/tasks/{task_id}` | 本地存在该任务时返回本地状态；否则转发云端 |
 | `GET /api/v1/video/minimax/files/{file_id}` | 本地存在该文件时返回本代理下载地址；否则转发云端 |
+| `POST /api/v1/files/upload` | 不在本地保存通用资产，继续透传官方云端；返回的音频 URL 可供本地 H3 R2V 消费 |
 | `POST /api/v2/audio/music/minimax` | 仅接管普通 Music-3.0 音乐生成；其他模型及不支持的参考音频、人声无歌词请求透传云端 |
 | `GET /api/v2/audio/music/minimax/tasks/{task_id}` | 本地存在对应 `audio/minimax` 任务时返回本地状态；否则转发云端 |
 | `POST /api/v2/image/{provider}/generate` | `minimax`、`openai`、`qwen`、`seedream` 本地接管；`seedream` 的图层拆分模型请求透传云端；其余 provider 转发云端 |
@@ -48,7 +51,7 @@ MiniMax Design
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要，默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | 其他路径 | 通过兜底路由转发官方云端 |
 
-`minimax` 是 H3 Image 路由；`openai`、`qwen`、`seedream` 是兼容接管路由，除 `seedream` 图层拆分模型透传外，当前同样映射到 H3 Image 官方模板，不能根据 URL 推断云端原始模型。
+`minimax` 是 H3 Image 路由；`openai`、`qwen`、`seedream` 是兼容接管路由，除 `seedream` 图层拆分模型透传外，当前同样映射到 H3 Image 官方模板，不能根据 URL 推断云端原始模型。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其 GUI、模型下载和生成不纳入本项目代理验收；`qwen` API 路由名不代表该入口。
 
 ### 2.1 MiniMax Design 4.0.18 图片工具路由调研
 
@@ -87,7 +90,7 @@ MiniMax Design
 | --- | --- | --- |
 | `video.default.text_to_video` | `api_video_minimax_h3_t2v.json` | 文生视频 |
 | `video.default.image_to_video` | `api_video_minimax_h3_i2v.json` | 首帧图生视频 |
-| `video.default.reference_to_video` | `api_video_minimax_h3_r2v.json` | 1–2 张参考图生视频；单图时移除第二参考输入 |
+| `video.default.reference_to_video` | `workflows/api_video_minimax_h3_r2v_audio.json` | 1–9 张参考图及 0–3 个参考音频生视频；移除未使用的尾部图片/音频节点与输入 |
 | `video.default.multiframe_reference` | `api_video_minimax_h3_multiframe_reference.json` | 官方多时间点模板，固定 4 张参考图 |
 | `video.default.control_video` | `api_video_minimax_h3_fun_controlnet_union.json` | 单个控制视频 |
 | `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
@@ -95,7 +98,7 @@ MiniMax Design
 | `image.default.edit` | `api_image_minimax_h3_image_edit.json` | H3 Image 单参考图编辑 |
 | `audio.default.music` | `api_audio_minimax_music_3.json` | Music-3.0 普通音乐生成；绑定提示词、歌词和共享 SeedNode |
 
-H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
+其余 H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。R2V 使用 `workflows/` 下的代理派生模板，官方参考件不修改。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
 
 启动时为三个实例并行执行全部生产模板的后台预检，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；预检失败时按轮询顺序尝试其余实例，全部未通过才终止当前任务，提交后不换实例。同一实例的并发检查共享一次 `/object_info` 请求，成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒），失败结果不作为成功缓存复用；失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）只作用于整实例预检失败（如 `/object_info` 不可达）或该模板自身失败，同实例其它已通过模板仍按成功缓存正常使用，缓存过期后会重新确认，不会被无关模板的失败连带拒绝。预检过程内部异常（如模板读取或兼容性计算失败）会统一记录为 `failed` 并返回明确错误，不会让实例状态停留在 `checking`。恢复任务不重新预检，也不会重新 POST。
 
@@ -105,10 +108,11 @@ H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方�
 kind=video，provider=minimax_v3
   ├─ 含 reference_videos
   │    → control_video（不支持同时提供首帧或参考图片）
-  ├─ 含 1–2 张参考图
-  │    → reference_to_video（不支持同时提供 first_frame_image）
-  ├─ 含超过 2 张参考图
-  │    → multiframe_reference（实际要求恰好 4 张）
+  ├─ 含参考图
+  │    ├─ reference_mode=multiframe_reference，或 auto 下 4 图且无独立音频
+  │    │    → multiframe_reference（恰好 4 图，不支持独立音频）
+  │    └─ 其他（含显式 reference_mode=reference_to_video）
+  │         → reference_to_video（1–9 图、0–3 个参考音频；不支持 first_frame_image）
   ├─ 含 first_frame_image
   │    → image_to_video
   └─ 其他
@@ -137,13 +141,18 @@ kind=audio，provider=minimax
 | `aspect_ratio` / `ratio` | 映射到 `ResolutionSelector` 的实际选项，如 `16:9 (Widescreen)` |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
 | `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
-| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名，按模板限制数量 |
+| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张 |
+| `reference_mode` | 可选 `auto`（默认）、`reference_to_video`、`multiframe_reference`；`auto` 下 4 图且无独立音频走多时间点，其余参考图请求走 R2V，4 图带独立音频也走 R2V |
 | `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
 | `lyrics` | Music3 写入 `37:13.inputs.lyrics`；器乐强制为空，人声必须为非空字符串才本地接管 |
 | `is_instrumental` | 仅布尔值 `true` 视为器乐；其他取值按人声规则处理 |
-| `reference_audios` | Music3 提交在创建本地任务前透传云端；其他本地任务明确拒绝并将任务标记失败 |
+| `reference_audios` | H3 R2V 在 1–9 张参考图基础上支持 0–3 个；仅音频或其他本地工作流携带音频会明确失败；Music3 的 `audio_url` / `reference_audios` 继续透传云端 |
 
-图片和控制视频来源支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；不支持直接填写本机文件路径，`asset://` 引用也尚不支持。
+图片、控制视频和参考音频来源支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；`reference_audios` 也接受单个字符串或对象并按一项处理。不支持直接填写本机文件路径，`asset://` 引用也尚不支持。
+
+R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_images.ref_image_N-1`、`ref_audios.ref_audio_N-1`；提示词需要由调用方按相同顺序使用 `<Picture N>`、`<Audio N>`，代理不改写提示词语义。未使用的尾部连接及 `LoadImage` / `LoadAudio` 节点会一并移除，不上传空图片、空音频或静音占位。第 10 张图片、第 4 段音频或节点绑定容量不足时会在任何资产上传前失败。
+
+官方参考容量包括最多 9 张参考图、3 个参考视频及配对音轨、3 段独立参考音频；当前只接入 9 图与 3 段独立音频，参考视频及配对音轨仍未实现。官方依据见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-01-h3-r2v-参考音频来源与代理消费链路调研)。
 
 绑定路径格式为 `节点ID.inputs.字段`。字段名本身可以包含点号，例如 `136.inputs.ref_images.ref_image_0` 对应字面量输入键 `ref_images.ref_image_0`。节点不存在时会在渲染阶段报错；未配置绑定的请求字段不会自动写入节点。
 
@@ -234,13 +243,13 @@ Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代
 - 活动任务数量受 `server.max_active_tasks`（默认 `0`，即不限制）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时不再插入，`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`，不创建任务也不占用后台执行；同指纹请求仍可复用，不受上限拒绝。
 - 启动时若 `storage.retention_days` 大于 `0`，在 SQLite 中删除 `updated_at` 早于保留期的 `success/failed` 任务，并逐个删除其输出文件；活动任务不受影响，文件记录随任务级联删除。启用后由后台按 `storage.retention_check_interval_seconds`（默认 3600 秒）周期执行，设为 `0` 时只在启动清理一次。
 - 启动时总是清理输出目录中的 `.*.part` 临时文件；未被 SQLite 索引的 `comfy_file_*` 默认只统计并告警，只有设置 `storage.cleanup_orphan_files=true` 才会删除，避免误删启用 SQLite 前的历史产物。
-- 输入图片/视频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
+- 输入图片/视频/音频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
 - 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时沿用轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。释放采用向下取整，重复释放不会让计数低于 0。
 - 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
 - 对账局部窗口和单次请求超时均受剩余预算约束，多实例对账不逐实例重置；对账命中后结果等待沿用原预算，不重新计时。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测或 `unknown` 多实例对账及后续轮询、下载，不持久化跨重启绝对 deadline。
 - 输入资产下载/上传、实例预检和 FFmpeg 末帧提取不计入这份预算；异步网络等待受预算约束，但本地线程写盘、SQLite 等不可抢占操作不保证硬实时截止。
 - 首次启用 SQLite 前的旧内存任务和文件映射无法自动迁移；只有启用后的新记录支持上述恢复。
-- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`project_root` 供 macOS 控制台和 Design 适配器确认 8787 端口由本项目启动，避免接管或停止其它代理。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。其中 `passed` 仅表示节点与字面量模型的静态兼容性预检通过，不是显存、权重加载或真实生成就绪证明。
+- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`project_root` 供 macOS 控制台和 Design 适配器确认 8787 端口由本项目启动，避免接管或停止其它代理。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。其中 `passed` 仅表示节点与字面量模型的静态兼容性预检通过，不是显存、权重加载或真实生成就绪证明。
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 - 任务标记为 `success` 但没有任何可用输出文件时按类型处理：`_wait_and_complete` 在下载结果为空时抛出明确错误，视频/图片查询接口遇到历史空文件记录返回 `status=failed`；音乐查询按第 2.2 节返回 `running`，不因索引缺失返回 500。
@@ -252,12 +261,15 @@ Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代
 | `server.max_request_body_bytes` | `268435456`（256 MiB） | 每个进入代理的 HTTP 请求体 |
 | `comfyui.max_image_bytes` | `33554432`（32 MiB） | 单张输入图片，含续片提取的首帧 |
 | `comfyui.max_video_bytes` | `134217728`（128 MiB） | 单个输入视频，含续片源视频 |
-| `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频及续片首帧的解码后累计大小 |
+| `comfyui.max_audio_bytes` | `33554432`（32 MiB） | 单个 H3 R2V 参考音频 |
+| `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频、音频及续片首帧的解码后累计大小 |
 
 - 请求体中间件同时检查声明的 `Content-Length` 和实际读取字节数，覆盖分块传输及声明长度不实的情况；即使下游路由未读取请求体，也会在首个响应开始前继续读取并核验剩余分块。超过限制时返回 HTTP 413，响应包含 `base_resp.status_code=413`，不会创建本地 SQLite 任务。恰好等于上限的请求体可通过。
-- 图片和视频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
+- 图片、视频和音频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
 - 输入资产超限时当前本地任务以明确错误进入 `failed`，超限资产不会上传，任务不会向 ComfyUI 发送 `/prompt`；不会自动重试或切换实例。累计限制在多个资产之间生效，不撤销此前已成功上传的资产。
 - 续片源视频按视频限额读取一次，末帧由全局 `extract_last_frame(content)` 通过 FFmpeg stdin 从内存字节提取，不创建资产临时文件；源视频和随后上传的 PNG 首帧计入同一任务客户端的累计资产。控制视频继续使用现有 `/upload/image` multipart 协议，但通过独立的 `upload_video()` 应用视频限额。
+- 参考音频通过独立的 `upload_audio()` 应用音频限额，复用 ComfyUI `/upload/image`，multipart 字段仍为 `image`。HTTP(S) 和 data URL 的 MIME 允许空类型、`audio/*`、`application/octet-stream`、`binary/octet-stream`，拒绝 HTML、JSON、图片和视频等类型；代理不转码，也不校验或生成参考音色。
 - ComfyUI 输出按 `comfyui.max_output_bytes`（默认 `536870912`，即 512 MiB）逐个文件校验，同时检查声明长度和实际累计字节数；超限时任务失败并清理 `.part` 临时文件，不登记文件记录。
-- 输出下载重试由 `comfyui.output_download_retries`（默认 `2`，即额外两次）和 `comfyui.output_download_retry_backoff_seconds`（默认 `0.5`）控制，按单个输出文件对网络错误和 5xx 做线性退避重试，等待依次为 0.5、1.0 秒；4xx、大小超限、本地写入错误和取消不重试。重试与退避均消耗第 5.2 节的同一任务总预算。
-- 输入资产的重定向仅在输入下载 `_fetch` 内处理：跟随 HTTP 301、302、303、307、308，固定最多 5 跳；相对 `Location` 按当前响应 URL 解析，目标仍必须是带网络地址的 HTTP(S) URL。缺少 `Location`、目标 scheme 不受支持、其他 3xx 或超过跳数上限均立即失败且不进入下载重试，重定向响应体不会被当作图片或视频资产。网络错误或 5xx 按 `comfyui.input_download_retries`（默认额外 2 次）和 `comfyui.input_download_retry_backoff_seconds`（默认 0.5 秒，线性退避）重试，每次都从原始 URL 开始；4xx 立即失败。最终成功响应仍执行声明长度、实际长度、单文件和任务累计大小检查，半成品内容会被丢弃，只有最终成功内容才计入累计资产。未全局启用 HTTPX 自动重定向，`/view` 输出下载和官方云端透传不因此改变。
+- `/view` 输出下载在该请求上单独启用 HTTPX 自动重定向：带有效 `Location` 的 301、302、303、307、308 会跟随到目标，按最终响应执行状态码、`Content-Type` 和大小校验，重定向响应正文不会作为最终输出。该设置未全局启用，不改变输入资产下载或官方云端透传。
+- 输出下载重试由 `comfyui.output_download_retries`（默认 `2`，即额外两次）和 `comfyui.output_download_retry_backoff_seconds`（默认 `0.5`）控制，按单个输出文件对 HTTPX 请求错误（含网络和重定向协议错误）和 5xx 做线性退避重试，等待依次为 0.5、1.0 秒；4xx、大小超限、本地写入错误和取消不重试。重试与退避均消耗第 5.2 节的同一任务总预算。
+- 输入资产的重定向仅在输入下载 `_fetch` 内处理：跟随 HTTP 301、302、303、307、308，固定最多 5 跳；相对 `Location` 按当前响应 URL 解析，目标仍必须是带网络地址的 HTTP(S) URL。缺少 `Location`、目标 scheme 不受支持、其他 3xx 或超过跳数上限均立即失败且不进入下载重试，重定向响应体不会被当作图片、视频或音频资产。网络错误或 5xx 按 `comfyui.input_download_retries`（默认额外 2 次）和 `comfyui.input_download_retry_backoff_seconds`（默认 0.5 秒，线性退避）重试，每次都从原始 URL 开始；4xx 立即失败。最终成功响应仍执行声明长度、实际长度、单文件和任务累计大小检查，半成品内容会被丢弃，只有最终成功内容才计入累计资产。未全局启用 HTTPX 自动重定向，官方云端透传不因此改变。

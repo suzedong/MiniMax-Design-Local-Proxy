@@ -22,9 +22,10 @@ comfyui:
   preflight_failure_cache_seconds: 10
   max_image_bytes: 33554432
   max_video_bytes: 134217728
+  max_audio_bytes: 33554432
   max_total_asset_bytes: 201326592
   max_output_bytes: 536870912
-  # 输入图片/视频 HTTP(S) 下载遇到网络错误或 5xx 时的重试次数与线性退避基数（秒）。
+  # 输入图片/视频/音频 HTTP(S) 下载遇到网络错误或 5xx 时的重试次数与线性退避基数（秒）。
   input_download_retries: 2
   input_download_retry_backoff_seconds: 0.5
   # 单个输出 /view 下载遇到网络错误或 5xx 时的额外重试次数与线性退避基数（秒）；4xx 和大小超限不重试。
@@ -101,15 +102,16 @@ workflows:
           fps: "105:91.inputs.fps"
           first_frame_image: "114.inputs.image"
 
-      # 1 或 2 张参考图；只有 1 张时自动移除第二个参考图输入链接。
+      # 1 至 9 张参考图，0 至 3 段参考音频；未使用的尾部连接和加载节点会被移除。
       reference_to_video:
-        template: "_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json"
+        template: "workflows/api_video_minimax_h3_r2v_audio.json"
         fps: 24
         resolution_megapixels:
           "768P": 1
           "2K": 1
         min_reference_images: 1
-        max_reference_images: 2
+        max_reference_images: 9
+        max_reference_audios: 3
         bindings:
           prompt: "138.inputs.value"
           seed: "129.inputs.noise_seed"
@@ -120,10 +122,35 @@ workflows:
           reference_images:
             - "137.inputs.image"
             - "139.inputs.image"
+            - "150.inputs.image"
+            - "151.inputs.image"
+            - "152.inputs.image"
+            - "153.inputs.image"
+            - "154.inputs.image"
+            - "155.inputs.image"
+            - "156.inputs.image"
+          reference_audios:
+            - "147.inputs.audio"
+            - "148.inputs.audio"
+            - "149.inputs.audio"
         optional_inputs:
           reference_images:
             - "136.inputs.ref_images.ref_image_0"
             - "136.inputs.ref_images.ref_image_1"
+            - "136.inputs.ref_images.ref_image_2"
+            - "136.inputs.ref_images.ref_image_3"
+            - "136.inputs.ref_images.ref_image_4"
+            - "136.inputs.ref_images.ref_image_5"
+            - "136.inputs.ref_images.ref_image_6"
+            - "136.inputs.ref_images.ref_image_7"
+            - "136.inputs.ref_images.ref_image_8"
+          reference_audios:
+            - "136.inputs.ref_audios.ref_audio_0"
+            - "136.inputs.ref_audios.ref_audio_1"
+            - "136.inputs.ref_audios.ref_audio_2"
+        optional_nodes:
+          reference_images: ["137", "139", "150", "151", "152", "153", "154", "155", "156"]
+          reference_audios: ["147", "148", "149"]
 
       # 官方多时间点模板固定使用 4 张关键帧。
       multiframe_reference:

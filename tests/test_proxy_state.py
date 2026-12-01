@@ -95,6 +95,7 @@ from comfy import (  # noqa: E402
     MAX_INPUT_REDIRECTS,
 )
 from tasks import TaskStore, request_fingerprint  # noqa: E402
+from workflows import WorkflowError, WorkflowManager  # noqa: E402
 
 
 def compatible_object_info() -> dict[str, Any]:
@@ -271,6 +272,10 @@ class FakeComfyUIClient:
     async def upload_video(self, source) -> str:
         type(self).upload_calls.append(str(source))
         return "input.mp4"
+
+    async def upload_audio(self, source) -> str:
+        type(self).upload_calls.append(str(source))
+        return "input.mp3"
 
     async def extract_last_frame(self, source) -> str:
         type(self).upload_calls.append(str(source))
@@ -864,6 +869,7 @@ class ProxyStateTests(ProxyStateTestCase):
             self.assertEqual(health["pid"], os.getpid())
             self.assertEqual(health["project_root"], str(proxy.BASE_DIR))
             self.assertEqual(health["limits"]["max_request_body_bytes"], 128)
+            self.assertEqual(health["limits"]["max_audio_bytes"], 33554432)
             self.assertEqual(health["limits"]["max_output_bytes"], 536870912)
             self.assertEqual(health["preflight"][base_url]["status"], "passed")
             self.assertEqual(len(SlowClient.object_info_calls), 1)
@@ -1737,6 +1743,51 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertIs(unsupported, expected)
         self.assertIs(decompose, expected)
         self.assertEqual(forward.await_count, 2)
+
+    async def test_file_upload_uses_cloud_passthrough(self) -> None:
+        boundary = "b"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="a"\r\n'
+            "Content-Type: audio/wav\r\n\r\n"
+        ).encode() + b"voice-bytes" + f"\r\n--{boundary}--\r\n".encode()
+        uploaded: list[httpx.Request] = []
+
+        def cloud_handler(request: httpx.Request) -> httpx.Response:
+            uploaded.append(request)
+            return httpx.Response(201, json={"file_url": "https://cloud.test/voice.wav"})
+
+        cloud = httpx.AsyncClient(transport=httpx.MockTransport(cloud_handler))
+        proxy.app.state.cloud_client = cloud
+        before = proxy.store.count()
+        try:
+            status, response_body, _messages = await self.asgi_call(
+                proxy.app,
+                [body],
+                "/api/v1/files/upload",
+                headers=[
+                    (
+                        b"content-type",
+                        f"multipart/form-data; boundary={boundary}".encode(),
+                    )
+                ],
+            )
+        finally:
+            await cloud.aclose()
+
+        self.assertEqual(status, 201)
+        self.assertEqual(
+            json.loads(response_body), {"file_url": "https://cloud.test/voice.wav"}
+        )
+        self.assertEqual(proxy.store.count(), before)
+        self.assertEqual(len(uploaded), 1)
+        self.assertEqual(uploaded[0].method, "POST")
+        self.assertEqual(uploaded[0].url, "http://cloud.test/api/v1/files/upload")
+        self.assertEqual(uploaded[0].content, body)
+        self.assertEqual(
+            uploaded[0].headers["content-type"],
+            f"multipart/form-data; boundary={boundary}",
+        )
 
     async def test_unknown_local_task_still_uses_cloud_passthrough(self) -> None:
         expected = Response(content=b"cloud")
@@ -2742,6 +2793,301 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(tree.deleted, 1)
 
 
+class ReferenceAudioWorkflowTests(ProxyStateTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.manager = WorkflowManager(ROOT / "config.yaml")
+
+    def test_r2v_image_count_routing_and_multiframe_compatibility(self) -> None:
+        for count in range(1, 10):
+            with self.subTest(count=count):
+                payload = {
+                    "reference_images": [
+                        f"https://assets.test/{index}.png" for index in range(count)
+                    ]
+                }
+                spec = self.manager.spec_for("video", "minimax_v3", payload)
+                expected = "multiframe_reference" if count == 4 else "r2v_audio"
+                self.assertIn(expected, spec["template"])
+
+        four_images = {
+            "reference_images": [f"https://assets.test/{index}.png" for index in range(4)]
+        }
+        explicit_r2v = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            dict(four_images, reference_mode="reference_to_video"),
+        )
+        self.assertIn("r2v_audio", explicit_r2v["template"])
+        explicit_multiframe = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            dict(four_images, reference_mode="multiframe_reference"),
+        )
+        self.assertIn("multiframe_reference", explicit_multiframe["template"])
+
+        for count, message in ((3, "至少需要 4 张"), (5, "最多支持 4 张")):
+            with self.subTest(multiframe_count=count):
+                payload = {
+                    "reference_images": [
+                        f"https://assets.test/{index}.png" for index in range(count)
+                    ],
+                    "reference_mode": "multiframe_reference",
+                }
+                with self.assertRaisesRegex(WorkflowError, message):
+                    self.manager.spec_for("video", "minimax_v3", payload)
+        with self.assertRaisesRegex(WorkflowError, "reference_mode 仅支持"):
+            self.manager.spec_for(
+                "video",
+                "minimax_v3",
+                {
+                    "reference_images": ["https://assets.test/picture.png"],
+                    "reference_mode": "unknown",
+                },
+            )
+
+    async def test_multiframe_default_bindings_remain_unchanged(self) -> None:
+        sources = [f"https://assets.test/{index}.png" for index in range(4)]
+        payload = {"reference_images": sources}
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_image = AsyncMock(side_effect=[f"frame-{index}.png" for index in range(4)])
+        workflow = await self.manager.render(spec, payload, upload_image)
+
+        for index, node_id in enumerate(("164", "157", "159", "167")):
+            self.assertEqual(workflow[node_id]["inputs"]["image"], f"frame-{index}.png")
+        self.assertEqual(
+            [call.args[0] for call in upload_image.await_args_list], sources
+        )
+
+    async def test_r2v_nine_images_and_three_audios_preserve_order(self) -> None:
+        images = [f"https://assets.test/image-{index}.png" for index in range(9)]
+        audios = [f"https://assets.test/audio-{index}.wav" for index in range(3)]
+        payload = {"reference_images": images, "reference_audios": audios}
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_image = AsyncMock(side_effect=[f"image-{index}.png" for index in range(9)])
+        upload_audio = AsyncMock(side_effect=[f"audio-{index}.wav" for index in range(3)])
+        workflow = await self.manager.render(
+            spec, payload, upload_image, upload_audio=upload_audio
+        )
+
+        image_nodes = ["137", "139"] + [str(node) for node in range(150, 157)]
+        for index, node_id in enumerate(image_nodes):
+            self.assertEqual(workflow[node_id]["inputs"]["image"], f"image-{index}.png")
+            self.assertEqual(
+                workflow["136"]["inputs"][f"ref_images.ref_image_{index}"],
+                [node_id, 0],
+            )
+        for index in range(3):
+            node_id = str(147 + index)
+            self.assertEqual(workflow[node_id]["inputs"]["audio"], f"audio-{index}.wav")
+            self.assertEqual(
+                workflow["136"]["inputs"][f"ref_audios.ref_audio_{index}"],
+                [node_id, 0],
+            )
+        self.assertEqual([call.args[0] for call in upload_image.await_args_list], images)
+        self.assertEqual([call.args[0] for call in upload_audio.await_args_list], audios)
+
+    async def test_r2v_four_images_with_audio_cleans_unused_tail(self) -> None:
+        payload = {
+            "reference_images": [f"https://assets.test/{index}.png" for index in range(4)],
+            "reference_audios": ["https://assets.test/voice.wav"],
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        self.assertIn("r2v_audio", spec["template"])
+        workflow = await self.manager.render(
+            spec,
+            payload,
+            AsyncMock(side_effect=[f"image-{index}.png" for index in range(4)]),
+            upload_audio=AsyncMock(return_value="voice.wav"),
+        )
+
+        image_nodes = ["137", "139"] + [str(node) for node in range(150, 157)]
+        for index, node_id in enumerate(image_nodes):
+            key = f"ref_images.ref_image_{index}"
+            if index < 4:
+                self.assertIn(node_id, workflow)
+                self.assertEqual(workflow["136"]["inputs"][key], [node_id, 0])
+            else:
+                self.assertNotIn(node_id, workflow)
+                self.assertNotIn(key, workflow["136"]["inputs"])
+        self.assertEqual(workflow["147"]["inputs"]["audio"], "voice.wav")
+        for node_id in ("148", "149"):
+            self.assertNotIn(node_id, workflow)
+
+    async def test_r2v_tenth_image_is_rejected_before_asset_upload(self) -> None:
+        payload = {
+            "reference_images": [f"https://assets.test/{index}.png" for index in range(10)],
+            "reference_audios": ["https://assets.test/voice.wav"],
+        }
+        with self.assertRaisesRegex(WorkflowError, "最多支持 9 张参考图片"):
+            self.manager.spec_for("video", "minimax_v3", payload)
+
+        valid_payload = dict(payload, reference_images=payload["reference_images"][:9])
+        spec = self.manager.spec_for("video", "minimax_v3", valid_payload)
+        upload_image = AsyncMock()
+        upload_audio = AsyncMock()
+        with self.assertRaisesRegex(WorkflowError, "最多支持 9 张参考图片"):
+            await self.manager.render(
+                spec, payload, upload_image, upload_audio=upload_audio
+            )
+        upload_image.assert_not_awaited()
+        upload_audio.assert_not_awaited()
+
+    async def test_r2v_zero_to_three_audio_bindings_and_tail_cleanup(self) -> None:
+        for count in range(4):
+            with self.subTest(count=count):
+                audios: list[Any] = [
+                    f"https://assets.test/voice-{index}.wav" for index in range(count)
+                ]
+                if count == 3:
+                    audios[1] = {"url": audios[1]}
+                    audios[2] = {"download_url": audios[2]}
+                payload = {
+                    "prompt": "<Picture 1> 按参考声音表演",
+                    "reference_images": ["https://assets.test/picture.png"],
+                    "reference_audios": audios,
+                    "seed": 17,
+                }
+                spec = self.manager.spec_for("video", "minimax_v3", payload)
+                upload_image = AsyncMock(return_value="picture.png")
+                upload_audio = AsyncMock(
+                    side_effect=[f"voice-{index}.wav" for index in range(count)]
+                )
+                workflow = await self.manager.render(
+                    spec, payload, upload_image, upload_audio=upload_audio
+                )
+
+                inputs = workflow["136"]["inputs"]
+                self.assertEqual(inputs["ref_images.ref_image_0"], ["137", 0])
+                self.assertNotIn("ref_images.ref_image_1", inputs)
+                self.assertEqual(workflow["137"]["inputs"]["image"], "picture.png")
+                for index in range(3):
+                    node_id = str(147 + index)
+                    key = f"ref_audios.ref_audio_{index}"
+                    if index < count:
+                        self.assertEqual(
+                            workflow[node_id]["inputs"]["audio"], f"voice-{index}.wav"
+                        )
+                        self.assertEqual(inputs[key], [node_id, 0])
+                    else:
+                        self.assertNotIn(node_id, workflow)
+                        self.assertNotIn(key, inputs)
+                upload_image.assert_awaited_once_with("https://assets.test/picture.png")
+                self.assertEqual(
+                    [call.args[0] for call in upload_audio.await_args_list], audios
+                )
+
+    async def test_r2v_single_audio_string_is_supported(self) -> None:
+        source = "https://assets.test/single.mp3"
+        payload = {
+            "reference_images": ["https://assets.test/picture.png"],
+            "reference_audios": source,
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_audio = AsyncMock(return_value="single.mp3")
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(return_value="picture.png"), upload_audio=upload_audio
+        )
+        self.assertEqual(workflow["147"]["inputs"]["audio"], "single.mp3")
+        upload_audio.assert_awaited_once_with(source)
+
+    async def test_r2v_audio_validation_happens_before_asset_upload(self) -> None:
+        one_audio = {
+            "reference_images": ["https://assets.test/picture.png"],
+            "reference_audios": ["https://assets.test/one.wav"],
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", one_audio)
+        upload_image = AsyncMock(return_value="picture.png")
+        upload_audio = AsyncMock(return_value="one.wav")
+
+        four_audios = dict(one_audio, reference_audios=[f"https://assets.test/{i}.wav" for i in range(4)])
+        with self.assertRaisesRegex(WorkflowError, "最多支持 3 个参考音频"):
+            self.manager.spec_for("video", "minimax_v3", four_audios)
+        with self.assertRaisesRegex(WorkflowError, "最多支持 3 个参考音频"):
+            await self.manager.render(
+                spec, four_audios, upload_image, upload_audio=upload_audio
+            )
+        upload_image.assert_not_awaited()
+        upload_audio.assert_not_awaited()
+
+        limited_spec = copy.deepcopy(spec)
+        limited_spec["bindings"]["reference_audios"] = limited_spec["bindings"][
+            "reference_audios"
+        ][:1]
+        two_audios = dict(one_audio, reference_audios=one_audio["reference_audios"] * 2)
+        with self.assertRaisesRegex(WorkflowError, "只配置了 1 个参考音频节点"):
+            await self.manager.render(
+                limited_spec, two_audios, upload_image, upload_audio=upload_audio
+            )
+        upload_image.assert_not_awaited()
+        upload_audio.assert_not_awaited()
+
+        with self.assertRaisesRegex(WorkflowError, "缺少音频上传器"):
+            await self.manager.render(spec, one_audio, upload_image)
+        upload_image.assert_not_awaited()
+
+    async def test_reference_audio_rejects_unsupported_modes_and_invalid_sources(self) -> None:
+        unsupported = [
+            {"reference_audios": ["https://assets.test/voice.wav"]},
+            {
+                "first_frame_image": "https://assets.test/first.png",
+                "reference_audios": ["https://assets.test/voice.wav"],
+            },
+            {
+                "reference_images": [f"https://assets.test/{i}.png" for i in range(4)],
+                "reference_audios": ["https://assets.test/voice.wav"],
+                "reference_mode": "multiframe_reference",
+            },
+        ]
+        for payload in unsupported:
+            with self.subTest(payload=payload):
+                with self.assertRaisesRegex(WorkflowError, "参考音频仅支持"):
+                    self.manager.spec_for("video", "minimax_v3", payload)
+
+        for invalid in ("", " ", [], {}, {"url": ""}, None):
+            with self.subTest(invalid=invalid):
+                payload = {
+                    "reference_images": ["https://assets.test/picture.png"],
+                    "reference_audios": [invalid],
+                }
+                with self.assertRaisesRegex(WorkflowError, "第 1 个参考音频"):
+                    self.manager.spec_for("video", "minimax_v3", payload)
+
+    async def test_r2v_audio_completes_through_existing_task_pipeline(self) -> None:
+        audios = ["https://assets.test/one.wav", "https://assets.test/two.wav"]
+        payload = {
+            "prompt": "<Picture 1> 使用 <Audio 1> 和 <Audio 2>",
+            "reference_images": ["https://assets.test/picture.png"],
+            "reference_audios": audios,
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        task = self.new_task("video", "minimax_v3")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        client.upload_image = AsyncMock(return_value="picture.png")
+        client.upload_audio = AsyncMock(side_effect=["one.wav", "two.wav"])
+        with (
+            patch.object(proxy, "manager", self.manager),
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+        ):
+            await proxy.process_task(task.id, "video", "minimax_v3", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        self.assertEqual(stored.status, "success")
+        self.assertEqual(stored.provider_task_id, FakeComfyUIClient.prompt_id)
+        self.assertEqual(proxy.store.active_count(), 0)
+        self.assertEqual(
+            [call.args[0] for call in client.upload_audio.await_args_list], audios
+        )
+        submitted = FakeComfyUIClient.submit_calls[0][2]
+        self.assertEqual(submitted["147"]["inputs"]["audio"], "one.wav")
+        self.assertEqual(submitted["148"]["inputs"]["audio"], "two.wav")
+        self.assertEqual(
+            submitted["136"]["inputs"]["ref_audios.ref_audio_1"], ["148", 0]
+        )
+        self.assertNotIn("149", submitted)
+
+
 class ProxyLimitTests(ProxyStateTestCase):
     async def test_data_url_chunked_single_and_total_limits(self):
         uploads = []
@@ -2868,6 +3214,147 @@ class ProxyLimitTests(ProxyStateTestCase):
             with self.assertRaisesRegex(ComfyUIError, "累计"):
                 await client.upload_video("http://assets.test/extra")
             self.assertEqual(len(uploads), 2)
+
+    async def test_audio_http_data_url_multipart_and_asset_limits(self):
+        uploads = []
+
+        def handler(request):
+            if request.url.path == "/voice.wav":
+                return httpx.Response(
+                    200, content=b"1234", headers={"content-type": "audio/wav"}
+                )
+            if request.url.path == "/upload/image":
+                uploads.append(request)
+                return httpx.Response(200, json={"name": "voice.wav", "subfolder": ""})
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(
+            handler, max_audio_bytes=4, max_total_asset_bytes=5
+        )
+        async with client:
+            self.assertEqual(
+                await client.upload_audio({"url": "http://assets.test/voice.wav"}),
+                "voice.wav",
+            )
+            self.assertEqual(
+                await client.upload_audio(self.data_url(b"5", "audio/mpeg")),
+                "voice.wav",
+            )
+            self.assertEqual(client._asset_bytes, 5)
+            with self.assertRaisesRegex(ComfyUIError, "累计"):
+                await client.upload_audio(self.data_url(b"6", "audio/mpeg"))
+        self.assertEqual(len(uploads), 2)
+        multipart = uploads[0].content
+        self.assertIn(b'name="image"', multipart)
+        self.assertIn(b"voice.wav", multipart)
+        self.assertIn(b"audio/wav", multipart)
+        self.assertIn(b"1234", multipart)
+
+        client = await self.download_client(
+            handler, max_audio_bytes=4, max_total_asset_bytes=20
+        )
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "音频大小.*单文件上限"):
+                await client.upload_audio(self.data_url(b"12345", "audio/wav"))
+            self.assertEqual(client._asset_bytes, 0)
+        self.assertEqual(len(uploads), 2)
+
+    async def test_image_video_and_audio_share_total_asset_limit(self):
+        uploads = []
+
+        def handler(request):
+            if request.url.path in ("/image", "/video", "/audio"):
+                return httpx.Response(200, content=b"1234")
+            if request.url.path == "/extra":
+                return httpx.Response(200, content=b"5")
+            if request.url.path == "/upload/image":
+                uploads.append(request)
+                return httpx.Response(200, json={"name": "input.bin"})
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(
+            handler,
+            max_image_bytes=4,
+            max_video_bytes=4,
+            max_audio_bytes=4,
+            max_total_asset_bytes=12,
+        )
+        async with client:
+            await client.upload_image("http://assets.test/image")
+            await client.upload_video("http://assets.test/video")
+            await client.upload_audio("http://assets.test/audio")
+            self.assertEqual(client._asset_bytes, 12)
+            with self.assertRaisesRegex(ComfyUIError, "累计"):
+                await client.upload_audio("http://assets.test/extra")
+        self.assertEqual(len(uploads), 3)
+
+    async def test_audio_rejects_unsupported_media_type_and_asset_scheme(self):
+        uploads = []
+        response_media_type = ""
+
+        def handler(request):
+            if request.url.path == "/audio":
+                headers = {"content-type": response_media_type} if response_media_type else {}
+                return httpx.Response(200, content=b"1234", headers=headers)
+            if request.url.path == "/upload/image":
+                uploads.append(request)
+                return httpx.Response(200, json={"name": "voice.bin"})
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(handler)
+        async with client:
+            for media_type in ("text/html", "application/json", "video/mp4", "image/png"):
+                with self.subTest(media_type=media_type):
+                    response_media_type = media_type
+                    with self.assertRaisesRegex(ComfyUIError, "参考音频响应类型不支持"):
+                        await client.upload_audio("http://assets.test/audio")
+            with self.assertRaisesRegex(ComfyUIError, "参考音频响应类型不支持"):
+                await client.upload_audio(self.data_url(b"bad", "text/html"))
+            with self.assertRaisesRegex(ComfyUIError, "不支持的音频引用"):
+                await client.upload_audio("asset://voice")
+            self.assertEqual(uploads, [])
+            self.assertEqual(client._asset_bytes, 0)
+
+            for media_type in ("", "application/octet-stream", "binary/octet-stream", "audio/wav; charset=binary"):
+                with self.subTest(allowed_media_type=media_type):
+                    response_media_type = media_type
+                    self.assertEqual(
+                        await client.upload_audio("http://assets.test/audio"), "voice.bin"
+                    )
+            self.assertEqual(len(uploads), 4)
+            self.assertEqual(client._asset_bytes, 16)
+
+    async def test_audio_download_retries_after_redirect(self):
+        paths = []
+        final_calls = 0
+
+        def handler(request):
+            nonlocal final_calls
+            paths.append(request.url.path)
+            if request.url.path == "/start":
+                return httpx.Response(307, headers={"Location": "/final.wav"})
+            if request.url.path == "/final.wav":
+                final_calls += 1
+                if final_calls == 1:
+                    return httpx.Response(503, content=b"busy")
+                return httpx.Response(
+                    200, content=b"audio", headers={"content-type": "audio/wav"}
+                )
+            if request.url.path == "/upload/image":
+                return httpx.Response(200, json={"name": "voice.wav"})
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(
+            handler, input_download_retries=1, input_download_retry_backoff_seconds=0
+        )
+        async with client:
+            self.assertEqual(
+                await client.upload_audio("https://cdn.test/start"), "voice.wav"
+            )
+            self.assertEqual(client._asset_bytes, 5)
+        self.assertEqual(
+            paths, ["/start", "/final.wav", "/start", "/final.wav", "/upload/image"]
+        )
 
     async def test_control_video_uses_video_budget_and_render_fallback(self):
         uploads = []
@@ -3608,33 +4095,42 @@ class ProxyP2Tests(ProxyStateTestCase):
             with self.assertRaisesRegex(ComfyUIError, "累计"):
                 await client.upload_image("https://cdn.test/two")
 
-    async def test_output_download_does_not_inherit_input_redirect_handling(self) -> None:
-        calls: list[str] = []
+    async def test_output_302_and_307_follow_location_to_final_output(self) -> None:
+        for status_code in (302, 307):
+            with self.subTest(status_code=status_code):
+                calls: list[str] = []
+                payload = f"final output {status_code}".encode()
 
-        def handler(request: httpx.Request) -> httpx.Response:
-            calls.append(request.url.path)
-            if request.url.path == "/view":
-                return httpx.Response(
-                    302, headers={"Location": "/other"}, content=b"redirect body"
-                )
-            if request.url.path == "/view-meta":
-                return httpx.Response(200, content=b"meta")
-            return httpx.Response(200, content=b"result")
+                def handler(request: httpx.Request) -> httpx.Response:
+                    calls.append(request.url.path)
+                    if request.url.path == "/view":
+                        return httpx.Response(
+                            status_code,
+                            headers={"Location": "/assets/final.png"},
+                            content=b"redirect explanation, not an image",
+                        )
+                    self.assertEqual(request.url.path, "/assets/final.png")
+                    return httpx.Response(
+                        200,
+                        headers={"Content-Type": "image/png"},
+                        stream=AsyncChunks([payload]),
+                    )
 
-        outputs = {
-            "9": {
-                "images": [
-                    {"filename": "source.png", "type": "output"},
-                    {"filename": "meta.png", "type": "output"},
-                ]
-            }
-        }
-        client = await self.download_client(handler)
-        async with client:
-            files = await client._download_outputs(outputs, self.output_dir)
-        self.assertEqual(files[0].filename, "source.png")
-        self.assertEqual(files[0].path.read_bytes(), b"redirect body")
-        self.assertNotIn("/other", calls)
+                client = await self.download_client(handler)
+                async with client:
+                    result = await client._download_output(
+                        {"filename": "source.png", "type": "output"},
+                        self.output_dir,
+                    )
+                    downloaded = result.path.read_bytes()
+                    media_type = result.media_type
+                    filename = result.filename
+                    RealComfyUIClient._cleanup_path(result.path)
+                self.assertEqual(filename, "source.png")
+                self.assertEqual(media_type, "image/png")
+                self.assertEqual(downloaded, payload)
+                self.assertEqual(calls, ["/view", "/assets/final.png"])
+                self.assertEqual(list(self.output_dir.glob(".*.part")), [])
 
 
 class ProxyP1Tests(ProxyStateTestCase):

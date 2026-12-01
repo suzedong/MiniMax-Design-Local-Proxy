@@ -898,7 +898,11 @@ async def process_task(
                     payload.get("video_url")
                 )
             workflow = await manager.render(
-                spec, payload, comfy.upload_image, comfy.upload_video
+                spec,
+                payload,
+                comfy.upload_image,
+                comfy.upload_video,
+                upload_audio=comfy.upload_audio,
             )
         except BaseException as exc:
             _record_timing(
@@ -1058,6 +1062,7 @@ async def health() -> dict[str, Any]:
             ),
             "max_image_bytes": int(comfy.get("max_image_bytes", 33554432)),
             "max_video_bytes": int(comfy.get("max_video_bytes", 134217728)),
+            "max_audio_bytes": int(comfy.get("max_audio_bytes", 33554432)),
             "max_total_asset_bytes": int(
                 comfy.get("max_total_asset_bytes", 201326592)
             ),

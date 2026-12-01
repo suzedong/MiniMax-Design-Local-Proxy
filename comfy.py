@@ -144,6 +144,7 @@ class ComfyUIClient:
         self.max_wait = float(settings.get("max_wait_seconds", 1800))
         self.max_image_bytes = int(settings.get("max_image_bytes", 33554432))
         self.max_video_bytes = int(settings.get("max_video_bytes", 134217728))
+        self.max_audio_bytes = int(settings.get("max_audio_bytes", 33554432))
         self.max_total_asset_bytes = int(
             settings.get("max_total_asset_bytes", 201326592)
         )
@@ -260,9 +261,19 @@ class ComfyUIClient:
             raise ComfyUIError("ComfyUI /object_info 响应必须是 JSON 对象")
         return data
 
+    def _asset_profile(self, asset_kind: str) -> tuple[str, str, str, int]:
+        profiles = {
+            "image": ("图片", "image/png", ".png", self.max_image_bytes),
+            "video": ("视频", "video/mp4", ".mp4", self.max_video_bytes),
+            "audio": ("音频", "audio/mpeg", ".mp3", self.max_audio_bytes),
+        }
+        try:
+            return profiles[asset_kind]
+        except KeyError as exc:
+            raise ComfyUIError(f"不支持的输入资产类型：{asset_kind}") from exc
+
     def _check_asset_size(self, size: int, asset_kind: str) -> None:
-        label = "图片" if asset_kind == "image" else "视频"
-        limit = self.max_image_bytes if asset_kind == "image" else self.max_video_bytes
+        label, _, _, limit = self._asset_profile(asset_kind)
         if size > limit:
             raise ComfyUIError(
                 f"{label}大小 {size} 字节，超过单文件上限 {limit} 字节"
@@ -272,12 +283,24 @@ class ComfyUIClient:
                 f"任务输入资产累计超过 {self.max_total_asset_bytes} 字节上限"
             )
 
+    @staticmethod
+    def _check_audio_media_type(asset_kind: str, media_type: str) -> None:
+        if asset_kind != "audio":
+            return
+        normalized = media_type.split(";", 1)[0].strip().lower()
+        if not normalized or normalized.startswith("audio/") or normalized in {
+            "application/octet-stream",
+            "binary/octet-stream",
+        }:
+            return
+        raise ComfyUIError(f"参考音频响应类型不支持：{normalized}")
+
     async def _fetch(
         self, source: Any, asset_kind: str
     ) -> tuple[bytes, str, str]:
-        label = "图片" if asset_kind == "image" else "视频"
-        default_media_type = "image/png" if asset_kind == "image" else "video/mp4"
-        default_extension = ".png" if asset_kind == "image" else ".mp4"
+        label, default_media_type, default_extension, _ = self._asset_profile(
+            asset_kind
+        )
         if isinstance(source, dict):
             source = source.get("url") or source.get("download_url")
         if not isinstance(source, str) or not source:
@@ -287,6 +310,7 @@ class ComfyUIClient:
             try:
                 header, encoded = source.split(",", 1)
                 media_type = header[5:].split(";", 1)[0] or default_media_type
+                self._check_audio_media_type(asset_kind, media_type)
                 content = bytearray()
                 for offset in range(0, len(encoded), 65536):
                     decoded = base64.b64decode(
@@ -354,6 +378,8 @@ class ComfyUIClient:
                                     f"{label}下载返回 HTTP {response.status_code}：{message}"
                                 )
                         else:
+                            response_media_type = response.headers.get("content-type", "")
+                            self._check_audio_media_type(asset_kind, response_media_type)
                             try:
                                 declared = int(response.headers.get("content-length", ""))
                             except ValueError:
@@ -397,7 +423,7 @@ class ComfyUIClient:
         return await extract_last_frame(content)
 
     async def _upload(self, source: Any, asset_kind: str) -> str:
-        label = "图片" if asset_kind == "image" else "视频"
+        label, _, _, _ = self._asset_profile(asset_kind)
         content, media_type, source_filename = await self._fetch(source, asset_kind)
         filename = f"{uuid.uuid4().hex}_{Path(source_filename).name}"
         response = await self._request(
@@ -421,6 +447,9 @@ class ComfyUIClient:
 
     async def upload_video(self, source: Any) -> str:
         return await self._upload(source, "video")
+
+    async def upload_audio(self, source: Any) -> str:
+        return await self._upload(source, "audio")
 
     async def submit(
         self, workflow: dict[str, Any], client_id: str, *, deadline: float | None = None
@@ -772,7 +801,9 @@ class ComfyUIClient:
 
             async def download_attempt() -> ComfyFile | None:
                 nonlocal last_error, retryable
-                async with self._client.stream("GET", "/view", params=params) as response:
+                async with self._client.stream(
+                    "GET", "/view", params=params, follow_redirects=True
+                ) as response:
                     if response.is_error:
                         detail = (await response.aread()).decode(
                             "utf-8", errors="replace"

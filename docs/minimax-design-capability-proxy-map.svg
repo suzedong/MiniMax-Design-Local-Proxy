@@ -52,7 +52,7 @@
     <rect x="135" y="0" width="16" height="16" rx="4" fill="#20a37f"/>
     <text x="160" y="14" class="small">本地已接管</text>
     <rect x="305" y="0" width="16" height="16" rx="4" fill="#e9a23b"/>
-    <text x="330" y="14" class="small">模板可补齐</text>
+    <text x="330" y="14" class="small">本地候选</text>
     <rect x="480" y="0" width="16" height="16" rx="4" fill="#a4adbb"/>
     <text x="505" y="14" class="small">云端 / 无需处理</text>
   </g>
@@ -83,7 +83,7 @@
   <rect x="1050" y="300" width="330" height="110" rx="16" fill="#edf9f4" stroke="#77c5aa" stroke-width="1.6"/>
   <text x="1080" y="339" class="box-title green-text">ComfyUI 三实例</text>
   <text x="1080" y="371" class="body">8000 / 8001 / 8002</text>
-  <text x="1080" y="396" class="small">官方工作流 · 轮询选择实例</text>
+  <text x="1080" y="396" class="small">活动任务最少 · 同负载轮询</text>
 
   <rect x="1490" y="300" width="246" height="110" rx="16" fill="#edf9f4" stroke="#77c5aa" stroke-width="1.6"/>
   <text x="1518" y="339" class="box-title green-text">本地产物</text>
@@ -103,7 +103,7 @@
   <rect x="756" y="428" width="310" height="30" rx="15" fill="#edf9f4"/>
   <text x="911" y="449" text-anchor="middle" class="small green-text">本地产物 URL 返回 Design</text>
 
-  <text x="64" y="493" class="section">02  能力覆盖与最小补齐方案</text>
+  <text x="64" y="493" class="section">02  能力覆盖与本地接入筛选</text>
   <text x="94" y="516" class="small">Design 能力</text>
   <text x="404" y="516" class="small">当前路径与实现状态</text>
   <text x="1200" y="516" class="small">ComfyUI 官方模板 / 推荐路径</text>
@@ -175,7 +175,7 @@
   <text x="463" y="1050" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
   <text x="398" y="1087" class="box-title green-text">6 类 H3 工作流均有真实生成记录</text>
   <text x="398" y="1120" class="body">T2V / I2V / R2V / 多帧参考 / 控制视频 / 续片</text>
-  <text x="398" y="1153" class="small">MiniMax Design 客户端端到端已验证 H3 T2V；其余模式为 ComfyUI 真实生成验收</text>
+  <text x="398" y="1153" class="small">MiniMax Design GUI 已验收 T2V / I2V；其余模式为真实 ComfyUI 生成</text>
 
   <rect x="1170" y="1012" width="566" height="170" rx="17" fill="#f0f2f6" stroke="#c6ceda"/>
   <text x="1198" y="1055" class="box-title muted-text">同类模型不逐一接入</text>
@@ -200,23 +200,23 @@
   <rect x="398" y="1226" width="130" height="26" rx="13" fill="#20a37f"/>
   <text x="463" y="1245" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
   <text x="398" y="1282" class="box-title green-text">Music-3.0 普通音乐生成</text>
-  <text x="398" y="1311" class="small">器乐已端到端验收；带歌词人声共用模板，但尚未端到端验收</text>
+  <text x="398" y="1311" class="small">器乐与带歌词人声均已端到端；唱词效果未验收</text>
   <text x="398" y="1352" class="box-title muted-text">其余音频能力仍走官方云端</text>
   <text x="398" y="1385" class="body">TTS / 声音克隆 / 歌词 / 音乐封面与续写</text>
   <text x="398" y="1413" class="small">参考音频输入当前未接入本地 Music3</text>
 
   <rect x="1170" y="1207" width="566" height="220" rx="17" fill="#fff8e9" stroke="#e9bd72" stroke-width="1.5"/>
-  <text x="1198" y="1248" class="box-title amber-text">最小补齐建议</text>
-  <text x="1198" y="1284" class="body">TTS → Fish Audio: Text to Speech</text>
-  <text x="1198" y="1317" class="body">克隆 → Fish Audio: Voice Clone to Speech</text>
-  <text x="1198" y="1350" class="body">歌词 → 优先复用 Ark，无需 ComfyUI</text>
-  <text x="1198" y="1383" class="body">音乐封面 → YuE2: Music Cover（可选）</text>
-  <text x="1198" y="1413" class="small amber-text">Fish Audio 是 API 模板，仍依赖外部服务</text>
+  <text x="1198" y="1248" class="box-title amber-text">当前接入方式</text>
+  <text x="1198" y="1284" class="body">TTS → 使用云端</text>
+  <text x="1198" y="1317" class="body">克隆 → 使用云端</text>
+  <text x="1198" y="1350" class="body">歌词 → 使用云端</text>
+  <text x="1198" y="1383" class="body">音乐封面 → 核验 YuE2 本地工作流</text>
+  <text x="1198" y="1413" class="small amber-text">没有本地工作流时，使用官方云端</text>
 
   <path d="M334 1317 H374" class="flow"/>
   <path d="M1124 1317 H1170" class="flow-gray"/>
 
   <line x1="64" y1="1460" x2="1736" y2="1460" stroke="#d9e0ea"/>
-  <text x="64" y="1490" class="small">结论：文本、图片、视频、音频四类主业务均已有至少一条路径；优先补图片专用工具与 TTS / 声音克隆，不横向复制全部模型。</text>
+  <text x="64" y="1490" class="small">结论：仅接管本地免费工作流；优先核验图片工具，TTS / 克隆 / 歌词使用云端。</text>
   <text x="64" y="1519" class="tiny">依据：仓库 README / config.yaml / VERIFICATION（2026-12-01）及 ComfyUI workflow-templates 0.11.107 索引；Ark 接入按用户提供现状。模板候选均未因此图而视为已部署。</text>
 </svg>
