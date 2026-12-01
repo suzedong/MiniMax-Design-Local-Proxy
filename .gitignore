@@ -7,3 +7,8 @@ logs/
 __pycache__
 proxy_state.sqlite3-wal
 proxy_state.sqlite3-shm
+config.user.yaml
+desktop-instance.json
+desktop-instance.lock
+build/
+dist/

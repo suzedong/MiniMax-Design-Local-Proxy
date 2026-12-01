@@ -16,15 +16,51 @@ class WorkflowError(RuntimeError):
 
 
 class WorkflowManager:
-    def __init__(self, config_path: Path):
+    def __init__(
+        self,
+        config_path: Path,
+        *,
+        user_config_path: Path | None = None,
+        storage_base_dir: Path | None = None,
+    ):
         self.config_path = config_path.resolve()
         self.base_dir = self.config_path.parent
+        self.user_config_path = user_config_path.resolve() if user_config_path else None
+        self.storage_base_dir = (
+            storage_base_dir.resolve() if storage_base_dir else self.base_dir
+        )
+        self.config = self._read_config(self.config_path, "配置")
+        if self.user_config_path and self.user_config_path.exists():
+            override = self._read_config(self.user_config_path, "用户配置")
+            self.config = self._merge_config(self.config, override)
+
+    @staticmethod
+    def _read_config(path: Path, label: str) -> dict[str, Any]:
         try:
-            self.config = yaml.safe_load(self.config_path.read_text(encoding="utf-8")) or {}
+            config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except FileNotFoundError as exc:
-            raise WorkflowError(f"找不到配置文件：{self.config_path}") from exc
+            raise WorkflowError(f"找不到{label}文件：{path}") from exc
         except yaml.YAMLError as exc:
-            raise WorkflowError(f"配置文件 YAML 格式错误：{exc}") from exc
+            raise WorkflowError(f"{label}文件 YAML 格式错误：{exc}") from exc
+        if not isinstance(config, dict):
+            raise WorkflowError(f"{label}文件顶层必须是映射：{path}")
+        return config
+
+    @staticmethod
+    def _merge_config(
+        base: dict[str, Any], override: dict[str, Any]
+    ) -> dict[str, Any]:
+        merged = copy.deepcopy(base)
+        for key, value in override.items():
+            if isinstance(value, dict) and isinstance(merged.get(key), dict):
+                merged[key] = WorkflowManager._merge_config(merged[key], value)
+            else:
+                merged[key] = copy.deepcopy(value)
+        return merged
+
+    def storage_path(self, name: str, default: str) -> Path:
+        path = Path(self.config.get("storage", {}).get(name, default)).expanduser()
+        return (path if path.is_absolute() else self.storage_base_dir / path).resolve()
 
     def template_path(self, spec: dict[str, Any]) -> Path:
         template = spec.get("template")

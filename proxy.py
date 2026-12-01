@@ -19,17 +19,23 @@ from comfy import (
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
 )
+from process_identity import process_start_token
+from runtime_paths import PROJECT_ID, runtime_configuration
 from tasks import TaskStore, request_fingerprint
 from workflows import WorkflowError, WorkflowManager
 
-BASE_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = Path(os.environ.get("H3_PROXY_CONFIG", BASE_DIR / "config.yaml"))
-manager = WorkflowManager(CONFIG_PATH)
+RUNTIME = runtime_configuration()
+BASE_DIR = RUNTIME.paths.resource_dir
+CONFIG_PATH = RUNTIME.config_path
+manager = WorkflowManager(
+    CONFIG_PATH,
+    user_config_path=RUNTIME.user_config_path,
+    storage_base_dir=RUNTIME.storage_base_dir,
+)
 
 
 def storage_path(name: str, default: str) -> Path:
-    path = Path(manager.config.get("storage", {}).get(name, default))
-    return path if path.is_absolute() else manager.base_dir / path
+    return manager.storage_path(name, default)
 
 
 store = TaskStore(
@@ -49,6 +55,10 @@ reconcile_timeout = float(
 )
 recovery_tasks: set[asyncio.Task[None]] = set()
 STARTED_AT = time.time()
+try:
+    PROCESS_START_TOKEN = process_start_token(os.getpid())
+except (OSError, RuntimeError):
+    PROCESS_START_TOKEN = None
 metrics: collections.Counter[str] = collections.Counter()
 TIMING_PHASES = (
     "prepare",
@@ -1045,7 +1055,11 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "pid": os.getpid(),
         "started_at": STARTED_AT,
+        "process_start_token": PROCESS_START_TOKEN,
+        "project_id": PROJECT_ID,
+        "instance_id": RUNTIME.paths.instance_id,
         "project_root": str(BASE_DIR),
+        "data_dir": str(RUNTIME.paths.data_dir),
         "comfyui": comfy_pool.urls,
         "cloud": manager.config.get("cloud", {}).get("base_url"),
         "tasks": store.count(),

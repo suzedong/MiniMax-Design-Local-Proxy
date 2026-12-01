@@ -1,0 +1,315 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import queue
+import re
+import secrets
+import socket
+import sys
+import tempfile
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+import yaml
+
+from process_identity import process_start_token
+from runtime_paths import PROJECT_ID, RuntimePaths
+
+
+class DesktopError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class DesktopSettings:
+    comfyui_urls: tuple[str, ...]
+    output_dir: str
+    auto_start: bool
+
+
+def default_desktop_settings(packaged: bool) -> DesktopSettings:
+    return DesktopSettings(("http://127.0.0.1:8188",), "generated_files", packaged)
+
+
+def validate_comfyui_urls(values: list[str] | tuple[str, ...]) -> tuple[str, ...]:
+    urls = tuple(dict.fromkeys(value.strip().rstrip("/") for value in values if value.strip()))
+    if not urls:
+        raise DesktopError("至少填写一个 ComfyUI 地址。")
+    for url in urls:
+        try:
+            parsed = urlsplit(url)
+            _ = parsed.port
+        except ValueError as exc:
+            raise DesktopError(f"ComfyUI 地址无效：{url}") from exc
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise DesktopError(f"ComfyUI 地址仅支持无账号、查询或片段的 HTTP/HTTPS URL：{url}")
+    return urls
+
+
+def _read_user_config(path: Path) -> dict[str, Any]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, yaml.YAMLError) as exc:
+        raise DesktopError(f"无法读取用户配置 {path}：{exc}") from exc
+    if not isinstance(data, dict):
+        raise DesktopError(f"用户配置顶层必须是映射：{path}")
+    return data
+
+
+def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
+    data = _read_user_config(path)
+    defaults = default_desktop_settings(packaged)
+    comfyui = data.get("comfyui", {})
+    storage = data.get("storage", {})
+    desktop = data.get("desktop", {})
+    if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
+        raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
+    raw_urls = comfyui.get("base_urls", list(defaults.comfyui_urls))
+    if not isinstance(raw_urls, list) or not all(isinstance(value, str) for value in raw_urls):
+        raise DesktopError("comfyui.base_urls 必须是字符串数组。")
+    output_dir = storage.get("output_dir", defaults.output_dir)
+    auto_start = desktop.get("auto_start", defaults.auto_start)
+    if not isinstance(output_dir, str) or not output_dir.strip() or "\x00" in output_dir:
+        raise DesktopError("storage.output_dir 必须是非空路径。")
+    if not isinstance(auto_start, bool):
+        raise DesktopError("desktop.auto_start 必须是布尔值。")
+    return DesktopSettings(validate_comfyui_urls(raw_urls), output_dir.strip(), auto_start)
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name != "nt":
+            os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def save_desktop_settings(path: Path, settings: DesktopSettings) -> None:
+    data = _read_user_config(path)
+    comfyui = data.setdefault("comfyui", {})
+    storage = data.setdefault("storage", {})
+    desktop = data.setdefault("desktop", {})
+    if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
+        raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
+    comfyui["base_urls"] = list(validate_comfyui_urls(settings.comfyui_urls))
+    if not settings.output_dir.strip() or "\x00" in settings.output_dir:
+        raise DesktopError("输出目录不能为空。")
+    storage["output_dir"] = settings.output_dir.strip()
+    desktop["auto_start"] = bool(settings.auto_start)
+    serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
+    try:
+        _atomic_write(path, serialized)
+    except OSError as exc:
+        raise DesktopError(f"无法保存用户配置 {path}：{exc}") from exc
+
+
+class SingleInstance:
+    def __init__(self, paths: RuntimePaths):
+        self.paths = paths
+        self.endpoint_path = paths.data_dir / "desktop-instance.json"
+        self.lock_path = paths.data_dir / "desktop-instance.lock"
+        self._handle: int | None = None
+        self._lock_stream = None
+        self._listener: socket.socket | None = None
+        self._thread: threading.Thread | None = None
+        self._token = ""
+        self._activations: queue.Queue[None] = queue.Queue()
+
+    def acquire(self) -> bool:
+        if sys.platform == "win32":
+            import ctypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+            kernel32.CreateMutexW.restype = ctypes.c_void_p
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+            self._kernel32 = kernel32
+            suffix = hashlib.sha256(self.paths.instance_id.encode("utf-8")).hexdigest()[:24]
+            handle = kernel32.CreateMutexW(None, False, f"Local\\MiniMaxDesignProxy_{suffix}")
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+            if ctypes.get_last_error() == 183:
+                kernel32.CloseHandle(handle)
+                return False
+            self._handle = handle
+        elif sys.platform == "darwin":
+            import fcntl
+
+            self.paths.data_dir.mkdir(parents=True, exist_ok=True)
+            self._lock_stream = self.lock_path.open("a+b")
+            try:
+                fcntl.flock(self._lock_stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                self._lock_stream.close()
+                self._lock_stream = None
+                return False
+        else:
+            raise DesktopError(f"当前平台不支持桌面单实例：{sys.platform}")
+        try:
+            self._start_activation_server()
+        except Exception:
+            self._release_lock()
+            raise
+        return True
+
+    def _start_activation_server(self) -> None:
+        self.paths.data_dir.mkdir(parents=True, exist_ok=True)
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(4)
+            listener.settimeout(0.5)
+            self._token = secrets.token_urlsafe(32)
+            token = process_start_token(os.getpid())
+            record = {
+                "schema": 1,
+                "project_id": PROJECT_ID,
+                "instance_id": self.paths.instance_id,
+                "pid": os.getpid(),
+                "process_start_token": token,
+                "port": listener.getsockname()[1],
+                "token": self._token,
+            }
+            _atomic_write(self.endpoint_path, json.dumps(record, ensure_ascii=False).encode("utf-8"))
+            self._listener = listener
+            self._thread = threading.Thread(target=self._serve, name="desktop-instance", daemon=True)
+            self._thread.start()
+        except Exception:
+            listener.close()
+            raise
+
+    def _serve(self) -> None:
+        assert self._listener is not None
+        while self._listener is not None:
+            try:
+                connection, address = self._listener.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            with connection:
+                connection.settimeout(2)
+                try:
+                    if address[0] != "127.0.0.1":
+                        continue
+                    data = connection.recv(4096)
+                    request = json.loads(data)
+                    if (
+                        not isinstance(request, dict)
+                        or request.get("action") != "activate"
+                        or not hmac.compare_digest(str(request.get("token", "")), self._token)
+                    ):
+                        connection.sendall(b'{"ok":false}')
+                        continue
+                    self._activations.put(None)
+                    connection.sendall(b'{"ok":true}')
+                except (OSError, ValueError, TypeError):
+                    continue
+
+    def activate_existing(self) -> None:
+        try:
+            record = json.loads(self.endpoint_path.read_text(encoding="utf-8"))
+            if (
+                record.get("project_id") != PROJECT_ID
+                or record.get("instance_id") != self.paths.instance_id
+                or not isinstance(record.get("token"), str)
+                or not record["token"]
+            ):
+                raise DesktopError("已有控制台实例身份不符。")
+            pid = int(record["pid"])
+            port = int(record["port"])
+            if not 1 <= port <= 65535:
+                raise ValueError("invalid port")
+            if process_start_token(pid) != record.get("process_start_token"):
+                raise DesktopError("已有控制台进程身份或启动时间不符。")
+            request = json.dumps({"action": "activate", "token": record["token"]}).encode("utf-8")
+            with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+                connection.sendall(request)
+                response = json.loads(connection.recv(4096))
+            if response != {"ok": True}:
+                raise DesktopError("已有控制台拒绝了激活请求。")
+        except DesktopError:
+            raise
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise DesktopError(f"无法激活已有控制台；如刚发生异常退出，请稍后重试：{exc}") from exc
+
+    def poll_activation(self) -> bool:
+        try:
+            self._activations.get_nowait()
+            return True
+        except queue.Empty:
+            return False
+
+    def _release_lock(self) -> None:
+        if self._handle is not None:
+            self._kernel32.CloseHandle(self._handle)
+            self._handle = None
+        if self._lock_stream is not None:
+            import fcntl
+
+            fcntl.flock(self._lock_stream.fileno(), fcntl.LOCK_UN)
+            self._lock_stream.close()
+            self._lock_stream = None
+
+    def close(self) -> None:
+        listener = self._listener
+        self._listener = None
+        if listener is not None:
+            listener.close()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+        try:
+            record = json.loads(self.endpoint_path.read_text(encoding="utf-8"))
+            if hmac.compare_digest(str(record.get("token", "")), self._token):
+                self.endpoint_path.unlink(missing_ok=True)
+        except (OSError, ValueError, TypeError):
+            pass
+        self._release_lock()
+
+
+def redact_diagnostic_text(text: str) -> str:
+    home = str(Path.home())
+    if home:
+        text = text.replace(home, "~")
+    text = re.sub(r"(?i)(authorization[\"'\s:=]+bearer\s+)[^\s,\"'}]+", r"\1<redacted>", text)
+    text = re.sub(r"(?i)(api[_-]?key[\"'\s:=]+)[^\s,\"'}]+", r"\1<redacted>", text)
+
+    def redact_url(match: re.Match[str]) -> str:
+        try:
+            parsed = urlsplit(match.group(0))
+            host = parsed.hostname or ""
+            if ":" in host and not host.startswith("["):
+                host = f"[{host}]"
+            if parsed.port is not None:
+                host += f":{parsed.port}"
+            return urlunsplit((parsed.scheme, host, parsed.path, "", ""))
+        except ValueError:
+            return "<invalid-url>"
+
+    return re.sub(r"https?://[^\s\"'<>]+", redact_url, text)

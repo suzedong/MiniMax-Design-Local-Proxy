@@ -1,6 +1,6 @@
 # MiniMax Design 本地代理开发说明
 
-> **适用范围**：当前目录中的 FastAPI 本地代理程序。
+> **适用范围**：当前目录中的 FastAPI 本地代理程序及 Tkinter 桌面管理器。
 > **核对日期**：2026-12-01。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
@@ -15,9 +15,10 @@
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| `docs/desktop-app-plan.md` | 待开发的独立桌面应用改造方案，不作为当前能力说明 |
+| `docs/desktop-app-plan.md` | 独立桌面应用的目标、范围、实施顺序、验收标准和汇总状态；当前行为仍以 README 为准 |
 | `proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
-| `workflows.py` | 读取配置、选择模板、转换输入并写入节点绑定 |
+| `runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
+| `workflows.py` | 读取及深度合并配置、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
 | `comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
 | `tasks.py` | SQLite 任务状态、活动请求指纹和本地输出文件索引 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
@@ -26,15 +27,19 @@
 | `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版）及早期 Wan/SD 示例；早期示例不再被生产配置引用 |
 | `start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
 | `start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
-| `proxy_client.py` | Tkinter 桌面控制台主程序：启动/停止代理，显示运行状态、运行事件及筛选后的关键请求/ComfyUI/错误日志 |
-| `start_design.ps1` | Windows 应用内部网关本地地址兼容修改、设置网关环境变量并启动 MiniMax Design；供控制台调用及命令行诊断/恢复 |
-| `design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录 |
+| `proxy_client.py` | Tkinter 桌面管理器：内部代理/网关子进程、首次设置、单实例、客户端适配与恢复、状态日志、诊断导出和退出策略 |
+| `start_design.ps1` | Windows 开发诊断/恢复入口：设置网关环境变量并调用 Python 网关适配器启动 MiniMax Design；桌面发行包不调用此脚本 |
+| `design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录；打包后由主程序内部子进程调用 |
+| `windows_gateway.py` | Windows Python Design 网关适配器：版本/哈希核验、外部备份、原子补丁与恢复、进程识别和启动记录 |
+| `desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |
+| `process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
+| `MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、图标、平台 FFmpeg 和 macOS Bundle 配置 |
 | `start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
 | `start_console.command` | macOS 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
 | `start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
-| `generated_files/` | 本地生成结果保存目录 |
-| `logs/` | 控制台捕获的代理 stdout/stderr 和客户端事件日志；运行时自动创建，不纳入版本控制 |
-| `proxy_state.sqlite3` | 任务、ComfyUI 提交信息和文件索引的持久化数据库 |
+| `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录 |
+| `logs/` | 源码模式控制台/代理日志；打包模式日志位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
+| `proxy_state.sqlite3` | 源码模式默认任务、ComfyUI 提交信息和文件索引数据库；打包模式数据库位于平台用户数据目录 |
 
 当前程序不使用 `resources/comfyui/workflows/manifest.json`，也没有 Electron 主进程工作流 loader；`config.yaml` 是工作流选择依据。
 

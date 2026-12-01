@@ -84,8 +84,10 @@ _CONFIG_PATH.write_text(yaml.safe_dump(_CONFIG), encoding="utf-8")
 os.environ["H3_PROXY_CONFIG"] = str(_CONFIG_PATH)
 
 import design_gateway  # noqa: E402
+import windows_gateway  # noqa: E402
 import proxy  # noqa: E402
 import proxy_client  # noqa: E402
+import runtime_paths  # noqa: E402
 from comfy import (  # noqa: E402
     ComfyFile,
     ComfyUIError,
@@ -96,6 +98,10 @@ from comfy import (  # noqa: E402
 )
 from tasks import TaskStore, request_fingerprint  # noqa: E402
 from workflows import WorkflowError, WorkflowManager  # noqa: E402
+
+
+def tearDownModule():
+    proxy.store.close()
 
 
 def compatible_object_info() -> dict[str, Any]:
@@ -2268,6 +2274,8 @@ class ConsoleStateTests(TestCase):
             refresh_sequence=0,
             pending_refresh=None,
             owned_process=None,
+            desktop_ready=False,
+            auto_start_pending=False,
             health_state=proxy_client.HealthState(online=True, health={"tasks": 0}),
             design_processes={},
             logs=logs,
@@ -2336,7 +2344,15 @@ class ConsoleStateTests(TestCase):
     def test_start_design_action_and_button_states(self) -> None:
         console = self.console()
         console.commands = queue.Queue()
-        for name in ("start_button", "stop_button", "design_button", "generated_button"):
+        for name in (
+            "start_button",
+            "stop_button",
+            "design_button",
+            "generated_button",
+            "settings_button",
+            "restore_button",
+            "diagnostic_button",
+        ):
             setattr(console, name, MagicMock())
         console._begin_action = lambda action: proxy_client.ProxyClient._begin_action(
             console, action
@@ -2358,28 +2374,21 @@ class ConsoleStateTests(TestCase):
         proxy_client.ProxyClient._update_buttons(console)
         console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
 
-    def test_windows_design_launch_marks_console_and_defaults_to_command_line(self) -> None:
-        script = (proxy_client.ROOT / "start_design.ps1").read_text(encoding="utf-8-sig")
-        self.assertIn('[ValidateSet("console", "command_line")]', script)
-        self.assertIn('[string]$LaunchSource = "command_line"', script)
-        self.assertIn("launch_source = $LaunchSource", script)
-        self.assertIn("Start-Process -FilePath $Design", script)
-        self.assertIn('$Started.StartTime.ToUniversalTime().ToString("o"', script)
-
+    def test_windows_design_launch_uses_python_gateway(self) -> None:
         worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
-        completed = SimpleNamespace(returncode=0, stdout="started", stderr="")
+        installation = object()
         with (
             patch.object(proxy_client.sys, "platform", "win32"),
-            patch.object(proxy_client.subprocess, "run", return_value=completed) as run,
+            patch.object(windows_gateway, "find_installation", return_value=installation),
+            patch.object(windows_gateway, "launch", return_value=2468) as launch,
+            patch.object(proxy_client.subprocess, "run") as run,
         ):
             worker._start_design(1, 1)
-        command = run.call_args.args[0]
-        self.assertEqual(command[:3], ["powershell.exe", "-NoProfile", "-Command"])
-        self.assertIn(str(proxy_client.ROOT / "start_design.ps1"), command[3])
-        self.assertIn("-LaunchSource console", command[3])
-        self.assertEqual(run.call_args.kwargs["creationflags"], proxy_client.CREATE_NO_WINDOW)
+        launch.assert_called_once_with(installation, launch_source="console")
+        run.assert_not_called()
         event = worker.events.get_nowait()
         self.assertTrue(event.payload["ok"])
+        self.assertIn("2468", event.payload["messages"][0])
 
     def test_design_status_distinguishes_console_and_external_sources(self) -> None:
         console = self.console()
@@ -2791,6 +2800,349 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(len(tree.rows), 1)
         self.assertEqual(tree.rows[0][1], ("success",))
         self.assertEqual(tree.deleted, 1)
+
+    def test_settings_completion_starts_first_run_and_requests_safe_restart(self) -> None:
+        settings = proxy_client.DesktopSettings(
+            ("http://127.0.0.1:8188",), "generated_files", True
+        )
+        console = self.console()
+        console.first_run = True
+        console.desktop_ready = False
+        console.settings = None
+        console.log_event = MagicMock()
+        console._enqueue_refresh = MagicMock()
+        proxy_client.ProxyClient._settings_finished(console, settings, True)
+        self.assertFalse(console.first_run)
+        self.assertTrue(console.desktop_ready)
+        self.assertTrue(console.auto_start_pending)
+        self.assertEqual(console.settings, settings)
+
+        console = self.console()
+        console.first_run = False
+        console.desktop_ready = True
+        console.settings = None
+        console.restart_after_stop = False
+        console.stop_proxy = MagicMock()
+        console.log_event = MagicMock()
+        console._enqueue_refresh = MagicMock()
+        with patch.object(proxy_client.messagebox, "askyesno", return_value=True):
+            proxy_client.ProxyClient._settings_finished(console, settings, False)
+        self.assertTrue(console.restart_after_stop)
+        console.stop_proxy.assert_called_once_with()
+
+    def test_cancelled_first_run_allows_later_settings_without_auto_start(self) -> None:
+        console = self.console()
+        console.first_run = True
+        console.desktop_ready = False
+        console.auto_start_pending = True
+        console.log_event = MagicMock()
+        proxy_client.ProxyClient._settings_finished(console, None, True)
+        self.assertFalse(console.first_run)
+        self.assertTrue(console.desktop_ready)
+        self.assertFalse(console.auto_start_pending)
+
+    def test_failed_stop_never_restarts_or_closes(self) -> None:
+        for flag in ("restart_after_stop", "close_after_stop"):
+            with self.subTest(flag=flag):
+                console = self.console()
+                console.closed = False
+                console.action_sequence = 1
+                console.busy_action = "stop_proxy"
+                console.restart_after_stop = flag == "restart_after_stop"
+                console.close_after_stop = flag == "close_after_stop"
+                console.start_proxy = MagicMock()
+                console.after_idle = MagicMock()
+                console.log_event = MagicMock()
+                console._enqueue_refresh = MagicMock()
+                event = proxy_client.WorkerEvent(
+                    "action",
+                    1,
+                    1,
+                    {"action": "stop_proxy", "ok": False, "process": None, "messages": []},
+                )
+                proxy_client.ProxyClient._handle_action(console, event)
+                console.start_proxy.assert_not_called()
+                console.after_idle.assert_not_called()
+                self.assertFalse(console.restart_after_stop)
+                self.assertFalse(console.close_after_stop)
+
+    def test_successful_stop_honors_restart_and_close_requests(self) -> None:
+        for flag in ("restart_after_stop", "close_after_stop"):
+            with self.subTest(flag=flag):
+                console = self.console()
+                console.closed = False
+                console.action_sequence = 1
+                console.busy_action = "stop_proxy"
+                console.restart_after_stop = flag == "restart_after_stop"
+                console.close_after_stop = flag == "close_after_stop"
+                console.start_proxy = MagicMock()
+                console.after_idle = MagicMock()
+                console._finish_close = MagicMock()
+                console.log_event = MagicMock()
+                console._enqueue_refresh = MagicMock()
+                event = proxy_client.WorkerEvent(
+                    "action",
+                    1,
+                    1,
+                    {"action": "stop_proxy", "ok": True, "process": None, "messages": []},
+                )
+                proxy_client.ProxyClient._handle_action(console, event)
+                if flag == "restart_after_stop":
+                    console.start_proxy.assert_called_once_with()
+                    console.after_idle.assert_not_called()
+                else:
+                    console.start_proxy.assert_not_called()
+                    console.after_idle.assert_called_once_with(console._finish_close)
+
+    def test_refresh_auto_starts_once_and_single_instance_focuses(self) -> None:
+        console = self.console()
+        console.closed = False
+        console.pending_refresh = 1
+        console.refresh_sequence = 1
+        console.action_sequence = 1
+        console.busy_action = None
+        console.desktop_ready = True
+        console.auto_start_pending = True
+        console.start_proxy = MagicMock()
+        console._refresh_design_status = MagicMock()
+        console._render_tasks = MagicMock()
+        console.log_event = MagicMock()
+        event = proxy_client.WorkerEvent(
+            "refresh",
+            1,
+            1,
+            {
+                "health": None,
+                "error": "offline",
+                "process": None,
+                "process_exit": None,
+                "design_processes": {},
+                "design_record": {},
+                "logs": "",
+                "log_errors": [],
+            },
+        )
+        proxy_client.ProxyClient._handle_refresh(console, event)
+        console.start_proxy.assert_called_once_with()
+        self.assertFalse(console.auto_start_pending)
+
+        for method in ("deiconify", "lift", "focus_force"):
+            setattr(console, method, MagicMock())
+        console.single_instance = SimpleNamespace(poll_activation=lambda: True)
+        console._poll_single_instance = (
+            lambda: proxy_client.ProxyClient._poll_single_instance(console)
+        )
+        console.after = MagicMock()
+        proxy_client.ProxyClient._poll_single_instance(console)
+        for method in ("deiconify", "lift", "focus_force"):
+            getattr(console, method).assert_called_once_with()
+        console.after.assert_called_once_with(250, console._poll_single_instance)
+
+    def test_close_choice_preserves_or_stops_proxy(self) -> None:
+        for choice in (True, False, None):
+            with self.subTest(choice=choice):
+                console = self.console()
+                console.closed = False
+                console.busy_action = None
+                console.close_after_stop = False
+                console.stop_proxy = MagicMock()
+                console._finish_close = MagicMock()
+                with patch.object(proxy_client.messagebox, "askyesnocancel", return_value=choice):
+                    proxy_client.ProxyClient._on_close(console)
+                if choice is True:
+                    self.assertTrue(console.close_after_stop)
+                    console.stop_proxy.assert_called_once_with()
+                    console._finish_close.assert_not_called()
+                elif choice is False:
+                    self.assertFalse(console.close_after_stop)
+                    console.stop_proxy.assert_not_called()
+                    console._finish_close.assert_called_once_with()
+                else:
+                    console.stop_proxy.assert_not_called()
+                    console._finish_close.assert_not_called()
+
+    def test_diagnostic_export_uses_health_dict_and_redacts_sensitive_data(self) -> None:
+        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-diagnostic-export-") as temp:
+            root = Path(temp)
+            stdout = root / "stdout.log"
+            stderr = root / "stderr.log"
+            client = root / "client.log"
+            stdout.write_text(
+                "Authorization: Bearer secret-token\n"
+                "https://user:pass@example.com/path?key=secret\n",
+                encoding="utf-8",
+            )
+            stderr.write_text("stderr", encoding="utf-8")
+            client.write_text("client", encoding="utf-8")
+            health = {
+                "status": "ok",
+                "project_id": proxy_client.PROJECT_ID,
+                "recent_tasks": [
+                    {
+                        "kind": "image",
+                        "status": "failed",
+                        "created_at": 1,
+                        "updated_at": 2,
+                        "error": "sensitive task error",
+                    }
+                ],
+            }
+            with (
+                patch.object(proxy_client, "LOG_DIR", root),
+                patch.object(proxy_client, "STDOUT_LOG", stdout),
+                patch.object(proxy_client, "STDERR_LOG", stderr),
+                patch.object(proxy_client, "CLIENT_LOG", client),
+                patch.object(proxy_client, "_health", return_value=health),
+            ):
+                worker._export_diagnostics(1, 1)
+            event = worker.events.get_nowait()
+            self.assertTrue(event.payload["ok"])
+            report_path = next(root.glob("diagnostic-*.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                report["health"]["recent_tasks"],
+                [{"kind": "image", "status": "failed", "created_at": 1, "updated_at": 2}],
+            )
+            rendered = json.dumps(report, ensure_ascii=False)
+            self.assertNotIn("sensitive task error", rendered)
+            self.assertNotIn("secret-token", rendered)
+            self.assertNotIn("user:pass", rendered)
+            self.assertNotIn("key=secret", rendered)
+
+
+class DesktopRuntimePathTests(TestCase):
+    def test_source_runtime_preserves_project_paths(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-source-runtime-") as temp:
+            explicit = Path(temp) / "custom" / "config.yaml"
+            with patch.dict(os.environ, {"H3_PROXY_CONFIG": str(explicit)}, clear=True):
+                with patch.object(runtime_paths.sys, "frozen", False, create=True):
+                    runtime = runtime_paths.runtime_configuration()
+            self.assertFalse(runtime.paths.packaged)
+            self.assertEqual(runtime.paths.resource_dir, runtime_paths.SOURCE_ROOT)
+            self.assertEqual(runtime.paths.data_dir, runtime_paths.SOURCE_ROOT)
+            self.assertEqual(runtime.config_path, explicit.resolve())
+            self.assertIsNone(runtime.user_config_path)
+            self.assertEqual(runtime.storage_base_dir, explicit.resolve().parent)
+            self.assertEqual(runtime.paths.logs_dir, runtime_paths.SOURCE_ROOT / "logs")
+            self.assertEqual(
+                runtime.paths.design_launch_record.parent, Path(tempfile.gettempdir())
+            )
+
+    def test_packaged_runtime_separates_resources_and_platform_data(self) -> None:
+        for platform in ("win32", "darwin"):
+            with self.subTest(platform=platform):
+                with tempfile.TemporaryDirectory(prefix="h3-packaged-runtime-") as temp:
+                    root = Path(temp)
+                    resource = root / "read-only-resources"
+                    home = root / "home"
+                    local = root / "local"
+                    environ = {"LOCALAPPDATA": str(local)}
+                    with patch.dict(os.environ, environ, clear=True):
+                        with patch.multiple(
+                            runtime_paths.sys,
+                            platform=platform,
+                            frozen=True,
+                            _MEIPASS=str(resource),
+                            create=True,
+                        ), patch.object(runtime_paths.Path, "home", return_value=home):
+                            runtime = runtime_paths.runtime_configuration()
+                    expected_data = (
+                        local / runtime_paths.APP_DIR_NAME
+                        if platform == "win32"
+                        else home
+                        / "Library"
+                        / "Application Support"
+                        / runtime_paths.APP_DIR_NAME
+                    )
+                    self.assertTrue(runtime.paths.packaged)
+                    self.assertEqual(runtime.paths.resource_dir, resource.resolve())
+                    self.assertEqual(runtime.paths.data_dir, expected_data.resolve())
+                    self.assertEqual(runtime.config_path, resource / "config.yaml")
+                    self.assertEqual(runtime.user_config_path, expected_data / "config.user.yaml")
+                    self.assertEqual(runtime.storage_base_dir, expected_data)
+                    self.assertEqual(runtime.paths.logs_dir, expected_data / "logs")
+                    self.assertEqual(
+                        runtime.paths.design_launch_record.parent, expected_data
+                    )
+
+    def test_packaged_data_directory_can_be_overridden(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-data-override-") as temp:
+            root = Path(temp)
+            with patch.dict(
+                os.environ, {"H3_PROXY_DATA_DIR": str(root / "data")}, clear=True
+            ):
+                with patch.multiple(
+                    runtime_paths.sys,
+                    platform="win32",
+                    frozen=True,
+                    _MEIPASS=str(root / "resources"),
+                    create=True,
+                ):
+                    runtime = runtime_paths.runtime_configuration()
+            self.assertEqual(runtime.paths.data_dir, root / "data")
+            self.assertEqual(runtime.storage_base_dir, root / "data")
+
+    def test_console_honors_user_config_environment_override(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-console-config-") as temp:
+            user_config = Path(temp) / "custom-user.yaml"
+            environ = dict(os.environ, H3_PROXY_USER_CONFIG=str(user_config))
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "import proxy_client; print(proxy_client.USER_CONFIG_PATH)",
+                ],
+                cwd=ROOT,
+                env=environ,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(Path(result.stdout.strip()), user_config.resolve())
+
+    def test_user_config_deep_merges_without_moving_templates(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-config-overlay-") as temp:
+            root = Path(temp)
+            resource = root / "resources"
+            data = root / "data"
+            resource.mkdir()
+            data.mkdir()
+            config_path = resource / "config.yaml"
+            user_path = data / "config.user.yaml"
+            config_path.write_text(
+                yaml.safe_dump({
+                    "comfyui": {
+                        "base_urls": ["http://old.test"],
+                        "poll_interval_seconds": 2,
+                    },
+                    "storage": {"output_dir": "generated", "state_db": "state.sqlite3"},
+                    "workflows": {
+                        "image": {"default": {"template": "image.json", "bindings": {}}}
+                    },
+                }),
+                encoding="utf-8",
+            )
+            user_path.write_text(
+                yaml.safe_dump({
+                    "comfyui": {"base_urls": ["http://new.test"]},
+                    "storage": {"output_dir": "chosen"},
+                }),
+                encoding="utf-8",
+            )
+            manager = WorkflowManager(
+                config_path, user_config_path=user_path, storage_base_dir=data
+            )
+            self.assertEqual(manager.config["comfyui"]["base_urls"], ["http://new.test"])
+            self.assertEqual(manager.config["comfyui"]["poll_interval_seconds"], 2)
+            self.assertEqual(manager.config["storage"]["state_db"], "state.sqlite3")
+            self.assertEqual(manager.storage_path("output_dir", "generated_files"), data / "chosen")
+            self.assertEqual(manager.storage_path("state_db", "proxy_state.sqlite3"), data / "state.sqlite3")
+            spec = manager.config["workflows"]["image"]["default"]
+            self.assertEqual(manager.template_path(spec), resource / "image.json")
+            self.assertFalse((resource / "chosen").exists())
 
 
 class ReferenceAudioWorkflowTests(ProxyStateTestCase):
@@ -4342,11 +4694,22 @@ class DarwinCompatibilityTests(TestCase):
     def completed(self, returncode: int = 0, stdout: str = "", stderr: str = ""):
         return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
 
-    def healthy(self, pid: int = 42, started_at: float = 123.5, root: str | None = None):
+    def healthy(
+        self,
+        pid: int = 42,
+        started_at: float = 123.5,
+        root: str | None = None,
+        instance_id: str | None = None,
+        process_start_token: int | str = 123456789,
+    ):
         return {
             "status": "ok",
             "pid": pid,
             "started_at": started_at,
+            "process_start_token": process_start_token,
+            "active_tasks": 0,
+            "project_id": runtime_paths.PROJECT_ID,
+            "instance_id": instance_id or proxy_client.RUNTIME.paths.instance_id,
             "project_root": str(proxy_client.ROOT) if root is None else root,
         }
 
@@ -4416,7 +4779,11 @@ class DarwinCompatibilityTests(TestCase):
                 patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "logs" / "stdout.log"),
                 patch.object(proxy_client, "STDERR_LOG", Path(temp) / "logs" / "stderr.log"),
                 patch.object(
-                    proxy_client, "_health", side_effect=[OSError("offline"), self.healthy(321)]
+                    proxy_client, "_proxy_listener_pid", side_effect=[None, 321]
+                ),
+                patch.object(proxy_client, "_health", return_value=self.healthy(321)),
+                patch.object(
+                    proxy_client, "_operating_process_start_token", return_value=123456789
                 ),
                 patch.object(proxy_client.subprocess, "Popen", return_value=process) as popen,
             ):
@@ -4431,7 +4798,14 @@ class DarwinCompatibilityTests(TestCase):
         process = MagicMock(pid=42)
         process.poll.side_effect = [None, -15]
         process.wait.return_value = -15
-        with patch.object(proxy_client.sys, "platform", "darwin"):
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+            patch.object(proxy_client, "_health", return_value=self.healthy(42)),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=123456789
+            ),
+        ):
             worker = self.worker()
             worker.process = process
             worker._stop_proxy(1, 1, 1)
@@ -4445,7 +4819,14 @@ class DarwinCompatibilityTests(TestCase):
             subprocess.TimeoutExpired("proxy", 1),
             subprocess.TimeoutExpired("proxy", 1),
         ]
-        with patch.object(proxy_client.sys, "platform", "darwin"):
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=43),
+            patch.object(proxy_client, "_health", return_value=self.healthy(43)),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=123456789
+            ),
+        ):
             worker = self.worker()
             worker.process = process
             worker._stop_proxy(2, 2, 2)
@@ -4456,10 +4837,11 @@ class DarwinCompatibilityTests(TestCase):
     def test_adopted_proxy_stop_rechecks_identity(self) -> None:
         with (
             patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(
-                proxy_client, "_proxy_listener_pid", side_effect=[42, 42, 42, None]
-            ),
+            patch.object(proxy_client, "_proxy_listener_pid", side_effect=[42, 42, None]),
             patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=123456789
+            ),
             patch.object(proxy_client.os, "kill") as kill,
         ):
             worker = self.worker()
@@ -4469,7 +4851,7 @@ class DarwinCompatibilityTests(TestCase):
 
     def test_adopted_proxy_stop_rejects_wrong_owner_and_instance_change(self) -> None:
         for health_values in (
-            [self.healthy(root="/other/project")],
+            [self.healthy(instance_id="/other/project")],
             [self.healthy(started_at=1), self.healthy(started_at=2)],
         ):
             with self.subTest(health_values=health_values):
@@ -4477,6 +4859,9 @@ class DarwinCompatibilityTests(TestCase):
                     patch.object(proxy_client.sys, "platform", "darwin"),
                     patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
                     patch.object(proxy_client, "_health", side_effect=health_values),
+                    patch.object(
+                        proxy_client, "_operating_process_start_token", return_value=123456789
+                    ),
                     patch.object(proxy_client.os, "kill") as kill,
                 ):
                     worker = self.worker()
@@ -4490,12 +4875,187 @@ class DarwinCompatibilityTests(TestCase):
             patch.object(proxy_client, "STOP_TIMEOUT", 0),
             patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
             patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=123456789
+            ),
             patch.object(proxy_client.os, "kill") as kill,
         ):
             worker = self.worker()
             worker._stop_proxy(1, 1, 1)
         kill.assert_called_once_with(42, signal.SIGTERM)
         self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_start_rejects_healthy_json_from_foreign_service(self) -> None:
+        foreign = self.healthy()
+        foreign["project_id"] = "another.service"
+        with (
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+            patch.object(proxy_client, "_health", return_value=foreign),
+            patch.object(proxy_client.subprocess, "Popen") as popen,
+        ):
+            worker = self.worker()
+            worker._start_proxy(1, 1, 1)
+        popen.assert_not_called()
+        event = self.event(worker)
+        self.assertFalse(event.payload["ok"])
+        self.assertIn("拒绝接管或停止", event.payload["messages"][0])
+
+    def test_proxy_identity_rejects_pid_reuse(self) -> None:
+        with (
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+            patch.object(proxy_client, "_health", return_value=self.healthy()),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=999999999
+            ),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "PID 已被复用"):
+                proxy_client._proxy_process_identity()
+
+    def test_windows_owned_stop_never_uses_taskkill(self) -> None:
+        process = MagicMock(pid=42)
+        process.poll.side_effect = [None, 0]
+        process.wait.return_value = 0
+        with (
+            patch.object(proxy_client.sys, "platform", "win32"),
+            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+            patch.object(proxy_client, "_health", return_value=self.healthy()),
+            patch.object(
+                proxy_client, "_operating_process_start_token", return_value=123456789
+            ),
+            patch.object(
+                proxy_client.subprocess,
+                "run",
+                side_effect=AssertionError("不得调用 taskkill 或其他外部停止命令"),
+            ) as run,
+        ):
+            worker = self.worker()
+            worker.process = process
+            worker._stop_proxy(1, 1, 1)
+        run.assert_not_called()
+        process.terminate.assert_called_once_with()
+        self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_source_python_launcher_adopts_only_verified_actual_listener(self) -> None:
+        process = MagicMock(pid=1000)
+        process.poll.return_value = None
+        with (
+            patch.object(
+                proxy_client,
+                "_proxy_listener_pid",
+                side_effect=[None, 321, 321, 321, None],
+            ),
+            patch.object(proxy_client, "_health", return_value=self.healthy(321)),
+            patch.object(proxy_client, "_operating_process_start_token", return_value=123456789),
+            patch.object(proxy_client.subprocess, "Popen", return_value=process),
+            patch.object(proxy_client.os, "kill") as kill,
+        ):
+            worker = self.worker()
+            worker._start_proxy(1, 1, 1)
+            self.assertTrue(self.event(worker).payload["ok"])
+            self.assertEqual(worker.proxy_pid, 321)
+            worker._stop_proxy(1, 2, 2)
+        self.assertTrue(self.event(worker).payload["ok"])
+        process.terminate.assert_not_called()
+        process.kill.assert_not_called()
+        kill.assert_called_once_with(321, signal.SIGTERM)
+
+    def test_stop_refuses_active_or_unknown_tasks_before_signalling(self) -> None:
+        for active_tasks in (1, None, True, "unknown"):
+            with self.subTest(active_tasks=active_tasks):
+                health = self.healthy(42)
+                health["active_tasks"] = active_tasks
+                with (
+                    patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
+                    patch.object(proxy_client, "_health", return_value=health),
+                    patch.object(proxy_client, "_operating_process_start_token", return_value=123456789),
+                    patch.object(proxy_client.os, "kill") as kill,
+                ):
+                    worker = self.worker()
+                    worker._stop_proxy(1, 1, 1)
+                kill.assert_not_called()
+                self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_packaged_proxy_uses_internal_child_entry(self) -> None:
+        process = MagicMock(pid=321)
+        process.poll.return_value = None
+        with tempfile.TemporaryDirectory(prefix="h3-packaged-start-") as temp:
+            data_dir = Path(temp) / "data"
+            runtime = SimpleNamespace(
+                paths=SimpleNamespace(
+                    packaged=True, data_dir=data_dir, instance_id="packaged-instance"
+                )
+            )
+            with (
+                patch.object(proxy_client, "RUNTIME", runtime),
+                patch.object(proxy_client, "_proxy_listener_pid", side_effect=[None, 321]),
+                patch.object(
+                    proxy_client,
+                    "_health",
+                    return_value=self.healthy(321, instance_id="packaged-instance"),
+                ),
+                patch.object(
+                    proxy_client, "_operating_process_start_token", return_value=123456789
+                ),
+                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "stdout.log"),
+                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "stderr.log"),
+                patch.object(proxy_client.subprocess, "Popen", return_value=process) as popen,
+            ):
+                worker = self.worker()
+                worker._start_proxy(1, 1, 1)
+            self.assertEqual(popen.call_args.args[0], [sys.executable, "--proxy-child"])
+            self.assertEqual(
+                popen.call_args.kwargs["env"]["H3_PROXY_DATA_DIR"], str(data_dir)
+            )
+        self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_packaged_macos_gateway_uses_internal_child_entry(self) -> None:
+        runtime = SimpleNamespace(paths=SimpleNamespace(packaged=True))
+        worker = self.worker()
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(proxy_client, "RUNTIME", runtime),
+            patch.object(
+                proxy_client.subprocess,
+                "run",
+                return_value=self.completed(stdout="started"),
+            ) as run,
+        ):
+            worker._start_design(1, 1)
+        self.assertEqual(
+            run.call_args.args[0],
+            [sys.executable, "--design-gateway", "--launch-source", "console"],
+        )
+        self.assertTrue(self.event(worker).payload["ok"])
+
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(proxy_client, "RUNTIME", runtime),
+            patch.object(
+                proxy_client.subprocess, "run", return_value=self.completed()
+            ) as run,
+        ):
+            worker._restore_design(2, 2)
+        self.assertEqual(
+            run.call_args.args[0],
+            [sys.executable, "--design-gateway", "--restore"],
+        )
+        self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_packaged_macos_permission_guidance_uses_desktop_restart(self) -> None:
+        runtime = SimpleNamespace(paths=SimpleNamespace(packaged=True))
+        with patch.object(proxy_client, "RUNTIME", runtime):
+            message = proxy_client._design_failure_message(
+                "[Errno 1] Operation not permitted: gateway/main.js"
+            )
+        self.assertIn("重新打开桌面应用", message)
+        self.assertNotIn("start_console.command", message)
+
+    def test_design_gateway_child_forwards_arguments_and_exit_code(self) -> None:
+        with patch.object(design_gateway, "main", return_value=7) as main:
+            with self.assertRaises(SystemExit) as raised:
+                proxy_client._run_design_gateway_child(["--restore"])
+        self.assertEqual(raised.exception.code, 7)
+        main.assert_called_once_with(["--restore"])
 
     def test_design_launch_and_open_generated_use_macos_commands(self) -> None:
         with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
@@ -4519,14 +5079,25 @@ class DarwinCompatibilityTests(TestCase):
         self.assertTrue(self.event(worker).payload["ok"])
 
         with tempfile.TemporaryDirectory(prefix="h3-darwin-open-") as temp:
+            root = Path(temp)
+            config_path = root / "config.yaml"
+            config_path.write_text(
+                yaml.safe_dump({"storage": {"output_dir": "chosen-output"}}),
+                encoding="utf-8",
+            )
+            runtime = SimpleNamespace(
+                config_path=config_path,
+                user_config_path=None,
+                storage_base_dir=root,
+            )
             with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
-                proxy_client, "ROOT", Path(temp)
+                proxy_client, "RUNTIME", runtime
             ), patch.object(proxy_client.subprocess, "run") as run:
                 worker = self.worker()
                 worker._open_generated_files(2, 2)
             self.assertEqual(
                 run.call_args.args[0],
-                ["/usr/bin/open", str(Path(temp) / "generated_files")],
+                ["/usr/bin/open", str(root / "chosen-output")],
             )
         self.assertTrue(self.event(worker).payload["ok"])
 
@@ -4652,7 +5223,8 @@ class DesignGatewayTests(TestCase):
         gateway = self.installation.gateway
         self.assertTrue(design_gateway.apply_patch(self.installation, self.backup_root))
         self.assertEqual(gateway.read_bytes(), self.patched)
-        self.assertEqual(gateway.stat().st_mode & 0o777, 0o640)
+        if os.name != "nt":
+            self.assertEqual(gateway.stat().st_mode & 0o777, 0o640)
         backup, manifest = design_gateway._backup_paths(self.installation, self.backup_root)
         original_stat = backup.stat()
         manifest_bytes = manifest.read_bytes()

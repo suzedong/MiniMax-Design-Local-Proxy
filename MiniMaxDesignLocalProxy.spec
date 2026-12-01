@@ -1,0 +1,85 @@
+# -*- mode: python ; coding: utf-8 -*-
+
+import sys
+from pathlib import Path
+
+import yaml
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+project_dir = Path(SPECPATH).resolve()
+config_path = project_dir / "config.yaml"
+config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+template_paths = set()
+
+
+def collect_templates(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key == "template" and isinstance(child, str):
+                path = (project_dir / child).resolve()
+                path.relative_to(project_dir)
+                if not path.is_file():
+                    raise FileNotFoundError(f"Missing production workflow: {path}")
+                template_paths.add(path)
+            else:
+                collect_templates(child)
+    elif isinstance(value, list):
+        for child in value:
+            collect_templates(child)
+
+
+collect_templates(config.get("workflows", {}))
+datas = [(str(config_path), ".")]
+for path in sorted(template_paths):
+    datas.append((str(path), str(path.parent.relative_to(project_dir))))
+for name in ("h3_proxy.ico", "h3_proxy.png"):
+    datas.append((str(project_dir / "assets" / name), "assets"))
+datas += collect_data_files("imageio_ffmpeg")
+
+hiddenimports = collect_submodules("uvicorn")
+analysis = Analysis(
+    [str(project_dir / "proxy_client.py")],
+    pathex=[str(project_dir)],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+    optimize=1,
+)
+pyz = PYZ(analysis.pure)
+executable = EXE(
+    pyz,
+    analysis.scripts,
+    [],
+    exclude_binaries=True,
+    name="MiniMaxDesignLocalProxy",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    icon=str(project_dir / "assets" / "h3_proxy.ico"),
+)
+collection = COLLECT(
+    executable,
+    analysis.binaries,
+    analysis.datas,
+    strip=False,
+    upx=False,
+    name="MiniMaxDesignLocalProxy",
+)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        collection,
+        name="MiniMax Design Local Proxy.app",
+        bundle_identifier="com.minimax.design.localproxy",
+        info_plist={
+            "CFBundleDisplayName": "MiniMax Design Local Proxy",
+            "NSHighResolutionCapable": True,
+        },
+    )

@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="mockup-title mockup-desc">
+  <title id="mockup-title">MiniMax Design H3 本地代理控制台完整布局设计稿</title>
+  <desc id="mockup-desc">深色桌面控制台静态设计稿，顶部为品牌和四个操作按钮，中部为运行总览和三个 ComfyUI 实例，下部为最近任务与日志页签。图中数据均为演示数据。</desc>
+  <style>
+    :root {
+      --surface: #162137;
+      --surface-muted: #0B1220;
+      --text: #F4F7FB;
+      --text-muted: #9AA8BF;
+      --border: #2B3A52;
+      --brand: #67E8F9;
+      --brand-text: #A5F3FC;
+      --brand-on: #082F49;
+      --accent: #60A5FA;
+      --success: #1DC981;
+      --danger: #E8463A;
+      --font-sans: "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-metric: "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+    .bg { fill: var(--surface-muted); }
+    .panel { fill: var(--surface); stroke: var(--border); }
+    .focus-panel { fill: var(--surface); stroke: var(--brand); }
+    .inset { fill: var(--surface-muted); stroke: var(--border); }
+    .divider { stroke: var(--border); stroke-width: 1; }
+    .title { fill: var(--text); font: 600 16px/24px var(--font-sans); }
+    .section { fill: var(--text); font: 500 16px/24px var(--font-sans); }
+    .body { fill: var(--text); font: 400 14px/20px var(--font-sans); }
+    .medium { fill: var(--text); font: 500 14px/20px var(--font-sans); }
+    .caption { fill: var(--text-muted); font: 400 12px/18px var(--font-sans); }
+    .code { fill: var(--text-muted); font: 400 13px/20px var(--font-mono); }
+    .brand-code { fill: var(--brand-text); font: 500 13px/20px var(--font-mono); }
+    .brand-text { fill: var(--brand-text); font: 500 12px/18px var(--font-sans); }
+    .success-text { fill: var(--success); font: 500 12px/18px var(--font-sans); }
+    .danger-text { fill: var(--danger); font: 500 12px/18px var(--font-sans); }
+    .metric { fill: var(--text); font: 600 16px/24px var(--font-metric); }
+    .button { fill: var(--surface); stroke: var(--border); }
+    .button-primary { fill: var(--brand); stroke: var(--brand); }
+    .button-label { fill: var(--text); font: 500 14px/20px var(--font-sans); text-anchor: middle; }
+    .button-primary-label { fill: var(--brand-on); font: 500 14px/20px var(--font-sans); text-anchor: middle; }
+    .dot { fill: var(--success); }
+    .brand-mark { fill: var(--brand); }
+    .accent-mark { fill: var(--accent); }
+    .active-tab { fill: var(--surface); stroke: var(--brand); }
+  </style>
+
+  <rect class="bg" x="0" y="0" width="1280" height="760" rx="20"/>
+
+  <!-- 顶部品牌与操作区 -->
+  <rect class="panel" x="40" y="24" width="1200" height="72" rx="12"/>
+  <g transform="translate(60 40)">
+    <path class="accent-mark" d="M8 0 H16 L8 40 H0 Z"/>
+    <path class="brand-mark" d="M22 0 H30 L22 40 H14 Z"/>
+    <path class="accent-mark" d="M36 0 H44 L36 40 H28 Z"/>
+  </g>
+  <text class="title" x="120" y="52">MiniMax Design</text>
+  <text class="caption" x="120" y="75">H3 本地代理控制台 · 静态设计稿</text>
+  <rect class="button-primary" x="688" y="40" width="104" height="40" rx="8"/>
+  <text class="button-primary-label" x="740" y="65">启动代理</text>
+  <rect class="button" x="804" y="40" width="104" height="40" rx="8"/>
+  <text class="button-label" x="856" y="65">停止代理</text>
+  <rect class="button" x="920" y="40" width="128" height="40" rx="8"/>
+  <text class="button-label" x="984" y="65">启动 Design</text>
+  <rect class="button" x="1060" y="40" width="160" height="40" rx="8"/>
+  <text class="button-label" x="1140" y="65">打开生成目录</text>
+
+  <!-- 运行总览 -->
+  <rect class="focus-panel" x="40" y="112" width="1200" height="144" rx="12"/>
+  <circle class="dot" cx="66" cy="143" r="5"/>
+  <text class="title" x="82" y="149">代理运行中</text>
+  <rect class="inset" x="202" y="130" width="86" height="28" rx="14"/>
+  <text class="success-text" x="245" y="149" text-anchor="middle">全部正常</text>
+  <text class="brand-code" x="60" y="180">http://127.0.0.1:8765</text>
+  <text class="caption" x="60" y="204">本地服务已接管请求，3 个 ComfyUI 实例可用</text>
+  <line class="divider" x1="60" y1="216" x2="496" y2="216"/>
+  <text class="caption" x="60" y="238">Design：已启动 · 本地网关已适配</text>
+  <line class="divider" x1="520" y1="132" x2="520" y2="236"/>
+  <text class="caption" x="560" y="142">活动任务</text>
+  <text class="metric" x="560" y="176">02</text>
+  <text class="caption" x="560" y="204">视频 1 · 音乐 1</text>
+  <line class="divider" x1="776" y1="132" x2="776" y2="224"/>
+  <text class="caption" x="816" y="142">累计任务</text>
+  <text class="metric" x="816" y="176">128</text>
+  <text class="caption" x="816" y="204">本地会话持续统计</text>
+  <line class="divider" x1="1000" y1="132" x2="1000" y2="224"/>
+  <text class="caption" x="1040" y="142">任务结果</text>
+  <text class="metric" x="1040" y="176">121 / 5 / 2</text>
+  <text class="caption" x="1040" y="204">完成 / 失败 / 拒绝</text>
+
+  <!-- ComfyUI 实例 -->
+  <text class="section" x="40" y="292">ComfyUI 实例</text>
+  <text class="caption" x="1240" y="292" text-anchor="end">3 / 3 可用 · 自动负载选择</text>
+  <rect class="panel" x="40" y="312" width="390" height="112" rx="12"/>
+  <text class="medium" x="60" y="342">实例 01</text>
+  <text class="code" x="410" y="342" text-anchor="end">:8188</text>
+  <text class="caption" x="60" y="374">活动负载</text>
+  <text class="body" x="60" y="400">0 个任务</text>
+  <text class="caption" x="246" y="374">环境预检</text>
+  <text class="success-text" x="246" y="400">通过</text>
+  <rect class="panel" x="446" y="312" width="389" height="112" rx="12"/>
+  <text class="medium" x="466" y="342">实例 02</text>
+  <text class="code" x="815" y="342" text-anchor="end">:8189</text>
+  <text class="caption" x="466" y="374">活动负载</text>
+  <text class="body" x="466" y="400">1 个任务</text>
+  <text class="caption" x="651" y="374">环境预检</text>
+  <text class="success-text" x="651" y="400">通过</text>
+  <rect class="panel" x="851" y="312" width="389" height="112" rx="12"/>
+  <text class="medium" x="871" y="342">实例 03</text>
+  <text class="code" x="1220" y="342" text-anchor="end">:8190</text>
+  <text class="caption" x="871" y="374">活动负载</text>
+  <text class="body" x="871" y="400">1 个任务</text>
+  <text class="caption" x="1056" y="374">环境预检</text>
+  <text class="success-text" x="1056" y="400">通过</text>
+
+  <!-- 最近任务 -->
+  <text class="section" x="40" y="460">任务与运行详情</text>
+  <text class="caption" x="1240" y="460" text-anchor="end">最近 8 条任务 · 日志持续接收</text>
+  <rect class="panel" x="40" y="480" width="700" height="240" rx="12"/>
+  <text class="section" x="60" y="510">最近任务</text>
+  <text class="caption" x="720" y="510" text-anchor="end">按提交时间倒序</text>
+  <line class="divider" x1="60" y1="524" x2="720" y2="524"/>
+  <text class="caption" x="60" y="546">时间</text>
+  <text class="caption" x="156" y="546">类型 / provider</text>
+  <text class="caption" x="328" y="546">状态</text>
+  <text class="caption" x="430" y="546">文件</text>
+  <text class="caption" x="532" y="546">错误</text>
+  <line class="divider" x1="60" y1="556" x2="720" y2="556"/>
+  <text class="code" x="60" y="578">14:32:18</text>
+  <text class="body" x="156" y="578">视频生成 · h3</text>
+  <text class="brand-text" x="328" y="578">生成中</text>
+  <text class="code" x="430" y="578">—</text>
+  <text class="caption" x="532" y="578">—</text>
+  <line class="divider" x1="60" y1="588" x2="720" y2="588"/>
+  <text class="code" x="60" y="610">14:31:42</text>
+  <text class="body" x="156" y="610">音乐生成 · music3</text>
+  <text class="brand-text" x="328" y="610">生成中</text>
+  <text class="code" x="430" y="610">—</text>
+  <text class="caption" x="532" y="610">—</text>
+  <line class="divider" x1="60" y1="620" x2="720" y2="620"/>
+  <text class="code" x="60" y="642">14:28:06</text>
+  <text class="body" x="156" y="642">视频生成 · h3</text>
+  <text class="success-text" x="328" y="642">已完成</text>
+  <text class="code" x="430" y="642">1 段</text>
+  <text class="caption" x="532" y="642">—</text>
+  <line class="divider" x1="60" y1="652" x2="720" y2="652"/>
+  <text class="code" x="60" y="674">14:21:37</text>
+  <text class="body" x="156" y="674">图片生成 · h3</text>
+  <text class="success-text" x="328" y="674">已完成</text>
+  <text class="code" x="430" y="674">3 张</text>
+  <text class="caption" x="532" y="674">—</text>
+  <line class="divider" x1="60" y1="684" x2="720" y2="684"/>
+  <text class="code" x="60" y="706">14:16:09</text>
+  <text class="body" x="156" y="706">视频续片 · h3</text>
+  <text class="danger-text" x="328" y="706">失败</text>
+  <text class="code" x="430" y="706">—</text>
+  <text class="caption" x="532" y="706">实例预检失败</text>
+
+  <!-- 日志页签 -->
+  <rect class="panel" x="756" y="480" width="484" height="240" rx="12"/>
+  <rect class="inset" x="776" y="496" width="444" height="40" rx="8"/>
+  <rect class="active-tab" x="780" y="500" width="216" height="32" rx="8"/>
+  <text class="brand-text" x="888" y="521" text-anchor="middle">运行事件</text>
+  <text class="caption" x="1108" y="521" text-anchor="middle">关键代理日志</text>
+  <text class="code" x="776" y="570">14:32:18</text>
+  <text class="brand-text" x="852" y="570">任务提交</text>
+  <text class="code" x="936" y="570">h3…92af → :8189</text>
+  <line class="divider" x1="776" y1="586" x2="1220" y2="586"/>
+  <text class="code" x="776" y="610">14:31:54</text>
+  <text class="brand-text" x="852" y="610">输出保存</text>
+  <text class="code" x="936" y="610">video_8f12.mp4</text>
+  <line class="divider" x1="776" y1="626" x2="1220" y2="626"/>
+  <text class="code" x="776" y="650">14:31:48</text>
+  <text class="brand-text" x="852" y="650">健康检查</text>
+  <text class="code" x="936" y="650">3 可用 · 2 活动</text>
+  <line class="divider" x1="776" y1="666" x2="1220" y2="666"/>
+  <text class="code" x="776" y="690">14:30:02</text>
+  <text class="brand-text" x="852" y="690">DESIGN</text>
+  <text class="code" x="936" y="690">网关适配已确认</text>
+
+  <text class="caption" x="40" y="744">关闭控制台不会停止后台代理</text>
+  <text class="caption" x="1240" y="744" text-anchor="end">700ms 自动刷新 · 全部数据均为演示</text>
+</svg>
