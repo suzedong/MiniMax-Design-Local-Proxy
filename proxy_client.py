@@ -26,7 +26,7 @@ ICON_ICO = ROOT / "assets" / "h3_proxy.ico"
 ICON_PNG = ROOT / "assets" / "h3_proxy.png"
 PROXY_ENDPOINT = "127.0.0.1:8787"
 PROXY_URL = f"http://{PROXY_ENDPOINT}"
-LOG_DIR = Path(tempfile.gettempdir())
+LOG_DIR = ROOT / "logs"
 STDOUT_LOG = LOG_DIR / "minimax_h3_proxy.stdout.log"
 STDERR_LOG = LOG_DIR / "minimax_h3_proxy.stderr.log"
 CLIENT_LOG = LOG_DIR / "minimax_h3_proxy.client.log"
@@ -34,7 +34,7 @@ CLIENT_LOG_BACKUP = Path(f"{CLIENT_LOG}.1")
 LOG_TEXT_MAX_LINES = 2000
 CLIENT_LOG_MAX_BYTES = 1024 * 1024
 EVENT_BATCH_SIZE = 100
-DESIGN_LAUNCH_RECORD = LOG_DIR / "minimax_h3_proxy.design.json"
+DESIGN_LAUNCH_RECORD = Path(tempfile.gettempdir()) / "minimax_h3_proxy.design.json"
 DESIGN_EXE = "MiniMax Design.exe"
 DESIGN_MAC_EXECUTABLES = tuple(
     root / "MiniMax Design.app" / "Contents" / "MacOS" / "MiniMax Design"
@@ -341,6 +341,7 @@ NOISY_PROXY_LOGS = (
     '"GET /__proxy/health',
     '"GET /api/v1/video/minimax-v3/tasks/',
     '"GET /api/v2/image/',
+    '"GET /api/v2/audio/music/minimax/tasks/',
 )
 KEY_PROXY_LOGS = (
     "接管 ",
@@ -348,6 +349,7 @@ KEY_PROXY_LOGS = (
     '"POST /api/v1/video/minimax-v3/generate',
     '"POST /api/v1/video/minimax-v3/continuation/generate',
     '"POST /api/v2/image/',
+    '"POST /api/v2/audio/music/minimax',
     '"GET /__proxy/files/',
     "Started server process",
     "Uvicorn running",
@@ -571,6 +573,7 @@ class ProxyWorker:
 
         try:
             for path in (STDOUT_LOG, STDERR_LOG):
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"")
                 self.offsets[path] = 0
             stdout = STDOUT_LOG.open("wb")
@@ -581,6 +584,7 @@ class ProxyWorker:
                     "stdout": stdout,
                     "stderr": stderr,
                     "stdin": subprocess.DEVNULL,
+                    "env": {**os.environ, "PYTHONIOENCODING": "utf-8"},
                 }
                 if sys.platform == "win32":
                     popen_options["creationflags"] = CREATE_NO_WINDOW
@@ -808,7 +812,7 @@ class ProxyWorker:
             script = str(ROOT / "start_design.ps1").replace("'", "''")
             powershell_command = (
                 "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
-                f"& '{script}'"
+                f"& '{script}' -LaunchSource console"
             )
             command = ["powershell.exe", "-NoProfile", "-Command", powershell_command]
             run_options = {"creationflags": CREATE_NO_WINDOW}
@@ -1106,6 +1110,7 @@ class ProxyClient(tk.Tk):
         widget.configure(state=tk.DISABLED)
 
     def log_event(self, message: str) -> None:
+        CLIENT_LOG.parent.mkdir(parents=True, exist_ok=True)
         line = f"[{datetime.now():%H:%M:%S}] {message}\n"
         self._append(self.runtime_text, line)
         encoded = line.encode("utf-8")

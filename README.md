@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序。
-> **核对日期**：2026-11-30。
+> **核对日期**：2026-12-01。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
 > **官方模板索引**：见 [_ref_官方模板/官方模板基准库总览.md](_ref_官方模板/官方模板基准库总览.md)；本文不重复模板清单。
@@ -13,10 +13,10 @@
 ```text
 MiniMax Design
   │
-  ├─ 命中已接管的图像 / 视频生成路由
+  ├─ 命中已接管的图像 / 视频 / Music-3.0 音乐生成路由
   │    → FastAPI 创建本地任务
   │    → 按 config.yaml 选择官方 API Format 工作流
-  │    → 写入 prompt、比例、时长、seed 等绑定值
+  │    → 写入 prompt、比例、时长、歌词、seed 等绑定值
   │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
   │    → 通过 /object_info 预检所选模板的节点和模型
   │    → 续片提取末帧并上传所需首帧 / 参考图片 / 控制视频
@@ -38,6 +38,8 @@ MiniMax Design
 | `POST /api/v1/video/minimax-v3/continuation/generate` | 本地接管；先从 `video_url` 提取末帧，再使用官方续片模板 |
 | `GET /api/v1/video/minimax-v3/tasks/{task_id}` | 本地存在该任务时返回本地状态；否则转发云端 |
 | `GET /api/v1/video/minimax/files/{file_id}` | 本地存在该文件时返回本代理下载地址；否则转发云端 |
+| `POST /api/v2/audio/music/minimax` | 仅接管普通 Music-3.0 音乐生成；其他模型及不支持的参考音频、人声无歌词请求透传云端 |
+| `GET /api/v2/audio/music/minimax/tasks/{task_id}` | 本地存在对应 `audio/minimax` 任务时返回本地状态；否则转发云端 |
 | `POST /api/v2/image/{provider}/generate` | `minimax`、`openai`、`qwen`、`seedream` 本地接管；`seedream` 的图层拆分模型请求透传云端；其余 provider 转发云端 |
 | `GET /api/v2/image/{provider}/tasks/{task_id}` | 任务存在且 kind、provider 均匹配时返回本地状态；否则转发云端 |
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
@@ -69,6 +71,13 @@ MiniMax Design
 - 客户端包内还并存旧 `/api/edit/*-banana` 调用代码，但不属于本次截图对应的 V3 主链，不能与上述当前路由混为一谈。
 - MiniMax Design 文生图提供 `1K`、`2K`、`4K`，Image Edit 相关工具提供 `1K`、`2K`，均不区分大小写；具体节点映射见第四节。
 
+### 2.2 Music-3.0 音乐生成
+
+- 提交字段为 `prompt`、`model`、`is_instrumental`，人声请求可带非空字符串 `lyrics`。`model` 经过去空白、小写及下划线转连字符后仅 `music-3.0` 进入本地；无效 JSON、其他模型及含 `audio_url` / `reference_audios` 的请求透传云端，不创建本地任务。
+- `is_instrumental=true` 时本地强制使用空歌词；非器乐请求只有已提供非空 `lyrics` 才本地接管，否则透传云端。`/api/v1/audio/lyrics/generate` 不接管。
+- Design 当前未提交时长或 seed。本地保留官方模板的 `max_duration=60`、`cfg_scale=1.7`、`top_k=50` 和 MP3/V0 保存设置，seed 按第四节规则生成。
+- 本地任务创建后，后续任何失败均不回云重试。查询中的 `pending/submitting/running` 返回任务状态与 `provider_task_id`；失败返回 `status="failed"`、`error` 及兼容的 `base_resp` / `base`；成功返回完整 `audio_url={server.public_base_url}/__proxy/files/{file_id}`，未配置公开地址时使用 `http://127.0.0.1:8787`。成功但尚无文件时音乐查询仍返回 `running`。
+
 ## 三、当前工作流
 
 ### 3.1 实际模板
@@ -83,8 +92,9 @@ MiniMax Design
 | `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
 | `image.default.t2i` | `api_image_minimax_h3_image_t2i.json` | H3 Image 文生图 |
 | `image.default.edit` | `api_image_minimax_h3_image_edit.json` | H3 Image 单参考图编辑 |
+| `audio.default.music` | `api_audio_minimax_music_3.json` | Music-3.0 普通音乐生成；绑定提示词、歌词和共享 SeedNode |
 
-以上文件均位于 `_ref_官方模板/H3/API/`。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
+H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
 
 启动时为三个实例并行执行全部生产模板的后台预检，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；预检失败时按轮询顺序尝试其余实例，全部未通过才终止当前任务，提交后不换实例。同一实例的并发检查共享一次 `/object_info` 请求，成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒），失败结果不作为成功缓存复用；失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）只作用于整实例预检失败（如 `/object_info` 不可达）或该模板自身失败，同实例其它已通过模板仍按成功缓存正常使用，缓存过期后会重新确认，不会被无关模板的失败连带拒绝。预检过程内部异常（如模板读取或兼容性计算失败）会统一记录为 `failed` 并返回明确错误，不会让实例状态停留在 `checking`。恢复任务不重新预检，也不会重新 POST。
 
@@ -109,6 +119,9 @@ kind=video，provider=continuation
 kind=image，provider=minimax / openai / qwen / seedream
   ├─ 含参考图 → edit（恰好 1 张）
   └─ 无参考图 → t2i
+
+kind=audio，provider=minimax
+  → music（仅第 2.2 节允许的普通 Music-3.0 请求）
 ```
 
 ## 四、输入与节点绑定
@@ -125,7 +138,9 @@ kind=image，provider=minimax / openai / qwen / seedream
 | `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
 | `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名，按模板限制数量 |
 | `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
-| `reference_audios` | 当前版本明确拒绝，本地任务失败 |
+| `lyrics` | Music3 写入 `37:13.inputs.lyrics`；器乐强制为空，人声必须为非空字符串才本地接管 |
+| `is_instrumental` | 仅布尔值 `true` 视为器乐；其他取值按人声规则处理 |
+| `reference_audios` | Music3 提交在创建本地任务前透传云端；其他本地任务明确拒绝并将任务标记失败 |
 
 图片和控制视频来源支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；不支持直接填写本机文件路径，`asset://` 引用也尚不支持。
 
@@ -191,9 +206,9 @@ macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 
 
 控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Tk 主线程只通过 `after()` 消费队列并更新控件；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
 
-由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`；三个文件位于 Python `tempfile.gettempdir()` 目录（Windows 通常为 `%TEMP%`，macOS 通常为 `$TMPDIR`）。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；原始 stdout/stderr 文件不在代理运行期间按大小轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭控制台只取消界面调度并销毁窗口，不等待 worker、也不停止代理；“停止代理”可停止由当前控制台启动的进程树，也可停止当前监听 8787 端口的已接管代理。macOS 接管停止前通过 `lsof`、健康接口的 PID、`project_root` 和启动时间复核所有权，并在发送 SIGTERM 前再次确认进程实例；身份不匹配或停止超时不会强杀其它进程。
+由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`；三个文件位于项目内 `logs/` 目录，目录不存在时自动创建；运行日志已加入 `.gitignore`。控制台启动代理时设置 `PYTHONIOENCODING=utf-8`，并按 UTF-8 完整行增量读取 stdout/stderr，避免 Windows 默认 GBK 输出或读取边界切断中文字符而产生乱码；修复前已经显示的乱码不会自动恢复。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；原始 stdout/stderr 文件不在代理运行期间按大小轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭控制台只取消界面调度并销毁窗口，不等待 worker、也不停止代理；“停止代理”可停止由当前控制台启动的进程树，也可停止当前监听 8787 端口的已接管代理。macOS 接管停止前通过 `lsof`、健康接口的 PID、`project_root` 和启动时间复核所有权，并在发送 SIGTERM 前再次确认进程实例；身份不匹配或停止超时不会强杀其它进程。
 
-Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错并提示先启动代理；随后将 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 设为 `http://127.0.0.1:8787`。MiniMax Design 已运行时脚本会提示先退出，否则环境变量不会生效。补丁首次写入前把 `resources/gateway/dist/main.js` 备份为 `main.js.bak`，写入后回读校验；已打过补丁时跳过，代码特征不匹配时停止；`.\start_design.ps1 -Restore` 可从备份恢复原始文件（同样要求 Design 已退出）。启动记录包含 PID、高精度 UTC `started_at` 和 `proxy_url`；macOS 记录还包含平台、进程启动令牌与 `launch_source`（`console` 或 `command_line`）。控制台只有同时匹配 PID 与进程启动身份才确认记录归属，缺少启动身份或 PID 被复用时均不会误判；归属匹配且 `launch_source=console` 时才显示“已由控制台接管”，匹配命令行记录时显示“检测到外部启动（命令行）”，旧记录、缺失记录或身份不匹配时显示“启动来源未确认”。非控制台接管状态均提示“请完全退出 MiniMax Design 后再通过控制台启动”。
+Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错并提示先启动代理；随后将 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 设为 `http://127.0.0.1:8787`。MiniMax Design 已运行时脚本会提示先退出，否则环境变量不会生效。补丁首次写入前把 `resources/gateway/dist/main.js` 备份为 `main.js.bak`，写入后回读校验；已打过补丁时跳过，代码特征不匹配时停止；`.\start_design.ps1 -Restore` 可从备份恢复原始文件（同样要求 Design 已退出）。启动记录包含 PID、高精度 UTC `started_at`、`proxy_url` 和 `launch_source`（`console` 或 `command_line`），其中 Windows 控制台显式传入 `console`，直接运行 `start_design.ps1` 默认记录 `command_line`；macOS 记录还包含平台与进程启动令牌。控制台只有同时匹配 PID 与进程启动身份才确认记录归属，缺少启动身份或 PID 被复用时均不会误判；归属匹配且 `launch_source=console` 时才显示“已由控制台接管”，匹配命令行记录时显示“检测到外部启动（命令行）”，旧记录、缺失记录或身份不匹配时显示“启动来源未确认”。非控制台接管状态均提示“请完全退出 MiniMax Design 后再通过控制台启动”。
 
 当前 MiniMax Design 4.0.18 主进程会把内部网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址。Windows 和 macOS 启动入口因此都会检查已知配置代码，并增加优先级更高的可选变量 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；正常启动且不设置该变量时仍使用原逻辑。客户端升级后若版本、哈希或代码特征不匹配，脚本会停止而不会猜测替换位置，需重新核对兼容修改。
 
@@ -201,7 +216,7 @@ Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代
 
 - 任务 ID 形如 `comfy_<uuid>`，ComfyUI 的 `prompt_id` 保存为 `provider_task_id`。
 - `config.yaml` 的 `comfyui.base_urls` 每项必须是 `http://` 或 `https://` 地址；启动构造实例池时即校验，非法配置直接报错，不会拖到预检或首个任务才暴露。
-- 图像任务返回全部识别到的图片 URL；视频任务只返回第一个识别到的视频文件。
+- 图像任务返回全部识别到的图片 URL；视频和音乐任务各返回第一个识别到的对应类型文件，音乐通过完整 `audio_url` 返回。
 - 结果下载只接受显式 `type=output` 的输出；缺少 `type`、`type=input`、`type=temp`（如 `PreviewImage` 预览）及其他自定义类型都会被跳过，不再下载后再删除。
 - `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。单个输出的网络错误或 5xx 按第 5.3 节配置有限重试，每个失败尝试都会清理自己的 `.part`。下载失败、取消、未选中的视频输出或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。
 - 官方云端透传并发由 `cloud.max_concurrent_requests` 独立控制，默认 `4`，`0` 或负数表示不限制。超限请求排队，不因该限制返回 `429`；许可在读取请求体之前取得，直到响应流完整结束、提前关闭或异常才释放。该限制与本地生成的 `server.max_active_tasks` 互不改写。
@@ -220,14 +235,14 @@ Windows 的 `start_design.ps1` 启动前先请求 `{proxy}/__proxy/health`，代
 - 启动时总是清理输出目录中的 `.*.part` 临时文件；未被 SQLite 索引的 `comfy_file_*` 默认只统计并告警，只有设置 `storage.cleanup_orphan_files=true` 才会删除，避免误删启用 SQLite 前的历史产物。
 - 输入图片/视频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
 - 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时沿用轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。释放采用向下取整，重复释放不会让计数低于 0。
-- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；未配置的类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
+- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
 - 对账局部窗口和单次请求超时均受剩余预算约束，多实例对账不逐实例重置；对账命中后结果等待沿用原预算，不重新计时。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测或 `unknown` 多实例对账及后续轮询、下载，不持久化跨重启绝对 deadline。
 - 输入资产下载/上传、实例预检和 FFmpeg 末帧提取不计入这份预算；异步网络等待受预算约束，但本地线程写盘、SQLite 等不可抢占操作不保证硬实时截止。
 - 首次启用 SQLite 前的旧内存任务和文件映射无法自动迁移；只有启用后的新记录支持上述恢复。
 - `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`project_root` 供 macOS 控制台和 Design 适配器确认 8787 端口由本项目启动，避免接管或停止其它代理。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。其中 `passed` 仅表示节点与字面量模型的静态兼容性预检通过，不是显存、权重加载或真实生成就绪证明。
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
-- 任务标记为 `success` 但没有任何可用输出文件时按失败处理：`_wait_and_complete` 在下载结果为空时抛出明确错误，视频/图片查询接口遇到历史空文件记录返回 `status=failed`，而不是因索引缺失返回 500。
+- 任务标记为 `success` 但没有任何可用输出文件时按类型处理：`_wait_and_complete` 在下载结果为空时抛出明确错误，视频/图片查询接口遇到历史空文件记录返回 `status=failed`；音乐查询按第 2.2 节返回 `running`，不因索引缺失返回 500。
 
 ### 5.3 请求体与输入资产限制
 

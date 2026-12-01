@@ -1,4 +1,9 @@
-﻿param([switch]$Restore)
+﻿[CmdletBinding()]
+param(
+    [switch]$Restore,
+    [ValidateSet("console", "command_line")]
+    [string]$LaunchSource = "command_line"
+)
 $ErrorActionPreference = "Stop"
 $ProxyUrl = "http://127.0.0.1:8787"
 $Design = Join-Path $env:LOCALAPPDATA "Programs\MiniMax Design\current\MiniMax Design.exe"
@@ -65,6 +70,7 @@ $LaunchRecord = @{
     pid = $Started.Id
     started_at = $StartedAt
     proxy_url = $env:HILO_LOCAL_CLOUD_GATEWAY_BASE_URL
+    launch_source = $LaunchSource
 } | ConvertTo-Json -Compress
 $RecordPath = Join-Path $env:TEMP "minimax_h3_proxy.design.json"
 [IO.File]::WriteAllText($RecordPath, $LaunchRecord, [Text.UTF8Encoding]::new($false))

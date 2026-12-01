@@ -206,3 +206,12 @@ workflows:
           megapixels: "56.inputs.resize_type.megapixels"
           reference_images:
             - "45.inputs.image"
+
+  audio:
+    default:
+      music:
+        template: "_ref_官方模板/Music3/API/api_audio_minimax_music_3.json"
+        bindings:
+          prompt: "37:13.inputs.caption"
+          lyrics: "37:13.inputs.lyrics"
+          seed: "37:38.inputs.seed"

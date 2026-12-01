@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序。
-> **核对日期**：2026-11-30。
+> **核对日期**：2026-12-01。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
 
@@ -19,6 +19,7 @@
 | `tasks.py` | SQLite 任务状态、活动请求指纹和本地输出文件索引 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `_ref_官方模板/H3/API/` | 当前生产配置直接读取的官方 H3 API Format JSON，不修改参考件 |
+| `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
 | `workflows/` | 早期 Wan/SD 示例，当前生产配置不再引用 |
 | `start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
 | `start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
@@ -29,6 +30,7 @@
 | `start_console.command` | macOS 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
 | `start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
 | `generated_files/` | 本地生成结果保存目录 |
+| `logs/` | 控制台捕获的代理 stdout/stderr 和客户端事件日志；运行时自动创建，不纳入版本控制 |
 | `proxy_state.sqlite3` | 任务、ComfyUI 提交信息和文件索引的持久化数据库 |
 
 当前程序不使用 `resources/comfyui/workflows/manifest.json`，也没有 Electron 主进程工作流 loader；`config.yaml` 是工作流选择依据。

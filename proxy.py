@@ -1185,6 +1185,64 @@ async def query_image_task(provider: str, task_id: str, request: Request):
     }
 
 
+@app.post("/api/v2/audio/music/minimax")
+async def generate_music(request: Request, background_tasks: BackgroundTasks):
+    try:
+        payload = await read_payload(request)
+    except WorkflowError:
+        return await forward(request)
+
+    model = str(payload.get("model", "")).strip().lower().replace("_", "-")
+    if model != "music-3.0":
+        return await forward(request)
+    if "audio_url" in payload or "reference_audios" in payload:
+        return await forward(request)
+
+    local_payload = dict(payload)
+    if payload.get("is_instrumental") is True:
+        local_payload["lyrics"] = ""
+    else:
+        lyrics = payload.get("lyrics")
+        if not isinstance(lyrics, str) or not lyrics.strip():
+            return await forward(request)
+    return schedule_generation("audio", "minimax", local_payload, background_tasks)
+
+
+@app.get("/api/v2/audio/music/minimax/tasks/{task_id}")
+async def query_music_task(task_id: str, request: Request):
+    task = store.get(task_id)
+    if task is None or task.kind != "audio" or task.provider != "minimax":
+        return await forward(request)
+    result = {
+        "task_id": task.id,
+        "status": task.status,
+        "provider_task_id": task.provider_task_id,
+        "base_resp": base_resp(),
+    }
+    if task.status == "failed":
+        error = task.error or "生成失败"
+        result.update(
+            status="failed",
+            error=error,
+            base_resp=base_resp(500, error),
+            base={"code": 500, "message": error},
+        )
+        return result
+    if task.status != "success":
+        return result
+    files = [store.get_file(file_id) for file_id in task.file_ids]
+    if not files:
+        result["status"] = "running"
+        return result
+    public_base = str(
+        manager.config.get("server", {}).get(
+            "public_base_url", "http://127.0.0.1:8787"
+        )
+    ).rstrip("/")
+    result["audio_url"] = f"{public_base}/__proxy/files/{files[0].id}"
+    return result
+
+
 @app.get("/__proxy/files/{file_id}")
 async def serve_generated_file(file_id: str):
     stored = store.get_file(file_id)

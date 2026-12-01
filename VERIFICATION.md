@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序。
-> **核对日期**：2026-11-30。
+> **核对日期**：2026-12-01。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 
 ## 已核验
@@ -114,23 +114,42 @@
 - 2026-11-30 完成本轮 macOS 启动诊断、输入重定向与分阶段耗时改动，使用标准 discover 命令执行 114 项 `unittest` 通过，并完成 `proxy.py`、`comfy.py`、`proxy_client.py`、`design_gateway.py`、`tests/test_proxy_state.py` 的 `py_compile`。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。覆盖 App 管理权限引导、超时 stdout/stderr 的 bytes/text/空值处理、控制台/命令行/未知启动来源状态、启动预算耗尽与恢复分支，302/307 相对重定向、缺失/非法/循环重定向、最终响应重试和大小限制、输出下载隔离，以及正常/提交未知/重启恢复耗时、固定 health 聚合、真实观察回调成功/失败/取消和回调异常隔离。当前行为见[启动顺序](README.md#51-启动顺序)、[任务与产物](README.md#52-任务与产物)和[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。本轮仅使用模拟子进程、控制台状态、临时文件、MockTransport 和 Fake 客户端，未修改真实 MiniMax Design、未部署生产代理、未消耗真实 GPU。
 
 - 2026-11-30 云端并发与日志增长限制回归：`.venv/bin/python -m py_compile proxy.py proxy_client.py tests/test_proxy_state.py` 通过，`.venv/bin/python -m unittest discover -s tests -p 'test_*.py'` 共 `122` 项通过。最终复核通过 `git diff --check`，`generated_files/` 无 `.part` 残留。覆盖上限为 `1` 时第二请求在首个响应流结束前不读取请求体，正常结束、提前关闭、流异常、请求体失败/取消和云端 `502` 的许可释放，非正数配置及 health 返回，Tk 末尾换行下的 `2000/2001` 行边界，UTF-8 日志跨阈值滚动和单备份覆盖，以及 `100/101` 事件分批与 FIFO 顺序。当前行为见[启动顺序](README.md#51-启动顺序)和[任务与产物](README.md#52-任务与产物)。
+- 2026-11-30 Windows 控制台实机补验：在 Windows PowerShell 中实际执行 `& .\start_console.ps1`，成功复用现有 `.venv`，Python 3.12.10、Tk 和依赖检查通过，`pythonw.exe` 启动真实 Tk 控制台。通过界面“启动代理”启动代理 PID `13872`，`GET /__proxy/health` 返回 200、`console_owned=true` 和当前项目路径。实机发现旧 stderr 警告实际为 GBK 字节；代理子进程补充 `PYTHONIOENCODING=utf-8`、控制台只解码完整 UTF-8 日志行后，新警告在 GUI 正常显示中文，原始新日志可严格 UTF-8 解码且替换字符计数为 0。控制台与 Darwin 兼容性测试共 25 项通过；完整 discover 执行 122 项，其中 121 项通过，既有 `DesignGatewayTests.test_restore_preserves_mode_and_hash` 在 Windows 因权限位预期 `0o640`、实际 `0o666` 失败，与本轮控制台改动无关。本轮未提交真实生成任务；三台 ComfyUI 预检均连接失败，不作为启动失败。
+- 2026-11-30 在临时项目副本中实际执行 `start_console.ps1`，从不存在 `.venv` 的状态完成虚拟环境创建和首次联网依赖安装；Python 3.12.10，FastAPI、HTTPX、PyYAML、Uvicorn、imageio-ffmpeg 及 Tk 8.6 导入/检查通过，并由该环境的 `pythonw.exe` 打开真实控制台。验证未修改工作区环境。
+- 2026-11-30 使用本地真实回环 HTTP 服务和当前 `ComfyUIClient` 补验网络边界：302、307 与相对 `Location` 成功，`file://` 非法目标和超过 5 跳被拒绝，9 字节输入图片在 8 字节上限下被拒绝。`/view` 连续 503 在重试 2 次的配置下共请求 3 次后失败，两次 503 后第三次成功；声明 8 字节、实际 5 字节的中途断流请求 3 次后失败；9 字节输出在 8 字节上限下请求 1 次即被拒绝。失败下载目录均无文件或 `.part` 残留。本轮是本地 HTTP 故障注入，不是真实 ComfyUI 故障验收，未消耗 GPU。
+- 2026-11-30 使用临时配置、随机端口、独立 SQLite 和输出目录启动真实 Uvicorn，将请求体上限缩小至 13 字节：恰好 13 字节的定长与 chunked 请求均返回 200，声明超长和 chunked 超长均返回 413；拒绝前后任务数均为 1，输出索引为空，未访问真实 ComfyUI 或云端。该结果验证协议与无副作用边界，不代表已传输生产 256 MiB 请求或真实超限大文件。
+- 2026-11-30 Windows 外部启动/接管补验：通过 `start_proxy.ps1` 外部启动代理 PID `36084`，真实 Tk 控制台显示运行中、32 个既有任务和活动任务 0；通过 GUI 停止后该 PID 消失且 8787 无监听，再通过 GUI 启动新代理，健康状态为 `ok`、监听 PID 为 `37528`（控制台直接启动器子进程为 `37452`），项目根目录正确。新实例三个 ComfyUI 各 8 个生产模板预检均为 `passed`；最终保留控制台自有代理运行，未提交生成任务。
+- 2026-11-30 对 GUI PID `36540`、启动器 PID `37452` 和代理 PID `37528` 完成 60 秒空闲轮询资源采样：三者句柄数分别保持 `369/63/193`，线程数保持 `6/1/2`；GUI 与启动器工作集不变，代理工作集从 70,721,536 降至 70,524,928 字节。原始 stdout 从 17,032 增至 29,001 字节（增加 11,969），stderr 保持 1,007 字节。该短期采样未见句柄或线程增长，但不能据此排除长期内存泄漏或验证日志轮转。
+
+- 2026-11-30 Windows 项目日志目录补验：实际重启控制台并通过 GUI 启动代理，界面明确显示 stdout/stderr 位于项目 `logs/`，健康状态为 `ok`、代理 PID 为 `29348`、活动任务为 0；客户端事件、stdout、stderr 三个文件均在项目内生成，旧临时目录 stdout/stderr 分别保持 505,796 和 1,007 字节未再增长，GUI 中文警告显示正常。`py_compile` 及控制台/Darwin 目标测试 26 项通过；完整 discover 执行 123 项，122 项通过，既有 `DesignGatewayTests.test_patch_is_idempotent_and_never_overwrites_original_backup` 在 Windows 因权限位预期 `0o640`、实际 `0o666` 失败，与本次日志路径修改无关。当前路径和轮转边界见 [README 启动顺序](README.md#51-启动顺序)，未提交生成任务。
+
+- 2026-11-30 修复 Windows 启动来源误报：启动脚本新增受限的 `LaunchSource`（默认 `command_line`），控制台显式传入 `console`，PID 与启动 FILETIME 双重匹配保持不变。4 项目标回归、`py_compile` 和 PowerShell AST 语法检查通过；完整 124 项测试中 123 项通过，唯一失败仍是 Windows 上备份权限位期望 `0o640`、实际 `0o666` 的既有用例，与本次改动无关。真实脚本在未传 `LaunchSource` 时写入 `command_line`，GUI 显示“检测到外部启动（命令行）”；重启真实 Tk 控制台加载新代码后，启动记录为 PID `27276`、`launch_source=console`，记录与进程启动 FILETIME 均为 `134405197276287663`、身份匹配为 `true`，GUI 显示“运行中 · 已由控制台接管”。代理 PID 保持 `29348`、活动任务为 0，未提交生成任务。当前行为见 [README 启动顺序](README.md#51-启动顺序)。
+- 2026-11-30 至 2026-12-01 完成 Music-3.0 本地音乐生成接入，7 项目标测试通过；完整 discover 执行 131 项，130 项通过，唯一失败仍是 Windows 上既有备份权限位期望 `0o640`、实际 `0o666` 的用例，与音乐改动无关。`proxy.py`、`workflows.py`、`comfy.py`、`tasks.py`、`proxy_client.py`、`design_gateway.py` 的 `py_compile` 均通过；官方模板 `_ref_官方模板/Music3/API/api_audio_minimax_music_3.json` 未修改，SHA-256 复核为 `AC6DC98581058CA1FB2D23CEA736BA9907DA233F506641B3147DD4D82B451930`。当前路由与接管边界见[音乐生成](README.md#22-music-30-音乐生成)。
+- 三个实例均通过 `audio/default.music` 真实 `/object_info` 启动预检，识别 Music3 所需节点、模型及 `SaveAudioAdvanced`；该项只是预检，不单独作为生成验收。
+- 直接通过本地音乐提交路由完成一次固定 seed=`20261130` 的真实器乐生成：任务 `comfy_ea0d7efc60004611a3f807157a67bfe1`，实例 `http://10.203.3.52:8000`，ComfyUI `prompt_id=6c324669-7bd7-4bbb-ac57-3c3636a82139`。history 确认提示词写入 `37:13.inputs.caption`、器乐空歌词、固定 seed 及 `37:13`/`37:9` 两处共享 seed 链接，保留 `max_duration=60`、MP3 与 `V0`。输出 `generated_files/comfy_file_23142bc7bfe4428f945122fac261006f.mp3`，`audio/mpeg`，790,488 字节，SHA-256 `488993e154759337233d16205feb4c6eb713338bdbc7202fb018e56590055607`；FFmpeg 完整解码通过，44,100 Hz、双声道、约 128 kb/s、时长 26.522 秒。
+- MiniMax Design 4.0.18.174 的“音频 → 音乐生成 → Music-3.0”只提交了一次真实器乐任务：任务 `comfy_1cdb3e315b9640a6a4afda845fcc6fdf`，实例 `http://10.203.3.52:8001`，ComfyUI `prompt_id=f3af0610-7049-4999-8647-4477f49ff981`，已下载本地 MP3。首次轮询已返回 `success`，但代理当时返回相对 `audio_url`，Design 网关在 `provider_collect` 阶段明确记录 `Invalid download URL`，界面停留在“生成中”。
+- 据此将 `query_music_task()` 的成功响应改为与图像/视频查询一致的 `server.public_base_url` 完整地址，并在两个音频持久化用例中固定完整 URL 断言；未改变响应字段、未新增任务或任务表。部署前代理活动任务为 0、三个 ComfyUI 队列均为空，经真实 Tk 控制台重启，健康检查与三项实例音频预检均通过；最终保留运行的代理 PID 为 `18328`。
+- 重启后 Design 网关自动重试原 `provider_task_id`，未再次向 ComfyUI 提交生成。Design 任务 `tsk_596744c991b2` 最终为 `completed`；画布出现《静谧电影钢琴与环境弦乐》音乐节点并显示 1:00，点击播放后按钮变为“暂停”、进度从 0:00 推进到 0:16，随后成功暂停。
+- 代理文件 `generated_files/comfy_file_680d26f358ce416b912d5b6a844cb57b.mp3` 与 Design 保存文件 `C:\Users\SZD\Movies\Hub\Projects\未命名项目\store\ver_97d03a725817.mp3` 均为 1,829,067 字节，SHA-256 均为 `76f100851855e2e3850c968c86538a8447632d7552256237f7dba6a0431ff410`，Design 的 `MediaPrepare` 记录为 MP3 直通。
+- 最终复核：代理保持运行且活动任务为 0，SQLite `PRAGMA integrity_check` 为 `ok`、WAL 为 `wal`，`generated_files/` 无 `.part` 残留；MiniMax Design 保留在当前项目，音乐处于暂停状态。
 
 ## 未验证
 
-- 新增的 `start_console.ps1` 尚未在 Windows/PowerShell 实际执行；本轮 macOS 启动器验证使用临时项目和桩控制台，不代表真实 GUI、Windows 依赖安装或 `pythonw.exe` 启动已验收。
+- `start_console.ps1` 的无 Tk 环境自动安装仍未验证。
 - macOS 真机目前覆盖 MiniMax Design 4.0.18.174 的当前版本补丁启动、重复启动拒绝、H3 Image T2I、macOS 控制台“启动 MiniMax Design”按钮、正常退出与恢复验签；未验证客户端升级后重新补丁、其他版本及 macOS H3 视频端到端。
-- 真实 ComfyUI `/view` 连接中断、流中途失败及 5xx 故障注入未执行；当前输出重试结论来自 MockTransport 模拟。
-- 请求体和资产超限边界主要由模拟回归覆盖；部署后的真实任务仅使用正常大小输入做 R2V 单图和控制视频短回归，未真实传输超限大文件。
+- 真实 ComfyUI `/view` 连接中断、流中途失败、5xx 及重定向故障注入未执行。
+- 生产 256 MiB 请求体上限及真实超限大文件/资产仍未传输验证；缩小的隔离限额不能替代生产规模验收。
 - 并发方面只验证了 3 个 T2I 任务同时提交并分别落到三个实例各 1 条；未做更高并发、同实例排队、显存峰值或长时间压力测试。新增云端并发与日志限制使用模拟云端、临时文件和组件测试，未对真实云端执行并发、断连及慢响应压测，也未长时间运行 GUI 验证内存、句柄和磁盘增长；原始代理 stdout/stderr 文件仍无运行期轮转。
-- 本轮新增的 App 管理权限诊断、启动预算耗尽/清理、35 秒外层超时输出保留及 `launch_source` 状态仅由模拟测试覆盖；未在真实权限拒绝、真实启动挂起或真实外部/控制台交替启动场景复验，既有真机授权启动记录不代表这些新增分支已验收。
-- 输入 302/307、相对 `Location`、非法目标和重定向上限仅由 MockTransport 覆盖；未通过真实 HTTP 服务、CDN 或签名 URL 验证网络重定向，也未对真实 ComfyUI 输出做重定向故障注入。
+- 本轮新增的 App 管理权限诊断、启动预算耗尽/清理和 35 秒外层超时输出保留仅由模拟测试覆盖；未在真实权限拒绝或真实启动挂起场景复验。Windows `launch_source` 已按上条实机补验，macOS `launch_source` 状态仍未单独复验，既有真机授权启动记录不代表这些新增分支已验收。
+- 真实 CDN、签名 URL 的输入重定向及真实 ComfyUI 输出重定向故障注入仍未验证。
 - 分阶段耗时日志与 health 固定聚合仅由模拟任务和真实 `ComfyUIClient` 观察回调单元测试覆盖；未在真实慢速上传、排队、生成或输出下载中测量，也未据此作性能优化结论。
 - 单次 ComfyUI 执行共享总预算、预算耗尽后不执行队列删除、恢复对账 history 降频仅由模拟回归和单元测试覆盖；未在真实阻塞提交、慢速轮询/输出流、真实超时、多实例离线或大 history 场景验证。本地线程写盘、SQLite 等不可抢占操作不提供硬实时强制终止保证。
 - `start_design.ps1 -Restore` 与客户端升级后的重新补丁未在真实升级场景执行；目前只验证了语法解析、代理未就绪分支和既有补丁的幂等跳过逻辑。
 - 对账短超时只验证了参数传递与正常路径；未在真实离线实例上测量恢复耗时，也未在真实 ComfyUI 上验证 `/queue` 删除行为。
-- 真实 MiniMax Design 客户端端到端仍只验证 H3 Image T2I 和 H3 T2V；其他图片工具分类属于静态调研，尚未逐一提交真实工具任务，也未验证所有兼容 provider 的客户端入口。
+- 真实 MiniMax Design 客户端端到端目前覆盖 H3 Image T2I、H3 T2V 及 Music-3.0 器乐音乐生成；其他图片工具分类属于静态调研，尚未逐一提交真实工具任务，也未验证所有兼容 provider 的客户端入口。
+- Music-3.0 当前只验证器乐生成；带歌词人声的真实器乐/人声生成、其他音乐模型、音乐封面/续写、`reference_audios` 真实上传以及 `/api/v1/audio/lyrics/generate` 的真实云端链路仍未验证，其模拟接管/透传边界不能替代真实验收。
 - 视频 `768P` 与 `2K` 别名均已在真实视频任务中按 history 的 1 MP 和实际输出核验（两者当前都映射 1 MP）；未采集显存峰值或进行并发压测。
 - `asset://` 引用和 H3 参考音频尚未支持。
-- H3 enhancement、Music3 及其他未接管能力仍走官方云端，不属于本地 ComfyUI 接管范围。
+- H3 enhancement 及其他未接管能力仍走官方云端；Music-3.0 仅接管第 2.2 节允许的普通器乐/带歌词人声请求，其他音频能力仍透传云端。
 
-因此，当前状态是“当前生产配置中的 H3 T2V、I2V、R2V 单/双图、四图多帧、控制视频、续片及 H3 Image T2I/Edit 均已完成真实生成验收，T2I 的 1K/2K/4K 和 Image Edit 的 1K/2K 已核验真实输出尺寸；真实 MiniMax Design 客户端端到端仍仅覆盖 H3 Image T2I 和 H3 T2V”。这不代表所有客户端工具、provider 入口、并发场景或未接管云端能力均已真机验收。
+因此，当前状态是“当前生产配置中的 H3 T2V、I2V、R2V 单/双图、四图多帧、控制视频、续片、H3 Image T2I/Edit 及 Music-3.0 器乐音乐生成均已完成真实生成验收，T2I 的 1K/2K/4K 和 Image Edit 的 1K/2K 已核验真实输出尺寸；真实 MiniMax Design 客户端端到端覆盖 H3 Image T2I、H3 T2V 和 Music-3.0”。这不代表所有客户端工具、provider 入口、音乐人声或封面/续写、并发场景或未接管云端能力均已真机验收。

@@ -45,6 +45,24 @@ _CONFIG = {
     "workflows": {
         "image": {"default": {"template": "image.json", "bindings": {"reference_images": ["2.inputs.images"]}}},
         "video": {"default": {"template": "video.json", "bindings": {}}},
+        "audio": {
+            "default": {
+                "music": {
+                    "template": str(
+                        ROOT
+                        / "_ref_官方模板"
+                        / "Music3"
+                        / "API"
+                        / "api_audio_minimax_music_3.json"
+                    ),
+                    "bindings": {
+                        "prompt": "37:13.inputs.caption",
+                        "lyrics": "37:13.inputs.lyrics",
+                        "seed": "37:38.inputs.seed",
+                    },
+                }
+            }
+        },
     },
     "storage": {
         "output_dir": str(_MODULE_DIR / "initial-files"),
@@ -92,7 +110,9 @@ def compatible_object_info() -> dict[str, Any]:
             for field in model_fields.intersection(node["inputs"]):
                 value = node["inputs"][field]
                 if isinstance(value, str):
-                    info["input"]["required"][field] = [[value]]
+                    choices = info["input"]["required"].setdefault(field, [[]])
+                    if value not in choices[0]:
+                        choices[0].append(value)
     return result
 
 
@@ -235,8 +255,11 @@ class FakeComfyUIClient:
         if phase_observer is not None:
             phase_observer("queue_execute", "success", 0.001)
             phase_observer("output_download", "success", 0.002)
-        suffix = ".mp4" if output_kind == "video" else ".png"
-        media_type = "video/mp4" if output_kind == "video" else "image/png"
+        suffix = {"video": ".mp4", "audio": ".mp3"}.get(output_kind, ".png")
+        media_type = {
+            "video": "video/mp4",
+            "audio": "audio/mpeg",
+        }.get(output_kind, "image/png")
         return [
             make_comfy_file(output_dir, f"result{suffix}", b"generated-content", media_type)
         ]
@@ -700,6 +723,111 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(
             proxy.manager.compatibility_errors("image", spec, dynamic_schema), []
         )
+
+    async def test_music3_workflow_bindings_and_seed(self) -> None:
+        spec = proxy.manager.spec_for("audio", "minimax", {})
+        rendered = await proxy.manager.render(
+            spec,
+            {"prompt": "测试器乐", "lyrics": "", "seed": 77},
+            AsyncMock(),
+        )
+        text_encode = rendered["37:13"]["inputs"]
+        self.assertEqual(text_encode["caption"], "测试器乐")
+        self.assertEqual(text_encode["lyrics"], "")
+        self.assertEqual(text_encode["seed"], ["37:38", 0])
+        self.assertEqual(text_encode["max_duration"], 60)
+        self.assertEqual(text_encode["cfg_scale"], 1.7)
+        self.assertEqual(text_encode["top_k"], 50)
+        self.assertEqual(rendered["37:38"]["inputs"]["seed"], 77)
+        self.assertEqual(rendered["37:9"]["inputs"]["seed"], ["37:38", 0])
+        self.assertEqual(rendered["35"]["inputs"]["format"], "mp3")
+        self.assertEqual(rendered["35"]["inputs"]["format.quality"], "V0")
+
+        with patch("workflows.secrets.randbelow", return_value=12345):
+            random_render = await proxy.manager.render(
+                spec,
+                {"prompt": "测试人声", "lyrics": "[Verse]\n测试歌词"},
+                AsyncMock(),
+            )
+        self.assertEqual(random_render["37:38"]["inputs"]["seed"], 12345)
+        self.assertEqual(
+            random_render["37:13"]["inputs"]["lyrics"],
+            "[Verse]\n测试歌词",
+        )
+
+    def test_audio_compatibility_requires_audio_output_and_music3_models(self) -> None:
+        spec = proxy.manager.spec_for("audio", "minimax", {})
+        info = compatible_object_info()
+        self.assertEqual(proxy.manager.compatibility_errors("audio", spec, info), [])
+
+        missing_output = copy.deepcopy(info)
+        missing_output.pop("SaveAudioAdvanced")
+        errors = proxy.manager.compatibility_errors("audio", spec, missing_output)
+        self.assertTrue(any("SaveAudioAdvanced" in error for error in errors), errors)
+
+        missing_model = copy.deepcopy(info)
+        missing_model["UNETLoader"]["input"]["required"]["unet_name"] = [["other.safetensors"]]
+        errors = proxy.manager.compatibility_errors("audio", spec, missing_model)
+        self.assertTrue(
+            any("minimax_music3_dit_fp16.safetensors" in error for error in errors),
+            errors,
+        )
+
+    async def test_audio_history_output_download_and_persistence(self) -> None:
+        outputs = {
+            "35": {
+                "audio": [
+                    {"filename": "final.mp3", "subfolder": "audio", "type": "output"},
+                    {"filename": "preview.mp3", "subfolder": "audio", "type": "temp"},
+                    {"filename": "missing.mp3", "subfolder": "audio"},
+                ]
+            }
+        }
+
+        def download(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/view")
+            self.assertEqual(request.url.params["filename"], "final.mp3")
+            self.assertEqual(request.url.params["subfolder"], "audio")
+            self.assertEqual(request.url.params["type"], "output")
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "audio/mpeg", "Content-Length": "6"},
+                stream=httpx.ByteStream(b"MP3_OK"),
+            )
+
+        requests = []
+
+        def record_download(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return download(request)
+
+        client = await self.download_client(record_download)
+        async with client:
+            files = await client._download_outputs(outputs, self.output_dir)
+            files = client._select_outputs(files, "audio")
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(len(files), 1)
+        self.assertEqual(Path(files[0].filename).suffix, ".mp3")
+        self.assertEqual(files[0].media_type, "audio/mpeg")
+        self.assertEqual(files[0].path.read_bytes(), b"MP3_OK")
+
+        task = self.new_task("audio", "minimax")
+        proxy.store.mark_running(task.id, "music-prompt", "http://comfy-0.test")
+        proxy.store.complete(task.id, files, "music-prompt")
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        indexed = proxy.store.get_file(stored.file_ids[0])
+        assert indexed is not None
+        self.assertEqual(indexed.path.suffix, ".mp3")
+        result = await proxy.query_music_task(task.id, object())
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(
+            result["audio_url"],
+            f"http://127.0.0.1:8787/__proxy/files/{indexed.id}",
+        )
+        response = await proxy.serve_generated_file(indexed.id)
+        self.assertEqual(response.media_type, "audio/mpeg")
+        self.assertEqual(Path(response.path).read_bytes(), b"MP3_OK")
 
     async def test_preflight_single_flight_cache_and_health(self) -> None:
         class SlowClient(FakeComfyUIClient):
@@ -1617,6 +1745,154 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertIs(result, expected)
         forward.assert_awaited_once()
 
+    async def test_music3_generation_routes_and_cloud_fallback(self) -> None:
+        instrumental_background = BackgroundTasks()
+        result = await proxy.generate_music(
+            self.json_request(
+                {
+                    "model": " Music_3.0 ",
+                    "prompt": "本地器乐路由",
+                    "is_instrumental": True,
+                }
+            ),
+            instrumental_background,
+        )
+        instrumental = proxy.store.get(result["task_id"])
+        assert instrumental is not None
+        self.assertEqual(instrumental.kind, "audio")
+        self.assertEqual(instrumental.provider, "minimax")
+        self.assertEqual(instrumental_background.tasks[0].args[3]["lyrics"], "")
+
+        vocal_background = BackgroundTasks()
+        result = await proxy.generate_music(
+            self.json_request(
+                {
+                    "model": "Music-3.0",
+                    "prompt": "本地人声路由",
+                    "is_instrumental": False,
+                    "lyrics": "[Verse]\n本地歌词",
+                }
+            ),
+            vocal_background,
+        )
+        self.assertEqual(proxy.store.get(result["task_id"]).kind, "audio")
+        self.assertEqual(
+            vocal_background.tasks[0].args[3]["lyrics"],
+            "[Verse]\n本地歌词",
+        )
+
+        fallback_payloads = [
+            {"model": "music-2.0", "prompt": "其他模型", "is_instrumental": True},
+            {
+                "model": "music-3.0",
+                "prompt": "封面",
+                "is_instrumental": True,
+                "audio_url": "https://example.test/source.mp3",
+            },
+            {
+                "model": "music-3.0",
+                "prompt": "参考音频",
+                "is_instrumental": True,
+                "reference_audios": ["https://example.test/source.mp3"],
+            },
+            {"model": "music-3.0", "prompt": "缺歌词", "is_instrumental": False},
+            {
+                "model": "music-3.0",
+                "prompt": "空白歌词",
+                "is_instrumental": False,
+                "lyrics": "  ",
+            },
+        ]
+        with patch.object(
+            proxy,
+            "forward",
+            new=AsyncMock(return_value=Response(status_code=202)),
+        ) as cloud:
+            for payload in fallback_payloads:
+                before = proxy.store.count()
+                response = await proxy.generate_music(
+                    self.json_request(payload), BackgroundTasks()
+                )
+                self.assertEqual(response.status_code, 202)
+                self.assertEqual(proxy.store.count(), before)
+
+            invalid = self.json_request({})
+            invalid.json = AsyncMock(side_effect=ValueError("invalid JSON"))
+            before = proxy.store.count()
+            response = await proxy.generate_music(invalid, BackgroundTasks())
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(proxy.store.count(), before)
+            self.assertEqual(cloud.await_count, len(fallback_payloads) + 1)
+
+    async def test_music_task_query_states_and_forwarding(self) -> None:
+        task = self.new_task("audio", "minimax")
+        result = await proxy.query_music_task(task.id, object())
+        self.assertEqual(result["status"], "pending")
+        self.assertEqual(result["task_id"], task.id)
+
+        proxy.store.mark_running(task.id, "music-query", "http://comfy-0.test")
+        result = await proxy.query_music_task(task.id, object())
+        self.assertEqual(result["status"], "running")
+        self.assertEqual(result["provider_task_id"], "music-query")
+
+        proxy.store.fail(task.id, "音乐预检失败")
+        result = await proxy.query_music_task(task.id, object())
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error"], "音乐预检失败")
+        self.assertEqual(result["base"]["message"], "音乐预检失败")
+        self.assertEqual(result["base_resp"]["status_code"], 500)
+
+        no_file, created = proxy.store.get_or_create("audio", "minimax", "music-no-file")
+        self.assertTrue(created)
+        proxy.store.complete(no_file.id, [], "music-no-file")
+        result = await proxy.query_music_task(no_file.id, object())
+        self.assertEqual(result["status"], "running")
+
+        image_task = self.new_task("image", "minimax")
+        with patch.object(
+            proxy,
+            "forward",
+            new=AsyncMock(return_value=Response()),
+        ) as cloud:
+            response = await proxy.query_music_task(image_task.id, object())
+            self.assertEqual(response.status_code, 200)
+            response = await proxy.query_music_task("unknown-music", object())
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(cloud.await_count, 2)
+
+    async def test_audio_task_completes_through_existing_pipeline(self) -> None:
+        spec = proxy.manager.spec_for("audio", "minimax", {})
+        payload = {
+            "model": "music-3.0",
+            "prompt": "完整音频管线",
+            "lyrics": "",
+            "seed": 991,
+            "is_instrumental": True,
+        }
+        task = self.new_task("audio", "minimax")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        with patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)):
+            await proxy.process_task(task.id, "audio", "minimax", payload, spec)
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        self.assertEqual(stored.status, "success")
+        self.assertEqual(stored.provider_task_id, FakeComfyUIClient.prompt_id)
+        self.assertEqual(len(stored.file_ids), 1)
+        audio = proxy.store.get_file(stored.file_ids[0])
+        assert audio is not None
+        self.assertEqual(audio.media_type, "audio/mpeg")
+        self.assertEqual(audio.path.read_bytes(), b"generated-content")
+        self.assertEqual(
+            FakeComfyUIClient.submit_calls[0][2]["37:38"]["inputs"]["seed"],
+            991,
+        )
+        result = await proxy.query_music_task(task.id, object())
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(
+            result["audio_url"],
+            f"http://127.0.0.1:8787/__proxy/files/{audio.id}",
+        )
+
     async def test_process_records_ordered_phase_timings_and_health_aggregates(self) -> None:
         task = self.new_task()
         client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
@@ -2031,6 +2307,29 @@ class ConsoleStateTests(TestCase):
         proxy_client.ProxyClient._update_buttons(console)
         console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
 
+    def test_windows_design_launch_marks_console_and_defaults_to_command_line(self) -> None:
+        script = (proxy_client.ROOT / "start_design.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn('[ValidateSet("console", "command_line")]', script)
+        self.assertIn('[string]$LaunchSource = "command_line"', script)
+        self.assertIn("launch_source = $LaunchSource", script)
+        self.assertIn("Start-Process -FilePath $Design", script)
+        self.assertIn('$Started.StartTime.ToUniversalTime().ToString("o"', script)
+
+        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        completed = SimpleNamespace(returncode=0, stdout="started", stderr="")
+        with (
+            patch.object(proxy_client.sys, "platform", "win32"),
+            patch.object(proxy_client.subprocess, "run", return_value=completed) as run,
+        ):
+            worker._start_design(1, 1)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:3], ["powershell.exe", "-NoProfile", "-Command"])
+        self.assertIn(str(proxy_client.ROOT / "start_design.ps1"), command[3])
+        self.assertIn("-LaunchSource console", command[3])
+        self.assertEqual(run.call_args.kwargs["creationflags"], proxy_client.CREATE_NO_WINDOW)
+        event = worker.events.get_nowait()
+        self.assertTrue(event.payload["ok"])
+
     def test_design_status_distinguishes_console_and_external_sources(self) -> None:
         console = self.console()
         console.design_processes = {42: "process-token"}
@@ -2192,6 +2491,24 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(lines[0], "line-1")
         self.assertEqual(lines[-1], "line-2000")
 
+    def test_project_log_paths_and_client_directory_creation(self) -> None:
+        self.assertEqual(proxy_client.LOG_DIR, proxy_client.ROOT / "logs")
+        for path in (proxy_client.STDOUT_LOG, proxy_client.STDERR_LOG, proxy_client.CLIENT_LOG):
+            self.assertEqual(path.parent, proxy_client.LOG_DIR)
+        self.assertEqual(proxy_client.DESIGN_LAUNCH_RECORD.parent, Path(tempfile.gettempdir()))
+
+        with tempfile.TemporaryDirectory(prefix="h3-console-project-log-test-") as temp:
+            log = Path(temp) / "project" / "logs" / "client.log"
+            console = self.console()
+            console.runtime_text = object()
+            with (
+                patch.object(proxy_client, "CLIENT_LOG", log),
+                patch.object(proxy_client, "CLIENT_LOG_BACKUP", Path(f"{log}.1")),
+            ):
+                proxy_client.ProxyClient.log_event(console, "项目日志")
+            self.assertTrue(log.parent.is_dir())
+            self.assertIn("项目日志", log.read_text(encoding="utf-8"))
+
     def test_client_log_rotation_uses_utf8_size_and_replaces_backup(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-console-client-log-test-") as temp:
             root = Path(temp)
@@ -2308,6 +2625,17 @@ class ConsoleStateTests(TestCase):
                 self.assertNotIn("�", second)
                 self.assertEqual(errors, [])
                 self.assertEqual(worker.offsets[stdout], stdout.stat().st_size)
+
+    def test_music_proxy_log_filtering(self) -> None:
+        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        path = Path("stdout.log")
+        worker.tracebacks = {path: False}
+        submit = 'INFO: 127.0.0.1 "POST /api/v2/audio/music/minimax HTTP/1.1" 200'
+        poll = 'INFO: 127.0.0.1 "GET /api/v2/audio/music/minimax/tasks/task-1 HTTP/1.1" 200'
+        download = 'INFO: 127.0.0.1 "GET /__proxy/files/file-1 HTTP/1.1" 200'
+        self.assertIn("POST /api/v2/audio/music/minimax", worker._format_proxy_log(path, "请求", submit))
+        self.assertIsNone(worker._format_proxy_log(path, "请求", poll))
+        self.assertIn("GET /__proxy/files/file-1", worker._format_proxy_log(path, "请求", download))
 
     def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
         self.assertIsNone(proxy_client.ProxyClient._metric_counts(None))
@@ -3589,8 +3917,8 @@ class DarwinCompatibilityTests(TestCase):
         with tempfile.TemporaryDirectory(prefix="h3-darwin-start-") as temp:
             with (
                 patch.object(proxy_client.sys, "platform", "darwin"),
-                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "stdout.log"),
-                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "stderr.log"),
+                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "logs" / "stdout.log"),
+                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "logs" / "stderr.log"),
                 patch.object(
                     proxy_client, "_health", side_effect=[OSError("offline"), self.healthy(321)]
                 ),
@@ -3600,6 +3928,7 @@ class DarwinCompatibilityTests(TestCase):
                 worker._start_proxy(1, 1, 1)
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
         self.assertNotIn("creationflags", popen.call_args.kwargs)
+        self.assertEqual(popen.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
         self.assertTrue(self.event(worker).payload["ok"])
 
     def test_owned_proxy_stop_uses_terminate_then_only_owned_kill(self) -> None:

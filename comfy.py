@@ -864,6 +864,13 @@ class ComfyUIClient:
                 raise ComfyUIError("ComfyUI 工作流完成，但没有找到图片输出")
             return selected
 
+        if kind == "audio":
+            extensions = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
+            selected = [f for f in files if Path(f.filename).suffix.lower() in extensions]
+            if not selected:
+                raise ComfyUIError("ComfyUI 工作流完成，但没有找到音频输出（需要 MP3/WAV 等保存节点）")
+            return selected[:1]
+
         extensions = {".mp4", ".webm", ".mov", ".mkv", ".gif", ".webp"}
         selected = [f for f in files if Path(f.filename).suffix.lower() in extensions]
         if not selected:

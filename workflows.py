@@ -130,7 +130,13 @@ class WorkflowManager:
                         f"引用的模型 {value!r} 不在实例可用列表中"
                     )
 
-        output_type = "SaveImage" if kind == "image" else "SaveVideo"
+        output_type = (
+            "SaveImage"
+            if kind == "image"
+            else "SaveAudioAdvanced"
+            if kind == "audio"
+            else "SaveVideo"
+        )
         if output_type not in class_types:
             errors.append(f"{template_path}：{kind} 工作流缺少 {output_type} 输出节点")
         return errors
@@ -155,6 +161,8 @@ class WorkflowManager:
                     mode = "image_to_video" if payload.get("first_frame_image") else "text_to_video"
             elif kind == "image":
                 mode = "edit" if references else "t2i"
+            elif kind == "audio":
+                mode = "music"
             else:
                 mode = ""
             spec = spec.get(mode)
