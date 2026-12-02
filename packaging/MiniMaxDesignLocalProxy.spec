@@ -29,21 +29,26 @@ def collect_templates(value):
 
 
 collect_templates(config.get("workflows", {}))
-datas = [(str(config_path), ".")]
+datas = [(str(config_path), "."), (str(project_dir / "src" / "qml"), "src/qml")]
 for path in sorted(template_paths):
     datas.append((str(path), str(path.parent.relative_to(project_dir))))
 for name in ("h3_proxy.ico", "h3_proxy.png"):
     datas.append((str(project_dir / "assets" / name), "assets"))
 datas += collect_data_files("imageio_ffmpeg")
 
-hiddenimports = collect_submodules("uvicorn")
+hiddenimports = [
+    *collect_submodules("uvicorn"),
+    "PySide6.QtQml",
+    "PySide6.QtQuick",
+    "PySide6.QtQuickControls2",
+]
 analysis = Analysis(
     [str(project_dir / "src" / "proxy_client.py")],
     pathex=[str(project_dir / "src")],
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,
-    hookspath=[],
+    hookspath=[str(project_dir / "packaging" / "hooks")],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[],

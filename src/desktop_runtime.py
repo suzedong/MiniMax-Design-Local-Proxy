@@ -1,0 +1,1768 @@
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import queue
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from ctypes import wintypes
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+from pathlib import Path
+
+from desktop_services import (
+    DesktopError,
+    DesktopSettings,
+    SingleInstance,
+    default_desktop_settings,
+    load_desktop_settings,
+    redact_diagnostic_text,
+)
+from design_gateway import CONSOLE_LAUNCH_TIMEOUT
+from process_identity import process_start_token as _operating_process_start_token
+from runtime_paths import PROJECT_ID, runtime_configuration
+from workflows import WorkflowManager
+
+RUNTIME = runtime_configuration()
+USER_CONFIG_PATH = RUNTIME.user_config_path or RUNTIME.paths.user_config
+ROOT = RUNTIME.paths.resource_dir
+MODULE_DIR = Path(__file__).resolve().parent
+PROXY_ENDPOINT = "127.0.0.1:8787"
+PROXY_URL = f"http://{PROXY_ENDPOINT}"
+LOG_DIR = RUNTIME.paths.logs_dir
+STDOUT_LOG = LOG_DIR / "minimax_h3_proxy.stdout.log"
+STDERR_LOG = LOG_DIR / "minimax_h3_proxy.stderr.log"
+CLIENT_LOG = LOG_DIR / "minimax_h3_proxy.client.log"
+CLIENT_LOG_BACKUP = Path(f"{CLIENT_LOG}.1")
+LOG_TEXT_MAX_LINES = 2000
+CLIENT_LOG_MAX_BYTES = 1024 * 1024
+CLIENT_LOG_LOCK = threading.Lock()
+EVENT_BATCH_SIZE = 100
+DESIGN_LAUNCH_RECORD = RUNTIME.paths.design_launch_record
+DESIGN_EXE = "MiniMax Design.exe"
+DESIGN_MAC_EXECUTABLES = tuple(
+    root / "MiniMax Design.app" / "Contents" / "MacOS" / "MiniMax Design"
+    for root in (Path("/Applications"), Path.home() / "Applications")
+)
+CREATE_NO_WINDOW = 0x08000000
+TH32CS_SNAPPROCESS = 0x00000002
+WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000
+START_TIMEOUT = 15.0
+STOP_TIMEOUT = 10.0
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", wintypes.DWORD),
+        ("cntUsage", wintypes.DWORD),
+        ("th32ProcessID", wintypes.DWORD),
+        ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", wintypes.DWORD),
+        ("cntThreads", wintypes.DWORD),
+        ("th32ParentProcessID", wintypes.DWORD),
+        ("pcPriClassBase", wintypes.LONG),
+        ("dwFlags", wintypes.DWORD),
+        ("szExeFile", ctypes.c_wchar * 260),
+    ]
+
+
+if sys.platform == "win32":
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _CreateToolhelp32Snapshot = _kernel32.CreateToolhelp32Snapshot
+    _CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    _CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _Process32FirstW = _kernel32.Process32FirstW
+    _Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    _Process32FirstW.restype = wintypes.BOOL
+    _Process32NextW = _kernel32.Process32NextW
+    _Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    _Process32NextW.restype = wintypes.BOOL
+    _CloseHandle = _kernel32.CloseHandle
+    _CloseHandle.argtypes = [wintypes.HANDLE]
+    _CloseHandle.restype = wintypes.BOOL
+
+
+
+def _darwin_design_processes() -> dict[int, str]:
+    result = subprocess.run(
+        ["/bin/ps", "-axo", "pid=,lstart=,command="],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=10,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"检查 MiniMax Design 进程失败：{result.stderr.strip()}")
+    executables = {str(path) for path in DESIGN_MAC_EXECUTABLES}
+    processes: dict[int, str] = {}
+    for line in result.stdout.splitlines():
+        columns = line.strip().split(None, 6)
+        if len(columns) != 7:
+            continue
+        pid_text, command = columns[0], columns[6].strip()
+        if "--type=" in command or not any(
+            command == executable or command.startswith(executable + " ")
+            for executable in executables
+        ):
+            continue
+        try:
+            pid = int(pid_text)
+        except ValueError:
+            continue
+        processes[pid] = " ".join(columns[1:6])
+    return processes
+
+
+def _design_processes() -> dict[int, int | str | None]:
+    if sys.platform == "darwin":
+        return _darwin_design_processes()
+    if sys.platform != "win32":
+        return {}
+    snapshot = _CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        return {}
+    entry = PROCESSENTRY32W()
+    entry.dwSize = ctypes.sizeof(entry)
+    processes: dict[int, int | None] = {}
+    try:
+        if not _Process32FirstW(snapshot, ctypes.byref(entry)):
+            return {}
+        while True:
+            if entry.szExeFile.casefold() == DESIGN_EXE.casefold():
+                pid = int(entry.th32ProcessID)
+                processes[pid] = _process_start_filetime(pid)
+            if not _Process32NextW(snapshot, ctypes.byref(entry)):
+                break
+        return processes
+    finally:
+        _CloseHandle(snapshot)
+
+
+def _design_launch_record() -> dict:
+    try:
+        with DESIGN_LAUNCH_RECORD.open("r", encoding="utf-8-sig") as stream:
+            data = json.load(stream)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _design_record_matches(record: dict, processes: dict[int, int | str | None]) -> bool:
+    if record.get("proxy_url") != PROXY_URL:
+        return False
+    try:
+        pid = int(record.get("pid", 0))
+    except (TypeError, ValueError):
+        return False
+    if pid not in processes:
+        return False
+    actual = processes[pid]
+    if record.get("platform") == "darwin":
+        expected_token = record.get("process_start_token")
+        return (
+            isinstance(record.get("started_at"), str)
+            and isinstance(expected_token, str)
+            and bool(expected_token)
+            and actual == expected_token
+        )
+    expected = _started_at_filetime(record.get("started_at"))
+    if expected is None:
+        return False
+    if isinstance(actual, str):
+        actual = _started_at_filetime(actual)
+    return actual is not None and actual == expected
+
+
+
+
+def _process_start_filetime(pid: int) -> int | None:
+    if sys.platform != "win32":
+        return None
+    try:
+        token = _operating_process_start_token(pid)
+    except (OSError, RuntimeError):
+        return None
+    return token if isinstance(token, int) else None
+
+
+def _design_failure_message(message: str) -> str:
+    if "operation not permitted" not in message.casefold():
+        return message
+    guidance = (
+        f"{message}\n"
+        "macOS 权限提示：请在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。"
+        "该权限属于宿主，不会从另一终端自动继承。授权并重启宿主后，"
+    )
+    if RUNTIME.paths.packaged:
+        return guidance + "请重新打开桌面应用，再重试补丁或恢复。"
+    return guidance + "请从已授权终端运行 ./scripts/start_console.command 重新启动控制台，再重试。"
+
+
+
+
+@dataclass(frozen=True)
+class HealthState:
+    online: bool | None = None
+    failures: int = 0
+    health: dict | None = None
+    error: str | None = None
+
+
+def _reduce_health_state(
+    state: HealthState, health: dict | None = None, error: str | None = None
+) -> HealthState:
+    if health is not None:
+        return HealthState(online=True, failures=0, health=health)
+    failures = state.failures + 1
+    if failures >= 2:
+        return HealthState(online=False, failures=failures, error=error)
+    return replace(state, failures=failures, error=error)
+
+
+@dataclass(frozen=True)
+class PreflightSummary:
+    available: bool = False
+    passed: int = 0
+    checking: int = 0
+    failed: int = 0
+    errors: tuple[str, ...] = ()
+
+
+def _summarize_preflight(health: dict) -> PreflightSummary:
+    if "preflight" not in health:
+        return PreflightSummary()
+    preflight = health.get("preflight")
+    if isinstance(preflight, dict) and "instances" in preflight:
+        preflight = preflight.get("instances")
+    entries: list[tuple[str, object]] = []
+    if isinstance(preflight, dict):
+        entries = [(str(instance), result) for instance, result in preflight.items()]
+    elif isinstance(preflight, list):
+        for index, result in enumerate(preflight):
+            if isinstance(result, dict):
+                instance = result.get("instance") or result.get("url") or result.get("base_url") or index
+            else:
+                instance = index
+            entries.append((str(instance), result))
+    else:
+        return PreflightSummary(available=True)
+
+    passed = checking = failed = 0
+    errors: list[str] = []
+    for instance, result in entries:
+        if isinstance(result, dict):
+            raw_status = result.get("status", "checking")
+        else:
+            raw_status = result
+        status = str(raw_status or "checking").casefold()
+        if status == "passed":
+            passed += 1
+        elif status == "failed":
+            failed += 1
+        else:
+            checking += 1
+        if isinstance(result, dict):
+            detail = result.get("error") or result.get("detail") or result.get("errors")
+            if detail or status == "failed":
+                if not isinstance(detail, str):
+                    detail = json.dumps(detail, ensure_ascii=False) if detail is not None else "未提供详细错误"
+                errors.append(f"{instance}：{detail}")
+    return PreflightSummary(True, passed, checking, failed, tuple(errors))
+
+
+NOISY_PROXY_LOGS = (
+    "INFO HTTP Request:",
+    '"GET /__proxy/health',
+    '"GET /api/v1/video/minimax-v3/tasks/',
+    '"GET /api/v2/image/',
+    '"GET /api/v2/audio/music/minimax/tasks/',
+)
+KEY_PROXY_LOGS = (
+    "接管 ",
+    "任务 ",
+    '"POST /api/v1/video/minimax-v3/generate',
+    '"POST /api/v1/video/minimax-v3/continuation/generate',
+    '"POST /api/v2/image/',
+    '"POST /api/v2/audio/music/minimax',
+    '"GET /__proxy/files/',
+    "Started server process",
+    "Uvicorn running",
+    "Application startup complete",
+    "Application shutdown complete",
+)
+PROBLEM_PROXY_LOGS = (" ERROR ", "ERROR:", "CRITICAL", "WARNING", "Traceback", "Exception", "失败")
+_LOG_RECORD = re.compile(r"^(?:INFO|ERROR|WARNING|DEBUG):|^Traceback \(most recent call last\):")
+
+
+def _starts_log_record(line: str) -> bool:
+    return line.startswith(("INFO:", "WARNING:", "ERROR:", "CRITICAL:")) or (
+        len(line) > 23 and line[:4].isdigit() and line[4:5] == "-" and line[10:11] == " "
+    )
+
+
+def _health() -> dict:
+    with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=1.5) as response:
+        data = json.load(response)
+    if not isinstance(data, dict):
+        raise ValueError("健康接口返回值不是对象")
+    return data
+
+
+def _recent_tasks(limit: int = 8) -> list[dict]:
+    try:
+        with urllib.request.urlopen(
+            f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5
+        ) as response:
+            data = json.load(response)
+    except Exception:
+        return []
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(tasks, list):
+        return []
+    return [item for item in tasks if isinstance(item, dict)]
+
+
+def _proxy_listener_pid() -> int | None:
+    if sys.platform == "darwin":
+        port = PROXY_ENDPOINT.rsplit(":", 1)[1]
+        result = subprocess.run(
+            ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+        )
+        if result.returncode == 1 and not result.stdout.strip():
+            return None
+        if result.returncode != 0:
+            raise RuntimeError(f"检查代理监听端口失败：{result.stderr.strip()}")
+        try:
+            pids = {int(line.strip()) for line in result.stdout.splitlines() if line.strip()}
+        except ValueError as exc:
+            raise RuntimeError("lsof 返回了无法识别的代理进程号。") from exc
+        if len(pids) > 1:
+            raise RuntimeError(f"8787 端口存在多个监听进程：{sorted(pids)}")
+        return next(iter(pids), None)
+
+    result = subprocess.run(
+        ["netstat", "-ano", "-p", "tcp"],
+        capture_output=True,
+        text=True,
+        encoding="gbk",
+        errors="replace",
+        timeout=10,
+        creationflags=CREATE_NO_WINDOW,
+    )
+    if result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        columns = line.split()
+        if (
+            len(columns) >= 5
+            and columns[0] == "TCP"
+            and columns[1] == PROXY_ENDPOINT
+            and columns[3] == "LISTENING"
+        ):
+            return int(columns[4])
+    return None
+
+
+@dataclass(frozen=True)
+class ProxyIdentity:
+    pid: int
+    instance_id: str
+    process_start_token: int | str
+    started_at: float
+    health: dict = field(compare=False)
+
+
+
+
+def _proxy_process_identity(expected_pid: int | None = None) -> ProxyIdentity | None:
+    pid = _proxy_listener_pid()
+    if pid is None:
+        return None
+    if expected_pid is not None and pid != expected_pid:
+        raise RuntimeError("代理监听进程已变化，拒绝继续进程操作。")
+    health = _health()
+    health_pid = health.get("pid")
+    if (
+        health.get("status") != "ok"
+        or isinstance(health_pid, bool)
+        or not isinstance(health_pid, int)
+        or health_pid != pid
+    ):
+        raise RuntimeError("8787 端口健康信息与监听进程不一致，拒绝进程操作。")
+    if health.get("project_id") != PROJECT_ID:
+        raise RuntimeError("8787 端口不是 MiniMax Design 本地代理，拒绝接管或停止。")
+    if health.get("instance_id") != RUNTIME.paths.instance_id:
+        raise RuntimeError(
+            "8787 端口属于另一项目或安装实例；请从原实例安全停止，拒绝接管或停止。"
+        )
+    started_at = health.get("started_at")
+    if isinstance(started_at, bool) or not isinstance(started_at, (int, float)):
+        raise RuntimeError("代理健康信息缺少有效启动时间，拒绝进程操作。")
+    expected_token = health.get("process_start_token")
+    if isinstance(expected_token, bool) or not isinstance(expected_token, (int, str)):
+        raise RuntimeError("代理健康信息缺少进程启动令牌，拒绝进程操作。")
+    actual_token = _operating_process_start_token(pid)
+    if type(actual_token) is not type(expected_token) or actual_token != expected_token:
+        raise RuntimeError("代理 PID 已被复用或进程已替换，拒绝进程操作。")
+    return ProxyIdentity(
+        pid, str(health["instance_id"]), expected_token, float(started_at), health
+    )
+
+
+def _require_same_proxy_identity(expected: ProxyIdentity) -> None:
+    current = _proxy_process_identity(expected.pid)
+    if current != expected:
+        raise RuntimeError("代理进程实例在操作前发生变化，拒绝继续。")
+
+
+@dataclass
+class WorkerEvent:
+    kind: str
+    sequence: int
+    action_sequence: int
+    payload: dict
+
+
+class ProxyWorker:
+    def __init__(
+        self,
+        commands: queue.Queue,
+        events: queue.Queue,
+    ) -> None:
+        self.commands = commands
+        self.events = events
+        self.process: subprocess.Popen | None = None
+        self.proxy_pid: int | None = None
+        self.process_generation = 0
+        self.stopping_generations: set[int] = set()
+        self.offsets = {STDOUT_LOG: 0, STDERR_LOG: 0}
+        self.tracebacks = {STDOUT_LOG: False, STDERR_LOG: False}
+
+    def run(self) -> None:
+        while True:
+            kind, sequence, action_sequence, payload = self.commands.get()
+            if kind == "close":
+                return
+            try:
+                if kind == "refresh":
+                    self._refresh(sequence, action_sequence)
+                elif kind == "start_proxy":
+                    self._start_proxy(sequence, action_sequence, payload["generation"])
+                elif kind == "stop_proxy":
+                    self._stop_proxy(sequence, action_sequence, payload["generation"])
+                elif kind == "start_design":
+                    self._start_design(sequence, action_sequence)
+                elif kind == "restore_design":
+                    self._restore_design(sequence, action_sequence)
+                elif kind == "export_diagnostics":
+                    self._export_diagnostics(sequence, action_sequence)
+                elif kind == "open_generated":
+                    self._open_generated_files(sequence, action_sequence)
+            except Exception as exc:
+                if kind == "refresh":
+                    self.events.put(
+                        WorkerEvent(
+                            "refresh",
+                            sequence,
+                            action_sequence,
+                            {"health": None, "error": f"后台状态刷新失败：{exc}", "logs": ""},
+                        )
+                    )
+                else:
+                    self._action_result(
+                        kind,
+                        sequence,
+                        action_sequence,
+                        False,
+                        [f"后台操作失败：{exc}"],
+                        self._process_info(),
+                    )
+
+    def _process_info(self) -> dict | None:
+        if self.process is None or self.process.poll() is not None:
+            return None
+        return {"generation": self.process_generation, "pid": self.process.pid}
+
+    def _action_result(
+        self,
+        action: str,
+        sequence: int,
+        action_sequence: int,
+        ok: bool,
+        messages: list[str],
+        process: dict | None,
+        health: dict | None = None,
+    ) -> None:
+        self.events.put(
+            WorkerEvent(
+                "action",
+                sequence,
+                action_sequence,
+                {
+                    "action": action,
+                    "ok": ok,
+                    "messages": messages,
+                    "process": process,
+                    "health": health,
+                },
+            )
+        )
+
+    def _start_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+        try:
+            identity = _proxy_process_identity()
+        except Exception as exc:
+            self._action_result(
+                "start_proxy",
+                sequence,
+                action_sequence,
+                False,
+                [f"现有代理身份核验失败，未启动或接管：{exc}"],
+                self._process_info(),
+            )
+            return
+        if identity is not None:
+            own_running = self.process is not None and self.process.poll() is None
+            if own_running and self.process.pid != identity.pid:
+                self._action_result(
+                    "start_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    ["自有代理仍在运行，但 8787 端口由另一实例监听；未执行接管。"],
+                    self._process_info(),
+                )
+                return
+            if own_running:
+                self.process_generation = generation
+                message = "自有代理连接正常，身份复核通过。"
+            else:
+                self.process = None
+                message = "已复核项目、安装实例和进程启动令牌，接管现有代理。"
+            self._action_result(
+                "start_proxy",
+                sequence,
+                action_sequence,
+                True,
+                [message],
+                self._process_info(),
+                identity.health,
+            )
+            return
+
+        if self.process is not None and self.process.poll() is None:
+            self.process_generation = generation
+            self._action_result(
+                "start_proxy",
+                sequence,
+                action_sequence,
+                False,
+                ["自有代理进程仍在运行，但健康检查未通过；请等待恢复或先停止代理。"],
+                self._process_info(),
+            )
+            return
+        self.process = None
+
+        try:
+            for path in (STDOUT_LOG, STDERR_LOG):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"")
+                self.offsets[path] = 0
+            stdout = STDOUT_LOG.open("wb")
+            stderr = STDERR_LOG.open("wb")
+            try:
+                environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+                if RUNTIME.paths.packaged:
+                    environment["H3_PROXY_DATA_DIR"] = str(RUNTIME.paths.data_dir)
+                    command = [sys.executable, "--proxy-child"]
+                else:
+                    command = [sys.executable, str(MODULE_DIR / "proxy.py")]
+                popen_options = {
+                    "cwd": ROOT,
+                    "stdout": stdout,
+                    "stderr": stderr,
+                    "stdin": subprocess.DEVNULL,
+                    "env": environment,
+                }
+                if sys.platform == "win32":
+                    popen_options["creationflags"] = CREATE_NO_WINDOW
+                elif sys.platform == "darwin":
+                    popen_options["start_new_session"] = True
+                process = subprocess.Popen(command, **popen_options)
+            finally:
+                stdout.close()
+                stderr.close()
+        except Exception as exc:
+            self._action_result(
+                "start_proxy", sequence, action_sequence, False, [f"代理启动失败：{exc}"], None
+            )
+            return
+
+        self.process = process
+        self.process_generation = generation
+        self.stopping_generations.discard(generation)
+        messages = [
+            f"已启动代理，PID={process.pid}，地址={PROXY_URL}",
+            f"标准输出：{STDOUT_LOG}",
+            f"标准错误：{STDERR_LOG}",
+        ]
+        deadline = time.monotonic() + START_TIMEOUT
+        ready_health = None
+        while True:
+            returncode = process.poll()
+            if returncode is not None:
+                self.process = None
+                messages.append(f"代理启动失败：进程已退出，退出码={returncode}")
+                self._action_result("start_proxy", sequence, action_sequence, False, messages, None)
+                return
+            try:
+                expected_pid = process.pid if RUNTIME.paths.packaged else None
+                identity = _proxy_process_identity(expected_pid)
+            except RuntimeError as exc:
+                messages.append(f"代理启动后的身份核验失败：{exc}")
+                self._action_result(
+                    "start_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    messages,
+                    self._process_info(),
+                )
+                return
+            except Exception:
+                if time.monotonic() >= deadline:
+                    messages.append("代理健康或身份检查暂未通过；后台将继续检查，但不会执行未核验的停止。")
+                    break
+                time.sleep(0.2)
+            else:
+                if identity is not None:
+                    ready_health = identity.health
+                    self.proxy_pid = identity.pid
+                    if identity.pid != process.pid:
+                        messages.append(
+                            f"检测到 Python 启动器；实际代理 PID={identity.pid}，已按项目、实例和启动令牌核验。"
+                        )
+                    messages.append("代理启动后的健康与进程身份检查已通过。")
+                    break
+                if time.monotonic() >= deadline:
+                    messages.append("代理尚未开始监听；后台将继续检查。")
+                    break
+                time.sleep(0.2)
+        self._action_result(
+            "start_proxy",
+            sequence,
+            action_sequence,
+            True,
+            messages,
+            self._process_info(),
+            ready_health,
+        )
+
+    def _stop_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+        process = self.process
+        if process is not None and process.poll() is not None:
+            self.process = None
+            process = None
+        own_running = process is not None
+        direct_running = False
+        identity: ProxyIdentity | None = None
+        try:
+            expected_pid = None
+            if own_running:
+                expected_pid = process.pid if RUNTIME.paths.packaged else self.proxy_pid
+            identity = _proxy_process_identity(expected_pid)
+            if identity is None:
+                if own_running:
+                    raise RuntimeError("自有代理尚未监听或无法核验身份，拒绝直接结束进程。")
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    True,
+                    ["未找到正在监听 8787 端口的代理进程。"],
+                    None,
+                )
+                return
+            _require_same_proxy_identity(identity)
+            active_tasks = identity.health.get("active_tasks")
+            if isinstance(active_tasks, bool) or not isinstance(active_tasks, int) or active_tasks < 0:
+                raise RuntimeError("活动任务数量未知，为保护任务拒绝停止代理。")
+            if active_tasks:
+                raise RuntimeError(f"仍有 {active_tasks} 个活动任务，完成前不会停止代理。")
+            direct_running = own_running and process.pid == identity.pid
+            if own_running:
+                self.stopping_generations.add(self.process_generation)
+            if direct_running:
+                process.terminate()
+            else:
+                os.kill(identity.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            if identity is None:
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    ["代理进程在身份核验期间消失，未执行停止。"],
+                    self._process_info(),
+                )
+                return
+        except Exception as exc:
+            self._action_result(
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                False,
+                [f"停止代理失败：{exc}"],
+                self._process_info(),
+            )
+            return
+
+        stopped = True
+        if direct_running:
+            messages = [f"已向复核后的自有代理发送退出信号，PID={identity.pid}"]
+            try:
+                process.wait(timeout=STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                try:
+                    _require_same_proxy_identity(identity)
+                    process.kill()
+                    process.wait(timeout=STOP_TIMEOUT)
+                    messages.append("身份复核未变，已结束超时的自有代理进程。")
+                except ProcessLookupError:
+                    messages.append("代理进程已退出。")
+                except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                    stopped = False
+                    messages.append(f"代理进程尚未确认退出，未继续操作：{exc}")
+            except ProcessLookupError:
+                messages.append("代理进程已退出。")
+            except OSError as exc:
+                stopped = False
+                messages.append(f"代理进程尚未确认退出：{exc}")
+            else:
+                messages.append("代理进程已退出。")
+            if process.poll() is not None:
+                self.process = None
+            self._action_result(
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                stopped,
+                messages,
+                self._process_info(),
+            )
+            return
+
+        messages = [f"已向复核后的接管代理发送退出信号，PID={identity.pid}"]
+        deadline = time.monotonic() + STOP_TIMEOUT
+        while True:
+            try:
+                listener = _proxy_listener_pid()
+            except RuntimeError as exc:
+                stopped = False
+                messages.append(str(exc))
+                break
+            if listener is None:
+                messages.append("8787 端口监听已释放。")
+                self.proxy_pid = None
+                if own_running and process.poll() is not None:
+                    self.process = None
+                break
+            if time.monotonic() >= deadline:
+                stopped = False
+                messages.append("8787 端口仍在监听；接管进程不会被强制终止。")
+                break
+            time.sleep(0.2)
+        self._action_result(
+            "stop_proxy", sequence, action_sequence, stopped, messages, None
+        )
+
+    def _start_design(self, sequence: int, action_sequence: int) -> None:
+        if sys.platform == "win32":
+            try:
+                import windows_gateway
+
+                installation = windows_gateway.find_installation()
+                pid = windows_gateway.launch(installation, launch_source="console")
+            except Exception as exc:
+                self._action_result(
+                    "start_design",
+                    sequence,
+                    action_sequence,
+                    False,
+                    [_design_failure_message(f"MiniMax Design 启动失败：{exc}")],
+                    self._process_info(),
+                )
+                return
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                True,
+                [f"MiniMax Design 已启动，PID={pid}。"],
+                self._process_info(),
+            )
+            return
+        if sys.platform != "darwin":
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                False,
+                ["当前平台不支持 MiniMax Design 客户端适配。"],
+                self._process_info(),
+            )
+            return
+        command = _design_gateway_command("--launch-source", "console")
+        try:
+            result = subprocess.run(
+                command,
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=CONSOLE_LAUNCH_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout if exc.stdout is not None else exc.output
+            output = _combined_process_output(stdout, exc.stderr)
+            message = (
+                f"MiniMax Design 启动超过 {CONSOLE_LAUNCH_TIMEOUT:g} 秒外层超时："
+                f"{output or '无输出'}"
+            )
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                False,
+                [_design_failure_message(message)],
+                self._process_info(),
+            )
+            return
+        except Exception as exc:
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                False,
+                [_design_failure_message(f"MiniMax Design 启动失败：{exc}")],
+                self._process_info(),
+            )
+            return
+        output = _combined_process_output(result.stdout, result.stderr)
+        if result.returncode != 0:
+            message = (
+                f"MiniMax Design 启动失败（退出码={result.returncode}）："
+                f"{output or '无输出'}"
+            )
+            self._action_result(
+                "start_design",
+                sequence,
+                action_sequence,
+                False,
+                [_design_failure_message(message)],
+                self._process_info(),
+            )
+            return
+        messages = ["MiniMax Design 启动脚本执行完成。"]
+        if output:
+            messages.append(output)
+        self._action_result(
+            "start_design", sequence, action_sequence, True, messages, self._process_info()
+        )
+
+    def _open_generated_files(self, sequence: int, action_sequence: int) -> None:
+        try:
+            manager = WorkflowManager(
+                RUNTIME.config_path,
+                user_config_path=RUNTIME.user_config_path,
+                storage_base_dir=RUNTIME.storage_base_dir,
+            )
+            output_dir = manager.storage_path("output_dir", "generated_files")
+            output_dir.mkdir(parents=True, exist_ok=True)
+            if sys.platform == "darwin":
+                subprocess.run(["/usr/bin/open", str(output_dir)], check=True, timeout=10)
+            else:
+                os.startfile(output_dir)
+        except Exception as exc:
+            self._action_result(
+                "open_generated",
+                sequence,
+                action_sequence,
+                False,
+                [f"打开生成文件目录失败：{exc}"],
+                self._process_info(),
+            )
+            return
+        self._action_result(
+            "open_generated",
+            sequence,
+            action_sequence,
+            True,
+            [f"已打开生成文件目录：{output_dir}"],
+            self._process_info(),
+        )
+
+    def _restore_design(self, sequence: int, action_sequence: int) -> None:
+        try:
+            if sys.platform == "win32":
+                import windows_gateway
+
+                windows_gateway.restore(windows_gateway.find_installation())
+            elif sys.platform == "darwin":
+                result = subprocess.run(
+                    _design_gateway_command("--restore"),
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=CONSOLE_LAUNCH_TIMEOUT,
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(
+                        _combined_process_output(result.stdout, result.stderr)
+                        or f"恢复失败，退出码 {result.returncode}"
+                    )
+            else:
+                raise RuntimeError("当前平台不支持客户端恢复。")
+            self._action_result(
+                "restore_design",
+                sequence,
+                action_sequence,
+                True,
+                ["MiniMax Design 网关已按外部备份恢复并复核。"],
+                self._process_info(),
+            )
+        except Exception as exc:
+            self._action_result(
+                "restore_design",
+                sequence,
+                action_sequence,
+                False,
+                [_design_failure_message(f"恢复 MiniMax Design 失败：{exc}")],
+                self._process_info(),
+            )
+
+    def _export_diagnostics(self, sequence: int, action_sequence: int) -> None:
+        try:
+            try:
+                health = _health()
+                error = None
+            except Exception as exc:
+                health = None
+                error = str(exc)
+            recent_tasks = []
+            if health is not None:
+                for task in health.get("recent_tasks", []):
+                    if isinstance(task, dict):
+                        recent_tasks.append({
+                            key: task.get(key)
+                            for key in ("kind", "status", "created_at", "updated_at")
+                            if key in task
+                        })
+            log_excerpts = {}
+            for path in (STDOUT_LOG, STDERR_LOG, CLIENT_LOG):
+                try:
+                    content = path.read_text(encoding="utf-8", errors="replace")[-131072:]
+                    log_excerpts[path.name] = redact_diagnostic_text(content)
+                except OSError as exc:
+                    log_excerpts[path.name] = f"读取失败：{exc}"
+            if health is not None:
+                health = dict(health)
+                health["recent_tasks"] = recent_tasks
+            report = {
+                "schema": 1,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "project_id": PROJECT_ID,
+                "instance_id": RUNTIME.paths.instance_id,
+                "platform": sys.platform,
+                "packaged": RUNTIME.paths.packaged,
+                "python": sys.version.split()[0],
+                "config_path": str(RUNTIME.config_path),
+                "user_config_path": str(USER_CONFIG_PATH),
+                "health": health,
+                "health_error": error,
+                "recent_tasks": recent_tasks,
+                "logs": log_excerpts,
+            }
+            serialized = redact_diagnostic_text(json.dumps(report, ensure_ascii=False, indent=2))
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            path = LOG_DIR / f"diagnostic-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+            path.write_text(serialized, encoding="utf-8")
+            self._action_result(
+                "export_diagnostics",
+                sequence,
+                action_sequence,
+                True,
+                [f"诊断已导出（不含任务错误详情，日志已脱敏）：{path}"],
+                self._process_info(),
+            )
+        except Exception as exc:
+            self._action_result(
+                "export_diagnostics", sequence, action_sequence, False, [f"导出诊断失败：{exc}"]
+            )
+
+    def _format_proxy_log(self, path: Path, label: str, line: str) -> str | None:
+        if self.tracebacks[path]:
+            if _starts_log_record(line):
+                self.tracebacks[path] = False
+            else:
+                return f"[{label}] {line}\n"
+        if not line.strip():
+            return None
+        if "Traceback (most recent call last)" in line:
+            self.tracebacks[path] = True
+        elif not any(marker in line for marker in PROBLEM_PROXY_LOGS):
+            if any(marker in line for marker in NOISY_PROXY_LOGS):
+                return None
+            if not any(marker in line for marker in KEY_PROXY_LOGS):
+                return None
+        return f"[{label}] {line}\n"
+
+    def _read_proxy_logs(self) -> tuple[str, list[str]]:
+        output_parts: list[str] = []
+        errors: list[str] = []
+        for path, label in ((STDOUT_LOG, "请求"), (STDERR_LOG, "运行")):
+            try:
+                if not path.exists():
+                    continue
+                size = path.stat().st_size
+                if size < self.offsets[path]:
+                    self.offsets[path] = 0
+                with path.open("rb") as stream:
+                    stream.seek(self.offsets[path])
+                    data = stream.read()
+                    self.offsets[path] = stream.tell()
+                if not data:
+                    continue
+                complete_end = data.rfind(b"\n") + 1
+                self.offsets[path] -= len(data) - complete_end
+                if not complete_end:
+                    continue
+                text = data[:complete_end].decode("utf-8", errors="replace")
+                lines = (self._format_proxy_log(path, label, line) for line in text.splitlines())
+                output = "".join(line for line in lines if line is not None)
+                if output:
+                    output_parts.append(output)
+            except OSError as exc:
+                errors.append(f"读取代理日志失败（{path}）：{exc}")
+        return "".join(output_parts), errors
+
+    def _refresh(self, sequence: int, action_sequence: int) -> None:
+        process_exit = None
+        if self.process is not None:
+            returncode = self.process.poll()
+            if returncode is not None:
+                process_exit = {
+                    "generation": self.process_generation,
+                    "pid": self.process.pid,
+                    "returncode": returncode,
+                    "intentional_stop": self.process_generation in self.stopping_generations,
+                }
+                self.process = None
+        try:
+            health = _health()
+            tasks = _recent_tasks()
+            error = None
+        except Exception as exc:
+            health = None
+            tasks = []
+            error = str(exc)
+        logs, log_errors = self._read_proxy_logs()
+        self.events.put(
+            WorkerEvent(
+                "refresh",
+                sequence,
+                action_sequence,
+                {
+                    "health": health,
+                    "tasks": tasks,
+                    "error": error,
+                    "process": self._process_info(),
+                    "process_exit": process_exit,
+                    "design_processes": _design_processes(),
+                    "design_record": _design_launch_record(),
+                    "logs": logs,
+                    "log_errors": log_errors,
+                },
+            )
+        )
+
+
+def metric_counts(metrics: dict | None) -> dict[str, int] | None:
+    if not isinstance(metrics, dict):
+        return None
+    counts: dict[str, int] = {}
+    for key in (
+        "accepted", "reused", "rejected", "request_rejected", "completed", "failed",
+        "instance_switches", "request_reused", "success", "output_download_failed", "recovered", "rechecks",
+    ):
+        try:
+            value = int(metrics.get(key, 0))
+        except (TypeError, ValueError, OverflowError):
+            value = 0
+        counts[key] = max(0, value)
+    counts["rejected"] += counts["request_rejected"]
+    counts["reused"] += counts["request_reused"]
+    counts["completed"] += counts["success"]
+    counts["failed"] += counts["output_download_failed"]
+    return counts
+
+
+def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
+    status = str(task.get("status") or "")
+    labels = {
+        "pending": "排队",
+        "submitting": "提交中",
+        "running": "运行中",
+        "unknown": "未知",
+        "success": "成功",
+        "failed": "失败",
+    }
+    try:
+        updated = datetime.fromtimestamp(float(task.get("updated_at") or task.get("created_at") or 0))
+        time_text = updated.strftime("%m-%d %H:%M:%S")
+    except (TypeError, ValueError, OSError):
+        time_text = "-"
+    error = " ".join(str(task.get("error") or "").split())
+    if len(error) > 160:
+        error = error[:157] + "..."
+    return (
+        time_text,
+        str(task.get("kind") or "-"),
+        str(task.get("provider") or "-"),
+        labels.get(status, status or "-"),
+        error,
+        status,
+    )
+
+
+def _design_process_ids() -> set[int]:
+    return set(_design_processes())
+
+_STARTED_AT_PATTERN = re.compile(
+    r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
+    r"(?:\.(?P<fraction>\d{1,7}))?(?P<zone>Z|z|[+-]\d{2}:\d{2})$"
+)
+
+
+def _started_at_filetime(value: object) -> int | None:
+    if not isinstance(value, str):
+        return None
+    match = _STARTED_AT_PATTERN.fullmatch(value.strip())
+    if match is None:
+        return None
+    zone = "+00:00" if match.group("zone").casefold() == "z" else match.group("zone")
+    try:
+        parsed = datetime.fromisoformat(match.group("base") + zone).astimezone(timezone.utc)
+    except ValueError:
+        return None
+    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+    delta = parsed - epoch
+    whole_seconds = delta.days * 86400 + delta.seconds
+    fraction = int((match.group("fraction") or "").ljust(7, "0") or 0)
+    return WINDOWS_EPOCH_OFFSET_100NS + whole_seconds * 10_000_000 + fraction
+
+def _is_current_result(sequence: int, latest_sequence: int) -> bool:
+    return sequence == latest_sequence
+
+def _process_output(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+def _combined_process_output(stdout: object, stderr: object) -> str:
+    return "\n".join(
+        part
+        for part in (_process_output(stdout).strip(), _process_output(stderr).strip())
+        if part
+    )
+
+def _design_gateway_command(*arguments: str) -> list[str]:
+    entry = (
+        [sys.executable, "--design-gateway"]
+        if RUNTIME.paths.packaged
+        else [sys.executable, str(MODULE_DIR / "design_gateway.py")]
+    )
+    return [*entry, *arguments]
+
+
+class ConsoleSession:
+    """GUI 无关的桌面会话；listener 方法由 GUI 在事件队列排水时调用。"""
+
+    def __init__(self, single_instance: SingleInstance | None = None, listener=None):
+        self.listener = listener
+        self.single_instance = single_instance
+        self.first_run = RUNTIME.paths.packaged and not USER_CONFIG_PATH.exists()
+        self.settings: DesktopSettings | None = None
+        settings_error = None
+        try:
+            self.settings = load_desktop_settings(USER_CONFIG_PATH, RUNTIME.paths.packaged)
+        except DesktopError as exc:
+            settings_error = str(exc)
+            self.settings = default_desktop_settings(RUNTIME.paths.packaged)
+        self.desktop_ready = not self.first_run and settings_error is None
+        self.auto_start_pending = self.desktop_ready and self.settings.auto_start
+        self.closed = False
+        self.closing = False
+        self.close_choice_pending = False
+        self.close_after_stop = False
+        self.restart_pending = False
+        self.restart_after_stop = False
+        self.restore_pending = False
+        self.sequence = 0
+        self.action_sequence = 0
+        self.generation = 0
+        self.stopping_generations: set[int] = set()
+        self.refresh_sequence = 0
+        self.pending_refresh: int | None = None
+        self.owned_process: dict | None = None
+        self.health_state = HealthState()
+        self.busy_action: str | None = None
+        self.commands: queue.Queue = queue.Queue()
+        self.events: queue.Queue = queue.Queue()
+        self.status_text = "正在连接本地代理…"
+        self.detail_text = ""
+        self.design_status_text = "正在检测 MiniMax Design…"
+        self.last_status: str | None = None
+        self.last_tasks: int | None = None
+        self.last_preflight_errors: tuple[str, ...] = ()
+        self.last_metrics: tuple | None = None
+        self.design_processes: dict[int, int | str] = {}
+        self.last_design_status: str | None = None
+        self.last_task_snapshot: list[tuple] | None = None
+        self.task_rows: list[tuple] = []
+        self.worker = ProxyWorker(self.commands, self.events)
+        self.worker_thread: threading.Thread | None = None
+        if settings_error:
+            self.log_event(f"桌面设置读取失败：{settings_error}")
+
+    def _notify(self, name: str, *args) -> None:
+        callback = getattr(self.listener, name, None)
+        if callback is not None:
+            callback(*args)
+
+    def _emit_state(self) -> None:
+        self._notify("state_changed")
+
+    def _set_status(self, text: str) -> None:
+        self.status_text = text
+        self._emit_state()
+
+    def _set_detail(self, text: str) -> None:
+        self.detail_text = text
+        self._emit_state()
+
+    def _set_design_status(self, text: str) -> None:
+        self.design_status_text = text
+        self._emit_state()
+
+    def _message(self, title: str, message: str, severity: str = "info") -> None:
+        self._notify("message_requested", title, message, severity)
+
+    def log_event(self, message: str) -> None:
+        line = f"[{datetime.now().strftime('%H:%M:%S')}] {message}"
+        try:
+            with CLIENT_LOG_LOCK:
+                CLIENT_LOG.parent.mkdir(parents=True, exist_ok=True)
+                encoded = (line + "\n").encode("utf-8")
+                if CLIENT_LOG.exists() and CLIENT_LOG.stat().st_size + len(encoded) >= CLIENT_LOG_MAX_BYTES:
+                    os.replace(CLIENT_LOG, CLIENT_LOG_BACKUP)
+                with CLIENT_LOG.open("ab") as stream:
+                    stream.write(encoded)
+        except OSError:
+            pass
+        self._notify("runtime_log", line)
+
+    def _append_log(self, text: str) -> None:
+        self._notify("proxy_logs", text)
+
+    def start(self) -> None:
+        if self.worker_thread is not None:
+            return
+        self.worker_thread = threading.Thread(
+            target=self.worker.run, name="proxy-console-worker", daemon=True
+        )
+        self.worker_thread.start()
+        self.log_event(f"控制台已启动 · 本地代理 {PROXY_URL}")
+        self.enqueue_refresh()
+
+    def desktop_startup(self) -> None:
+        if not self.closed and self.first_run:
+            self.open_settings(True)
+
+    def settings_for_edit(self) -> DesktopSettings:
+        return load_desktop_settings(USER_CONFIG_PATH, RUNTIME.paths.packaged)
+
+    def _refresh_tasks(self) -> None:
+        self.enqueue_refresh()
+
+    def _next_sequence(self) -> int:
+        self.sequence += 1
+        return self.sequence
+
+    def _begin_action(self, action: str) -> int | None:
+        if self.closed or self.busy_action is not None:
+            return None
+        self.action_sequence += 1
+        self.busy_action = action
+        self._emit_state()
+        return self.action_sequence
+
+    def _queue_action(self, action: str, *, generation: int | None = None) -> bool:
+        sequence = self._begin_action(action)
+        if sequence is None:
+            return False
+        if generation is None:
+            generation = self.generation
+        options = {"generation": generation} if action in {"start_proxy", "stop_proxy"} else {}
+        self.commands.put((action, sequence, self.action_sequence, options))
+        return True
+
+    def start_proxy(self) -> None:
+        if self.busy_action is not None or self.closed:
+            return
+        sequence = self._begin_action("start_proxy")
+        if sequence is None:
+            return
+        self.generation += 1
+        self._set_status(f"正在检查或启动代理…  ·  {PROXY_URL}")
+        self._set_detail("")
+        self.commands.put(
+            (
+                "start_proxy",
+                sequence,
+                self.action_sequence,
+                {"generation": self.generation},
+            )
+        )
+
+    def stop_proxy(self) -> None:
+        if not self._has_no_active_tasks():
+            self.restart_after_stop = False
+            self.close_after_stop = False
+            return
+        sequence = self._begin_action("stop_proxy")
+        if sequence is None:
+            return
+        if self.owned_process is not None:
+            self.stopping_generations.add(self.generation)
+        self._set_status(f"正在停止代理…  ·  {PROXY_URL}")
+        self._set_detail("")
+        self.commands.put(
+            (
+                "stop_proxy",
+                sequence,
+                self.action_sequence,
+                {"generation": self.generation},
+            )
+        )
+
+    def start_design(self) -> None:
+        sequence = self._begin_action("start_design")
+        if sequence is None:
+            return
+        self.commands.put(("start_design", sequence, self.action_sequence, {}))
+
+    def restore_design(self) -> None:
+        if self.restore_pending or self.closed:
+            return
+        self.restore_pending = True
+        self._notify("restore_requested")
+
+    def respond_restore(self, accepted: bool) -> None:
+        if not self.restore_pending:
+            return
+        self.restore_pending = False
+        if accepted:
+            sequence = self._begin_action("restore_design")
+            if sequence is not None:
+                self.commands.put(("restore_design", sequence, self.action_sequence, {}))
+        self._emit_state()
+
+    def open_generated_files(self) -> None:
+        sequence = self._begin_action("open_generated")
+        if sequence is None:
+            return
+        self.commands.put(("open_generated", sequence, self.action_sequence, {}))
+
+    def export_diagnostics(self) -> None:
+        sequence = self._begin_action("export_diagnostics")
+        if sequence is not None:
+            self.commands.put(("export_diagnostics", sequence, self.action_sequence, {}))
+
+    def open_settings(self, first_run: bool = False) -> None:
+        if self.closed or self.busy_action is not None:
+            return
+        self._notify("settings_requested", first_run)
+
+    def settings_finished(self, settings: DesktopSettings | None, first_run: bool) -> None:
+        if first_run:
+            self.first_run = False
+            self.desktop_ready = True
+            self.auto_start_pending = bool(settings and settings.auto_start)
+            if settings is None:
+                self.log_event("已跳过首次设置；可通过“设置”重新打开。")
+                self._emit_state()
+                return
+        if settings is None:
+            self._emit_state()
+            return
+        self.settings = settings
+        self.log_event("桌面设置已保存；用户配置将在下次代理启动时生效。")
+        self._enqueue_refresh()
+        if self.health_state.online:
+            self.restart_pending = True
+            self._notify("restart_requested")
+        self._emit_state()
+
+    def respond_restart(self, accepted: bool) -> None:
+        if not self.restart_pending:
+            return
+        self.restart_pending = False
+        if accepted:
+            self.restart_after_stop = True
+            self.stop_proxy()
+        self._emit_state()
+
+    def _has_no_active_tasks(self) -> bool:
+        if self.health_state.online is not True:
+            return True
+        health = self.health_state.health or {}
+        active = health.get("active_tasks")
+        if isinstance(active, bool) or not isinstance(active, int) or active < 0:
+            self._message("活动任务状态未知", "无法确认活动任务数量，为保护任务暂不停止代理。", "warning")
+            return False
+        if active:
+            self._message("活动任务仍在运行", f"当前有 {active} 个活动任务；请等待完成后再停止代理。")
+            return False
+        return True
+
+    def poll_single_instance(self) -> None:
+        if self.single_instance is not None and self.single_instance.poll_activation():
+            self._notify("activation_requested")
+
+    def enqueue_refresh(self) -> None:
+        self._enqueue_refresh()
+
+    def drain_events(self, maximum: int = 100) -> int:
+        handled = 0
+        while handled < maximum:
+            try:
+                event = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if self.closed:
+                continue
+            if event.kind == "refresh":
+                self._handle_refresh(event)
+            elif event.kind == "action":
+                self._handle_action(event)
+            handled += 1
+        return handled
+
+    def _handle_action(self, event: WorkerEvent) -> None:
+        if (
+            self.closed
+            or self.busy_action is None
+            or event.action_sequence != self.action_sequence
+            or not _is_current_result(event.sequence, self.action_sequence)
+        ):
+            return
+        payload = event.payload
+        action = payload.get("action")
+        process = payload.get("process")
+        if action in ("start_proxy", "stop_proxy"):
+            if isinstance(process, dict) and process.get("generation") == self.generation:
+                self.owned_process = process
+            else:
+                self.owned_process = None
+        for message in payload.get("messages", []):
+            self.log_event(str(message))
+        action_health = payload.get("health")
+        if isinstance(action_health, dict):
+            previous = self.health_state
+            self.health_state = _reduce_health_state(previous, health=action_health)
+            self._show_health(action_health, previous)
+        self.busy_action = None
+        ok = payload.get("ok") is True
+        if action == "stop_proxy" and self.restart_after_stop:
+            self.restart_after_stop = False
+            if ok:
+                self.start_proxy()
+            else:
+                self.log_event("代理未停止，已取消设置重启。")
+        if action == "stop_proxy" and self.close_after_stop:
+            self.close_after_stop = False
+            if ok:
+                self._finish_close(preserve_proxy=False)
+            else:
+                self.log_event("代理未停止，已取消退出。")
+        self._emit_state()
+        self._enqueue_refresh()
+
+    def _handle_refresh(self, event: WorkerEvent) -> None:
+        if event.sequence == self.pending_refresh:
+            self.pending_refresh = None
+        if (
+            self.closed
+            or event.action_sequence != self.action_sequence
+            or not _is_current_result(event.sequence, self.refresh_sequence)
+        ):
+            return
+        payload = event.payload
+        process_exit = payload.get("process_exit")
+        if isinstance(process_exit, dict) and process_exit.get("generation") == self.generation:
+            self.owned_process = None
+            if (
+                not process_exit.get("intentional_stop")
+                and self.generation not in self.stopping_generations
+            ):
+                self.log_event(
+                    "警告：自有代理进程意外退出，"
+                    f"PID={process_exit.get('pid')}，退出码={process_exit.get('returncode')}"
+                )
+        process = payload.get("process")
+        if isinstance(process, dict):
+            if process.get("generation") == self.generation:
+                self.owned_process = process
+        else:
+            self.owned_process = None
+
+        health = payload.get("health")
+        error = payload.get("error")
+        previous = self.health_state
+        self.health_state = _reduce_health_state(
+            previous,
+            health if isinstance(health, dict) else None,
+            str(error) if error else "健康检查失败",
+        )
+        if isinstance(health, dict):
+            self._show_health(health, previous)
+        elif self.health_state.online is False:
+            self._show_offline(str(error or "健康检查失败"), previous)
+        elif previous.failures == 0:
+            self.log_event(f"代理健康检查失败（1/2），保留上一状态：{error}")
+
+        self.design_processes = payload.get("design_processes", {})
+        self._refresh_design_status(payload.get("design_record", {}))
+        self._render_tasks(payload.get("tasks") or [])
+        logs = payload.get("logs", "")
+        if logs:
+            self._notify("proxy_logs", logs)
+        for log_error in payload.get("log_errors", []):
+            self.log_event(str(log_error))
+        if self.desktop_ready and self.auto_start_pending and self.busy_action is None:
+            self.auto_start_pending = False
+            self.log_event("正在按设置自动启动或安全接管本实例代理。")
+            self.start_proxy()
+        self._emit_state()
+
+    def _show_offline(self, error: str, previous: HealthState) -> None:
+        status = "代理未运行或无法连接"
+        self._set_status(f"○ {status}  ·  {PROXY_URL}")
+        self._set_detail("")
+        if previous.online is not False or previous.failures < 2:
+            self.log_event(f"代理连续两次健康检查失败，显示离线：{error}")
+        self.last_status = status
+        self.last_tasks = None
+        self.last_preflight_errors = ()
+
+    def _show_health(self, health: dict, previous: HealthState) -> None:
+        try:
+            tasks = int(health.get("tasks", 0))
+        except (TypeError, ValueError):
+            tasks = 0
+        try:
+            active_value = health.get("active_tasks")
+            active_tasks = int(active_value) if active_value is not None else None
+        except (TypeError, ValueError):
+            active_tasks = None
+        comfyui = health.get("comfyui", [])
+        if not isinstance(comfyui, list):
+            comfyui = []
+        instances = "、".join(str(item).rsplit(":", 1)[-1] for item in comfyui)
+        preflight = _summarize_preflight(health)
+        if preflight.available:
+            preflight_text = (
+                f"通过 {preflight.passed} · 检查中 {preflight.checking} · 失败 {preflight.failed}"
+            )
+        else:
+            preflight_text = "检查中"
+        active_text = str(active_tasks) if active_tasks is not None else "—"
+        counts = health.get("instances")
+        if isinstance(counts, dict):
+            load_text = "/".join(str(counts.get(item, "—")) for item in comfyui) or "—"
+        else:
+            load_text = "—"
+        metric_values = self._metric_counts(health.get("metrics"))
+        self._set_status(
+            f"● 运行中  ·  {PROXY_URL}  ·  任务 {tasks}  ·  活动任务 {active_text}"
+        )
+        detail = (
+            f"ComfyUI {instances}  ·  实例负载 {load_text}  ·  预检 {preflight_text}"
+        )
+        if metric_values is not None:
+            detail += (
+                f"  ·  完成 {metric_values['completed']}"
+                f" / 失败 {metric_values['failed']}"
+                f" / 拒绝 {metric_values['rejected']}"
+            )
+        self._set_detail(detail)
+        if self.last_status != "运行中":
+            self.log_event(f"代理连接正常；ComfyUI 实例：{instances}")
+        elif previous.failures:
+            self.log_event("代理健康检查已恢复。")
+        if self.last_tasks is not None and tasks != self.last_tasks:
+            self.log_event(f"持久化任务记录数：{self.last_tasks} → {tasks}")
+        self.last_status = "运行中"
+        self.last_tasks = tasks
+        if preflight.errors != self.last_preflight_errors:
+            for detail in preflight.errors:
+                self.log_event(f"预检失败详情：{detail}")
+            if self.last_preflight_errors and not preflight.errors:
+                self.log_event("预检失败详情已清除。")
+            self.last_preflight_errors = preflight.errors
+        if metric_values is not None:
+            snapshot = (
+                metric_values["accepted"],
+                metric_values["reused"],
+                metric_values["rejected"],
+                metric_values["request_rejected"],
+                metric_values["completed"],
+                metric_values["failed"],
+                metric_values["instance_switches"],
+            )
+            if self.last_metrics is not None and snapshot != self.last_metrics:
+                self.log_event(
+                    "指标：接收 %d · 复用 %d · 拒绝 %d（请求体 %d）"
+                    " · 完成 %d · 失败 %d · 实例切换 %d" % snapshot
+                )
+            self.last_metrics = snapshot
+
+    def _refresh_design_status(self, record: dict) -> None:
+        if not self.design_processes:
+            status = "MiniMax Design：○ 未运行"
+        else:
+            configured = _design_record_matches(record, self.design_processes)
+            launch_source = record.get("launch_source") if configured else None
+            if launch_source == "console":
+                if self.health_state.online is False:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管，但代理离线"
+                elif self.health_state.online is None:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管，代理状态检查中"
+                else:
+                    status = "MiniMax Design：● 运行中 · 已由控制台接管"
+            else:
+                source = (
+                    "检测到外部启动（命令行）"
+                    if launch_source == "command_line"
+                    else "启动来源未确认"
+                )
+                status = (
+                    f"MiniMax Design：● 运行中 · {source}；"
+                    "请完全退出 MiniMax Design 后再通过控制台启动"
+                )
+        self._set_design_status(status)
+        if status != self.last_design_status:
+            self.log_event(status)
+            self.last_design_status = status
+
+    def _render_tasks(self, tasks: list[dict]) -> None:
+        rows = [task_row(task) for task in tasks]
+        snapshot = [row[:5] for row in rows]
+        if snapshot == self.last_task_snapshot:
+            return
+        self.last_task_snapshot = snapshot
+        self.task_rows = rows
+        self._notify("tasks_changed", list(rows))
+
+    def request_close(self) -> None:
+        if self.closing or self.closed:
+            return
+        if self.busy_action is not None:
+            self._message("操作正在进行", "请等待当前操作完成后再关闭控制台。", "info")
+            return
+        self.close_choice_pending = True
+        self._notify("close_requested")
+
+    def respond_close(self, choice: str) -> None:
+        if not self.close_choice_pending or choice not in {"stop", "preserve", "cancel"}:
+            return
+        self.close_choice_pending = False
+        if choice == "cancel":
+            self._emit_state()
+            return
+        if choice == "preserve":
+            self._finish_close()
+            return
+        self.close_after_stop = True
+        self.stop_proxy()
+
+    def _finish_close(self, preserve_proxy: bool = True) -> None:
+        if self.closed or self.closing:
+            return
+        self.closing = True
+        self.restart_after_stop = False
+        self.close_after_stop = False
+        self.close_choice_pending = False
+        self.commands.put(("close", 0, self.action_sequence, {}))
+        if self.single_instance is not None:
+            self.single_instance.close()
+        self.closed = True
+        self.log_event(
+            "控制台已关闭；保留代理进程。"
+            if preserve_proxy
+            else "控制台已关闭；代理进程已停止。"
+        )
+        self._notify("close_finished")
+
+    def _enqueue_refresh(self) -> None:
+        if self.closed or self.pending_refresh is not None:
+            return
+        self.refresh_sequence += 1
+        self.pending_refresh = self.refresh_sequence
+        self.commands.put(
+            ("refresh", self.refresh_sequence, self.action_sequence, {})
+        )
+
+    @staticmethod
+    def _metric_counts(metrics: object) -> dict[str, int] | None:
+        """把 health.metrics 归一化为固定键的整数映射，缺失或异常时返回 None。"""
+        if not isinstance(metrics, dict):
+            return None
+        result: dict[str, int] = {}
+        for key in (
+            "accepted",
+            "reused",
+            "rejected",
+            "request_rejected",
+            "completed",
+            "failed",
+            "instance_switches",
+        ):
+            try:
+                result[key] = int(metrics.get(key, 0) or 0)
+            except (TypeError, ValueError):
+                result[key] = 0
+        return result
+
+    @staticmethod
+    def _task_row(task: dict) -> tuple[str, str, str, str, str, str]:
+        return task_row(task)

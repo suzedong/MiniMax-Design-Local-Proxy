@@ -1,14 +1,14 @@
 # 桌面应用改造方案与实施状态
 
-> 记录日期：2026-11-30；实施核对日期：2026-12-01。
-> 状态：第一至第三阶段源码实现与模拟/源码验证已完成。第四阶段已完成 Windows PyInstaller `onedir` spec、候选目录及隔离 EXE 启动验证；生产源码与 spec 已分别归入 `src/` 和 `packaging/`，新布局已在临时目录完成重建及隔离运行验证，未覆盖现有 `dist` 候选目录。macOS `.app` 和 Windows 安装包尚未生成。第五阶段已完成 Windows 本机隔离目录、真实只读 ACL、异常退出接管、单实例和无活动任务时的关闭选择验收；无 Python 干净 Windows 机器、签名/公证、打包应用的真实客户端及真实生成验收仍未完成。
+> 记录日期：2026-11-30；实施核对日期：2026-12-02。
+> 状态：默认桌面入口已完整迁移到 PySide6 + Qt Quick/QML，不再维护 Tk 界面；GUI 无关运行时、Qt controller/model、主窗、设置和退出安全语义均已实现。macOS 已完成原生源码界面、完整 214 项回归及当前 QML `.app` 的全新构建与隔离冒烟，覆盖内部代理、稳定资源/实例路径、停止并退出和端口清理。Windows 保留早期 `onedir` 候选及既有生命周期验收记录，但当前 QML 版本尚未在 Windows 重建或原生验收；Windows 安装包仍未生成。无 Python 干净机器、正式发布签名/公证、macOS App 管理授权，以及打包应用的真实客户端、真实生成和 FFmpeg 续片验收仍未完成。
 > 职责：保存独立桌面应用的目标、改造范围、实施顺序和验收标准，并汇总实施状态；当前使用方式和行为以 [README.md](../README.md) 为准，历史验证证据及未验证项以 [VERIFICATION.md](../VERIFICATION.md) 为准。候选包不得据此描述为已完成正式发行。
 
 ## 一、目标与边界
 
-将现有 Tkinter 控制台升级为独立桌面管理器。最终用户安装并双击应用即可使用，不需要安装 Python、创建 `.venv`、执行 pip 或运行命令行脚本。
+将本地代理控制台建设为独立桌面管理器，GUI 使用 PySide6 + Qt Quick/QML。最终用户安装并双击应用即可使用，不需要安装 Python、创建 `.venv`、执行 pip 或运行命令行脚本。
 
-不重写为 Electron，不重写 MiniMax Design，不合并 FastAPI 与 Tkinter 主线程。MiniMax Design 仍是外部客户端，本项目桌面应用负责本地代理、客户端适配、状态监控、日志和生成结果管理。
+不重写为 Electron，不重写 MiniMax Design，不合并 FastAPI 与 Qt GUI 主线程。MiniMax Design 仍是外部客户端，本项目桌面应用负责本地代理、客户端适配、状态监控、日志和生成结果管理。
 
 开发脚本继续保留在源码仓库，但不进入普通用户发行包。开始实施时按阶段推进，最后才将普通用户文档切换为桌面发行包入口。
 
@@ -37,7 +37,7 @@
 
 | 类型 | 内容 | 桌面化后的位置 |
 | --- | --- | --- |
-| 只读资源 | 默认配置、官方模板、FFmpeg、图标 | 应用包内部 |
+| 只读资源 | 默认配置、官方模板、应用 QML、FFmpeg、图标 | 应用包内部 |
 | 可写数据 | 用户配置、SQLite、日志、启动记录 | macOS `~/Library/Application Support/...`；Windows `%LOCALAPPDATA%\...` |
 | 生成结果 | 图片、视频、音频 | 用户选择的目录，并提供合理默认值 |
 
@@ -79,6 +79,8 @@
 
 系统托盘、开机启动和自动更新不属于首轮范围。
 
+GUI 分为 GUI 无关运行时、Qt controller/model 和 QML 视图三层；后台 Worker 继续使用独立线程与队列，不直接操作 Qt 对象。默认桌面入口完整使用 QML，不保留 Tk/QML 双界面、`--tk` 选项或 QML 加载失败后的隐式 Tk 回退。主窗、设置、异步确认、快捷键、单实例激活与退出三选均属于迁移范围。
+
 ## 五、打包与发行
 
 打包采用 PyInstaller onedir，当前统一配置为 `packaging/MiniMaxDesignLocalProxy.spec`：
@@ -110,12 +112,13 @@ macOS“App 管理”权限仍需要用户明确授权。使用稳定签名和 B
 - Windows/macOS 均能启动及恢复 MiniMax Design。
 - 真实 ComfyUI 图片、视频、音乐生成流程和 FFmpeg 末帧提取通过。
 - 现有单元测试全部通过，并新增打包路径、子进程和桌面生命周期测试。
+- 主界面和设置按既有 SVG 原型完成 QML 实机核验，覆盖窗口缩放、日志与任务模型、键盘操作、模态设置和关闭流程；offscreen 加载只作为自动化证据，不替代视觉和原生交互验收。
 - macOS 签名、公证和 App 管理授权路径经过实机验证；Windows 安装、启动和恢复经过实机验证。
 
 ## 八、首轮不做
 
 - 不重写现有 FastAPI、ComfyUI 客户端、任务存储和工作流实现。
 - 不重写 MiniMax Design。
-- 不迁移到 Electron 或其他 GUI 技术栈。
+- 不引入 Electron 或第二套并行桌面 UI；当前 GUI 技术栈为 PySide6 + Qt Quick/QML。
 - 不加入系统托盘、开机启动和自动更新。
 - 不移动官方模板目录。

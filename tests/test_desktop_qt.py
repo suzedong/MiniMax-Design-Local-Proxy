@@ -1,0 +1,472 @@
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from PySide6.QtCore import QObject, QPoint, QPointF, QTimer, QUrl, Qt
+from PySide6.QtGui import QGuiApplication, QWheelEvent
+from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
+
+import desktop_controller
+from desktop_controller import DesktopController, LogModel, SettingsDraft, TaskModel
+from desktop_services import default_desktop_settings
+
+
+class QtTestCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QGuiApplication.instance() or QGuiApplication([])
+
+
+class LogModelTests(QtTestCase):
+    def test_roles_colors_and_batch_limit(self) -> None:
+        model = LogModel()
+        self.assertEqual(
+            model.roleNames(),
+            {model.TextRole: b"text", model.ColorRole: b"color"},
+        )
+        model.append_text("\n".join(f"line-{index}" for index in range(1999)))
+        model.append_text("普通\nERROR failed\n警告\n成功\nlast\nextra")
+        self.assertEqual(model.rowCount(), 2000)
+        self.assertEqual(model.index(0, 0).data(model.TextRole), "line-5")
+        self.assertEqual(model.index(1999, 0).data(model.TextRole), "extra")
+        error_index = next(
+            index
+            for index in range(model.rowCount())
+            if model.index(index, 0).data(model.TextRole) == "ERROR failed"
+        )
+        self.assertEqual(
+            model.index(error_index, 0).data(model.ColorRole),
+            desktop_controller.DANGER,
+        )
+
+        model.append_text("\n".join(f"burst-{index}" for index in range(2100)))
+        self.assertEqual(model.rowCount(), 2000)
+        self.assertEqual(model.index(0, 0).data(model.TextRole), "burst-100")
+        self.assertEqual(model.index(1999, 0).data(model.TextRole), "burst-2099")
+
+
+class TaskModelTests(QtTestCase):
+    def test_roles_limit_and_snapshot_deduplication(self) -> None:
+        model = TaskModel()
+        rows = [
+            (f"time-{index}", "video", "h3", "运行中", "", "running")
+            for index in range(10)
+        ]
+        resets: list[None] = []
+        model.modelReset.connect(lambda: resets.append(None))
+        model.replace_tasks(rows)
+        self.assertEqual(model.rowCount(), 8)
+        self.assertEqual(model.index(0, 0).data(model.TimeRole), "time-0")
+        self.assertEqual(model.index(0, 0).data(model.KindRole), "video")
+        self.assertEqual(model.index(0, 0).data(model.ProviderRole), "h3")
+        self.assertEqual(model.index(0, 0).data(model.StatusRole), "运行中")
+        self.assertEqual(model.index(0, 0).data(model.ErrorRole), "")
+        self.assertEqual(model.index(0, 0).data(model.RawStatusRole), "running")
+        self.assertEqual(len(resets), 1)
+
+        model.replace_tasks(rows)
+        self.assertEqual(len(resets), 1)
+        changed = list(rows)
+        changed[0] = ("time-0", "video", "h3", "成功", "", "success")
+        model.replace_tasks(changed)
+        self.assertEqual(len(resets), 2)
+        self.assertEqual(model.index(0, 0).data(Qt.ItemDataRole.DisplayRole), "成功")
+
+
+class SettingsDraftTests(QtTestCase):
+    def setUp(self) -> None:
+        self.session = SimpleNamespace(settings_finished=Mock())
+        self.draft = SettingsDraft(self.session)
+
+    def test_load_save_and_property_notifications(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-qml-settings-") as directory:
+            root = Path(directory)
+            settings = replace(
+                default_desktop_settings(False), output_dir=str(root / "generated")
+            )
+            notifications: list[None] = []
+            self.draft.urlsTextChanged.connect(lambda: notifications.append(None))
+            with patch.object(desktop_controller, "USER_CONFIG_PATH", root / "config.user.yaml"):
+                self.draft.load(settings, first_run=True)
+                self.assertTrue(self.draft.firstRun)
+                self.assertEqual(self.draft.urlsText, "http://127.0.0.1:8188")
+                self.assertTrue(notifications)
+
+                self.draft.urlsText = "http://127.0.0.1:8188\nhttp://127.0.0.1:8189"
+                self.draft.outputDir = settings.output_dir
+                self.draft.autoStart = False
+                self.draft.save()
+                self.assertTrue((root / "config.user.yaml").is_file())
+
+            self.session.settings_finished.assert_called_once()
+            saved = self.session.settings_finished.call_args.args[0]
+            self.assertEqual(saved.comfyui_urls, ("http://127.0.0.1:8188", "http://127.0.0.1:8189"))
+            self.assertIsNone(self.draft._settings)
+            self.assertIsNone(self.draft._first_run)
+
+    def test_late_check_result_is_ignored(self) -> None:
+        settings = default_desktop_settings(False)
+        self.draft.load(settings, first_run=False)
+        with patch.object(desktop_controller.threading, "Thread") as thread_type:
+            thread_type.return_value.is_alive.return_value = True
+            self.draft.check()
+        generation = self.draft._check_generation
+        self.assertIsNotNone(generation)
+        messages: list[tuple[str, str, str]] = []
+        self.draft.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+
+        self.draft._check_queue.put((generation - 1, 0, 1, "迟到结果"))
+        self.draft._poll_check()
+        self.assertEqual(self.draft._check_generation, generation)
+        self.assertEqual(messages, [])
+
+        self.draft._check_queue.put((generation, 1, 1, "当前结果"))
+        self.draft._poll_check()
+        self.assertIsNone(self.draft._check_generation)
+        self.assertEqual(self.draft.checkState, "success")
+        self.assertEqual(self.draft.checkText, "当前结果")
+
+
+class QmlIntegrationTests(QtTestCase):
+    def setUp(self) -> None:
+        self.controller = DesktopController()
+        self.controller.session.settings = default_desktop_settings(False)
+        self.controller.session.first_run = False
+        self.engine = QQmlApplicationEngine()
+        self.engine.rootContext().setContextProperty("controller", self.controller)
+        self.qml_warnings = []
+        self.engine.warnings.connect(self.qml_warnings.extend)
+        self.engine.load(QUrl.fromLocalFile(str(SRC / "qml" / "Main.qml")))
+        self.app.processEvents()
+        self.assertTrue(self.engine.rootObjects(), "Main.qml 未创建主窗口")
+        self.window = self.engine.rootObjects()[0]
+        self.assertEqual(self.qml_warnings, [])
+
+    def tearDown(self) -> None:
+        for timer in (
+            self.controller._refresh_timer,
+            self.controller._event_timer,
+            self.controller._instance_timer,
+        ):
+            timer.stop()
+        draft = getattr(self.controller, "_settings_draft", None)
+        if draft is not None:
+            draft.cancel_check()
+        for root_object in self.engine.rootObjects():
+            if hasattr(root_object, "hide"):
+                root_object.hide()
+            root_object.deleteLater()
+        self.app.processEvents()
+        self.engine.deleteLater()
+        self.app.processEvents()
+        self.controller.deleteLater()
+        self.app.processEvents()
+
+    def test_main_window_sizes_and_compact_state(self) -> None:
+        self.assertEqual((self.window.width(), self.window.height()), (1440, 900))
+        self.assertEqual(self.window.minimumWidth(), 900)
+        self.assertEqual(self.window.minimumHeight(), 560)
+        self.assertFalse(self.window.property("compact"))
+        self.window.setWidth(1280)
+        self.window.setHeight(760)
+        self.app.processEvents()
+        self.assertFalse(self.window.property("compact"))
+        self.window.setWidth(900)
+        self.window.setHeight(560)
+        self.app.processEvents()
+        self.assertTrue(self.window.property("compact"))
+
+    def test_settings_reopen_binds_the_new_draft(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        self.assertIsNotNone(loader)
+        settings_window = loader.property("item")
+        self.assertIsNotNone(settings_window)
+        first_draft = self.controller.settingsDraft
+        self.assertIs(settings_window.property("draft"), first_draft)
+
+        first_draft.cancel()
+        self.app.processEvents()
+        self.assertFalse(settings_window.isVisible())
+        self.controller.openSettings()
+        self.app.processEvents()
+        second_draft = self.controller.settingsDraft
+        self.assertIsNot(first_draft, second_draft)
+        self.assertIs(settings_window.property("draft"), second_draft)
+        self.assertTrue(settings_window.isVisible())
+
+    def test_settings_browse_uses_folder_dialog_and_updates_draft(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        button = settings_window.findChild(QObject, "browseOutputDirectory")
+        dialog = settings_window.findChild(QObject, "outputDirectoryDialog")
+        self.assertIsNotNone(button)
+        self.assertIsNotNone(dialog)
+        self.assertFalse(dialog.property("visible"))
+
+        button.clicked.emit()
+        self.app.processEvents()
+        self.assertTrue(dialog.property("visible"))
+        dialog.close()
+        self.app.processEvents()
+        with tempfile.TemporaryDirectory(prefix="h3-qml-output-") as directory:
+            self.controller.settingsDraft.select_output_directory(
+                QUrl.fromLocalFile(directory)
+            )
+            self.assertEqual(self.controller.settingsDraft.outputDir, directory)
+
+    def test_settings_minimum_size_scrolls_to_connection_check(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        settings_window.setWidth(860)
+        settings_window.setHeight(600)
+        self.app.processEvents()
+
+        scroll = settings_window.findChild(QQuickItem, "settingsScroll")
+        content = settings_window.findChild(QQuickItem, "settingsContent")
+        panel = settings_window.findChild(QQuickItem, "connectionCheckPanel")
+        self.assertTrue(all((scroll, content, panel)))
+        self.assertGreater(content.height(), scroll.height())
+        flickable = next(
+            item for item in scroll.findChildren(QQuickItem)
+            if item.metaObject().className() == "QQuickFlickable"
+        )
+        position = scroll.mapToScene(QPointF(scroll.width() / 2, scroll.height() / 2))
+
+        def send_wheel(angle_y: int) -> None:
+            event = QWheelEvent(
+                position,
+                position,
+                QPoint(0, 0),
+                QPoint(0, angle_y),
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.ScrollUpdate,
+                False,
+            )
+            QGuiApplication.sendEvent(settings_window, event)
+            self.app.processEvents()
+
+        send_wheel(-2000)
+        maximum_y = flickable.property("contentHeight") - flickable.property("height")
+        self.assertGreater(maximum_y, 0)
+        self.assertEqual(flickable.property("contentY"), maximum_y)
+        panel_top = panel.mapToItem(scroll, QPointF(0, 0)).y()
+        panel_bottom = panel.mapToItem(scroll, QPointF(0, panel.height())).y()
+        self.assertGreaterEqual(panel_top, 0)
+        self.assertLessEqual(panel_bottom, scroll.height())
+
+        send_wheel(2000)
+        self.assertEqual(flickable.property("contentY"), 0)
+
+    def test_settings_text_area_tab_moves_focus(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        urls = settings_window.findChild(QQuickItem, "urlsField")
+        output = settings_window.findChild(QQuickItem, "outputDirectoryField")
+        browse = settings_window.findChild(QQuickItem, "browseOutputDirectory")
+        dialog = settings_window.findChild(QObject, "outputDirectoryDialog")
+        save = settings_window.findChild(QQuickItem, "saveSettingsButton")
+        self.assertTrue(all((urls, output, browse, dialog, save)))
+
+        urls.forceActiveFocus()
+        QTest.keyClick(settings_window, Qt.Key.Key_Tab)
+        self.app.processEvents()
+        self.assertTrue(output.property("activeFocus"))
+        self.assertFalse(urls.property("activeFocus"))
+
+        QTest.keyClick(settings_window, Qt.Key.Key_Tab)
+        self.app.processEvents()
+        self.assertTrue(browse.property("activeFocus"))
+        QTest.keyClick(settings_window, Qt.Key.Key_Space)
+        self.app.processEvents()
+        self.assertTrue(dialog.property("visible"))
+        dialog.close()
+        settings_window.requestActivate()
+        self.app.processEvents()
+
+        browse.forceActiveFocus()
+        self.app.processEvents()
+        self.assertTrue(browse.property("activeFocus"))
+        QTest.keyClick(
+            settings_window,
+            Qt.Key.Key_Backtab,
+            Qt.KeyboardModifier.ShiftModifier,
+        )
+        self.app.processEvents()
+        self.assertTrue(output.property("activeFocus"))
+
+        QTest.keyClick(
+            settings_window,
+            Qt.Key.Key_Backtab,
+            Qt.KeyboardModifier.ShiftModifier,
+        )
+        self.app.processEvents()
+        self.assertTrue(urls.property("activeFocus"))
+
+        QTest.keyClick(
+            settings_window,
+            Qt.Key.Key_Backtab,
+            Qt.KeyboardModifier.ShiftModifier,
+        )
+        self.app.processEvents()
+        self.assertTrue(save.property("activeFocus"))
+
+    def test_log_selection_and_copy(self) -> None:
+        probe = "qml-selection-copy-probe"
+        self.controller.runtimeLogModel.append_text(probe)
+        QTest.qWait(50)
+        pending = [self.window.contentItem()]
+        messages = []
+        while pending:
+            item = pending.pop()
+            pending.extend(item.childItems())
+            if item.objectName() == "logMessage":
+                messages.append(item)
+        message = next(item for item in messages if item.property("text") == probe)
+        self.assertIsNotNone(message)
+        self.window.requestActivate()
+        message.forceActiveFocus()
+        self.app.processEvents()
+        self.assertTrue(message.property("activeFocus"))
+        modifier = Qt.KeyboardModifier.ControlModifier
+        QTest.keyClick(self.window, Qt.Key.Key_A, modifier)
+        self.app.processEvents()
+        self.assertEqual(message.property("selectedText"), probe)
+        self.assertGreater(message.property("selectionEnd"), message.property("selectionStart"))
+
+        self.app.clipboard().setText("qml-clipboard-sentinel")
+        QTest.keyClick(self.window, Qt.Key.Key_C, modifier)
+        self.app.processEvents()
+        self.assertEqual(self.app.clipboard().text(), probe)
+
+    def test_close_is_intercepted(self) -> None:
+        close_requests: list[None] = []
+        self.controller.closeRequested.connect(lambda: close_requests.append(None))
+        self.window.close()
+        self.app.processEvents()
+        self.assertEqual(len(close_requests), 1)
+        self.assertTrue(self.window.isVisible())
+
+    def test_close_shortcut_is_intercepted(self) -> None:
+        close_requests: list[None] = []
+        self.controller.closeRequested.connect(lambda: close_requests.append(None))
+        QTest.keyClick(
+            self.window,
+            Qt.Key.Key_W,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        self.app.processEvents()
+        self.assertEqual(len(close_requests), 1)
+        self.assertTrue(self.window.isVisible())
+
+    def test_preserve_close_exits_event_loop(self) -> None:
+        about_to_quit: list[None] = []
+        self.app.aboutToQuit.connect(lambda: about_to_quit.append(None))
+        previous_quit_setting = self.app.quitOnLastWindowClosed()
+        self.app.setQuitOnLastWindowClosed(False)
+        timeout = QTimer(self.controller)
+        timeout.setSingleShot(True)
+        timeout.timeout.connect(lambda: self.app.exit(99))
+
+        def preserve_close() -> None:
+            self.controller.requestClose()
+            self.controller.respondClose("preserve")
+
+        self.controller._event_timer.start()
+        QTimer.singleShot(0, preserve_close)
+        timeout.start(2000)
+        try:
+            exit_code = self.app.exec()
+        finally:
+            timeout.stop()
+            self.controller._event_timer.stop()
+            self.app.setQuitOnLastWindowClosed(previous_quit_setting)
+
+        self.assertEqual(exit_code, 0)
+        self.assertTrue(about_to_quit)
+        self.assertTrue(self.controller.session.closed)
+        self.assertFalse(self.controller._event_timer.isActive())
+        self.assertFalse(self.controller._refresh_timer.isActive())
+        self.assertFalse(self.controller._instance_timer.isActive())
+
+    def test_close_stop_refusal_keeps_message_and_window_open(self) -> None:
+        self.controller.session.health_state = replace(
+            self.controller.session.health_state,
+            online=True,
+            health={"active_tasks": 1},
+        )
+        self.controller.requestClose()
+        self.app.processEvents()
+        dialog = self.window.findChild(QObject, "appDialog")
+        primary = dialog.findChild(QObject, "dialogPrimaryButton")
+        self.assertTrue(dialog.property("visible"))
+        self.assertEqual(dialog.property("kind"), "close")
+
+        primary.clicked.emit()
+        self.app.processEvents()
+        self.assertTrue(dialog.property("visible"))
+        self.assertEqual(dialog.property("kind"), "message")
+        self.assertEqual(dialog.property("title"), "活动任务仍在运行")
+        self.assertIn("当前有 1 个活动任务", dialog.property("message"))
+        self.assertTrue(self.window.isVisible())
+        self.assertFalse(self.controller.session.close_after_stop)
+
+    def test_busy_close_only_notifies(self) -> None:
+        close_requests: list[None] = []
+        messages: list[tuple[str, str, str]] = []
+        self.controller.closeRequested.connect(lambda: close_requests.append(None))
+        self.controller.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+        self.controller.session.busy_action = "stop_proxy"
+        self.window.close()
+        self.app.processEvents()
+        self.assertEqual(close_requests, [])
+        self.assertEqual(messages[-1][0], "操作正在进行")
+        self.assertTrue(self.window.isVisible())
+
+    def test_all_hud_components_instantiate(self) -> None:
+        for path in sorted((SRC / "qml" / "components").glob("*.qml")):
+            with self.subTest(component=path.name):
+                component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(path)))
+                self.assertEqual(
+                    component.status(),
+                    QQmlComponent.Status.Ready,
+                    component.errorString(),
+                )
+                instance = component.create()
+                self.assertIsNotNone(instance, component.errorString())
+                instance.deleteLater()
+        self.app.processEvents()
+        self.assertEqual(self.qml_warnings, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

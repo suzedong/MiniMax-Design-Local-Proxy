@@ -1,6 +1,6 @@
 # MiniMax Design 本地代理核验记录
 
-> **适用范围**：当前目录中的 FastAPI 本地代理程序。
+> **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
 > **核对日期**：2026-12-02。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -191,6 +191,14 @@
 - 上述键盘、滚轮和选择验证均由产品控件上的 Tk `event_generate()` 或状态检查完成，不计为物理鼠标、触控板或滚动条拖拽验收；物理自动化输入未可靠送达，Return 键未验证。当前窗口尺寸与紧凑布局见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
 - 最终代码实际执行 `.venv/bin/python -m unittest discover -s tests -v`，**199 项全部通过**，耗时 5.176 秒；`src/*.py` 与 `tests/*.py` 随后全部通过 `py_compile`。本轮仍未提交真实生成、修改真实 MiniMax Design 或重新构建桌面包。
 
+#### PySide6 + QML 控制台迁移与 macOS 打包（2026-12-02）
+
+- 默认桌面入口已迁移为 `src/proxy_client.py` 薄入口、GUI 无关的 `desktop_runtime.py`、Qt controller/model 和完整 QML 主窗/设置/HUD 组件；`--proxy-child` 与 `--design-gateway` 在导入 Qt 前分派。停止并退出成功后记录“代理进程已停止”，保留代理退出则记录“保留代理进程”，未改变 FastAPI、ComfyUI、SQLite 或 Design 网关业务。
+- 最终执行 `.venv/bin/python -m unittest discover -s tests -v`，**214 项全部通过**，耗时 5.623 秒；`src`、`tests` 的 `compileall` 和 3 个 macOS `.command` 的 `zsh -n` 通过。`pyside6-qmllint` 返回成功，但仍有未限定上下文属性、内联组件/单例遮蔽及一条 `qmlimportscanner` 提示；当前环境没有 `pwsh`，本轮未执行 PowerShell 语法或 Windows QML 实机验收。
+- macOS 原生源码及打包界面核验覆盖默认/最小窗口、Retina 中文与日志显示、SplitView、设置滚动和固定底栏、键盘焦点/复制/目录选择、单实例、取消关闭及忙碌关闭提示。使用隔离的合成活动任务确认界面显示“活动任务仍在运行”并保留控制台和代理；暂停本次测试代理后，第二次 Cmd+W 显示“操作正在进行”，停止超时显示失败且窗口保留，恢复代理后可正常停止。合成任务随后对账为失败，不是真实生成。
+- 使用 Python 3.14.10、PyInstaller 6.22.3 在 macOS 26.2 arm64 上从 `packaging/MiniMaxDesignLocalProxy.spec` 全新构建 `/tmp/minimax-qml-final.MPag4S/dist/MiniMax Design Local Proxy.app`。`codesign --verify --deep --strict` 通过仅表示本地构建完整性检查，不是发布签名或公证；包内配置、生产模板、QML 和 arm64 FFmpeg 均已核对。打包 `--design-gateway --help` 退出码为 0，未初始化 Qt，也未修改真实客户端。
+- 打包 GUI 使用隔离用户配置和数据目录实际启动内部代理；health 确认仅访问 `http://127.0.0.1:1`，资源根位于 App 的 `Contents/Resources`，实例 ID 基于稳定的 `Contents/MacOS`，数据目录为 `/private/tmp/minimax-qml-final.MPag4S/runtime`，任务和活动任务均为 0，离线预检按预期失败。选择停止并退出后主程序、内部代理均终止，8787 释放，日志记录“控制台已关闭；代理进程已停止。”最终隔离运行未访问真实 ComfyUI；整个迁移验收未提交真实生成，亦未启动、补丁或恢复真实 MiniMax Design。
+
 #### 生产部署与启动清理
 
 - 2026-11-29 至 2026-11-30 的生产部署均在活动任务为 0、三个 ComfyUI 队列为空时通过真实 Tk 控制台接管或重启，复核健康接口、`console_owned`、实例负载、限额/指标及模板预检；部署后的真实短任务归入 H3 主题。收尾复核 SQLite 完整性、WAL、活动和实例计数及 `.part` 清理；重启期间的健康探测超时不写成生成失败。
@@ -198,12 +206,13 @@
 
 ## 未验证
 
-截至 2026-12-01，Windows `onedir` 候选包仍未完成正式发行验收，以下项目不得由源码测试、静态检查或当前机器上的隔离 EXE 验收替代：
+截至 2026-12-02，macOS 当前 QML `.app` 已完成临时构建及本机隔离冒烟，Windows 仅有早期 `onedir` 候选记录；二者均未完成正式发行验收。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
-- 尚未在没有系统 Python、项目 `.venv` 和源码目录的干净 Windows 机器安装/复制后运行；本机清除相关环境变量、缩小 `PATH` 并复制到源码外，不等同于该干净机器验收。
-- 尚未提供 Windows 安装包或验证代码签名；尚未在 macOS 构建 `.app`，也未验证其签名、公证、App 管理授权和打包后的内部网关子进程。
-- 未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复；未通过打包应用提交真实 ComfyUI 图片、视频、音乐任务，也未验证打包续片的 FFmpeg 末帧提取。
-- 完整打包 EXE 已验证自动子代理、单实例、异常退出接管及无活动任务时的关闭选择，但设置保存/安全重启、诊断导出、恢复确认等按钮仍没有经过真实 GUI 操作；活动任务存在时阻止停止也未经本轮实体验证。
+- 尚未在没有系统 Python、项目 `.venv` 和源码目录的干净 Windows 或 macOS 机器安装/复制后运行；本机清除环境变量、缩小 `PATH`、隔离数据目录并复制到源码外，不等同于干净机器验收。
+- 尚未提供 Windows 安装包；当前 QML 版本尚未在 Windows 重新构建或进行原生界面验收，早期 Tk/EXE 结果不能替代。Windows 发布签名、macOS 发布签名与公证均未验证；本轮 macOS `codesign --verify` 不是发布签名或公证证据。
+- macOS 打包后的内部 `--design-gateway --help` 已核验，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
+- 未通过打包应用提交真实 ComfyUI 图片、视频、音乐任务，也未验证打包续片的 FFmpeg 末帧提取；随包 FFmpeg 和资源检查不替代该链路。
+- Windows 打包 GUI 的设置保存/安全重启、诊断导出、恢复确认等按钮仍未完成当前 QML 实机验收；macOS 本轮已核验活动任务阻止停止及停止失败保留窗口，但不据此推断 Windows 或其他未测真实客户端路径通过。
 - 首轮明确不自动迁移源码配置、SQLite、任务或生成结果；这是当前边界，不将“未迁移”写成数据迁移验收。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

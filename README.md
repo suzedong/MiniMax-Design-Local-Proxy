@@ -1,6 +1,6 @@
 # MiniMax Design 本地代理
 
-> **适用范围**：当前目录中的 FastAPI 本地代理程序及 Tkinter 桌面管理器。
+> **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
 > **核对日期**：2026-12-02。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
@@ -162,9 +162,11 @@ R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_imag
 
 ### 5.1 桌面应用与源码入口
 
-源码开发、诊断和回退入口仍是 Windows `.\scripts\start_console.ps1`、macOS `./scripts/start_console.command`。启动器准备环境并打开 `src/proxy_client.py`，不会修改客户端；源码模式默认不自动启动代理。启动器创建或复用项目 `.venv`，检查 Python 3.10+、Tk 和依赖；Windows 最终通过 `pythonw.exe` 打开控制台，macOS 按启动器规则选择解释器。`scripts/start_proxy.*` 只启动无界面 FastAPI，不修改客户端。
+源码开发、诊断和回退入口仍是 Windows `.\scripts\start_console.ps1`、macOS `./scripts/start_console.command`。启动器准备环境并打开 `src/proxy_client.py`，不会修改客户端；源码模式默认不自动启动代理。启动器创建或复用项目 `.venv`，检查 Python 3.10+，安装 `requirements-desktop.txt` 中的核心与 PySide6 桌面依赖，并核验 QtQml、QtQuick 和 QtQuickControls2；Windows 最终通过 `pythonw.exe` 打开 QML 控制台，macOS 按启动器规则选择解释器。`scripts/start_proxy.*` 只安装 `requirements.txt` 并启动无界面 FastAPI，不修改客户端。
 
-Windows 已提供 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。该目录是当前构建产物，不是已完成的安装包或全平台正式发行；实机验收状态见 [VERIFICATION.md](VERIFICATION.md)。
+桌面 GUI 统一使用 PySide6 + Qt Quick/QML，不提供 `--tk` 或 QML 加载失败后的隐式 Tk 回退。`--proxy-child` 与 `--design-gateway` 在导入 Qt 和创建图形连接前分派，确保内部子进程不依赖显示环境。
+
+Windows 已有早期 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 当前 QML 版本仍待重新构建和实机验收，详细状态见 [VERIFICATION.md](VERIFICATION.md)。
 
 桌面应用与代理使用以下方式运行：
 
@@ -176,18 +178,19 @@ Windows 已提供 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalP
 
 打开控制台后，确认代理健康及 ComfyUI 预检状态，再完全退出 MiniMax Design（Windows 含托盘）并点击“启动 MiniMax Design”。macOS 补丁操作需要实际桌面宿主获得“App 管理”权限；权限不足会明确报错，不改变原始文件。桌面窗口只管理本机代理和客户端适配，是否登录及云端功能可用性仍取决于 MiniMax Design 与官方服务。
 
-主控制台默认尺寸为 1440×900，最小为 900×560；窗口高度低于 650 时，最近任务压缩为一行并隐藏路由说明，七项操作、状态、双日志和任务表仍保留。设置弹窗默认尺寸为 1120×820，最小为 860×600，品牌栏和底部操作固定，中间内容可滚动。除单独加大的标题外，控件字号沿用各平台桌面默认值。
+主控制台默认尺寸为 1440×900，最小为 900×560；窗口高度低于 650 时，最近任务压缩为一行并隐藏路由说明，七项操作、状态、双日志和任务表仍保留。设置窗口默认尺寸为 1120×820，最小为 860×600，品牌栏和底部操作固定，中间内容可滚动。除单独加大的标题外，控件字号沿用各平台桌面默认值。
 
 #### 构建桌面包（开发/发布机器）
 
-构建机仍需 Python 3.10+ 和项目依赖，最终用户运行时不需要这些构建工具。在已准备的项目虚拟环境中安装 PyInstaller，再执行同一 spec：
+构建机仍需 Python 3.10+ 和项目依赖，最终用户运行时不需要这些构建工具。在已准备的项目虚拟环境中安装桌面依赖与 PyInstaller，再执行同一 spec：
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
 .\.venv\Scripts\python.exe -m pip install "pyinstaller>=6.22,<7"
 .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec
 ```
 
-macOS 使用 `.venv/bin/python` 执行等价的两个 `python -m` 命令。spec 只收集 `config.yaml`、生产配置实际引用的模板、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。macOS 构建、签名、公证及 Windows 安装包尚未随当前候选目录一并提供。
+macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。实际构建和验收状态见 [VERIFICATION.md](VERIFICATION.md)，签名、公证及 Windows 安装包不能由源码配置视为已完成。
 
 无界面运行或命令行诊断时，仍可绕过控制台使用 `scripts/` 中的开发脚本：
 
@@ -217,7 +220,7 @@ macOS `launch()` 从入口建立 30 秒共享启动预算，健康检查、进�
 
 macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限属于宿主，不会从另一终端自动继承；授权并重启宿主后，需从已获授权的终端运行 `./scripts/start_console.command` 重新启动控制台，再重试补丁或恢复。无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
 
-控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Tk 主线程只通过 `after()` 消费队列并更新控件；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
+控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Qt GUI 主线程只通过 `QTimer` 消费队列并更新模型与属性；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
 
 由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`。源码模式的三个文件位于项目内 `logs/`，打包模式位于第 5.1 节平台用户数据目录下的 `logs/`；目录不存在时自动创建，运行日志已加入 `.gitignore`。控制台启动代理时设置 `PYTHONIOENCODING=utf-8`，并按 UTF-8 完整行增量读取 stdout/stderr，避免 Windows 默认 GBK 输出或读取边界切断中文字符而产生乱码；修复前已经显示的乱码不会自动恢复。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；原始 stdout/stderr 文件不在代理运行期间按大小轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭窗口会按第 5.1 节策略询问保留或停止代理；活动任务会阻止停止，不会静默中断。Windows 与 macOS 接管和停止前都会复核项目 ID、安装实例 ID、监听 PID 与进程启动令牌，身份不符或进程已替换时拒绝操作，不会对整个未知进程树强杀。
 
@@ -285,4 +288,4 @@ Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未�
 
 代码已加入打包模式路径分支：应用内只读资源与用户数据分离，默认加载应用内 `config.yaml`，再深度合并用户数据目录中的可选 `config.user.yaml`；Windows 数据默认位于 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`，macOS 位于 `~/Library/Application Support/MiniMaxDesignLocalProxy`，相对存储路径以该数据目录为基准。`H3_PROXY_CONFIG`、`H3_PROXY_USER_CONFIG` 和 `H3_PROXY_DATA_DIR` 可用于显式诊断或测试覆盖；显式指定主配置时，相对存储仍以主配置目录为基准。
 
-上述路径、内部子进程和桌面生命周期均已进入当前源码；Windows `onedir` 候选包使用同一实现，构建与已完成的隔离验证见 [VERIFICATION.md](VERIFICATION.md)。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。剩余实机验收与后续范围统一见[桌面应用改造方案](docs/desktop-app-plan.md)。
+上述路径、内部子进程和桌面生命周期均已进入当前源码；macOS 当前 QML `.app` 和早期 Windows `onedir` 候选包的构建与隔离验证见 [VERIFICATION.md](VERIFICATION.md)，两者均不视为正式发行。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。剩余实机验收与后续范围统一见[桌面应用改造方案](docs/desktop-app-plan.md)。

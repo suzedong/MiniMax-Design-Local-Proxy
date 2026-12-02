@@ -90,7 +90,7 @@ os.environ["H3_PROXY_CONFIG"] = str(_CONFIG_PATH)
 import design_gateway  # noqa: E402
 import windows_gateway  # noqa: E402
 import proxy  # noqa: E402
-import proxy_client  # noqa: E402
+import desktop_runtime  # noqa: E402
 import runtime_paths  # noqa: E402
 from comfy import (  # noqa: E402
     ComfyFile,
@@ -101,7 +101,6 @@ from comfy import (  # noqa: E402
     MAX_INPUT_REDIRECTS,
 )
 from tasks import TaskStore, request_fingerprint  # noqa: E402
-from ui_theme import chamfer_points, mix_color  # noqa: E402
 from workflows import WorkflowError, WorkflowManager  # noqa: E402
 
 
@@ -132,34 +131,6 @@ def make_comfy_file(output_dir: Path, filename: str, content: bytes, media_type:
     path = output_dir / f".{uuid.uuid4().hex}.part"
     path.write_bytes(content)
     return ComfyFile(filename, path, media_type)
-
-
-class ThemeGeometryTests(TestCase):
-    def test_mix_color_interpolates_and_clamps_fraction(self):
-        self.assertEqual(mix_color("#000000", "#ff0080", 0.5), "#800040")
-        self.assertEqual(mix_color("#123456", "#abcdef", -1), "#123456")
-        self.assertEqual(mix_color("#123456", "#ABCDEF", 2), "#abcdef")
-
-    def test_chamfer_points_normalizes_reversed_coordinates(self):
-        self.assertEqual(
-            chamfer_points(100, 80, 0, 0, 10),
-            (10, 0, 90, 0, 100, 10, 100, 70, 90, 80, 10, 80, 0, 70, 0, 10),
-        )
-
-    def test_chamfer_points_clamps_cut_to_half_the_shortest_side(self):
-        self.assertEqual(
-            chamfer_points(0, 0, 40, 20, 99),
-            (10, 0, 30, 0, 40, 10, 40, 10, 30, 20, 10, 20, 0, 10, 0, 10),
-        )
-
-    def test_chamfer_points_handles_degenerate_dimensions(self):
-        for points in (
-            chamfer_points(5, 0, 5, 20),
-            chamfer_points(0, 5, 20, 5),
-            chamfer_points(5, 5, 5, 5),
-        ):
-            self.assertEqual(len(points), 16)
-            self.assertTrue(all(isinstance(value, (int, float)) for value in points))
 
 
 class AsyncChunks(httpx.AsyncByteStream):
@@ -2296,51 +2267,33 @@ class ProxyStateTests(ProxyStateTestCase):
 
 class ConsoleStateTests(TestCase):
     @staticmethod
-    def console() -> SimpleNamespace:
-        logs: list[str] = []
-        return SimpleNamespace(
-            closed=False,
-            busy_action=None,
-            action_sequence=0,
-            generation=0,
-            stopping_generations=set(),
-            refresh_sequence=0,
-            pending_refresh=None,
-            owned_process=None,
-            desktop_ready=False,
-            auto_start_pending=False,
-            health_state=proxy_client.HealthState(online=True, health={"tasks": 0}),
-            design_processes={},
-            logs=logs,
-            log_event=logs.append,
-            _update_buttons=lambda: None,
-            _enqueue_refresh=lambda: None,
-            _show_health=lambda health, previous: None,
-            _show_offline=lambda error, previous: None,
-            _refresh_design_status=lambda record: None,
-            _render_tasks=lambda tasks: None,
-            _append=lambda widget, message: None,
-            proxy_text=object(),
-        )
+    def console() -> desktop_runtime.ConsoleSession:
+        console = desktop_runtime.ConsoleSession()
+        console.logs = []
+        console.log_event = console.logs.append
+        console.health_state = desktop_runtime.HealthState(online=True, health={"tasks": 0})
+        console.desktop_ready = False
+        console.auto_start_pending = False
+        return console
 
     def test_health_single_blip_and_recovery(self) -> None:
-        initial = proxy_client.HealthState(online=True, health={"tasks": 3})
-        first = proxy_client._reduce_health_state(initial, error="temporary")
+        initial = desktop_runtime.HealthState(online=True, health={"tasks": 3})
+        first = desktop_runtime._reduce_health_state(initial, error="temporary")
         self.assertTrue(first.online)
         self.assertEqual(first.failures, 1)
         self.assertEqual(first.health, {"tasks": 3})
 
-        second = proxy_client._reduce_health_state(first, error="still failing")
+        second = desktop_runtime._reduce_health_state(first, error="still failing")
         self.assertFalse(second.online)
         self.assertEqual(second.failures, 2)
-        recovered = proxy_client._reduce_health_state(second, health={"tasks": 4})
+        recovered = desktop_runtime._reduce_health_state(second, health={"tasks": 4})
         self.assertTrue(recovered.online)
         self.assertEqual(recovered.failures, 0)
         self.assertEqual(recovered.health, {"tasks": 4})
 
     def test_duplicate_actions_and_stale_action_results(self) -> None:
         console = self.console()
-        begin_action = proxy_client.ProxyClient._begin_action
+        begin_action = desktop_runtime.ConsoleSession._begin_action
         self.assertEqual(begin_action(console, "start_proxy"), 1)
         self.assertIsNone(begin_action(console, "stop_proxy"))
         self.assertEqual(console.action_sequence, 1)
@@ -2348,17 +2301,17 @@ class ConsoleStateTests(TestCase):
         console.action_sequence = 2
         console.busy_action = "start_proxy"
         console.generation = 2
-        stale = proxy_client.WorkerEvent(
+        stale = desktop_runtime.WorkerEvent(
             "action",
             1,
             1,
             {"action": "start_proxy", "messages": ["stale"], "process": None},
         )
-        proxy_client.ProxyClient._handle_action(console, stale)
+        desktop_runtime.ConsoleSession._handle_action(console, stale)
         self.assertEqual(console.busy_action, "start_proxy")
         self.assertEqual(console.logs, [])
 
-        current = proxy_client.WorkerEvent(
+        current = desktop_runtime.WorkerEvent(
             "action",
             2,
             2,
@@ -2369,52 +2322,28 @@ class ConsoleStateTests(TestCase):
                 "health": None,
             },
         )
-        proxy_client.ProxyClient._handle_action(console, current)
+        desktop_runtime.ConsoleSession._handle_action(console, current)
         self.assertIsNone(console.busy_action)
         self.assertEqual(console.owned_process, {"generation": 2, "pid": 123})
         self.assertEqual(console.logs, ["current"])
 
-    def test_start_design_action_and_button_states(self) -> None:
+    def test_start_design_action_and_busy_gate(self) -> None:
         console = self.console()
-        console.commands = queue.Queue()
-        for name in (
-            "start_button",
-            "stop_button",
-            "design_button",
-            "generated_button",
-            "settings_button",
-            "restore_button",
-            "diagnostic_button",
-        ):
-            setattr(console, name, MagicMock())
-        console._begin_action = lambda action: proxy_client.ProxyClient._begin_action(
-            console, action
-        )
-        console._update_buttons = lambda: proxy_client.ProxyClient._update_buttons(console)
-
-        proxy_client.ProxyClient.start_design(console)
+        desktop_runtime.ConsoleSession.start_design(console)
         self.assertEqual(console.commands.get_nowait(), ("start_design", 1, 1, {}))
         self.assertEqual(console.busy_action, "start_design")
-        console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
 
-        proxy_client.ProxyClient.start_design(console)
+        desktop_runtime.ConsoleSession.start_design(console)
         self.assertTrue(console.commands.empty())
 
-        console.busy_action = None
-        proxy_client.ProxyClient._update_buttons(console)
-        console.design_button.configure.assert_called_with(state=proxy_client.tk.NORMAL)
-        console.design_processes = {42: "process-start-token"}
-        proxy_client.ProxyClient._update_buttons(console)
-        console.design_button.configure.assert_called_with(state=proxy_client.tk.DISABLED)
-
     def test_windows_design_launch_uses_python_gateway(self) -> None:
-        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
         installation = object()
         with (
-            patch.object(proxy_client.sys, "platform", "win32"),
+            patch.object(desktop_runtime.sys, "platform", "win32"),
             patch.object(windows_gateway, "find_installation", return_value=installation),
             patch.object(windows_gateway, "launch", return_value=2468) as launch,
-            patch.object(proxy_client.subprocess, "run") as run,
+            patch.object(desktop_runtime.subprocess, "run") as run,
         ):
             worker._start_design(1, 1)
         launch.assert_called_once_with(installation, launch_source="console")
@@ -2426,19 +2355,18 @@ class ConsoleStateTests(TestCase):
     def test_design_status_distinguishes_console_and_external_sources(self) -> None:
         console = self.console()
         console.design_processes = {42: "process-token"}
-        console.design_status_var = MagicMock()
         console.last_design_status = None
         record = {
             "pid": 42,
             "started_at": "2026-01-01T00:00:00Z",
             "process_start_token": "process-token",
-            "proxy_url": proxy_client.PROXY_URL,
+            "proxy_url": desktop_runtime.PROXY_URL,
             "platform": "darwin",
             "launch_source": "console",
         }
-        refresh = proxy_client.ProxyClient._refresh_design_status
+        refresh = desktop_runtime.ConsoleSession._refresh_design_status
         refresh(console, record)
-        self.assertIn("已由控制台接管", console.design_status_var.set.call_args.args[0])
+        self.assertIn("已由控制台接管", console.design_status_text)
 
         for source in ("command_line", None):
             with self.subTest(source=source):
@@ -2448,7 +2376,7 @@ class ConsoleStateTests(TestCase):
                 else:
                     external["launch_source"] = source
                 refresh(console, external)
-                status = console.design_status_var.set.call_args.args[0]
+                status = console.design_status_text
                 if source == "command_line":
                     self.assertIn("检测到外部启动（命令行）", status)
                 else:
@@ -2458,7 +2386,7 @@ class ConsoleStateTests(TestCase):
 
         for unmatched in ({}, dict(record, pid=43)):
             refresh(console, unmatched)
-            status = console.design_status_var.set.call_args.args[0]
+            status = console.design_status_text
             self.assertIn("启动来源未确认", status)
             self.assertIn("请完全退出 MiniMax Design 后再通过控制台启动", status)
 
@@ -2470,13 +2398,13 @@ class ConsoleStateTests(TestCase):
         console.pending_refresh = 2
         console.owned_process = {"generation": 2, "pid": 222}
 
-        stale = proxy_client.WorkerEvent("refresh", 1, 2, {"process_exit": {"generation": 2}})
-        proxy_client.ProxyClient._handle_refresh(console, stale)
+        stale = desktop_runtime.WorkerEvent("refresh", 1, 2, {"process_exit": {"generation": 2}})
+        desktop_runtime.ConsoleSession._handle_refresh(console, stale)
         self.assertEqual(console.pending_refresh, 2)
         self.assertEqual(console.owned_process, {"generation": 2, "pid": 222})
         self.assertEqual(console.logs, [])
 
-        old_exit = proxy_client.WorkerEvent(
+        old_exit = desktop_runtime.WorkerEvent(
             "refresh",
             2,
             2,
@@ -2495,14 +2423,14 @@ class ConsoleStateTests(TestCase):
                 "log_errors": [],
             },
         )
-        proxy_client.ProxyClient._handle_refresh(console, old_exit)
+        desktop_runtime.ConsoleSession._handle_refresh(console, old_exit)
         self.assertIsNone(console.pending_refresh)
         self.assertEqual(console.owned_process, {"generation": 2, "pid": 222})
         self.assertFalse(any("意外退出" in message for message in console.logs))
 
         console.refresh_sequence = 3
         console.pending_refresh = 3
-        current_exit = proxy_client.WorkerEvent(
+        current_exit = desktop_runtime.WorkerEvent(
             "refresh",
             3,
             2,
@@ -2521,7 +2449,7 @@ class ConsoleStateTests(TestCase):
                 "log_errors": [],
             },
         )
-        proxy_client.ProxyClient._handle_refresh(console, current_exit)
+        desktop_runtime.ConsoleSession._handle_refresh(console, current_exit)
         self.assertIsNone(console.owned_process)
         self.assertTrue(any("意外退出" in message for message in console.logs))
 
@@ -2529,76 +2457,33 @@ class ConsoleStateTests(TestCase):
         record = {
             "pid": 42,
             "started_at": "1970-01-01T00:00:00.1234567Z",
-            "proxy_url": proxy_client.PROXY_URL,
+            "proxy_url": desktop_runtime.PROXY_URL,
         }
-        started = proxy_client.WINDOWS_EPOCH_OFFSET_100NS + 1_234_567
-        self.assertTrue(proxy_client._design_record_matches(record, {42: started}))
+        started = desktop_runtime.WINDOWS_EPOCH_OFFSET_100NS + 1_234_567
+        self.assertTrue(desktop_runtime._design_record_matches(record, {42: started}))
         self.assertTrue(
-            proxy_client._design_record_matches(record, {42: record["started_at"]})
+            desktop_runtime._design_record_matches(record, {42: record["started_at"]})
         )
-        self.assertFalse(proxy_client._design_record_matches(record, {42: started + 1}))
-        self.assertFalse(proxy_client._design_record_matches(record, {43: started}))
+        self.assertFalse(desktop_runtime._design_record_matches(record, {42: started + 1}))
+        self.assertFalse(desktop_runtime._design_record_matches(record, {43: started}))
         without_start = dict(record)
         without_start.pop("started_at")
-        self.assertFalse(proxy_client._design_record_matches(without_start, {42: started}))
-
-    def test_log_text_keeps_latest_2000_lines(self) -> None:
-        class TextWidget:
-            def __init__(self):
-                self.content = ""
-                self.deletes: list[tuple[str, str]] = []
-
-            def configure(self, **_kwargs):
-                pass
-
-            def insert(self, _index, message):
-                self.content += message
-
-            def index(self, _index):
-                return f"{self.content.count(chr(10)) + 1}.0"
-
-            def get(self, _start, _end):
-                return self.content[-1:]
-
-            def delete(self, start, end):
-                self.deletes.append((start, end))
-                first = int(start.split(".", 1)[0]) - 1
-                last = int(end.split(".", 1)[0]) - 1
-                lines = self.content.splitlines(keepends=True)
-                del lines[first:last]
-                self.content = "".join(lines)
-
-            def see(self, _index):
-                pass
-
-        widget = TextWidget()
-        for number in range(proxy_client.LOG_TEXT_MAX_LINES):
-            proxy_client.ProxyClient._append(widget, f"line-{number}\n")
-        self.assertEqual(len(widget.content.splitlines()), 2000)
-        self.assertEqual(widget.deletes, [])
-
-        proxy_client.ProxyClient._append(widget, "line-2000\n")
-        lines = widget.content.splitlines()
-        self.assertEqual(widget.deletes, [("1.0", "2.0")])
-        self.assertEqual(len(lines), 2000)
-        self.assertEqual(lines[0], "line-1")
-        self.assertEqual(lines[-1], "line-2000")
+        self.assertFalse(desktop_runtime._design_record_matches(without_start, {42: started}))
 
     def test_project_log_paths_and_client_directory_creation(self) -> None:
-        self.assertEqual(proxy_client.LOG_DIR, proxy_client.ROOT / "logs")
-        for path in (proxy_client.STDOUT_LOG, proxy_client.STDERR_LOG, proxy_client.CLIENT_LOG):
-            self.assertEqual(path.parent, proxy_client.LOG_DIR)
-        self.assertEqual(proxy_client.DESIGN_LAUNCH_RECORD.parent, Path(tempfile.gettempdir()))
+        self.assertEqual(desktop_runtime.LOG_DIR, desktop_runtime.ROOT / "logs")
+        for path in (desktop_runtime.STDOUT_LOG, desktop_runtime.STDERR_LOG, desktop_runtime.CLIENT_LOG):
+            self.assertEqual(path.parent, desktop_runtime.LOG_DIR)
+        self.assertEqual(desktop_runtime.DESIGN_LAUNCH_RECORD.parent, Path(tempfile.gettempdir()))
 
         with tempfile.TemporaryDirectory(prefix="h3-console-project-log-test-") as temp:
             log = Path(temp) / "project" / "logs" / "client.log"
             console = self.console()
-            console.runtime_text = object()
             with (
-                patch.object(proxy_client, "CLIENT_LOG", log),
-                patch.object(proxy_client, "CLIENT_LOG_BACKUP", Path(f"{log}.1")),
+                patch.object(desktop_runtime, "CLIENT_LOG", log),
+                patch.object(desktop_runtime, "CLIENT_LOG_BACKUP", Path(f"{log}.1")),
             ):
-                proxy_client.ProxyClient.log_event(console, "项目日志")
+                desktop_runtime.ConsoleSession.log_event(console, "项目日志")
             self.assertTrue(log.parent.is_dir())
             self.assertIn("项目日志", log.read_text(encoding="utf-8"))
 
@@ -2611,18 +2496,17 @@ class ConsoleStateTests(TestCase):
             log.write_bytes(initial)
             backup.write_bytes(b"stale backup")
             console = self.console()
-            console.runtime_text = object()
             with (
-                patch.object(proxy_client, "CLIENT_LOG", log),
-                patch.object(proxy_client, "CLIENT_LOG_BACKUP", backup),
-                patch.object(proxy_client, "CLIENT_LOG_MAX_BYTES", 64),
+                patch.object(desktop_runtime, "CLIENT_LOG", log),
+                patch.object(desktop_runtime, "CLIENT_LOG_BACKUP", backup),
+                patch.object(desktop_runtime, "CLIENT_LOG_MAX_BYTES", 64),
             ):
-                proxy_client.ProxyClient.log_event(console, "中文")
+                desktop_runtime.ConsoleSession.log_event(console, "中文")
                 self.assertEqual(backup.read_bytes(), initial)
                 self.assertIn("中文", log.read_text(encoding="utf-8"))
                 self.assertNotIn("旧", log.read_text(encoding="utf-8"))
 
-                proxy_client.ProxyClient.log_event(console, "next")
+                desktop_runtime.ConsoleSession.log_event(console, "next")
                 content = log.read_text(encoding="utf-8")
                 self.assertIn("中文", content)
                 self.assertIn("next", content)
@@ -2634,21 +2518,11 @@ class ConsoleStateTests(TestCase):
         console.events = queue.Queue()
         for sequence in range(101):
             kind = "refresh" if sequence % 2 == 0 else "action"
-            console.events.put(proxy_client.WorkerEvent(kind, sequence, 0, {}))
+            console.events.put(desktop_runtime.WorkerEvent(kind, sequence, 0, {}))
         handled: list[tuple[str, int]] = []
         console._handle_refresh = lambda event: handled.append((event.kind, event.sequence))
         console._handle_action = lambda event: handled.append((event.kind, event.sequence))
-        scheduled = []
-
-        def after(delay, callback):
-            scheduled.append((delay, callback))
-            return len(scheduled)
-
-        console.after = after
-        drain = proxy_client.ProxyClient._drain_events
-        console._drain_events = lambda: drain(console)
-        drain(console)
-        self.assertEqual(len(handled), 100)
+        self.assertEqual(console.drain_events(), 100)
         self.assertEqual(console.events.qsize(), 1)
         self.assertEqual(
             handled,
@@ -2657,26 +2531,22 @@ class ConsoleStateTests(TestCase):
                 for sequence in range(100)
             ],
         )
-        self.assertEqual(len(scheduled), 1)
-        self.assertEqual(scheduled[0][0], 50)
 
-        drain(console)
+        self.assertEqual(console.drain_events(), 1)
         self.assertEqual(handled[-1], ("refresh", 100))
         self.assertTrue(console.events.empty())
-        self.assertEqual(len(scheduled), 2)
-        self.assertEqual(scheduled[1][0], 50)
 
     def test_log_truncation_resets_offset_without_replaying_old_content(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-console-log-test-") as temp:
             root = Path(temp)
             stdout = root / "stdout.log"
             stderr = root / "stderr.log"
-            worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+            worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
             worker.offsets = {stdout: 0, stderr: 0}
             worker.tracebacks = {stdout: False, stderr: False}
             with (
-                patch.object(proxy_client, "STDOUT_LOG", stdout),
-                patch.object(proxy_client, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
             ):
                 stdout.write_text("Started server process 123\n", encoding="utf-8")
                 first, errors = worker._read_proxy_logs()
@@ -2695,12 +2565,12 @@ class ConsoleStateTests(TestCase):
             root = Path(temp)
             stdout = root / "stdout.log"
             stderr = root / "stderr.log"
-            worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+            worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
             worker.offsets = {stdout: 0, stderr: 0}
             worker.tracebacks = {stdout: False, stderr: False}
             with (
-                patch.object(proxy_client, "STDOUT_LOG", stdout),
-                patch.object(proxy_client, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
             ):
                 message = "WARNING 发现输出目录中 33 个未被 SQLite 索引的文件\n"
                 encoded = message.encode("utf-8")
@@ -2720,7 +2590,7 @@ class ConsoleStateTests(TestCase):
                 self.assertEqual(worker.offsets[stdout], stdout.stat().st_size)
 
     def test_music_proxy_log_filtering(self) -> None:
-        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
         path = Path("stdout.log")
         worker.tracebacks = {path: False}
         submit = 'INFO: 127.0.0.1 "POST /api/v2/audio/music/minimax HTTP/1.1" 200'
@@ -2731,9 +2601,9 @@ class ConsoleStateTests(TestCase):
         self.assertIn("GET /__proxy/files/file-1", worker._format_proxy_log(path, "请求", download))
 
     def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
-        self.assertIsNone(proxy_client.ProxyClient._metric_counts(None))
-        self.assertIsNone(proxy_client.ProxyClient._metric_counts([]))
-        counts = proxy_client.ProxyClient._metric_counts(
+        self.assertIsNone(desktop_runtime.metric_counts(None))
+        self.assertIsNone(desktop_runtime.metric_counts([]))
+        counts = desktop_runtime.metric_counts(
             {"accepted": 3, "rejected": "2", "failed": None, "completed": "bad"}
         )
         assert counts is not None
@@ -2745,18 +2615,12 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(counts["request_rejected"], 0)
 
     def test_show_health_includes_metrics_and_instance_load(self) -> None:
-        displayed: dict[str, str] = {}
         logs: list[str] = []
-        console = SimpleNamespace(
-            last_status="运行中",
-            last_tasks=5,
-            last_preflight_errors=(),
-            last_metrics=(1, 0, 0, 0, 1, 0, 0),
-            status_var=SimpleNamespace(set=lambda text: displayed.__setitem__("status", text)),
-            detail_var=SimpleNamespace(set=lambda text: displayed.__setitem__("detail", text)),
-            log_event=logs.append,
-            _metric_counts=proxy_client.ProxyClient._metric_counts,
-        )
+        console = self.console()
+        console.last_status = "运行中"
+        console.last_tasks = 5
+        console.last_metrics = (1, 0, 0, 0, 1, 0, 0)
+        console.log_event = logs.append
         health = {
             "tasks": 6,
             "active_tasks": 1,
@@ -2773,19 +2637,19 @@ class ConsoleStateTests(TestCase):
             },
             "preflight": {},
         }
-        proxy_client.ProxyClient._show_health(
-            console, health, proxy_client.HealthState(online=True)
+        desktop_runtime.ConsoleSession._show_health(
+            console, health, desktop_runtime.HealthState(online=True)
         )
-        self.assertIn("任务 6", displayed["status"])
-        self.assertIn("实例负载 1/0", displayed["detail"])
-        self.assertIn("完成 2", displayed["detail"])
-        self.assertIn("失败 0", displayed["detail"])
-        self.assertIn("拒绝 0", displayed["detail"])
+        self.assertIn("任务 6", console.status_text)
+        self.assertIn("实例负载 1/0", console.detail_text)
+        self.assertIn("完成 2", console.detail_text)
+        self.assertIn("失败 0", console.detail_text)
+        self.assertIn("拒绝 0", console.detail_text)
         self.assertTrue(any("指标：接收 2" in line for line in logs))
         self.assertEqual(console.last_metrics, (2, 0, 0, 0, 2, 0, 1))
 
     def test_task_row_and_render_dedupes_unchanged(self) -> None:
-        row = proxy_client.ProxyClient._task_row(
+        row = desktop_runtime.task_row(
             {
                 "status": "failed",
                 "kind": "video",
@@ -2799,26 +2663,9 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(row[4], "第一行 第二行")
         self.assertEqual(row[5], "failed")
 
-        class FakeTree:
-            def __init__(self) -> None:
-                self.rows: list[tuple[Any, Any]] = []
-                self.deleted = 0
-
-            def get_children(self) -> tuple[str, ...]:
-                return ("row-1",)
-
-            def delete(self, *items: str) -> None:
-                self.deleted += 1
-
-            def insert(self, parent: str, index: str, **kwargs: Any) -> None:
-                self.rows.append((kwargs.get("values"), kwargs.get("tags")))
-
-        tree = FakeTree()
-        console = SimpleNamespace(
-            tasks_snapshot=None,
-            tasks_tree=tree,
-            _task_row=proxy_client.ProxyClient._task_row,
-        )
+        rendered = []
+        console = self.console()
+        console.listener = SimpleNamespace(tasks_changed=rendered.append)
         tasks = [
             {
                 "status": "success",
@@ -2828,14 +2675,13 @@ class ConsoleStateTests(TestCase):
                 "error": None,
             }
         ]
-        proxy_client.ProxyClient._render_tasks(console, tasks)
-        proxy_client.ProxyClient._render_tasks(console, tasks)
-        self.assertEqual(len(tree.rows), 1)
-        self.assertEqual(tree.rows[0][1], ("success",))
-        self.assertEqual(tree.deleted, 1)
+        console._render_tasks(tasks)
+        console._render_tasks(tasks)
+        self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0][0][5], "success")
 
     def test_settings_completion_starts_first_run_and_requests_safe_restart(self) -> None:
-        settings = proxy_client.DesktopSettings(
+        settings = desktop_runtime.DesktopSettings(
             ("http://127.0.0.1:8188",), "generated_files", True
         )
         console = self.console()
@@ -2843,8 +2689,8 @@ class ConsoleStateTests(TestCase):
         console.desktop_ready = False
         console.settings = None
         console.log_event = MagicMock()
-        console._enqueue_refresh = MagicMock()
-        proxy_client.ProxyClient._settings_finished(console, settings, True)
+        console.enqueue_refresh = MagicMock()
+        console.settings_finished(settings, True)
         self.assertFalse(console.first_run)
         self.assertTrue(console.desktop_ready)
         self.assertTrue(console.auto_start_pending)
@@ -2857,9 +2703,11 @@ class ConsoleStateTests(TestCase):
         console.restart_after_stop = False
         console.stop_proxy = MagicMock()
         console.log_event = MagicMock()
-        console._enqueue_refresh = MagicMock()
-        with patch.object(proxy_client.messagebox, "askyesno", return_value=True):
-            proxy_client.ProxyClient._settings_finished(console, settings, False)
+        console.enqueue_refresh = MagicMock()
+        console.settings_finished(settings, False)
+        self.assertTrue(console.restart_pending)
+        console.stop_proxy.assert_not_called()
+        console.respond_restart(True)
         self.assertTrue(console.restart_after_stop)
         console.stop_proxy.assert_called_once_with()
 
@@ -2869,7 +2717,7 @@ class ConsoleStateTests(TestCase):
         console.desktop_ready = False
         console.auto_start_pending = True
         console.log_event = MagicMock()
-        proxy_client.ProxyClient._settings_finished(console, None, True)
+        console.settings_finished(None, True)
         self.assertFalse(console.first_run)
         self.assertTrue(console.desktop_ready)
         self.assertFalse(console.auto_start_pending)
@@ -2884,18 +2732,18 @@ class ConsoleStateTests(TestCase):
                 console.restart_after_stop = flag == "restart_after_stop"
                 console.close_after_stop = flag == "close_after_stop"
                 console.start_proxy = MagicMock()
-                console.after_idle = MagicMock()
+                console._finish_close = MagicMock()
                 console.log_event = MagicMock()
-                console._enqueue_refresh = MagicMock()
-                event = proxy_client.WorkerEvent(
+                console.enqueue_refresh = MagicMock()
+                event = desktop_runtime.WorkerEvent(
                     "action",
                     1,
                     1,
                     {"action": "stop_proxy", "ok": False, "process": None, "messages": []},
                 )
-                proxy_client.ProxyClient._handle_action(console, event)
+                desktop_runtime.ConsoleSession._handle_action(console, event)
                 console.start_proxy.assert_not_called()
-                console.after_idle.assert_not_called()
+                console._finish_close.assert_not_called()
                 self.assertFalse(console.restart_after_stop)
                 self.assertFalse(console.close_after_stop)
 
@@ -2909,23 +2757,22 @@ class ConsoleStateTests(TestCase):
                 console.restart_after_stop = flag == "restart_after_stop"
                 console.close_after_stop = flag == "close_after_stop"
                 console.start_proxy = MagicMock()
-                console.after_idle = MagicMock()
                 console._finish_close = MagicMock()
                 console.log_event = MagicMock()
-                console._enqueue_refresh = MagicMock()
-                event = proxy_client.WorkerEvent(
+                console.enqueue_refresh = MagicMock()
+                event = desktop_runtime.WorkerEvent(
                     "action",
                     1,
                     1,
                     {"action": "stop_proxy", "ok": True, "process": None, "messages": []},
                 )
-                proxy_client.ProxyClient._handle_action(console, event)
+                desktop_runtime.ConsoleSession._handle_action(console, event)
                 if flag == "restart_after_stop":
                     console.start_proxy.assert_called_once_with()
-                    console.after_idle.assert_not_called()
+                    console._finish_close.assert_not_called()
                 else:
                     console.start_proxy.assert_not_called()
-                    console.after_idle.assert_called_once_with(console._finish_close)
+                    console._finish_close.assert_called_once_with(preserve_proxy=False)
 
     def test_refresh_auto_starts_once_and_single_instance_focuses(self) -> None:
         console = self.console()
@@ -2936,11 +2783,12 @@ class ConsoleStateTests(TestCase):
         console.busy_action = None
         console.desktop_ready = True
         console.auto_start_pending = True
+        console.health_state = desktop_runtime.HealthState()
         console.start_proxy = MagicMock()
         console._refresh_design_status = MagicMock()
         console._render_tasks = MagicMock()
         console.log_event = MagicMock()
-        event = proxy_client.WorkerEvent(
+        event = desktop_runtime.WorkerEvent(
             "refresh",
             1,
             1,
@@ -2955,24 +2803,18 @@ class ConsoleStateTests(TestCase):
                 "log_errors": [],
             },
         )
-        proxy_client.ProxyClient._handle_refresh(console, event)
+        desktop_runtime.ConsoleSession._handle_refresh(console, event)
         console.start_proxy.assert_called_once_with()
         self.assertFalse(console.auto_start_pending)
 
-        for method in ("deiconify", "lift", "focus_force"):
-            setattr(console, method, MagicMock())
+        listener = SimpleNamespace(activation_requested=MagicMock())
+        console.listener = listener
         console.single_instance = SimpleNamespace(poll_activation=lambda: True)
-        console._poll_single_instance = (
-            lambda: proxy_client.ProxyClient._poll_single_instance(console)
-        )
-        console.after = MagicMock()
-        proxy_client.ProxyClient._poll_single_instance(console)
-        for method in ("deiconify", "lift", "focus_force"):
-            getattr(console, method).assert_called_once_with()
-        console.after.assert_called_once_with(250, console._poll_single_instance)
+        console.poll_single_instance()
+        listener.activation_requested.assert_called_once_with()
 
     def test_close_choice_preserves_or_stops_proxy(self) -> None:
-        for choice in (True, False, None):
+        for choice in ("stop", "preserve", "cancel"):
             with self.subTest(choice=choice):
                 console = self.console()
                 console.closed = False
@@ -2980,13 +2822,13 @@ class ConsoleStateTests(TestCase):
                 console.close_after_stop = False
                 console.stop_proxy = MagicMock()
                 console._finish_close = MagicMock()
-                with patch.object(proxy_client.messagebox, "askyesnocancel", return_value=choice):
-                    proxy_client.ProxyClient._on_close(console)
-                if choice is True:
+                console.request_close()
+                console.respond_close(choice)
+                if choice == "stop":
                     self.assertTrue(console.close_after_stop)
                     console.stop_proxy.assert_called_once_with()
                     console._finish_close.assert_not_called()
-                elif choice is False:
+                elif choice == "preserve":
                     self.assertFalse(console.close_after_stop)
                     console.stop_proxy.assert_not_called()
                     console._finish_close.assert_called_once_with()
@@ -2995,7 +2837,7 @@ class ConsoleStateTests(TestCase):
                     console._finish_close.assert_not_called()
 
     def test_diagnostic_export_uses_health_dict_and_redacts_sensitive_data(self) -> None:
-        worker = proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
         with tempfile.TemporaryDirectory(prefix="h3-diagnostic-export-") as temp:
             root = Path(temp)
             stdout = root / "stdout.log"
@@ -3010,7 +2852,7 @@ class ConsoleStateTests(TestCase):
             client.write_text("client", encoding="utf-8")
             health = {
                 "status": "ok",
-                "project_id": proxy_client.PROJECT_ID,
+                "project_id": desktop_runtime.PROJECT_ID,
                 "recent_tasks": [
                     {
                         "kind": "image",
@@ -3022,11 +2864,11 @@ class ConsoleStateTests(TestCase):
                 ],
             }
             with (
-                patch.object(proxy_client, "LOG_DIR", root),
-                patch.object(proxy_client, "STDOUT_LOG", stdout),
-                patch.object(proxy_client, "STDERR_LOG", stderr),
-                patch.object(proxy_client, "CLIENT_LOG", client),
-                patch.object(proxy_client, "_health", return_value=health),
+                patch.object(desktop_runtime, "LOG_DIR", root),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "CLIENT_LOG", client),
+                patch.object(desktop_runtime, "_health", return_value=health),
             ):
                 worker._export_diagnostics(1, 1)
             event = worker.events.get_nowait()
@@ -3066,13 +2908,13 @@ class DesktopRuntimePathTests(TestCase):
     def test_source_modules_use_src_and_share_project_root(self) -> None:
         self.assertEqual(runtime_paths.SOURCE_ROOT, ROOT)
         self.assertEqual(proxy.BASE_DIR, ROOT)
-        self.assertEqual(proxy_client.ROOT, ROOT)
-        self.assertEqual(proxy_client.MODULE_DIR, SRC)
+        self.assertEqual(desktop_runtime.ROOT, ROOT)
+        self.assertEqual(desktop_runtime.MODULE_DIR, SRC)
         self.assertEqual(design_gateway.ROOT, ROOT)
         self.assertEqual(windows_gateway.ROOT, ROOT)
         for name in (
             "proxy",
-            "proxy_client",
+            "desktop_runtime",
             "comfy",
             "workflows",
             "tasks",
@@ -3085,10 +2927,10 @@ class DesktopRuntimePathTests(TestCase):
             with self.subTest(module=name):
                 module = __import__(name)
                 self.assertEqual(Path(module.__file__).resolve().parent, SRC)
-        self.assertEqual(proxy_client.RUNTIME.paths.state_db_default, "data/proxy_state.sqlite3")
+        self.assertEqual(desktop_runtime.RUNTIME.paths.state_db_default, "data/proxy_state.sqlite3")
         manager = WorkflowManager(ROOT / "config.yaml")
         self.assertEqual(
-            manager.storage_path("state_db", proxy_client.RUNTIME.paths.state_db_default),
+            manager.storage_path("state_db", desktop_runtime.RUNTIME.paths.state_db_default),
             ROOT / "data" / "proxy_state.sqlite3",
         )
 
@@ -3159,7 +3001,7 @@ class DesktopRuntimePathTests(TestCase):
                 [
                     sys.executable,
                     "-c",
-                    "import proxy_client; print(proxy_client.USER_CONFIG_PATH)",
+                    "import desktop_runtime; print(desktop_runtime.USER_CONFIG_PATH)",
                 ],
                 cwd=ROOT,
                 env=environ,
@@ -4753,10 +4595,10 @@ class ProxyP1Tests(ProxyStateTestCase):
 
 
 class DarwinCompatibilityTests(TestCase):
-    def worker(self) -> proxy_client.ProxyWorker:
-        return proxy_client.ProxyWorker(queue.Queue(), queue.Queue())
+    def worker(self) -> desktop_runtime.ProxyWorker:
+        return desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
 
-    def event(self, worker: proxy_client.ProxyWorker) -> proxy_client.WorkerEvent:
+    def event(self, worker: desktop_runtime.ProxyWorker) -> desktop_runtime.WorkerEvent:
         return worker.events.get_nowait()
 
     def completed(self, returncode: int = 0, stdout: str = "", stderr: str = ""):
@@ -4777,83 +4619,83 @@ class DarwinCompatibilityTests(TestCase):
             "process_start_token": process_start_token,
             "active_tasks": 0,
             "project_id": runtime_paths.PROJECT_ID,
-            "instance_id": instance_id or proxy_client.RUNTIME.paths.instance_id,
-            "project_root": str(proxy_client.ROOT) if root is None else root,
+            "instance_id": instance_id or desktop_runtime.RUNTIME.paths.instance_id,
+            "project_root": str(desktop_runtime.ROOT) if root is None else root,
         }
 
     def test_lsof_listener_states(self) -> None:
-        with patch.object(proxy_client.sys, "platform", "darwin"):
+        with patch.object(desktop_runtime.sys, "platform", "darwin"):
             with patch.object(
-                proxy_client.subprocess, "run", return_value=self.completed(1)
+                desktop_runtime.subprocess, "run", return_value=self.completed(1)
             ) as run:
-                self.assertIsNone(proxy_client._proxy_listener_pid())
+                self.assertIsNone(desktop_runtime._proxy_listener_pid())
                 self.assertNotIn("creationflags", run.call_args.kwargs)
             with patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 return_value=self.completed(stdout="42\n42\n"),
             ):
-                self.assertEqual(proxy_client._proxy_listener_pid(), 42)
+                self.assertEqual(desktop_runtime._proxy_listener_pid(), 42)
             with patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 return_value=self.completed(stdout="42\n43\n"),
             ):
                 with self.assertRaisesRegex(RuntimeError, "多个监听进程"):
-                    proxy_client._proxy_listener_pid()
+                    desktop_runtime._proxy_listener_pid()
             with patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 return_value=self.completed(2, stderr="lsof failed"),
             ):
                 with self.assertRaisesRegex(RuntimeError, "lsof failed"):
-                    proxy_client._proxy_listener_pid()
+                    desktop_runtime._proxy_listener_pid()
 
     def test_design_ps_filters_helpers_and_record_rejects_pid_reuse(self) -> None:
-        executable = str(proxy_client.DESIGN_MAC_EXECUTABLES[0])
+        executable = str(desktop_runtime.DESIGN_MAC_EXECUTABLES[0])
         output = (
             f" 42 Mon Nov 30 12:00:00 2026 {executable}\n"
             f" 43 Mon Nov 30 12:00:01 2026 {executable} --type=renderer\n"
             " 44 Mon Nov 30 12:00:02 2026 /Applications/Other.app/Contents/MacOS/Other\n"
         )
         with patch.object(
-            proxy_client.subprocess, "run", return_value=self.completed(stdout=output)
+            desktop_runtime.subprocess, "run", return_value=self.completed(stdout=output)
         ):
-            processes = proxy_client._darwin_design_processes()
+            processes = desktop_runtime._darwin_design_processes()
         self.assertEqual(processes, {42: "Mon Nov 30 12:00:00 2026"})
         record = {
             "pid": 42,
             "started_at": "2026-11-30T04:00:00Z",
             "process_start_token": "Mon Nov 30 12:00:00 2026",
-            "proxy_url": proxy_client.PROXY_URL,
+            "proxy_url": desktop_runtime.PROXY_URL,
             "platform": "darwin",
         }
-        self.assertTrue(proxy_client._design_record_matches(record, processes))
+        self.assertTrue(desktop_runtime._design_record_matches(record, processes))
         self.assertFalse(
-            proxy_client._design_record_matches(
+            desktop_runtime._design_record_matches(
                 record, {42: "Mon Nov 30 12:00:03 2026"}
             )
         )
         without_token = dict(record)
         without_token.pop("process_start_token")
-        self.assertFalse(proxy_client._design_record_matches(without_token, processes))
+        self.assertFalse(desktop_runtime._design_record_matches(without_token, processes))
 
     def test_start_proxy_uses_darwin_popen_options(self) -> None:
         process = MagicMock(pid=321)
         process.poll.return_value = None
         with tempfile.TemporaryDirectory(prefix="h3-darwin-start-") as temp:
             with (
-                patch.object(proxy_client.sys, "platform", "darwin"),
-                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "logs" / "stdout.log"),
-                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "logs" / "stderr.log"),
+                patch.object(desktop_runtime.sys, "platform", "darwin"),
+                patch.object(desktop_runtime, "STDOUT_LOG", Path(temp) / "logs" / "stdout.log"),
+                patch.object(desktop_runtime, "STDERR_LOG", Path(temp) / "logs" / "stderr.log"),
                 patch.object(
-                    proxy_client, "_proxy_listener_pid", side_effect=[None, 321]
+                    desktop_runtime, "_proxy_listener_pid", side_effect=[None, 321]
                 ),
-                patch.object(proxy_client, "_health", return_value=self.healthy(321)),
+                patch.object(desktop_runtime, "_health", return_value=self.healthy(321)),
                 patch.object(
-                    proxy_client, "_operating_process_start_token", return_value=123456789
+                    desktop_runtime, "_operating_process_start_token", return_value=123456789
                 ),
-                patch.object(proxy_client.subprocess, "Popen", return_value=process) as popen,
+                patch.object(desktop_runtime.subprocess, "Popen", return_value=process) as popen,
             ):
                 worker = self.worker()
                 worker._start_proxy(1, 1, 1)
@@ -4871,11 +4713,11 @@ class DarwinCompatibilityTests(TestCase):
         process.poll.side_effect = [None, -15]
         process.wait.return_value = -15
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-            patch.object(proxy_client, "_health", return_value=self.healthy(42)),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_health", return_value=self.healthy(42)),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=123456789
+                desktop_runtime, "_operating_process_start_token", return_value=123456789
             ),
         ):
             worker = self.worker()
@@ -4892,11 +4734,11 @@ class DarwinCompatibilityTests(TestCase):
             subprocess.TimeoutExpired("proxy", 1),
         ]
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=43),
-            patch.object(proxy_client, "_health", return_value=self.healthy(43)),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=43),
+            patch.object(desktop_runtime, "_health", return_value=self.healthy(43)),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=123456789
+                desktop_runtime, "_operating_process_start_token", return_value=123456789
             ),
         ):
             worker = self.worker()
@@ -4908,13 +4750,13 @@ class DarwinCompatibilityTests(TestCase):
 
     def test_adopted_proxy_stop_rechecks_identity(self) -> None:
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "_proxy_listener_pid", side_effect=[42, 42, None]),
-            patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[42, 42, None]),
+            patch.object(desktop_runtime, "_health", side_effect=[self.healthy(), self.healthy()]),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=123456789
+                desktop_runtime, "_operating_process_start_token", return_value=123456789
             ),
-            patch.object(proxy_client.os, "kill") as kill,
+            patch.object(desktop_runtime.os, "kill") as kill,
         ):
             worker = self.worker()
             worker._stop_proxy(1, 1, 1)
@@ -4928,13 +4770,13 @@ class DarwinCompatibilityTests(TestCase):
         ):
             with self.subTest(health_values=health_values):
                 with (
-                    patch.object(proxy_client.sys, "platform", "darwin"),
-                    patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-                    patch.object(proxy_client, "_health", side_effect=health_values),
+                    patch.object(desktop_runtime.sys, "platform", "darwin"),
+                    patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+                    patch.object(desktop_runtime, "_health", side_effect=health_values),
                     patch.object(
-                        proxy_client, "_operating_process_start_token", return_value=123456789
+                        desktop_runtime, "_operating_process_start_token", return_value=123456789
                     ),
-                    patch.object(proxy_client.os, "kill") as kill,
+                    patch.object(desktop_runtime.os, "kill") as kill,
                 ):
                     worker = self.worker()
                     worker._stop_proxy(1, 1, 1)
@@ -4943,14 +4785,14 @@ class DarwinCompatibilityTests(TestCase):
 
     def test_adopted_proxy_timeout_does_not_force_kill(self) -> None:
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "STOP_TIMEOUT", 0),
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-            patch.object(proxy_client, "_health", side_effect=[self.healthy(), self.healthy()]),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "STOP_TIMEOUT", 0),
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_health", side_effect=[self.healthy(), self.healthy()]),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=123456789
+                desktop_runtime, "_operating_process_start_token", return_value=123456789
             ),
-            patch.object(proxy_client.os, "kill") as kill,
+            patch.object(desktop_runtime.os, "kill") as kill,
         ):
             worker = self.worker()
             worker._stop_proxy(1, 1, 1)
@@ -4961,9 +4803,9 @@ class DarwinCompatibilityTests(TestCase):
         foreign = self.healthy()
         foreign["project_id"] = "another.service"
         with (
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-            patch.object(proxy_client, "_health", return_value=foreign),
-            patch.object(proxy_client.subprocess, "Popen") as popen,
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_health", return_value=foreign),
+            patch.object(desktop_runtime.subprocess, "Popen") as popen,
         ):
             worker = self.worker()
             worker._start_proxy(1, 1, 1)
@@ -4974,28 +4816,28 @@ class DarwinCompatibilityTests(TestCase):
 
     def test_proxy_identity_rejects_pid_reuse(self) -> None:
         with (
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-            patch.object(proxy_client, "_health", return_value=self.healthy()),
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_health", return_value=self.healthy()),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=999999999
+                desktop_runtime, "_operating_process_start_token", return_value=999999999
             ),
         ):
             with self.assertRaisesRegex(RuntimeError, "PID 已被复用"):
-                proxy_client._proxy_process_identity()
+                desktop_runtime._proxy_process_identity()
 
     def test_windows_owned_stop_never_uses_taskkill(self) -> None:
         process = MagicMock(pid=42)
         process.poll.side_effect = [None, 0]
         process.wait.return_value = 0
         with (
-            patch.object(proxy_client.sys, "platform", "win32"),
-            patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-            patch.object(proxy_client, "_health", return_value=self.healthy()),
+            patch.object(desktop_runtime.sys, "platform", "win32"),
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_health", return_value=self.healthy()),
             patch.object(
-                proxy_client, "_operating_process_start_token", return_value=123456789
+                desktop_runtime, "_operating_process_start_token", return_value=123456789
             ),
             patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 side_effect=AssertionError("不得调用 taskkill 或其他外部停止命令"),
             ) as run,
@@ -5012,14 +4854,14 @@ class DarwinCompatibilityTests(TestCase):
         process.poll.return_value = None
         with (
             patch.object(
-                proxy_client,
+                desktop_runtime,
                 "_proxy_listener_pid",
                 side_effect=[None, 321, 321, 321, None],
             ),
-            patch.object(proxy_client, "_health", return_value=self.healthy(321)),
-            patch.object(proxy_client, "_operating_process_start_token", return_value=123456789),
-            patch.object(proxy_client.subprocess, "Popen", return_value=process),
-            patch.object(proxy_client.os, "kill") as kill,
+            patch.object(desktop_runtime, "_health", return_value=self.healthy(321)),
+            patch.object(desktop_runtime, "_operating_process_start_token", return_value=123456789),
+            patch.object(desktop_runtime.subprocess, "Popen", return_value=process),
+            patch.object(desktop_runtime.os, "kill") as kill,
         ):
             worker = self.worker()
             worker._start_proxy(1, 1, 1)
@@ -5037,10 +4879,10 @@ class DarwinCompatibilityTests(TestCase):
                 health = self.healthy(42)
                 health["active_tasks"] = active_tasks
                 with (
-                    patch.object(proxy_client, "_proxy_listener_pid", return_value=42),
-                    patch.object(proxy_client, "_health", return_value=health),
-                    patch.object(proxy_client, "_operating_process_start_token", return_value=123456789),
-                    patch.object(proxy_client.os, "kill") as kill,
+                    patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+                    patch.object(desktop_runtime, "_health", return_value=health),
+                    patch.object(desktop_runtime, "_operating_process_start_token", return_value=123456789),
+                    patch.object(desktop_runtime.os, "kill") as kill,
                 ):
                     worker = self.worker()
                     worker._stop_proxy(1, 1, 1)
@@ -5058,19 +4900,19 @@ class DarwinCompatibilityTests(TestCase):
                 )
             )
             with (
-                patch.object(proxy_client, "RUNTIME", runtime),
-                patch.object(proxy_client, "_proxy_listener_pid", side_effect=[None, 321]),
+                patch.object(desktop_runtime, "RUNTIME", runtime),
+                patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[None, 321]),
                 patch.object(
-                    proxy_client,
+                    desktop_runtime,
                     "_health",
                     return_value=self.healthy(321, instance_id="packaged-instance"),
                 ),
                 patch.object(
-                    proxy_client, "_operating_process_start_token", return_value=123456789
+                    desktop_runtime, "_operating_process_start_token", return_value=123456789
                 ),
-                patch.object(proxy_client, "STDOUT_LOG", Path(temp) / "stdout.log"),
-                patch.object(proxy_client, "STDERR_LOG", Path(temp) / "stderr.log"),
-                patch.object(proxy_client.subprocess, "Popen", return_value=process) as popen,
+                patch.object(desktop_runtime, "STDOUT_LOG", Path(temp) / "stdout.log"),
+                patch.object(desktop_runtime, "STDERR_LOG", Path(temp) / "stderr.log"),
+                patch.object(desktop_runtime.subprocess, "Popen", return_value=process) as popen,
             ):
                 worker = self.worker()
                 worker._start_proxy(1, 1, 1)
@@ -5084,10 +4926,10 @@ class DarwinCompatibilityTests(TestCase):
         runtime = SimpleNamespace(paths=SimpleNamespace(packaged=True))
         worker = self.worker()
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "RUNTIME", runtime),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "RUNTIME", runtime),
             patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 return_value=self.completed(stdout="started"),
             ) as run,
@@ -5100,10 +4942,10 @@ class DarwinCompatibilityTests(TestCase):
         self.assertTrue(self.event(worker).payload["ok"])
 
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
-            patch.object(proxy_client, "RUNTIME", runtime),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
+            patch.object(desktop_runtime, "RUNTIME", runtime),
             patch.object(
-                proxy_client.subprocess, "run", return_value=self.completed()
+                desktop_runtime.subprocess, "run", return_value=self.completed()
             ) as run,
         ):
             worker._restore_design(2, 2)
@@ -5115,14 +4957,16 @@ class DarwinCompatibilityTests(TestCase):
 
     def test_packaged_macos_permission_guidance_uses_desktop_restart(self) -> None:
         runtime = SimpleNamespace(paths=SimpleNamespace(packaged=True))
-        with patch.object(proxy_client, "RUNTIME", runtime):
-            message = proxy_client._design_failure_message(
+        with patch.object(desktop_runtime, "RUNTIME", runtime):
+            message = desktop_runtime._design_failure_message(
                 "[Errno 1] Operation not permitted: gateway/main.js"
             )
         self.assertIn("重新打开桌面应用", message)
         self.assertNotIn("start_console.command", message)
 
     def test_design_gateway_child_forwards_arguments_and_exit_code(self) -> None:
+        import proxy_client
+
         with patch.object(design_gateway, "main", return_value=7) as main:
             with self.assertRaises(SystemExit) as raised:
                 proxy_client._run_design_gateway_child(["--restore"])
@@ -5130,8 +4974,8 @@ class DarwinCompatibilityTests(TestCase):
         main.assert_called_once_with(["--restore"])
 
     def test_design_launch_and_open_generated_use_macos_commands(self) -> None:
-        with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
-            proxy_client.subprocess, "run", return_value=self.completed(stdout="started")
+        with patch.object(desktop_runtime.sys, "platform", "darwin"), patch.object(
+            desktop_runtime.subprocess, "run", return_value=self.completed(stdout="started")
         ) as run:
             worker = self.worker()
             worker._start_design(1, 1)
@@ -5162,9 +5006,9 @@ class DarwinCompatibilityTests(TestCase):
                 user_config_path=None,
                 storage_base_dir=root,
             )
-            with patch.object(proxy_client.sys, "platform", "darwin"), patch.object(
-                proxy_client, "RUNTIME", runtime
-            ), patch.object(proxy_client.subprocess, "run") as run:
+            with patch.object(desktop_runtime.sys, "platform", "darwin"), patch.object(
+                desktop_runtime, "RUNTIME", runtime
+            ), patch.object(desktop_runtime.subprocess, "run") as run:
                 worker = self.worker()
                 worker._open_generated_files(2, 2)
             self.assertEqual(
@@ -5176,9 +5020,9 @@ class DarwinCompatibilityTests(TestCase):
     def test_permission_failures_include_actionable_guidance(self) -> None:
         worker = self.worker()
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
             patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 return_value=self.completed(
                     returncode=1,
@@ -5195,9 +5039,9 @@ class DarwinCompatibilityTests(TestCase):
         self.assertIn("./scripts/start_console.command", message)
 
         with (
-            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
             patch.object(
-                proxy_client.subprocess,
+                desktop_runtime.subprocess,
                 "run",
                 side_effect=PermissionError(1, "Operation not permitted", "gateway/main.js"),
             ),
@@ -5223,8 +5067,8 @@ class DarwinCompatibilityTests(TestCase):
                     stderr=stderr,
                 )
                 with (
-                    patch.object(proxy_client.sys, "platform", "darwin"),
-                    patch.object(proxy_client.subprocess, "run", side_effect=error),
+                    patch.object(desktop_runtime.sys, "platform", "darwin"),
+                    patch.object(desktop_runtime.subprocess, "run", side_effect=error),
                 ):
                     worker._start_design(2, 10 + index)
                 event = self.event(worker)

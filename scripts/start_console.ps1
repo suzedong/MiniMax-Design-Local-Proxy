@@ -19,13 +19,13 @@ if (Test-Path $Python) {
     }
 }
 
-& $Python -c "import sys, tkinter; raise SystemExit(sys.version_info < (3, 10))"
+& $Python -m pip install -r requirements-desktop.txt
 if ($LASTEXITCODE -ne 0) {
-    throw "控制台需要带 Tk 的 Python 3.10+；请安装 Tk 支持，或删除 .venv 后重新运行本脚本。"
+    throw "安装桌面依赖失败，请检查网络和 Python 环境。"
 }
-& $Python -m pip install -r requirements.txt
+& $Python -c "from PySide6 import QtQml, QtQuick, QtQuickControls2"
 if ($LASTEXITCODE -ne 0) {
-    throw "安装项目依赖失败，请检查网络和 Python 环境。"
+    throw "PySide6 Qt Quick 组件不可用，请检查桌面依赖安装结果。"
 }
 
 $Pythonw = Join-Path $Root ".venv\Scripts\pythonw.exe"

@@ -36,6 +36,14 @@ class RuntimePaths:
         return self.data_dir / "logs"
 
     @property
+    def qml_dir(self) -> Path:
+        return self.resource_dir / "src" / "qml"
+
+    @property
+    def qml_main(self) -> Path:
+        return self.qml_dir / "Main.qml"
+
+    @property
     def state_db_default(self) -> str:
         return "proxy_state.sqlite3" if self.packaged else "data/proxy_state.sqlite3"
 

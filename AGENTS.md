@@ -1,6 +1,6 @@
 # MiniMax Design 本地代理开发说明
 
-> **适用范围**：当前目录中的 FastAPI 本地代理程序及 Tkinter 桌面管理器。
+> **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
 > **核对日期**：2026-12-02。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
@@ -22,21 +22,25 @@
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、活动请求指纹和本地输出文件索引 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
+| `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
 | `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版）及早期 Wan/SD 示例；早期示例不再被生产配置引用 |
-| `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
+| `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
-| `src/proxy_client.py` | Tkinter 桌面管理器：内部代理/网关子进程、首次设置、单实例、客户端适配与恢复、状态日志、诊断导出和退出策略 |
-| `src/ui_theme.py` | 控制台赛博科技风主题：配色、平台字号、ttk 样式、Canvas 背景、HUD 面板、按钮外壳、品牌栏和日志配色；只负责视觉，不参与业务状态 |
+| `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
+| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程与平台操作；不导入 Qt |
+| `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、窗口与原生目录对话框桥接 |
+| `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：设置网关环境变量并调用 Python 网关适配器启动 MiniMax Design；桌面发行包不调用此脚本 |
 | `src/design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录；打包后由主程序内部子进程调用 |
 | `src/windows_gateway.py` | Windows Python Design 网关适配器：版本/哈希核验、外部备份、原子补丁与恢复、进程识别和启动记录 |
 | `src/desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |
 | `src/process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
-| `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、图标、平台 FFmpeg 和 macOS Bundle 配置 |
+| `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、应用 QML、图标、平台 FFmpeg 和 macOS Bundle 配置 |
+| `packaging/hooks/hook-PySide6.QtQml.py` | 定向收集控制台使用的 Qt QML 模块，避免引入无关 Qt/WebEngine 组件 |
 | `scripts/start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
-| `scripts/start_console.command` | macOS 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
+| `scripts/start_console.command` | macOS 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
 | `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录 |
 | `logs/` | 源码模式控制台/代理日志；打包模式日志位于平台用户数据目录。运行时自动创建，不纳入版本控制 |

@@ -25,7 +25,7 @@ else
         fi
     done
     if [[ -z "$PYTHON" ]]; then
-        echo "未找到 Python 3.10+。请安装带 Tk 的 Python 3.10+ 后重试。" >&2
+        echo "未找到 Python 3.10+。请安装 python.org / Homebrew Python 后重试。" >&2
         exit 1
     fi
     "$PYTHON" -m venv "$ROOT/.venv"
