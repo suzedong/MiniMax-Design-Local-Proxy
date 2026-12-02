@@ -36,8 +36,9 @@ from ui_theme import (
     BORDER,
     BRAND,
     DANGER,
-    DIVIDER,
     FONT_MONO,
+    FONT_MONO_SMALL,
+    FONT_SANS,
     FONT_SANS_BOLD,
     FONT_SMALL,
     INSET,
@@ -46,8 +47,11 @@ from ui_theme import (
     SUCCESS,
     SURFACE,
     TEXT,
+    Backdrop,
+    HudPanel,
     apply_theme,
     brand_bar,
+    button_shell,
     style_log_text,
 )
 from workflows import WorkflowManager
@@ -303,84 +307,231 @@ class SettingsDialog(tk.Toplevel):
         self.finished = False
         self.check_queue: queue.Queue[tuple[bool, str]] = queue.Queue()
         self.title("首次设置" if first_run else "设置")
-        self.resizable(False, False)
+        self.geometry("1120x820")
+        self.minsize(860, 600)
         self.transient(master)
-        banner = tk.Frame(self, background=BG)
-        banner.pack(fill=tk.X, padx=18, pady=(12, 0))
+        backdrop = Backdrop(self)
+        backdrop.pack(fill=tk.BOTH, expand=True)
+        brand_bar(
+            backdrop,
+            title="MINIMAX DESIGN / SETTINGS",
+            subtitle="本地代理运行参数",
+        ).pack(fill=tk.X, padx=10, pady=(8, 4))
+
+        actions = tk.Frame(backdrop, bg=BG)
+        actions.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=(6, 14))
+        scroll_host = tk.Frame(backdrop, bg=BG)
+        scroll_host.pack(fill=tk.BOTH, expand=True, padx=10)
+        scroll_host.rowconfigure(0, weight=1)
+        scroll_host.columnconfigure(0, weight=1)
+        scroll_canvas = tk.Canvas(
+            scroll_host, bg=BG, highlightthickness=0, borderwidth=0
+        )
+        scroll_bar = ttk.Scrollbar(
+            scroll_host, orient=tk.VERTICAL, command=scroll_canvas.yview
+        )
+        scroll_canvas.configure(yscrollcommand=scroll_bar.set)
+        scroll_canvas.grid(row=0, column=0, sticky="nsew")
+        scroll_bar.grid(row=0, column=1, sticky="ns")
+        content = tk.Frame(scroll_canvas, bg=BG)
+        content_window = scroll_canvas.create_window(
+            (0, 0), window=content, anchor="nw"
+        )
+
+        intro = HudPanel(content, title="设置", subtitle="LOCAL RUNTIME", padding=14)
+        intro.pack(fill=tk.X, pady=(0, 6))
+        intro_text = "配置本地 ComfyUI 实例与生成目录；保存后代理继续使用原健康检查、预检和实例调度规则。"
+        if first_run:
+            intro_text += "\n首次使用：保存设置并启动代理后，再启动 MiniMax Design。"
         tk.Label(
-            banner,
-            text=f"LOCAL CONFIG / {PROXY_ENDPOINT.rsplit(':', 1)[-1]}",
-            background=BG,
-            foreground=BRAND,
-            font=FONT_MONO,
+            intro.body,
+            text=intro_text,
+            bg=SURFACE,
+            fg=MUTED,
+            font=FONT_SANS,
+            justify=tk.LEFT,
             anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Frame(banner, height=1, background=DIVIDER).pack(
-            side=tk.LEFT, fill=tk.X, expand=True, padx=(12, 0)
+            wraplength=900,
+        ).pack(fill=tk.X)
+
+        form = HudPanel(
+            content,
+            title="基础配置",
+            subtitle="CONNECTION & STORAGE",
+            padding=12,
         )
-        body = ttk.Frame(self, padding=18)
-        body.pack(fill="both", expand=True)
-        ttk.Label(
-            body,
-            text="填写 ComfyUI 地址并选择输出目录。地址每行一个，按顺序参与负载选择。",
-            wraplength=620,
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 12))
-        ttk.Label(body, text="ComfyUI 地址").grid(row=1, column=0, sticky="nw", pady=5)
+        form.pack(fill=tk.X, pady=(0, 6))
+        form.body.columnconfigure(0, weight=1, uniform="settings")
+        form.body.columnconfigure(1, weight=1, uniform="settings")
+
+        address_card = HudPanel(
+            form.body,
+            title="01 / COMFYUI 服务地址",
+            surface=BG,
+            padding=12,
+        )
+        address_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.urls_text = tk.Text(
-            body,
-            width=62,
+            address_card.body,
+            width=48,
             height=4,
+            wrap=tk.NONE,
             font=FONT_MONO,
-            background=INSET,
-            foreground=TEXT,
-            insertbackground=BRAND,
-            selectbackground=RAISED,
-            selectforeground=TEXT,
-            relief=tk.FLAT,
-            highlightthickness=1,
-            highlightbackground=BORDER,
-            highlightcolor=BRAND,
-            padx=8,
-            pady=6,
         )
-        self.urls_text.grid(row=1, column=1, columnspan=2, sticky="ew", pady=5)
+        style_log_text(self.urls_text)
+        self.urls_text.pack(fill=tk.BOTH, expand=True)
         self.urls_text.insert("1.0", "\n".join(settings.comfyui_urls))
-        ttk.Label(body, text="生成文件目录").grid(row=2, column=0, sticky="w", pady=5)
+        tk.Label(
+            address_card.body,
+            text="每行一个实例 · HTTP(S) · 支持同端口多个工作流",
+            bg=BG,
+            fg=MUTED,
+            font=FONT_SMALL,
+            anchor="w",
+        ).pack(anchor="w", pady=(8, 0))
+
+        storage_card = HudPanel(
+            form.body,
+            title="02 / 生成目录与启动",
+            surface=BG,
+            padding=12,
+        )
+        storage_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         self.output_var = tk.StringVar(value=settings.output_dir)
-        ttk.Entry(body, textvariable=self.output_var, width=52).grid(
-            row=2, column=1, sticky="ew", pady=5
-        )
-        ttk.Button(
-            body, text="浏览…", command=self._browse, style="Ghost.TButton"
-        ).grid(row=2, column=2, padx=(8, 0))
         self.auto_start_var = tk.BooleanVar(value=settings.auto_start)
+        directory_row = tk.Frame(storage_card.body, bg=BG)
+        directory_row.pack(fill=tk.X)
+        ttk.Entry(directory_row, textvariable=self.output_var, font=FONT_SANS).pack(
+            side=tk.LEFT, fill=tk.X, expand=True
+        )
+        ttk.Button(
+            directory_row,
+            text="浏览…",
+            command=self._browse,
+            style="Ghost.TButton",
+        ).pack(side=tk.LEFT, padx=(8, 0))
         ttk.Checkbutton(
-            body,
-            text="控制台启动后自动启动或安全接管本实例代理",
+            storage_card.body,
+            text="应用启动时自动启动或安全接管代理",
             variable=self.auto_start_var,
-        ).grid(row=3, column=1, columnspan=2, sticky="w", pady=8)
-        ttk.Label(body, text=f"应用数据目录：{data_dir}", style="Muted.TLabel").grid(
-            row=4, column=0, columnspan=3, sticky="w", pady=(0, 8)
+            style="Ghost.TCheckbutton",
+        ).pack(anchor="w", pady=(12, 10))
+
+        path_card = tk.Frame(
+            storage_card.body,
+            bg=INSET,
+            highlightbackground=BORDER,
+            highlightthickness=1,
         )
-        ttk.Label(body, text=f"用户配置：{config_path}", style="Muted.TLabel").grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(0, 12)
+        path_card.pack(fill=tk.X)
+        tk.Label(
+            path_card,
+            text="只读资源与生产模板 / 用户配置覆盖 / 可写数据",
+            bg=INSET,
+            fg=TEXT,
+            font=FONT_SMALL,
+            anchor="w",
+        ).pack(fill=tk.X, padx=10, pady=(8, 3))
+        for path in (RUNTIME.paths.resource_dir, config_path, data_dir):
+            tk.Label(
+                path_card,
+                text=str(path),
+                bg=INSET,
+                fg=MUTED,
+                font=FONT_MONO_SMALL,
+                anchor="w",
+                justify=tk.LEFT,
+                wraplength=380,
+            ).pack(fill=tk.X, padx=10)
+        tk.Label(
+            path_card,
+            text="生产模板保持只读；用户配置、任务数据库、日志与生成结果独立保存。",
+            bg=INSET,
+            fg=MUTED,
+            font=FONT_SMALL,
+            anchor="w",
+            justify=tk.LEFT,
+            wraplength=380,
+        ).pack(fill=tk.X, padx=10, pady=(6, 8))
+
+        connection = HudPanel(
+            content,
+            title="连接检查",
+            subtitle="PREFLIGHT",
+            padding=12,
         )
+        connection.pack(fill=tk.X, pady=(0, 6))
+        connection.body.columnconfigure(0, weight=1)
+        connection.body.columnconfigure(1, weight=1)
+        tk.Label(
+            connection.body,
+            text="只检查实例 /system_stats 连通性，不提交生成任务。\n保存设置前无需先通过检查。",
+            bg=SURFACE,
+            fg=MUTED,
+            font=FONT_SMALL,
+            justify=tk.LEFT,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w")
         self.check_button = ttk.Button(
-            body, text="检查 ComfyUI 连接", command=self._check_comfy, style="Ghost.TButton"
+            connection.body,
+            text="检查 ComfyUI 连接",
+            command=self._check_comfy,
+            style="Primary.TButton",
         )
-        self.check_button.grid(row=6, column=0, sticky="w")
+        self.check_button.grid(row=0, column=1, sticky="e")
         self.check_status = tk.StringVar(value="尚未检查；检查不会提交生成任务。")
-        ttk.Label(body, textvariable=self.check_status, wraplength=460).grid(
-            row=6, column=1, columnspan=2, sticky="w"
+        ttk.Label(
+            connection.body,
+            textvariable=self.check_status,
+            style="StatusMuted.TLabel",
+            wraplength=860,
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        footer = actions
+        save_shell = button_shell(
+            footer,
+            text="保存设置",
+            command=self._save,
+            style="Primary.TButton",
+            accent=BRAND,
+            width=112,
         )
-        buttons = ttk.Frame(body)
-        buttons.grid(row=7, column=0, columnspan=3, sticky="e", pady=(18, 0))
-        ttk.Button(
-            buttons, text="取消", command=self._cancel, style="Ghost.TButton"
-        ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            buttons, text="保存", command=self._save, style="Primary.TButton"
-        ).pack(side="left")
+        save_shell.pack(side=tk.RIGHT)
+        ttk.Button(footer, text="取消", command=self._cancel, style="Ghost.TButton").pack(
+            side=tk.RIGHT, padx=(0, 10), pady=4
+        )
+
+        def refresh_scroll_region(_event: tk.Event | None = None) -> None:
+            width = scroll_canvas.winfo_width()
+            if width > 1:
+                scroll_canvas.itemconfigure(content_window, width=width)
+            bounds = scroll_canvas.bbox("all")
+            needs_scroll = bool(bounds and bounds[3] > scroll_canvas.winfo_height() + 1)
+            if needs_scroll:
+                scroll_bar.grid()
+            else:
+                scroll_bar.grid_remove()
+                scroll_canvas.yview_moveto(0)
+            if bounds:
+                scroll_canvas.configure(scrollregion=bounds)
+
+        def scroll_settings(event: tk.Event) -> str | None:
+            if not scroll_bar.winfo_ismapped() or event.widget is self.urls_text:
+                return None
+            number = getattr(event, "num", None)
+            delta = getattr(event, "delta", 0)
+            if number not in (4, 5) and not delta:
+                return None
+            direction = -1 if number == 4 or (number is None and delta > 0) else 1
+            scroll_canvas.yview_scroll(direction, "units")
+            return "break"
+
+        content.bind("<Configure>", refresh_scroll_region, add=True)
+        scroll_canvas.bind("<Configure>", refresh_scroll_region, add=True)
+        self.bind("<MouseWheel>", scroll_settings, add=True)
+        self.bind("<Button-4>", scroll_settings, add=True)
+        self.bind("<Button-5>", scroll_settings, add=True)
+        self.after_idle(refresh_scroll_region)
         self.protocol("WM_DELETE_WINDOW", self._cancel)
         self.after(100, self._poll_check)
         self.grab_set()
@@ -1357,7 +1508,7 @@ class ProxyClient(tk.Tk):
         else:
             self._window_icon = tk.PhotoImage(file=str(ICON_PNG))
             self.iconphoto(True, self._window_icon)
-        self.geometry("1280x760")
+        self.geometry("1440x900")
         self.minsize(900, 560)
         self.health_state = HealthState()
         self.last_tasks: int | None = None
@@ -1409,72 +1560,138 @@ class ProxyClient(tk.Tk):
         self.after(250, self._poll_single_instance)
 
     def _build_ui(self) -> None:
-        brand_bar(self).pack(fill=tk.X, padx=10, pady=(8, 4))
+        backdrop = Backdrop(self)
+        backdrop.pack(fill=tk.BOTH, expand=True)
+        brand_bar(
+            backdrop,
+            title="H3 LOCAL PROXY / CONSOLE",
+            subtitle="MiniMax Design · 本地生成工作流",
+        ).pack(fill=tk.X, padx=10, pady=(8, 4))
 
-        header = ttk.Frame(self, padding=(10, 0, 10, 4))
-        header.pack(fill=tk.X)
-        self.start_button = ttk.Button(
-            header, text="启动代理", command=self.start_proxy, style="Primary.TButton"
-        )
-        self.start_button.pack(side=tk.LEFT)
-        self.stop_button = ttk.Button(
-            header,
-            text="停止代理",
-            command=self.stop_proxy,
-            state=tk.DISABLED,
-            style="Ghost.TButton",
-        )
-        self.stop_button.pack(side=tk.LEFT, padx=(8, 8))
-        self.design_button = ttk.Button(
-            header, text="启动 MiniMax Design", command=self.start_design, style="Design.TButton"
-        )
-        self.design_button.pack(side=tk.LEFT, padx=(0, 8))
-        self.generated_button = ttk.Button(
-            header, text="打开生成目录", command=self.open_generated_files, style="Ghost.TButton"
-        )
-        self.generated_button.pack(side=tk.LEFT, padx=(0, 18))
         self.status_var = tk.StringVar(value="正在检查代理状态…")
+        self.detail_var = tk.StringVar(value="")
+        self.design_status_var = tk.StringVar(value="MiniMax Design：正在检查…")
 
-        management = ttk.Frame(self, padding=(10, 0, 10, 4))
-        management.pack(fill=tk.X)
+        operations = HudPanel(backdrop, padding=9)
+        operations.pack(fill=tk.X, padx=10, pady=(0, 4))
+        for column in range(4):
+            operations.body.columnconfigure(column, weight=1, uniform="operations")
+
+        def add_operation(column: int, text: str, command, style: str, accent: str):
+            shell = button_shell(
+                operations.body,
+                text=text,
+                command=command,
+                style=style,
+                accent=accent,
+            )
+            shell.grid(row=0, column=column, sticky="ew", padx=4)
+            return shell.button
+
+        self.start_button = add_operation(
+            0, "启动代理", self.start_proxy, "Primary.TButton", BRAND
+        )
+        self.stop_button = add_operation(
+            1, "停止代理", self.stop_proxy, "Ghost.TButton", BORDER
+        )
+        self.stop_button.configure(state=tk.DISABLED)
+        self.design_button = add_operation(
+            2, "启动 MiniMax Design", self.start_design, "Design.TButton", "#C348A0"
+        )
+        self.generated_button = add_operation(
+            3, "打开生成目录", self.open_generated_files, "Ghost.TButton", BORDER
+        )
+        management = HudPanel(backdrop, padding=8)
+        management.pack(fill=tk.X, padx=10, pady=(0, 4))
+        management.body.columnconfigure(0, weight=1)
+        management.body.columnconfigure(1, weight=1)
+        management_actions = tk.Frame(management.body, bg=SURFACE)
+        management_actions.grid(row=0, column=0, sticky="w")
         self.settings_button = ttk.Button(
-            management, text="设置", command=self.open_settings, style="Ghost.TButton"
+            management_actions, text="设置", command=self.open_settings, style="Ghost.TButton"
         )
         self.settings_button.pack(side=tk.LEFT)
         self.restore_button = ttk.Button(
-            management, text="恢复客户端", command=self.restore_design, style="Ghost.TButton"
+            management_actions, text="恢复客户端", command=self.restore_design, style="Ghost.TButton"
         )
         self.restore_button.pack(side=tk.LEFT, padx=8)
         self.diagnostic_button = ttk.Button(
-            management, text="导出诊断", command=self.export_diagnostics, style="Ghost.TButton"
+            management_actions, text="导出诊断", command=self.export_diagnostics, style="Ghost.TButton"
         )
         self.diagnostic_button.pack(side=tk.LEFT)
-        ttk.Label(
-            management,
+        paths = tk.Frame(management.body, bg=SURFACE)
+        paths.grid(row=0, column=1, sticky="e")
+        tk.Label(
+            paths,
             text=f"数据目录：{RUNTIME.paths.data_dir}",
-            style="Muted.TLabel",
-        ).pack(side=tk.RIGHT)
+            bg=SURFACE,
+            fg=MUTED,
+            font=FONT_SMALL,
+            anchor="e",
+            justify=tk.RIGHT,
+            wraplength=440,
+        ).pack(anchor="e")
+        routing_label = tk.Label(
+            paths,
+            text="仅本机监听 · 官方云端兜底 · 配置与工作流就绪",
+            bg=SURFACE,
+            fg=TEXT,
+            font=FONT_SMALL,
+            anchor="e",
+        )
+        routing_label.pack(anchor="e", pady=(2, 0))
 
-        self.detail_var = tk.StringVar(value="")
-        self.design_status_var = tk.StringVar(value="MiniMax Design：正在检查…")
-        status_panel = tk.Frame(
-            self, background=SURFACE, highlightbackground=BORDER, highlightthickness=1, bd=0
+        status_panel = HudPanel(
+            backdrop,
+            title="状态总览",
+            subtitle="LOCAL HEALTH MONITOR",
+            padding=14,
         )
         status_panel.pack(fill=tk.X, padx=10, pady=(0, 4))
-        tk.Frame(status_panel, width=3, background=BRAND).pack(side=tk.LEFT, fill=tk.Y)
-        status_body = ttk.Frame(status_panel, style="Panel.TFrame", padding=(10, 6))
-        status_body.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        ttk.Label(status_body, textvariable=self.status_var, style="Status.TLabel").pack(
-            anchor="w"
-        )
-        ttk.Label(status_body, textvariable=self.detail_var, style="StatusMuted.TLabel").pack(
-            anchor="w", pady=(2, 0)
-        )
-        ttk.Label(
-            status_body, textvariable=self.design_status_var, style="StatusBody.TLabel"
-        ).pack(anchor="w")
+        status_values: list[tk.Label] = []
+        for column, (heading, variable, color) in enumerate(
+            (
+                ("代理服务", self.status_var, TEXT),
+                ("运行环境 / 任务", self.detail_var, MUTED),
+                ("MiniMax Design", self.design_status_var, TEXT),
+            )
+        ):
+            status_panel.body.columnconfigure(column, weight=1, uniform="status")
+            cell = tk.Frame(status_panel.body, bg=SURFACE)
+            cell.grid(row=0, column=column, sticky="nsew", padx=(0 if column == 0 else 12, 0))
+            if column:
+                tk.Frame(cell, width=1, bg=BORDER).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 10))
+            content = tk.Frame(cell, bg=SURFACE)
+            content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            tk.Label(
+                content,
+                text=f"◆  {heading}",
+                bg=SURFACE,
+                fg=BRAND,
+                font=FONT_SMALL,
+                anchor="w",
+            ).pack(anchor="w")
+            value = tk.Label(
+                content,
+                textvariable=variable,
+                bg=SURFACE,
+                fg=color,
+                font=FONT_MONO_SMALL,
+                anchor="w",
+                justify=tk.LEFT,
+                wraplength=260,
+            )
+            value.pack(anchor="w", pady=(5, 0))
+            status_values.append(value)
 
-        panes = ttk.Panedwindow(self, orient=tk.HORIZONTAL)
+        def update_status_wrap(_event=None) -> None:
+            wrap = max(170, status_panel.body.winfo_width() // 3 - 42)
+            for value in status_values:
+                value.configure(wraplength=wrap)
+
+        status_panel.body.bind("<Configure>", update_status_wrap, add=True)
+
+        panes = ttk.Panedwindow(backdrop, orient=tk.HORIZONTAL)
         panes.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 4))
         runtime_frame, self.runtime_text = self._make_log_panel(panes, "运行日志", "控制台事件")
         proxy_frame, self.proxy_text = self._make_log_panel(
@@ -1483,10 +1700,15 @@ class ProxyClient(tk.Tk):
         panes.add(runtime_frame, weight=1)
         panes.add(proxy_frame, weight=2)
 
-        tasks_frame = ttk.LabelFrame(self, text="最近任务", padding=4)
-        tasks_frame.pack(fill=tk.X, padx=10, pady=(0, 8))
+        tasks_panel = HudPanel(
+            backdrop,
+            title="最近任务",
+            subtitle="RECENT TASKS",
+            padding=8,
+        )
+        tasks_panel.pack(fill=tk.X, padx=10, pady=(0, 4))
         self.tasks_tree = ttk.Treeview(
-            tasks_frame,
+            tasks_panel.body,
             columns=("time", "kind", "provider", "status", "error"),
             show="headings",
             height=5,
@@ -1507,35 +1729,35 @@ class ProxyClient(tk.Tk):
         self.tasks_tree.tag_configure("success", foreground=SUCCESS)
         self.tasks_tree.pack(fill=tk.X)
 
+        compact_layout: bool | None = None
+
+        def update_compact_layout(_event=None) -> None:
+            nonlocal compact_layout
+            compact = self.winfo_height() < 650
+            if compact == compact_layout:
+                return
+            compact_layout = compact
+            self.tasks_tree.configure(height=1 if compact else 5)
+            if compact:
+                routing_label.pack_forget()
+            else:
+                routing_label.pack(anchor="e", pady=(2, 0))
+
+        self.bind("<Configure>", update_compact_layout, add=True)
+
     @staticmethod
     def _make_log_panel(
         parent: ttk.Panedwindow, title: str, subtitle: str = ""
-    ) -> tuple[tk.Frame, tk.Text]:
-        frame = tk.Frame(
-            parent, background=SURFACE, highlightbackground=BORDER, highlightthickness=1, bd=0
+    ) -> tuple[HudPanel, tk.Text]:
+        panel = HudPanel(
+            parent,
+            title=title,
+            subtitle=subtitle,
+            padding=7,
+            auto_height=False,
         )
-        head = tk.Frame(frame, background=SURFACE)
-        head.pack(fill=tk.X, padx=12, pady=(6, 4))
-        tk.Label(
-            head,
-            text=title,
-            background=SURFACE,
-            foreground=BRAND,
-            font=FONT_SANS_BOLD,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        if subtitle:
-            tk.Label(
-                head,
-                text=subtitle,
-                background=SURFACE,
-                foreground=MUTED,
-                font=FONT_SMALL,
-                anchor="e",
-            ).pack(side=tk.RIGHT)
-        tk.Frame(frame, height=1, background=DIVIDER).pack(fill=tk.X, padx=12)
-        body = tk.Frame(frame, background=INSET)
-        body.pack(fill=tk.BOTH, expand=True, padx=6, pady=(6, 6))
+        body = tk.Frame(panel.body, background=INSET)
+        body.pack(fill=tk.BOTH, expand=True)
         widget = tk.Text(body, wrap=tk.WORD, font=FONT_MONO, height=4, state=tk.DISABLED)
         style_log_text(widget)
         scrollbar = ttk.Scrollbar(
@@ -1544,7 +1766,7 @@ class ProxyClient(tk.Tk):
         widget.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        return frame, widget
+        return panel, widget
 
     @staticmethod
     def _append(widget: tk.Text, message: str) -> None:

@@ -101,6 +101,7 @@ from comfy import (  # noqa: E402
     MAX_INPUT_REDIRECTS,
 )
 from tasks import TaskStore, request_fingerprint  # noqa: E402
+from ui_theme import chamfer_points, mix_color  # noqa: E402
 from workflows import WorkflowError, WorkflowManager  # noqa: E402
 
 
@@ -131,6 +132,34 @@ def make_comfy_file(output_dir: Path, filename: str, content: bytes, media_type:
     path = output_dir / f".{uuid.uuid4().hex}.part"
     path.write_bytes(content)
     return ComfyFile(filename, path, media_type)
+
+
+class ThemeGeometryTests(TestCase):
+    def test_mix_color_interpolates_and_clamps_fraction(self):
+        self.assertEqual(mix_color("#000000", "#ff0080", 0.5), "#800040")
+        self.assertEqual(mix_color("#123456", "#abcdef", -1), "#123456")
+        self.assertEqual(mix_color("#123456", "#ABCDEF", 2), "#abcdef")
+
+    def test_chamfer_points_normalizes_reversed_coordinates(self):
+        self.assertEqual(
+            chamfer_points(100, 80, 0, 0, 10),
+            (10, 0, 90, 0, 100, 10, 100, 70, 90, 80, 10, 80, 0, 70, 0, 10),
+        )
+
+    def test_chamfer_points_clamps_cut_to_half_the_shortest_side(self):
+        self.assertEqual(
+            chamfer_points(0, 0, 40, 20, 99),
+            (10, 0, 30, 0, 40, 10, 40, 10, 30, 20, 10, 20, 0, 10, 0, 10),
+        )
+
+    def test_chamfer_points_handles_degenerate_dimensions(self):
+        for points in (
+            chamfer_points(5, 0, 5, 20),
+            chamfer_points(0, 5, 20, 5),
+            chamfer_points(5, 5, 5, 5),
+        ):
+            self.assertEqual(len(points), 16)
+            self.assertTrue(all(isinstance(value, (int, float)) for value in points))
 
 
 class AsyncChunks(httpx.AsyncByteStream):
@@ -3067,7 +3096,7 @@ class DesktopRuntimePathTests(TestCase):
         for platform in ("win32", "darwin"):
             with self.subTest(platform=platform):
                 with tempfile.TemporaryDirectory(prefix="h3-packaged-runtime-") as temp:
-                    root = Path(temp)
+                    root = Path(temp).resolve()
                     resource = root / "read-only-resources"
                     home = root / "home"
                     local = root / "local"
@@ -3103,7 +3132,7 @@ class DesktopRuntimePathTests(TestCase):
 
     def test_packaged_data_directory_can_be_overridden(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-data-override-") as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             with patch.dict(
                 os.environ, {"H3_PROXY_DATA_DIR": str(root / "data")}, clear=True
             ):
@@ -3144,7 +3173,7 @@ class DesktopRuntimePathTests(TestCase):
 
     def test_user_config_deep_merges_without_moving_templates(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-config-overlay-") as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             resource = root / "resources"
             data = root / "data"
             resource.mkdir()
@@ -5122,7 +5151,7 @@ class DarwinCompatibilityTests(TestCase):
         self.assertTrue(self.event(worker).payload["ok"])
 
         with tempfile.TemporaryDirectory(prefix="h3-darwin-open-") as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             config_path = root / "config.yaml"
             config_path.write_text(
                 yaml.safe_dump({"storage": {"output_dir": "chosen-output"}}),

@@ -180,6 +180,17 @@
 - 真实 Windows Tk 控制台分别以 1280×760 和最小 900×560 运行并截图，品牌栏、七项操作、状态面板、左右双日志和五列任务表均完整显示，无重叠裁切；设置弹窗截图确认地址框、生成目录、自动接管、路径、连接检查及取消/保存完整。截图位于 `C:\Users\SZD\AppData\Local\Temp\trae\screenshots\`（`h3-console-cyber-ui2.png`、`h3-console-cyber-900x560.png`、`h3-console-cyber-settings.png`）。
 - 本轮未提交真实生成，也未重新构建桌面包；视觉渲染结果不替代功能、真实生成或打包验收。
 
+#### macOS 源码目录与视觉改造回归（2026-12-02）
+
+- 初次完整 unittest 回归 195 项中有 6 项失败：5 项将 macOS 临时目录的 `/var` / `/tmp` 形式与规范化后的 `/private/var` / `/private/tmp` 直接比较，1 项在本身没有 `ctypes.WinDLL` 的环境无条件删除该属性。仅在 `tests/test_proxy_state.py` 和 `tests/test_windows_gateway.py` 修正测试平台假设，未改生产源码；从仓库外工作目录、清除 `PYTHONPATH` 后重跑，**195 项全部通过**，耗时 5.111 秒。
+- `src/*.py` 与 `tests/*.py` 通过 `py_compile`，3 个 macOS `.command` 均通过 `zsh -n`，`scripts/start_design.command --help` 正常退出。本轮只核验 Design 入口帮助，未执行真实补丁、启动或恢复。
+- 使用隔离配置和数据目录，从仓库外实际执行 `scripts/start_proxy.command` 与 `scripts/start_console.command`：独立代理在 18787 监听，控制台经键盘操作成功启动内部代理并在 8787 监听；health 返回的 `project_root` 为仓库根、`data_dir` 为规范化后的隔离目录。ComfyUI 均指向 `127.0.0.1:9`，9 个工作流预检连接失败符合离线测试预期，未访问真实 ComfyUI。
+- 真实 Tk 截图确认品牌栏、七项操作、状态区、双日志、任务表及设置弹窗完整可见，无明显重叠或裁切。自动化坐标点击未触发 Tk 按钮，改用 Tab 聚焦和 Space 激活后成功启动代理、打开设置；记为自动化输入限制，不据此认定产品按钮缺陷。
+- 隔离 SQLite 的 `PRAGMA integrity_check` 为 `ok`、任务数为 0，测试控制台、子代理及监听端口均已清理。本轮未提交真实生成，未修改真实 MiniMax Design，也未重新构建或验证 macOS 桌面包、签名或公证。
+- 随后的高保真界面改造继续使用真实 macOS Tk：主窗口在 1440×900、1280×760 和最小 900×560 下均通过控件映射及合成事件断言，覆盖七个按钮的忙碌/离线/在线状态、Tab/Space、日志滚动与文本选择、日志分栏、任务行标签及设置打开/取消。最小窗口的两个日志正文高度均为 59px、最近任务为 1 行；1440×900 下两个日志正文高度均为 295px、最近任务为 5 行。主窗口 1440×900、900×560 及设置弹窗 1280×760、860×600 的截图确认功能控件、固定操作区和滚动区可见；设置小窗口的合成 MouseWheel、连接检查、取消及隔离保存通过。
+- 上述键盘、滚轮和选择验证均由产品控件上的 Tk `event_generate()` 或状态检查完成，不计为物理鼠标、触控板或滚动条拖拽验收；物理自动化输入未可靠送达，Return 键未验证。当前窗口尺寸与紧凑布局见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 最终代码实际执行 `.venv/bin/python -m unittest discover -s tests -v`，**199 项全部通过**，耗时 5.176 秒；`src/*.py` 与 `tests/*.py` 随后全部通过 `py_compile`。本轮仍未提交真实生成、修改真实 MiniMax Design 或重新构建桌面包。
+
 #### 生产部署与启动清理
 
 - 2026-11-29 至 2026-11-30 的生产部署均在活动任务为 0、三个 ComfyUI 队列为空时通过真实 Tk 控制台接管或重启，复核健康接口、`console_owned`、实例负载、限额/指标及模板预检；部署后的真实短任务归入 H3 主题。收尾复核 SQLite 完整性、WAL、活动和实例计数及 `.part` 清理；重启期间的健康探测超时不写成生成失败。

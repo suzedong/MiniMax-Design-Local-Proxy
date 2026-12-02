@@ -329,7 +329,7 @@ class WindowsGatewayTests(unittest.TestCase):
         script = (
             "import ctypes, sys; "
             "sys.platform = 'linux'; "
-            "del ctypes.WinDLL; "
+            "ctypes.__dict__.pop('WinDLL', None); "
             "import windows_gateway"
         )
         result = subprocess.run(

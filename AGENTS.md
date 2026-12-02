@@ -28,7 +28,7 @@
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、检查 Python/Tk、安装依赖并启动桌面控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | Tkinter 桌面管理器：内部代理/网关子进程、首次设置、单实例、客户端适配与恢复、状态日志、诊断导出和退出策略 |
-| `src/ui_theme.py` | 控制台赛博科技风主题：配色、字体、ttk 样式、品牌栏和日志配色；只负责视觉，不参与业务状态 |
+| `src/ui_theme.py` | 控制台赛博科技风主题：配色、平台字号、ttk 样式、Canvas 背景、HUD 面板、按钮外壳、品牌栏和日志配色；只负责视觉，不参与业务状态 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：设置网关环境变量并调用 Python 网关适配器启动 MiniMax Design；桌面发行包不调用此脚本 |
 | `src/design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录；打包后由主程序内部子进程调用 |
 | `src/windows_gateway.py` | Windows Python Design 网关适配器：版本/哈希核验、外部备份、原子补丁与恢复、进程识别和启动记录 |
