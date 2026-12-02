@@ -32,8 +32,6 @@ collect_templates(config.get("workflows", {}))
 datas = [(str(config_path), "."), (str(project_dir / "src" / "qml"), "src/qml")]
 for path in sorted(template_paths):
     datas.append((str(path), str(path.parent.relative_to(project_dir))))
-for name in ("h3_proxy.ico", "h3_proxy.png"):
-    datas.append((str(project_dir / "assets" / name), "assets"))
 datas += collect_data_files("imageio_ffmpeg")
 
 hiddenimports = [
@@ -82,6 +80,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         collection,
         name="MiniMax Design Local Proxy.app",
+        icon=str(project_dir / "assets" / "h3_proxy.icns"),
         bundle_identifier="com.minimax.design.localproxy",
         info_plist={
             "CFBundleDisplayName": "MiniMax Design Local Proxy",

@@ -195,6 +195,49 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         self.assertTrue(self.window.property("compact"))
 
+    def test_status_panel_keeps_two_text_lines_at_supported_sizes(self) -> None:
+        session = self.controller.session
+        session.status_text = "● 运行中 · 任务 6 · 活动 1"
+        session.detail_text = "ComfyUI 8000、8001、8002 · 负载 0/1/0"
+        session.detail_secondary_text = "预检 通过 3 · 检查中 0 · 失败 0 · 完成 2 / 失败 0 / 拒绝 0"
+        session.design_status_text = "● 运行中 · 外部启动（命令行）"
+        session.design_detail_text = "请完全退出 MiniMax Design 后再通过控制台启动"
+        self.controller.stateChanged.emit()
+
+        panel = self.window.findChild(QQuickItem, "proxyStatusPanel")
+        self.assertIsNotNone(panel)
+        cells = [
+            panel.findChild(QQuickItem, name)
+            for name in ("proxyStatusCell", "environmentStatusCell", "designStatusCell")
+        ]
+        self.assertTrue(all(cells))
+        for width, height in ((1440, 900), (1280, 760), (900, 560)):
+            with self.subTest(width=width):
+                self.window.setWidth(width)
+                self.window.setHeight(height)
+                self.app.processEvents()
+                self.assertEqual(panel.height(), 104)
+                for cell in cells:
+                    primary = cell.findChild(QQuickItem, "primaryText")
+                    secondary = cell.findChild(QQuickItem, "secondaryText")
+                    self.assertTrue(all((primary, secondary)))
+                    self.assertEqual((primary.height(), secondary.height()), (20, 18))
+                    self.assertEqual(primary.property("lineCount"), 1)
+                    self.assertEqual(secondary.property("lineCount"), 1)
+                    self.assertLessEqual(primary.width(), cell.width())
+                    self.assertLessEqual(secondary.width(), cell.width())
+
+        design_secondary = cells[2].findChild(QQuickItem, "secondaryText")
+        self.assertTrue(design_secondary.property("truncated"))
+        self.assertEqual(
+            design_secondary.property("text"),
+            "请完全退出 MiniMax Design 后再通过控制台启动",
+        )
+        session.busy_action = "start_design"
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+        self.assertEqual(design_secondary.property("text"), "BUSY / start_design")
+
     def test_settings_reopen_binds_the_new_draft(self) -> None:
         self.controller.openSettings()
         self.app.processEvents()
@@ -214,6 +257,28 @@ class QmlIntegrationTests(QtTestCase):
         self.assertIsNot(first_draft, second_draft)
         self.assertIs(settings_window.property("draft"), second_draft)
         self.assertTrue(settings_window.isVisible())
+
+    def test_settings_controls_use_compact_height(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        output = settings_window.findChild(QQuickItem, "outputDirectoryField")
+        browse = settings_window.findChild(QQuickItem, "browseOutputDirectory")
+        save = settings_window.findChild(QQuickItem, "saveSettingsButton")
+        self.assertTrue(all((output, browse, save)))
+        self.assertEqual((output.height(), browse.height(), save.height()), (32, 32, 32))
+
+    def test_settings_default_size_fits_without_scrolling(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        scroll = settings_window.findChild(QObject, "settingsScroll")
+        self.assertLessEqual(scroll.property("contentHeight"), scroll.height())
+        settings_window.setHeight(600)
+        self.app.processEvents()
+        self.assertGreater(scroll.property("contentHeight"), scroll.height())
 
     def test_settings_browse_uses_folder_dialog_and_updates_draft(self) -> None:
         self.controller.openSettings()

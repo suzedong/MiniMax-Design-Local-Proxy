@@ -94,11 +94,14 @@ ApplicationWindow {
         }
 
         ProxyStatusPanel {
+            objectName: "proxyStatusPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 112
+            Layout.preferredHeight: 104
             statusText: controller.statusText
             detailText: controller.detailText
+            detailSecondaryText: controller.detailSecondaryText
             designStatusText: controller.designStatusText
+            designDetailText: controller.designDetailText
             proxyUrl: controller.proxyUrl
             busyAction: controller.busyAction
         }
@@ -158,7 +161,6 @@ ApplicationWindow {
         }
 
         TaskTable {
-            id: taskTable
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             compact: root.compact

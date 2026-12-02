@@ -186,7 +186,7 @@ ApplicationWindow {
                             HudPanel {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 400
-                                Layout.preferredHeight: 214
+                                Layout.preferredHeight: 176
                                 titleText: "01 / COMFYUI 服务地址"
                                 subtitle: "ONE URL PER LINE"
                                 headerHeight: 36
@@ -199,7 +199,7 @@ ApplicationWindow {
 
                                     Rectangle {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 112
+                                        Layout.preferredHeight: 96
                                         color: Theme.inset
                                         border.color: urlsField.activeFocus ? Theme.brand : Theme.inputBorder
                                         border.width: 1
@@ -258,7 +258,7 @@ ApplicationWindow {
                             HudPanel {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 400
-                                Layout.preferredHeight: 214
+                                Layout.preferredHeight: 176
                                 titleText: "02 / 生成目录与启动"
                                 subtitle: "STORAGE & AUTOSTART"
                                 headerHeight: 36
@@ -279,7 +279,8 @@ ApplicationWindow {
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 40
+                                        Layout.preferredHeight: 32
+                                        Layout.maximumHeight: 32
                                         spacing: 8
 
                                         TextField {
@@ -435,7 +436,7 @@ ApplicationWindow {
                         HudPanel {
                             objectName: "connectionCheckPanel"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 128
+                            Layout.preferredHeight: 96
                             Layout.bottomMargin: 2
                             titleText: "连接检查"
                             subtitle: "PREFLIGHT / NO GENERATION"
@@ -452,7 +453,8 @@ ApplicationWindow {
                                     busy: root.draft && root.draft.checking
                                     enabled: !root.draft.checking
                                     Layout.preferredWidth: 188
-                                    Layout.preferredHeight: 40
+                                    Layout.preferredHeight: 32
+                                    Layout.maximumHeight: 32
                                     Layout.alignment: Qt.AlignVCenter
                                     onClicked: root.draft.check()
                                 }
@@ -519,7 +521,8 @@ ApplicationWindow {
                         HudButton {
                             text: "取消"
                             Layout.preferredWidth: 104
-                            Layout.preferredHeight: 44
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
                             Layout.alignment: Qt.AlignVCenter
                             onClicked: root.draft.cancel()
                         }
@@ -529,7 +532,8 @@ ApplicationWindow {
                             text: "保存设置"
                             variant: "primary"
                             Layout.preferredWidth: 112
-                            Layout.preferredHeight: 44
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
                             Layout.alignment: Qt.AlignVCenter
                             onClicked: root.draft.save()
                         }

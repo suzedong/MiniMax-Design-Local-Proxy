@@ -25,14 +25,14 @@
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
-| `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版）及早期 Wan/SD 示例；早期示例不再被生产配置引用 |
+| `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版） |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
 | `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程与平台操作；不导入 Qt |
 | `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、窗口与原生目录对话框桥接 |
 | `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
-| `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：设置网关环境变量并调用 Python 网关适配器启动 MiniMax Design；桌面发行包不调用此脚本 |
+| `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：选择开发环境 Python，向 Windows Python 网关适配器转发启动或恢复参数；桌面发行包不调用此脚本 |
 | `src/design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录；打包后由主程序内部子进程调用 |
 | `src/windows_gateway.py` | Windows Python Design 网关适配器：版本/哈希核验、外部备份、原子补丁与恢复、进程识别和启动记录 |
 | `src/desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |

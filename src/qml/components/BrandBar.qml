@@ -13,7 +13,6 @@ HudPanel {
     implicitHeight: 64
 
     Canvas {
-        id: brandMark
         x: 20
         y: 14
         width: 48

@@ -2,10 +2,7 @@ import QtQuick
 import ".."
 
 Item {
-    id: root
-
     Canvas {
-        id: canvas
         anchors.fill: parent
         antialiasing: true
 

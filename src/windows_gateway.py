@@ -14,7 +14,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from design_gateway import (
-    CONSOLE_LAUNCH_TIMEOUT,
     ORIGINAL,
     ORIGINAL_SHA256,
     PATCHED,

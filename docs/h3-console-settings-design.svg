@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" role="img" aria-labelledby="settings-title settings-desc">
   <title id="settings-title">MiniMax Design H3 本地代理控制台赛博科技风设置弹窗静态设计稿</title>
-  <desc id="settings-desc">赛博科技风设置弹窗静态设计稿，以蓝黑网格、青蓝霓虹、品红点缀和 HUD 切角呈现 ComfyUI 地址、生成文件目录、自动启动或安全接管、路径信息、连接检查、取消和保存。所有路径均为演示，未应用到程序。</desc>
+  <desc id="settings-desc">赛博科技风设置弹窗静态设计稿，以蓝黑网格、青蓝霓虹、品红点缀和 HUD 切角呈现 ComfyUI 地址、生成文件目录、自动启动或安全接管、路径信息、连接检查、取消和保存。所有路径均为演示；当前 QML 设置窗口已按此原型实施。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -163,5 +163,5 @@
   <text class="button-primary-label" x="892" y="701">保存</text>
 
   <text class="caption" x="32" y="786">设置弹窗 · 静态设计稿</text>
-  <text class="caption" x="1088" y="786" text-anchor="end">演示路径 · 尚未应用到程序</text>
+  <text class="caption" x="1088" y="786" text-anchor="end">界面设计原型 · 当前 QML 已实施</text>
 </svg>

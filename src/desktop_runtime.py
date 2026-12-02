@@ -298,7 +298,6 @@ KEY_PROXY_LOGS = (
     "Application shutdown complete",
 )
 PROBLEM_PROXY_LOGS = (" ERROR ", "ERROR:", "CRITICAL", "WARNING", "Traceback", "Exception", "失败")
-_LOG_RECORD = re.compile(r"^(?:INFO|ERROR|WARNING|DEBUG):|^Traceback \(most recent call last\):")
 
 
 def _starts_log_record(line: str) -> bool:
@@ -1151,9 +1150,6 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
     )
 
 
-def _design_process_ids() -> set[int]:
-    return set(_design_processes())
-
 _STARTED_AT_PATTERN = re.compile(
     r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
     r"(?:\.(?P<fraction>\d{1,7}))?(?P<zone>Z|z|[+-]\d{2}:\d{2})$"
@@ -1239,7 +1235,9 @@ class ConsoleSession:
         self.events: queue.Queue = queue.Queue()
         self.status_text = "正在连接本地代理…"
         self.detail_text = ""
-        self.design_status_text = "正在检测 MiniMax Design…"
+        self.detail_secondary_text = "上传、执行与结果下载保持同一实例"
+        self.design_status_text = "正在检测…"
+        self.design_detail_text = "本地健康监测"
         self.last_status: str | None = None
         self.last_tasks: int | None = None
         self.last_preflight_errors: tuple[str, ...] = ()
@@ -1265,12 +1263,14 @@ class ConsoleSession:
         self.status_text = text
         self._emit_state()
 
-    def _set_detail(self, text: str) -> None:
+    def _set_detail(self, text: str, secondary: str = "") -> None:
         self.detail_text = text
+        self.detail_secondary_text = secondary
         self._emit_state()
 
-    def _set_design_status(self, text: str) -> None:
+    def _set_design_status(self, text: str, detail: str = "") -> None:
         self.design_status_text = text
+        self.design_detail_text = detail
         self._emit_state()
 
     def _message(self, title: str, message: str, severity: str = "info") -> None:
@@ -1342,8 +1342,8 @@ class ConsoleSession:
         if sequence is None:
             return
         self.generation += 1
-        self._set_status(f"正在检查或启动代理…  ·  {PROXY_URL}")
-        self._set_detail("")
+        self._set_status("正在检查或启动代理…")
+        self._set_detail("等待代理状态更新", "上传、执行与结果下载保持同一实例")
         self.commands.put(
             (
                 "start_proxy",
@@ -1363,8 +1363,8 @@ class ConsoleSession:
             return
         if self.owned_process is not None:
             self.stopping_generations.add(self.generation)
-        self._set_status(f"正在停止代理…  ·  {PROXY_URL}")
-        self._set_detail("")
+        self._set_status("正在停止代理…")
+        self._set_detail("等待代理状态更新", "上传、执行与结果下载保持同一实例")
         self.commands.put(
             (
                 "stop_proxy",
@@ -1576,8 +1576,8 @@ class ConsoleSession:
 
     def _show_offline(self, error: str, previous: HealthState) -> None:
         status = "代理未运行或无法连接"
-        self._set_status(f"○ {status}  ·  {PROXY_URL}")
-        self._set_detail("")
+        self._set_status(f"○ {status}")
+        self._set_detail("等待代理恢复", "恢复后重新检查 ComfyUI 实例与预检")
         if previous.online is not False or previous.failures < 2:
             self.log_event(f"代理连续两次健康检查失败，显示离线：{error}")
         self.last_status = status
@@ -1612,19 +1612,16 @@ class ConsoleSession:
         else:
             load_text = "—"
         metric_values = self._metric_counts(health.get("metrics"))
-        self._set_status(
-            f"● 运行中  ·  {PROXY_URL}  ·  任务 {tasks}  ·  活动任务 {active_text}"
-        )
-        detail = (
-            f"ComfyUI {instances}  ·  实例负载 {load_text}  ·  预检 {preflight_text}"
-        )
+        self._set_status(f"● 运行中 · 任务 {tasks} · 活动 {active_text}")
+        detail = f"ComfyUI {instances} · 负载 {load_text}"
+        secondary = f"预检 {preflight_text}"
         if metric_values is not None:
-            detail += (
-                f"  ·  完成 {metric_values['completed']}"
+            secondary += (
+                f" · 完成 {metric_values['completed']}"
                 f" / 失败 {metric_values['failed']}"
                 f" / 拒绝 {metric_values['rejected']}"
             )
-        self._set_detail(detail)
+        self._set_detail(detail, secondary)
         if self.last_status != "运行中":
             self.log_event(f"代理连接正常；ComfyUI 实例：{instances}")
         elif previous.failures:
@@ -1658,28 +1655,30 @@ class ConsoleSession:
 
     def _refresh_design_status(self, record: dict) -> None:
         if not self.design_processes:
+            primary = "○ 未运行"
+            detail = "本地健康监测"
             status = "MiniMax Design：○ 未运行"
         else:
             configured = _design_record_matches(record, self.design_processes)
             launch_source = record.get("launch_source") if configured else None
             if launch_source == "console":
+                primary = "● 运行中 · 控制台接管"
                 if self.health_state.online is False:
+                    detail = "代理离线"
                     status = "MiniMax Design：● 运行中 · 已由控制台接管，但代理离线"
                 elif self.health_state.online is None:
+                    detail = "代理状态检查中"
                     status = "MiniMax Design：● 运行中 · 已由控制台接管，代理状态检查中"
                 else:
+                    detail = "代理连接正常"
                     status = "MiniMax Design：● 运行中 · 已由控制台接管"
             else:
-                source = (
-                    "检测到外部启动（命令行）"
-                    if launch_source == "command_line"
-                    else "启动来源未确认"
-                )
-                status = (
-                    f"MiniMax Design：● 运行中 · {source}；"
-                    "请完全退出 MiniMax Design 后再通过控制台启动"
-                )
-        self._set_design_status(status)
+                command_line = launch_source == "command_line"
+                primary = "● 运行中 · " + ("外部启动（命令行）" if command_line else "来源未确认")
+                detail = "请完全退出 MiniMax Design 后再通过控制台启动"
+                source = "检测到外部启动（命令行）" if command_line else "启动来源未确认"
+                status = f"MiniMax Design：● 运行中 · {source}；{detail}"
+        self._set_design_status(primary, detail)
         if status != self.last_design_status:
             self.log_event(status)
             self.last_design_status = status
@@ -1762,7 +1761,3 @@ class ConsoleSession:
             except (TypeError, ValueError):
                 result[key] = 0
         return result
-
-    @staticmethod
-    def _task_row(task: dict) -> tuple[str, str, str, str, str, str]:
-        return task_row(task)

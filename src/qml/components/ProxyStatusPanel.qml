@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import ".."
 
@@ -8,25 +9,29 @@ HudPanel {
 
     property string statusText: ""
     property string detailText: ""
+    property string detailSecondaryText: ""
     property string designStatusText: ""
+    property string designDetailText: ""
     property string proxyUrl: ""
     property string busyAction: ""
 
     padding: 14
-    implicitHeight: 112
+    implicitHeight: 104
 
     component StatusCell: ColumnLayout {
         id: statusCell
 
         property string heading: ""
-        property string value: ""
-        property string footnote: ""
-        property color valueColor: Theme.text
+        property string primaryText: ""
+        property string secondaryText: ""
+        property color primaryColor: Theme.text
+        property bool monoSecondary: true
 
-        spacing: 5
+        spacing: 6
 
         Text {
             Layout.fillWidth: true
+            Layout.preferredHeight: 16
             text: "◆  " + statusCell.heading
             color: Theme.brand
             font.family: Theme.sansFamily
@@ -35,24 +40,53 @@ HudPanel {
             elide: Text.ElideRight
         }
         Text {
+            id: primaryLine
+            objectName: "primaryText"
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            text: statusCell.value.length > 0 ? statusCell.value : "—"
-            color: statusCell.valueColor
+            Layout.preferredHeight: 20
+            text: statusCell.primaryText.length > 0 ? statusCell.primaryText : "—"
+            color: statusCell.primaryColor
             font.family: Theme.monoFamily
-            font.pixelSize: Theme.fontCaption
-            wrapMode: Text.WrapAnywhere
-            maximumLineCount: 2
+            font.pixelSize: Theme.fontBody
+            font.weight: Font.Medium
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
             elide: Text.ElideRight
-            verticalAlignment: Text.AlignTop
+            verticalAlignment: Text.AlignVCenter
+
+            MouseArea {
+                id: primaryHover
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                hoverEnabled: true
+            }
+            ToolTip.visible: primaryHover.containsMouse && primaryLine.truncated
+            ToolTip.text: primaryLine.text
+            ToolTip.delay: 350
         }
         Text {
+            id: secondaryLine
+            objectName: "secondaryText"
             Layout.fillWidth: true
-            text: statusCell.footnote
+            Layout.preferredHeight: 18
+            text: statusCell.secondaryText.length > 0 ? statusCell.secondaryText : "—"
             color: Theme.muted
-            font.family: Theme.sansFamily
-            font.pixelSize: Theme.fontMicro
+            font.family: statusCell.monoSecondary ? Theme.monoFamily : Theme.sansFamily
+            font.pixelSize: Theme.fontCaption
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
             elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+
+            MouseArea {
+                id: secondaryHover
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                hoverEnabled: true
+            }
+            ToolTip.visible: secondaryHover.containsMouse && secondaryLine.truncated
+            ToolTip.text: secondaryLine.text
+            ToolTip.delay: 350
         }
     }
 
@@ -61,10 +95,11 @@ HudPanel {
         spacing: 12
 
         StatusCell {
+            objectName: "proxyStatusCell"
             heading: "代理服务"
-            value: root.statusText
-            footnote: root.proxyUrl
-            valueColor: Theme.text
+            primaryText: root.statusText
+            secondaryText: root.proxyUrl
+            primaryColor: Theme.text
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
@@ -76,10 +111,11 @@ HudPanel {
             color: Theme.border
         }
         StatusCell {
+            objectName: "environmentStatusCell"
             heading: "运行环境 / 负载 / 预检"
-            value: root.detailText
-            footnote: "上传、执行与结果下载保持同一实例"
-            valueColor: Theme.muted
+            primaryText: root.detailText
+            secondaryText: root.detailSecondaryText
+            primaryColor: Theme.body
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
@@ -91,10 +127,12 @@ HudPanel {
             color: Theme.border
         }
         StatusCell {
+            objectName: "designStatusCell"
             heading: "MiniMax Design"
-            value: root.designStatusText
-            footnote: root.busyAction.length > 0 ? "BUSY / " + root.busyAction : "LOCAL HEALTH MONITOR"
-            valueColor: Theme.text
+            primaryText: root.designStatusText
+            secondaryText: root.busyAction.length > 0 ? "BUSY / " + root.busyAction : root.designDetailText
+            primaryColor: Theme.text
+            monoSecondary: false
             Layout.fillWidth: true
             Layout.fillHeight: true
         }

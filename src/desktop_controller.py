@@ -4,7 +4,6 @@ import json
 import queue
 import threading
 import urllib.request
-from pathlib import Path
 
 import PySide6
 from PySide6.QtCore import (
@@ -36,7 +35,6 @@ from desktop_runtime import (
 )
 from desktop_services import save_desktop_settings, validate_comfyui_urls
 
-MUTED = "#91A4BF"
 DANGER = "#FF6B81"
 SUCCESS = "#45D6B5"
 CODE = "#C8D6E8"
@@ -524,12 +522,6 @@ class DesktopController(QObject):
     def _get_can_start_design(self) -> bool:
         return self._can_manage() and not self.session.design_processes
 
-    def _get_generated_dir(self) -> str:
-        path = Path(self.session.settings.output_dir).expanduser()
-        if not path.is_absolute():
-            path = RUNTIME.storage_base_dir / path
-        return str(path)
-
     runtimeLogModel = Property(
         QObject, lambda self: self._runtime_log_model, constant=True
     )
@@ -538,15 +530,18 @@ class DesktopController(QObject):
     settingsDraft = Property(QObject, lambda self: self._settings_draft, constant=True)
     statusText = Property(str, lambda self: self.session.status_text, notify=stateChanged)
     detailText = Property(str, lambda self: self.session.detail_text, notify=stateChanged)
+    detailSecondaryText = Property(
+        str, lambda self: self.session.detail_secondary_text, notify=stateChanged
+    )
     designStatusText = Property(
         str, lambda self: self.session.design_status_text, notify=stateChanged
+    )
+    designDetailText = Property(
+        str, lambda self: self.session.design_detail_text, notify=stateChanged
     )
     busyAction = Property(str, lambda self: self.session.busy_action or "", notify=stateChanged)
     proxyUrl = Property(str, lambda self: PROXY_URL, constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
-    resourceDir = Property(str, lambda self: str(RUNTIME.paths.resource_dir), constant=True)
-    userConfigPath = Property(str, lambda self: str(USER_CONFIG_PATH), constant=True)
-    generatedDir = Property(str, _get_generated_dir, notify=stateChanged)
     versionText = Property(
         str, lambda self: f"PySide6 {PySide6.__version__} · Qt {qVersion()}", constant=True
     )

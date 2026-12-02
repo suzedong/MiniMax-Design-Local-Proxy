@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="mockup-title mockup-desc">
   <title id="mockup-title">MiniMax Design H3 本地代理控制台赛博科技风静态设计稿</title>
-  <desc id="mockup-desc">1280×760 赛博科技风桌面控制台静态设计稿。蓝黑网格背景、青蓝霓虹、品红点缀和 HUD 切角细节承载真实控制台功能；顶部为操作与管理，中部为动态健康状态和左右双日志，底部为五列最近任务表。所有状态、路径和任务数据均为演示，未应用到程序。</desc>
+  <desc id="mockup-desc">1280×760 赛博科技风桌面控制台静态设计稿。蓝黑网格背景、青蓝霓虹、品红点缀和 HUD 切角细节承载真实控制台功能；顶部为操作与管理，中部为动态健康状态和左右双日志，底部为五列最近任务表。所有状态、路径和任务数据均为演示；当前 QML 主窗口已按此原型实施。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -243,5 +243,5 @@
   <text class="caption" x="566" y="723">ComfyUI 实例预检失败，请检查模型与节点</text>
 
   <text class="caption" x="32" y="752">退出时可选择停止或保留后台代理；活动任务会阻止停止</text>
-  <text class="caption" x="1248" y="752" text-anchor="end">仅界面设计 · 尚未应用到程序</text>
+  <text class="caption" x="1248" y="752" text-anchor="end">界面设计原型 · 当前 QML 已实施</text>
 </svg>

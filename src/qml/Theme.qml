@@ -58,11 +58,6 @@ QtObject {
     readonly property int fontBrand: 18
     readonly property int fontTitle: 20
 
-    readonly property int spacingTiny: 4
-    readonly property int spacingSmall: 8
-    readonly property int spacingMedium: 12
-    readonly property int spacingLarge: 16
-    readonly property int spacingXLarge: 24
     readonly property int pageMargin: 32
     readonly property int panelCut: 12
     readonly property int buttonCut: 8

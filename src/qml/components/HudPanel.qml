@@ -12,7 +12,6 @@ Item {
     property int headerHeight: 40
     property int cut: Theme.panelCut
     property bool decorated: true
-    property alias bodyItem: body
     default property alias contentData: body.data
 
     implicitWidth: 240
@@ -94,7 +93,6 @@ Item {
     }
 
     Item {
-        id: header
         visible: root.titleText.length > 0
         x: root.padding
         y: 0

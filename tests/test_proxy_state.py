@@ -2354,7 +2354,6 @@ class ConsoleStateTests(TestCase):
 
     def test_design_status_distinguishes_console_and_external_sources(self) -> None:
         console = self.console()
-        console.design_processes = {42: "process-token"}
         console.last_design_status = None
         record = {
             "pid": 42,
@@ -2365,9 +2364,23 @@ class ConsoleStateTests(TestCase):
             "launch_source": "console",
         }
         refresh = desktop_runtime.ConsoleSession._refresh_design_status
-        refresh(console, record)
-        self.assertIn("已由控制台接管", console.design_status_text)
+        refresh(console, {})
+        self.assertEqual("○ 未运行", console.design_status_text)
+        self.assertEqual("本地健康监测", console.design_detail_text)
 
+        console.design_processes = {42: "process-token"}
+        for online, expected_detail in (
+            (True, "代理连接正常"),
+            (False, "代理离线"),
+            (None, "代理状态检查中"),
+        ):
+            with self.subTest(online=online):
+                console.health_state = desktop_runtime.HealthState(online=online)
+                refresh(console, record)
+                self.assertIn("控制台接管", console.design_status_text)
+                self.assertEqual(expected_detail, console.design_detail_text)
+
+        console.health_state = desktop_runtime.HealthState(online=True)
         for source in ("command_line", None):
             with self.subTest(source=source):
                 external = dict(record)
@@ -2378,17 +2391,22 @@ class ConsoleStateTests(TestCase):
                 refresh(console, external)
                 status = console.design_status_text
                 if source == "command_line":
-                    self.assertIn("检测到外部启动（命令行）", status)
+                    self.assertIn("外部启动（命令行）", status)
                 else:
-                    self.assertIn("启动来源未确认", status)
-                self.assertIn("请完全退出 MiniMax Design 后再通过控制台启动", status)
+                    self.assertIn("来源未确认", status)
+                self.assertIn(
+                    "请完全退出 MiniMax Design 后再通过控制台启动",
+                    console.design_detail_text,
+                )
                 self.assertNotIn("请通过控制台重新启动", status)
 
         for unmatched in ({}, dict(record, pid=43)):
             refresh(console, unmatched)
-            status = console.design_status_text
-            self.assertIn("启动来源未确认", status)
-            self.assertIn("请完全退出 MiniMax Design 后再通过控制台启动", status)
+            self.assertIn("来源未确认", console.design_status_text)
+            self.assertIn(
+                "请完全退出 MiniMax Design 后再通过控制台启动",
+                console.design_detail_text,
+            )
 
     def test_out_of_order_refresh_and_old_exit_do_not_replace_new_process(self) -> None:
         console = self.console()
@@ -2641,10 +2659,12 @@ class ConsoleStateTests(TestCase):
             console, health, desktop_runtime.HealthState(online=True)
         )
         self.assertIn("任务 6", console.status_text)
-        self.assertIn("实例负载 1/0", console.detail_text)
-        self.assertIn("完成 2", console.detail_text)
-        self.assertIn("失败 0", console.detail_text)
-        self.assertIn("拒绝 0", console.detail_text)
+        self.assertNotIn(desktop_runtime.PROXY_URL, console.status_text)
+        self.assertIn("负载 1/0", console.detail_text)
+        self.assertIn("预检 通过 0 · 检查中 0 · 失败 0", console.detail_secondary_text)
+        self.assertIn("完成 2", console.detail_secondary_text)
+        self.assertIn("失败 0", console.detail_secondary_text)
+        self.assertIn("拒绝 0", console.detail_secondary_text)
         self.assertTrue(any("指标：接收 2" in line for line in logs))
         self.assertEqual(console.last_metrics, (2, 0, 0, 0, 2, 0, 1))
 
