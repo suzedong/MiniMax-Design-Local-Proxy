@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
-project_dir = Path(SPECPATH).resolve()
+project_dir = Path(SPECPATH).resolve().parent
 config_path = project_dir / "config.yaml"
 config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
 template_paths = set()
@@ -38,8 +38,8 @@ datas += collect_data_files("imageio_ffmpeg")
 
 hiddenimports = collect_submodules("uvicorn")
 analysis = Analysis(
-    [str(project_dir / "proxy_client.py")],
-    pathex=[str(project_dir)],
+    [str(project_dir / "src" / "proxy_client.py")],
+    pathex=[str(project_dir / "src")],
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,

@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+from runtime_paths import runtime_configuration
+
+RUNTIME = runtime_configuration()
+ROOT = RUNTIME.paths.resource_dir
 PROXY_URL = "http://127.0.0.1:8787"
 SUPPORTED_VERSION = "4.0.18"
 SUPPORTED_BUILD = "4.0.18.174"
@@ -248,7 +251,7 @@ def check_proxy_health(timeout: float = 3.0) -> dict:
             health = json.load(response)
     except Exception as exc:
         raise GatewayError(
-            f"本地代理未响应：{PROXY_URL}/__proxy/health。请先通过控制台启动代理；无界面运行时可使用 start_proxy.command。"
+            f"本地代理未响应：{PROXY_URL}/__proxy/health。请先通过控制台启动代理；无界面运行时可使用 ./scripts/start_proxy.command。"
         ) from exc
     if not isinstance(health, dict) or health.get("status") != "ok":
         raise GatewayError("本地代理健康检查异常。")
@@ -392,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if sys.platform != "darwin":
-        parser.error("此适配器仅支持 macOS；Windows 请使用 start_design.ps1。")
+        parser.error("此适配器仅支持 macOS；Windows 请使用 .\\scripts\\start_design.ps1。")
     try:
         installation = find_installation()
         if args.restore:

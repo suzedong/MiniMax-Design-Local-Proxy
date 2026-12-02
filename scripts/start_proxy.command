@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -e
-ROOT="${0:A:h}"
+ROOT="${0:A:h:h}"
 cd "$ROOT"
 
 PYTHON="$ROOT/.venv/bin/python"
@@ -34,4 +34,4 @@ fi
 
 "$PYTHON" -m pip install -r "$ROOT/requirements.txt"
 echo "启动 H3 -> ComfyUI 代理：http://127.0.0.1:8787"
-exec "$PYTHON" "$ROOT/proxy.py"
+exec "$PYTHON" "$ROOT/src/proxy.py"

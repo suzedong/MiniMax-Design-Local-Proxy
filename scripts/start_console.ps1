@@ -1,7 +1,8 @@
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+Set-Location $Root
 
-$Python = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+$Python = Join-Path $Root ".venv\Scripts\python.exe"
 if (Test-Path $Python) {
     & $Python -c "import sys; raise SystemExit(sys.version_info < (3, 10))"
     if ($LASTEXITCODE -ne 0) {
@@ -27,9 +28,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "安装项目依赖失败，请检查网络和 Python 环境。"
 }
 
-$Pythonw = Join-Path $PSScriptRoot ".venv\Scripts\pythonw.exe"
-$Client = Join-Path $PSScriptRoot "proxy_client.py"
+$Pythonw = Join-Path $Root ".venv\Scripts\pythonw.exe"
+$Client = Join-Path $Root "src\proxy_client.py"
 if (-not (Test-Path $Pythonw)) {
     throw "项目虚拟环境缺少 pythonw.exe，无法启动桌面控制台。"
 }
-Start-Process -FilePath $Pythonw -ArgumentList ('"{0}"' -f $Client) -WorkingDirectory $PSScriptRoot
+Start-Process -FilePath $Pythonw -ArgumentList ('"{0}"' -f $Client) -WorkingDirectory $Root

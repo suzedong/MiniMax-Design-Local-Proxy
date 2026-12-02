@@ -49,7 +49,8 @@ server:
 
 storage:
   output_dir: "generated_files"
-  state_db: "proxy_state.sqlite3"
+  # 任务数据库位置：源码模式默认为 data/proxy_state.sqlite3，打包模式为平台用户数据目录下的 proxy_state.sqlite3。
+  # 可用 state_db 覆盖；相对路径以配置文件所在目录（打包模式为用户数据目录）为基准。
   # 启动时清理超过该天数的成功/失败任务及输出文件；0 表示不清理。
   retention_days: 0
   # 启用保留清理后，按此间隔在后台重复执行；0 表示只在启动时清理一次。

@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-$Root = $PSScriptRoot
-$Adapter = Join-Path $Root "windows_gateway.py"
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$Adapter = Join-Path $Root "src\windows_gateway.py"
 $Arguments = @($Adapter)
 if ($Restore) {
     $Arguments += "--restore"
@@ -24,7 +24,7 @@ if (Test-Path $Python) {
 
 $PyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
 if ($null -eq $PyLauncher) {
-    throw "未找到 .venv 或 py.exe。请先运行 .\start_console.ps1 完成开发环境安装。"
+    throw "未找到 .venv 或 py.exe。请先运行 .\scripts\start_console.ps1 完成开发环境安装。"
 }
 & $PyLauncher.Source -3 @Arguments
 exit $LASTEXITCODE

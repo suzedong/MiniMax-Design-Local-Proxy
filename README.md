@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 Tkinter 桌面管理器。
-> **核对日期**：2026-12-01。
+> **核对日期**：2026-12-02。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及四类能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -162,7 +162,7 @@ R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_imag
 
 ### 5.1 桌面应用与源码入口
 
-源码开发、诊断和回退入口仍是 Windows `.\start_console.ps1`、macOS `./start_console.command`。启动器准备环境并打开 `proxy_client.py`，不会修改客户端；源码模式默认不自动启动代理。启动器创建或复用项目 `.venv`，检查 Python 3.10+、Tk 和依赖；Windows 最终通过 `pythonw.exe` 打开控制台，macOS 按启动器规则选择解释器。`start_proxy.*` 只启动无界面 FastAPI，不修改客户端。
+源码开发、诊断和回退入口仍是 Windows `.\scripts\start_console.ps1`、macOS `./scripts/start_console.command`。启动器准备环境并打开 `src/proxy_client.py`，不会修改客户端；源码模式默认不自动启动代理。启动器创建或复用项目 `.venv`，检查 Python 3.10+、Tk 和依赖；Windows 最终通过 `pythonw.exe` 打开控制台，macOS 按启动器规则选择解释器。`scripts/start_proxy.*` 只启动无界面 FastAPI，不修改客户端。
 
 Windows 已提供 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。该目录是当前构建产物，不是已完成的安装包或全平台正式发行；实机验收状态见 [VERIFICATION.md](VERIFICATION.md)。
 
@@ -182,44 +182,44 @@ Windows 已提供 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalP
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install "pyinstaller>=6.22,<7"
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean MiniMaxDesignLocalProxy.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec
 ```
 
 macOS 使用 `.venv/bin/python` 执行等价的两个 `python -m` 命令。spec 只收集 `config.yaml`、生产配置实际引用的模板、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。macOS 构建、签名、公证及 Windows 安装包尚未随当前候选目录一并提供。
 
-无界面运行或命令行诊断时，仍可绕过控制台使用原脚本：
+无界面运行或命令行诊断时，仍可绕过控制台使用 `scripts/` 中的开发脚本：
 
 ```powershell
 # Windows：分别在不同终端运行
-.\start_proxy.ps1
-.\start_design.ps1
+.\scripts\start_proxy.ps1
+.\scripts\start_design.ps1
 
 # 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
-.\start_design.ps1 -Restore
+.\scripts\start_design.ps1 -Restore
 ```
 
 ```zsh
 # macOS：分别在不同终端运行
-./start_proxy.command
-./start_design.command
+./scripts/start_proxy.command
+./scripts/start_design.command
 
 # 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
-./start_design.command --restore
+./scripts/start_design.command --restore
 ```
 
-`start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.18（4.0.18.174，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.18-4.0.18.174/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。
+`scripts/start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.18（4.0.18.174，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.18-4.0.18.174/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。
 
 macOS `launch()` 从入口建立 30 秒共享启动预算，健康检查、进程检查、`open` 和主进程轮询均使用剩余时间；失败后另有 5 秒清理宽限用于最终进程状态复核。控制台对启动脚本使用由两者得出的 35 秒外层超时，超时或非零退出会保留并合并 stdout/stderr（含 bytes 输出的容错解码），不会只显示“无输出”而丢失已产生日志。启动失败且确认未出现客户端主进程时会自动恢复原始网关；无法确认进程状态时会明确报告且不会擅自恢复。
 
 补丁会改变 App 内已签名文件，原始代码签名校验预期失效；适配器不会重签，也不会使用 `sudo`、关闭或绕过 Gatekeeper。系统权限不足时会停止并保留原始文件，不应通过禁用系统安全机制继续操作。
 
-macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限属于宿主，不会从另一终端自动继承；授权并重启宿主后，需从已获授权的终端运行 `./start_console.command` 重新启动控制台，再重试补丁或恢复。无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
+macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限属于宿主，不会从另一终端自动继承；授权并重启宿主后，需从已获授权的终端运行 `./scripts/start_console.command` 重新启动控制台，再重试补丁或恢复。无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
 
 控制台状态分两行：第一行显示运行状态、代理地址、持久化任务数与活动任务数；第二行显示各实例、实例负载、预检通过/检查中/失败摘要和进程内指标（完成、失败、拒绝）。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Tk 主线程只通过 `after()` 消费队列并更新控件；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
 
 由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`。源码模式的三个文件位于项目内 `logs/`，打包模式位于第 5.1 节平台用户数据目录下的 `logs/`；目录不存在时自动创建，运行日志已加入 `.gitignore`。控制台启动代理时设置 `PYTHONIOENCODING=utf-8`，并按 UTF-8 完整行增量读取 stdout/stderr，避免 Windows 默认 GBK 输出或读取边界切断中文字符而产生乱码；修复前已经显示的乱码不会自动恢复。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；原始 stdout/stderr 文件不在代理运行期间按大小轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭窗口会按第 5.1 节策略询问保留或停止代理；活动任务会阻止停止，不会静默中断。Windows 与 macOS 接管和停止前都会复核项目 ID、安装实例 ID、监听 PID 与进程启动令牌，身份不符或进程已替换时拒绝操作，不会对整个未知进程树强杀。
 
-Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错；随后设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。Windows 运行时由 `windows_gateway.py` 处理，`start_design.ps1` 仅保留为开发诊断/恢复入口；macOS 使用 `design_gateway.py`。两端都要求 MiniMax Design 已退出，核验目标版本、原始文件哈希和代码特征，首次修改前在应用目录外备份，写入后回读校验；版本或特征不符时停止，不猜测替换位置。命令行可分别使用 `.\start_design.ps1 -Restore`、`./start_design.command --restore`，控制台也可二次确认后恢复；恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。备份目录位于平台用户数据目录下，不写入客户端应用目录。
+Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错；随后设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。Windows 运行时由 `src/windows_gateway.py` 处理，`scripts\start_design.ps1` 仅保留为开发诊断/恢复入口；macOS 使用 `src/design_gateway.py`。两端都要求 MiniMax Design 已退出，核验目标版本、原始文件哈希和代码特征，首次修改前在应用目录外备份，写入后回读校验；版本或特征不符时停止，不猜测替换位置。命令行可分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`，控制台也可二次确认后恢复；恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。备份目录位于平台用户数据目录下，不写入客户端应用目录。
 
 启动记录包含 PID、高精度 UTC `started_at`、`proxy_url` 和 `launch_source`（`console` 或 `command_line`），macOS 记录还包含平台与进程启动令牌。控制台只有同时匹配 PID 与进程启动身份才确认记录归属，缺少启动身份或 PID 被复用时均不会误判；归属匹配且 `launch_source=console` 时才显示“已由控制台接管”，匹配命令行记录时显示“检测到外部启动（命令行）”，旧记录、缺失记录或身份不匹配时显示“启动来源未确认”。非控制台接管状态均提示“请完全退出 MiniMax Design 后再通过控制台启动”。
 
@@ -234,7 +234,7 @@ Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未�
 - `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。单个输出的网络错误或 5xx 按第 5.3 节配置有限重试，每个失败尝试都会清理自己的 `.part`。下载失败、取消、未选中的视频输出或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。
 - 官方云端透传并发由 `cloud.max_concurrent_requests` 独立控制，默认 `4`，`0` 或负数表示不限制。超限请求排队，不因该限制返回 `429`；许可在读取请求体之前取得，直到响应流完整结束、提前关闭或异常才释放。该限制与本地生成的 `server.max_active_tasks` 互不改写。
 - 官方云端透传响应使用 `StreamingResponse` 分块返回，结束、异常或客户端断开时关闭 upstream；流式中途失败不会再伪造成新的 502 响应。
-- 任务状态、固定实例、`prompt_id` 和文件索引保存在 `proxy_state.sqlite3`；不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
+- 任务状态、固定实例、`prompt_id` 和文件索引保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
 - 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 30 秒，未命中会失败并提示确认后重新生成。
 - 重启后，已有 `prompt_id` 的 `running` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；`submitting/unknown` 任务只读对账，均不会重新 POST。仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。

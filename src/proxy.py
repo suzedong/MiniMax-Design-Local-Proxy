@@ -40,7 +40,7 @@ def storage_path(name: str, default: str) -> Path:
 
 store = TaskStore(
     storage_path("output_dir", "generated_files"),
-    storage_path("state_db", "proxy_state.sqlite3"),
+    storage_path("state_db", RUNTIME.paths.state_db_default),
 )
 comfy_pool = ComfyUIInstancePool(manager.config.get("comfyui", {}))
 cloud_max_concurrent_requests = int(

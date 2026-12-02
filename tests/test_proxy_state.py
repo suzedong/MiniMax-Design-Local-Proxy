@@ -26,6 +26,10 @@ from fastapi import BackgroundTasks, Request
 from fastapi.responses import Response
 
 ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
 _MODULE_TEMP = tempfile.TemporaryDirectory(prefix="h3-proxy-tests-config-")
 _MODULE_DIR = Path(_MODULE_TEMP.name)
 _CONFIG = {
@@ -3019,8 +3023,9 @@ class DesktopRuntimePathTests(TestCase):
                 with patch.object(runtime_paths.sys, "frozen", False, create=True):
                     runtime = runtime_paths.runtime_configuration()
             self.assertFalse(runtime.paths.packaged)
-            self.assertEqual(runtime.paths.resource_dir, runtime_paths.SOURCE_ROOT)
-            self.assertEqual(runtime.paths.data_dir, runtime_paths.SOURCE_ROOT)
+            self.assertEqual(runtime_paths.SOURCE_ROOT, ROOT)
+            self.assertEqual(runtime.paths.resource_dir, ROOT)
+            self.assertEqual(runtime.paths.data_dir, ROOT)
             self.assertEqual(runtime.config_path, explicit.resolve())
             self.assertIsNone(runtime.user_config_path)
             self.assertEqual(runtime.storage_base_dir, explicit.resolve().parent)
@@ -3028,6 +3033,35 @@ class DesktopRuntimePathTests(TestCase):
             self.assertEqual(
                 runtime.paths.design_launch_record.parent, Path(tempfile.gettempdir())
             )
+
+    def test_source_modules_use_src_and_share_project_root(self) -> None:
+        self.assertEqual(runtime_paths.SOURCE_ROOT, ROOT)
+        self.assertEqual(proxy.BASE_DIR, ROOT)
+        self.assertEqual(proxy_client.ROOT, ROOT)
+        self.assertEqual(proxy_client.MODULE_DIR, SRC)
+        self.assertEqual(design_gateway.ROOT, ROOT)
+        self.assertEqual(windows_gateway.ROOT, ROOT)
+        for name in (
+            "proxy",
+            "proxy_client",
+            "comfy",
+            "workflows",
+            "tasks",
+            "runtime_paths",
+            "design_gateway",
+            "windows_gateway",
+            "desktop_services",
+            "process_identity",
+        ):
+            with self.subTest(module=name):
+                module = __import__(name)
+                self.assertEqual(Path(module.__file__).resolve().parent, SRC)
+        self.assertEqual(proxy_client.RUNTIME.paths.state_db_default, "data/proxy_state.sqlite3")
+        manager = WorkflowManager(ROOT / "config.yaml")
+        self.assertEqual(
+            manager.storage_path("state_db", proxy_client.RUNTIME.paths.state_db_default),
+            ROOT / "data" / "proxy_state.sqlite3",
+        )
 
     def test_packaged_runtime_separates_resources_and_platform_data(self) -> None:
         for platform in ("win32", "darwin"):
@@ -3062,6 +3096,7 @@ class DesktopRuntimePathTests(TestCase):
                     self.assertEqual(runtime.user_config_path, expected_data / "config.user.yaml")
                     self.assertEqual(runtime.storage_base_dir, expected_data)
                     self.assertEqual(runtime.paths.logs_dir, expected_data / "logs")
+                    self.assertEqual(runtime.paths.state_db_default, "proxy_state.sqlite3")
                     self.assertEqual(
                         runtime.paths.design_launch_record.parent, expected_data
                     )
@@ -3086,7 +3121,11 @@ class DesktopRuntimePathTests(TestCase):
     def test_console_honors_user_config_environment_override(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-console-config-") as temp:
             user_config = Path(temp) / "custom-user.yaml"
-            environ = dict(os.environ, H3_PROXY_USER_CONFIG=str(user_config))
+            environ = dict(
+                os.environ,
+                H3_PROXY_USER_CONFIG=str(user_config),
+                PYTHONPATH=str(SRC),
+            )
             result = subprocess.run(
                 [
                     sys.executable,
@@ -4789,6 +4828,10 @@ class DarwinCompatibilityTests(TestCase):
             ):
                 worker = self.worker()
                 worker._start_proxy(1, 1, 1)
+        self.assertEqual(
+            popen.call_args.args[0], [sys.executable, str(SRC / "proxy.py")]
+        )
+        self.assertEqual(popen.call_args.kwargs["cwd"], ROOT)
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
         self.assertNotIn("creationflags", popen.call_args.kwargs)
         self.assertEqual(popen.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
@@ -5067,7 +5110,7 @@ class DarwinCompatibilityTests(TestCase):
             run.call_args.args[0],
             [
                 sys.executable,
-                str(proxy_client.ROOT / "design_gateway.py"),
+                str(SRC / "design_gateway.py"),
                 "--launch-source",
                 "console",
             ],
@@ -5120,7 +5163,7 @@ class DarwinCompatibilityTests(TestCase):
         self.assertIn("系统设置 → 隐私与安全性 → App 管理", message)
         self.assertIn("实际启动控制台的宿主", message)
         self.assertIn("不会从另一终端自动继承", message)
-        self.assertIn("./start_console.command", message)
+        self.assertIn("./scripts/start_console.command", message)
 
         with (
             patch.object(proxy_client.sys, "platform", "darwin"),

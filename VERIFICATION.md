@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序。
-> **核对日期**：2026-12-01。
+> **核对日期**：2026-12-02。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
@@ -144,11 +144,41 @@
 
 #### Windows 桌面生命周期与 onedir 候选包（2026-12-01）
 
-- 最终实现实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"`，**194 项全部通过**，耗时 14.36 秒；代理、控制台、运行路径、桌面设置/单实例、跨平台进程身份、Windows/macOS 网关、工作流/存储模块及测试文件均通过 `py_compile`。新增用例覆盖打包 macOS 网关内部命令、权限提示、参数与退出码转发。日志：`C:\Users\SZD\AppData\Roaming\Trae CN\ModularData\ai-agent\command-execution\eba1883db2ae0fddb1cccd89b4f096ac\output.log`。
+- 最终实现及本轮复跑均实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"`，**194 项全部通过**；本轮耗时 13.457 秒。代理、控制台、运行路径、桌面设置/单实例、跨平台进程身份、Windows/macOS 网关、工作流/存储模块及测试文件均通过 `py_compile`。新增用例覆盖打包 macOS 网关内部命令、权限提示、参数与退出码转发。本轮日志：`C:\Users\SZD\AppData\Roaming\Trae CN\ModularData\ai-agent\command-execution\89c65b2b34f9f6e91a1f99e7e6d1171d\output.log`。
 - 使用 Python 3.12.10、PyInstaller 6.22.3 和根目录 `MiniMaxDesignLocalProxy.spec` 实际完成干净 Windows `onedir` 构建，主程序为无控制台窗口 EXE。产物包含 `config.yaml`、生产配置引用的 9 个模板、两个图标及 `imageio-ffmpeg` 的 Windows FFmpeg 9.0.2；未将 `.venv`、开发 SQLite、日志、生成结果或客户端备份作为资源收集。该结果是当前机构建，不是安装包或免 Python 机器验收。
 - 最终重建后，在临时目录 `C:\Users\SZD\AppData\Local\Temp\h3-onedir-smoke-20261201-mv5bte9n` 写入独立用户配置，将 ComfyUI 指向 `http://127.0.0.1:9`，仅设置 `H3_PROXY_DATA_DIR` 启动打包 EXE。直接 `--proxy-child` 健康检查通过：`project_id` 匹配，资源根为包内 `_internal`，实例 ID 为外层 EXE 目录，PID 和 OS 启动令牌匹配，临时 SQLite 生效，任务及活动任务均为 0。
 - 随后实际启动完整桌面 EXE，由 GUI 自动拉起另一 PID 的打包子代理；健康身份再次通过，单实例端点登记 GUI PID，第二次启动同一 EXE 退出码为 0。测试结束通过已拥有的 GUI 句柄和已核验 PID/启动令牌终止本次测试进程，8787 已释放。未自动点击设置、诊断、恢复或关闭确认按钮，进程清理不写成这些 GUI 操作的验收。
 - 包内 FFmpeg 实际执行 `-version` 返回 9.0.2。未通过打包代理执行真实续片或末帧提取，因此这里只证明随包二进制可启动，不证明真实生成或打包续片链路通过。冒烟结果及直接/完整 GUI 日志保存在上述临时目录；未访问真实 ComfyUI、未修改真实 MiniMax Design。
+- 同日在 `C:\Users\SZD\AppData\Local\Temp\h3-release-acceptance-20261201-qjzco35v` 将候选包复制到含空格和中文的源码外目录，从独立工作目录启动；进程环境清除 `PYTHON*`、`H3_PROXY_*`，`PATH` 仅保留 System32，并隔离 `LOCALAPPDATA`、`TEMP`、`TMP`。完整 GUI 自动启动子代理，健康接口的项目、资源根、实例、数据目录、PID/启动令牌及 ComfyUI `127.0.0.1:9` 均匹配；第二实例退出码为 0。强制结束 GUI 后，新实例接管同一代理 PID；通过真实窗口消息分别验证关闭选“否”保留代理、选“是”在无活动任务时停止代理，再次启动产生新代理 PID。用户配置跨重启未变化，1033 个包文件的大小、mtime 和 SHA-256 均不变。
+- 同轮对复制包显式保留当前用户 `RX`，拒绝 `DE,WD,AD,WEA,DC,WA`，应用目录写入探针实际被 `PermissionError` 拒绝。完整 GUI 和子代理仍正常启动；隔离用户配置生效，SQLite、stdout/stderr/client 日志、输出目录及输出写入探针均成功，包内容再次保持不变并正常停止。隔离与只读两份 SQLite 的 `PRAGMA integrity_check` 均为 `ok`；测试 ACE 已移除，候选包进程及 8787 监听已清理。结构化证据保存在该目录 `acceptance-result.json`。早期通用 `W` 拒绝 ACE 也使系统 `hostname.exe` 无法创建进程，改用上述具体权限后通过，因此该测试工具问题不记为应用缺陷。
+
+#### 开发入口目录整理回归（2026-12-01）
+
+- 6 个 `start_*` 开发入口已归入 `scripts/`，当前用法见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。3 个 PowerShell 脚本通过无执行语法解析，`proxy_client.py`、`design_gateway.py` 和 `tests/test_proxy_state.py` 通过 `py_compile`；194 项 unittest 全部通过，耗时 3.018 秒。
+- 从仓库外临时工作目录调用 `scripts\start_proxy.ps1`，通过 `H3_PROXY_CONFIG` 和 `H3_PROXY_DATA_DIR` 使用独立端口 10052 及临时目录 `h3-directory-entry-smoke-9d30927ca2e945ae9b6e7b50dc6630c0`；health 返回的 `project_root` 为仓库根、`data_dir` 为隔离目录，临时 SQLite `integrity_check=ok`。ComfyUI 指向 `127.0.0.1:9`，未提交真实生成，未访问 8787 或项目 SQLite；核验 PID 和启动令牌后停止测试代理，启动器退出码为 0，临时端口无监听残留。
+- 未重新构建候选包。当前 `dist/MiniMaxDesignLocalProxy/` 与 `h3-release-acceptance-20261201-qjzco35v/Read Only 应用/` 只读验收副本逐文件 SHA-256 对比：1033 个文件，缺失、额外及内容差异均为 0。`scripts/start_console.ps1` 和 `scripts/start_design.ps1` 仅完成语法解析，未重新执行 GUI 启动或客户端适配/恢复；3 个 macOS `.command` 仅静态核对 ROOT 和文件模式，未在 macOS 实机执行。
+
+#### 源码与打包目录整理回归（2026-12-01）
+
+- 十个生产 Python 模块移至 `src/`，`MiniMaxDesignLocalProxy.spec` 移至 `packaging/`；未创建 `src/__init__.py`，保留顶层模块导入。当前文件职责见 [AGENTS 文件职责](AGENTS.md#一文件职责)，启动和构建入口见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 整理后完整 unittest 回归为 **195 项全部通过**：仓库内运行耗时 14.965 秒；从仓库外临时工作目录、清除 `PYTHONPATH` 后再次运行，195 项全部通过，耗时 15.266 秒。3 个 PowerShell 脚本通过无执行语法解析，两个 Python 网关的直接 `--help` 入口通过；3 个 macOS `.command` 未在 macOS 实机执行。
+- 源码隔离冒烟使用端口 1838，实际读取全部 9 份生产模板；health 的资源根和实例 ID 均为仓库根，SQLite 与输出位于独立临时数据目录，既有源码数据未变化。PID 32192 经启动令牌复核后停止，端口无残留。结构化结果保存在 `C:\Users\SZD\AppData\Local\Temp\h3-src-layout-76eb4fb02d54436dba7e78510d22f6e7\source-smoke-result.json`。
+- 使用项目虚拟环境从 `packaging/MiniMaxDesignLocalProxy.spec` 在同一证据目录的 `package-build/` 中实际完成干净 `onedir` 重建，构建返回码为 0；出现非阻断警告 `Hidden import "tzdata" not found!`，不据此单独判定运行验收。新包仅写入临时目录，未覆盖仓库 `dist/`。
+- 新包共 1033 个文件；配置、图标和 9 份模板与源文件一致，指定开发数据未进入包，包内 FFmpeg 实际执行 `-version` 返回 9.0.2。复制到含中文和空格的源码外目录后，独立 `--proxy-child` 使用端口 32915，资源根、实例 ID、隔离数据目录、SQLite/输出及 PID/启动令牌均通过核验并正常停止。完整 GUI 使用 8787，自动启动子代理、第二实例退出码 0、激活已有窗口、单主窗口及双方进程身份均通过；通过真实 `WM_CLOSE` 和关闭确认“是”停止自有代理并关闭 GUI，8787 释放且实例记录删除。源码既有数据和复制后的包均未变化；未触发真实 Design 或生成。结构化结果及日志保存在上述证据目录的 `package-smoke-result.json` 和 `package smoke 中文 空格/`。
+- 完成后重新计算仓库旧 `dist/MiniMaxDesignLocalProxy/` 清单，与整理前基线逐路径比较：1033 个文件、总字节 148423812，缺失、额外、大小或 SHA-256 内容差异均为 0，确认旧候选包未被本轮构建覆盖。其余正式发行和真实客户端/生成限制仍以下文“未验证”为准。
+
+#### 任务数据库目录迁移（2026-12-02）
+
+- 迁移前确认 8787 无监听、无 `src/proxy.py` 进程，对根目录 `proxy_state.sqlite3` 执行 `PRAGMA wal_checkpoint(TRUNCATE)`，`integrity_check=ok`，含 34 条任务和 36 条文件索引。原 WAL/SHM 已随检查点合并，仅移走主文件到 `data/proxy_state.sqlite3`；迁移后再次校验 `integrity_check=ok`，任务数、文件索引和 45056 字节大小均保持一致，根目录不再生成数据库。数据库原被 Git 跟踪，本次已移出版本索引并新增 `data/` 忽略规则，未提交。
+- 源码模式默认数据库路径改为 `data/proxy_state.sqlite3`，打包模式仍为平台用户数据目录下的 `proxy_state.sqlite3`，不新增嵌套目录，也不自动迁移旧打包数据；`storage.state_db` 仍可覆盖。目录职责见 [AGENTS 文件职责](AGENTS.md#一文件职责)，当前行为见 [README 第 5.2 节](README.md#52-任务与产物)。
+- 完整 unittest 回归 195 项全部通过：仓库内 13.396 秒，从仓库外工作目录再次运行 13.729 秒；新增断言覆盖源码默认路径、打包模式默认文件名及真实 `config.yaml` 不再覆盖数据库路径。本轮未重新构建或重新执行打包冒烟，打包布局结论来自上述单测断言，不替代隔离 EXE 验收。
+
+#### 控制台赛博科技风视觉实施（2026-12-02）
+
+- 新增 `src/ui_theme.py`，集中控制台配色、字体、ttk 样式、品牌栏和日志配色；`src/proxy_client.py` 主窗口与设置弹窗套用该主题。控件属性名、刷新逻辑、按钮文案和尺寸约束均保持原样，未修改代理、Design、任务、配置或存储行为。
+- `py -3 -m compileall -q src` 通过；项目 `.venv` 执行 `python -m unittest discover -s tests -p "test_proxy_state.py"`，**168 项全部通过**，耗时 13.273 秒。
+- 真实 Windows Tk 控制台分别以 1280×760 和最小 900×560 运行并截图，品牌栏、七项操作、状态面板、左右双日志和五列任务表均完整显示，无重叠裁切；设置弹窗截图确认地址框、生成目录、自动接管、路径、连接检查及取消/保存完整。截图位于 `C:\Users\SZD\AppData\Local\Temp\trae\screenshots\`（`h3-console-cyber-ui2.png`、`h3-console-cyber-900x560.png`、`h3-console-cyber-settings.png`）。
+- 本轮未提交真实生成，也未重新构建桌面包；视觉渲染结果不替代功能、真实生成或打包验收。
 
 #### 生产部署与启动清理
 
@@ -157,12 +187,12 @@
 
 ## 未验证
 
-截至 2026-12-01，Windows `onedir` 候选包仍未完成正式发行验收，以下项目不得由源码测试、静态检查或当前机器上的 EXE 冒烟替代：
+截至 2026-12-01，Windows `onedir` 候选包仍未完成正式发行验收，以下项目不得由源码测试、静态检查或当前机器上的隔离 EXE 验收替代：
 
-- 尚未在没有系统 Python、项目 `.venv` 和源码目录的干净 Windows 机器安装/复制后运行；尚未对实际只读安装目录施加权限并验证配置、SQLite、日志和生成文件写入。
+- 尚未在没有系统 Python、项目 `.venv` 和源码目录的干净 Windows 机器安装/复制后运行；本机清除相关环境变量、缩小 `PATH` 并复制到源码外，不等同于该干净机器验收。
 - 尚未提供 Windows 安装包或验证代码签名；尚未在 macOS 构建 `.app`，也未验证其签名、公证、App 管理授权和打包后的内部网关子进程。
 - 未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复；未通过打包应用提交真实 ComfyUI 图片、视频、音乐任务，也未验证打包续片的 FFmpeg 末帧提取。
-- 完整打包 EXE 已验证自动子代理与单实例，但设置保存/安全重启、诊断导出、恢复确认、关闭选择等按钮没有全部经过真实 GUI 操作；本轮进程终止不能代替退出策略交互验收。
+- 完整打包 EXE 已验证自动子代理、单实例、异常退出接管及无活动任务时的关闭选择，但设置保存/安全重启、诊断导出、恢复确认等按钮仍没有经过真实 GUI 操作；活动任务存在时阻止停止也未经本轮实体验证。
 - 首轮明确不自动迁移源码配置、SQLite、任务或生成结果；这是当前边界，不将“未迁移”写成数据迁移验收。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

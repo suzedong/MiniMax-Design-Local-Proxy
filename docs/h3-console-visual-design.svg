@@ -1,183 +1,247 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="mockup-title mockup-desc">
-  <title id="mockup-title">MiniMax Design H3 本地代理控制台完整布局设计稿</title>
-  <desc id="mockup-desc">深色桌面控制台静态设计稿，顶部为品牌和四个操作按钮，中部为运行总览和三个 ComfyUI 实例，下部为最近任务与日志页签。图中数据均为演示数据。</desc>
+  <title id="mockup-title">MiniMax Design H3 本地代理控制台赛博科技风静态设计稿</title>
+  <desc id="mockup-desc">1280×760 赛博科技风桌面控制台静态设计稿。蓝黑网格背景、青蓝霓虹、品红点缀和 HUD 切角细节承载真实控制台功能；顶部为操作与管理，中部为动态健康状态和左右双日志，底部为五列最近任务表。所有状态、路径和任务数据均为演示，未应用到程序。</desc>
   <style>
     :root {
-      --surface: #162137;
-      --surface-muted: #0B1220;
-      --text: #F4F7FB;
-      --text-muted: #9AA8BF;
-      --border: #2B3A52;
-      --brand: #67E8F9;
-      --brand-text: #A5F3FC;
-      --brand-on: #082F49;
-      --accent: #60A5FA;
-      --success: #1DC981;
-      --danger: #E8463A;
+      --bg: #05080F;
+      --surface: #0B1523;
+      --surface-inset: #07111D;
+      --surface-raised: #10243A;
+      --text: #E9FCFF;
+      --muted: #86A6B9;
+      --border: #25465C;
+      --brand: #36F1FF;
+      --brand-text: #69F6FF;
+      --brand-on: #021116;
+      --accent: #FF3DBB;
+      --success: #42F5A7;
+      --danger: #FF5C7A;
       --font-sans: "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
-      --font-metric: "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-      --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --font-mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
     }
-    .bg { fill: var(--surface-muted); }
-    .panel { fill: var(--surface); stroke: var(--border); }
-    .focus-panel { fill: var(--surface); stroke: var(--brand); }
-    .inset { fill: var(--surface-muted); stroke: var(--border); }
-    .divider { stroke: var(--border); stroke-width: 1; }
-    .title { fill: var(--text); font: 600 16px/24px var(--font-sans); }
-    .section { fill: var(--text); font: 500 16px/24px var(--font-sans); }
-    .body { fill: var(--text); font: 400 14px/20px var(--font-sans); }
-    .medium { fill: var(--text); font: 500 14px/20px var(--font-sans); }
-    .caption { fill: var(--text-muted); font: 400 12px/18px var(--font-sans); }
-    .code { fill: var(--text-muted); font: 400 13px/20px var(--font-mono); }
-    .brand-code { fill: var(--brand-text); font: 500 13px/20px var(--font-mono); }
+    text { text-rendering: optimizeLegibility; }
+    .bg { fill: url(#bgFill); }
+    .panel { fill: url(#panelFill); stroke: var(--border); }
+    .inset { fill: var(--surface-inset); stroke: #1E6275; }
+    .raised { fill: var(--surface-raised); }
+    .divider { stroke: #1D4B60; stroke-width: 1; stroke-opacity: .78; }
+    .title { fill: var(--text); font: 650 18px/26px var(--font-sans); letter-spacing: .3px; }
+    .section { fill: var(--text); font: 600 15px/22px var(--font-sans); letter-spacing: .2px; }
+    .body { fill: #D8E9F3; font: 400 13px/20px var(--font-sans); }
+    .medium { fill: var(--text); font: 500 13px/20px var(--font-sans); }
+    .caption { fill: var(--muted); font: 400 12px/18px var(--font-sans); }
+    .code { fill: #8FB3C7; font: 400 12px/18px var(--font-mono); }
+    .brand-code { fill: var(--brand-text); font: 500 12px/18px var(--font-mono); letter-spacing: .25px; }
     .brand-text { fill: var(--brand-text); font: 500 12px/18px var(--font-sans); }
     .success-text { fill: var(--success); font: 500 12px/18px var(--font-sans); }
     .danger-text { fill: var(--danger); font: 500 12px/18px var(--font-sans); }
-    .metric { fill: var(--text); font: 600 16px/24px var(--font-metric); }
-    .button { fill: var(--surface); stroke: var(--border); }
-    .button-primary { fill: var(--brand); stroke: var(--brand); }
-    .button-label { fill: var(--text); font: 500 14px/20px var(--font-sans); text-anchor: middle; }
-    .button-primary-label { fill: var(--brand-on); font: 500 14px/20px var(--font-sans); text-anchor: middle; }
-    .dot { fill: var(--success); }
-    .brand-mark { fill: var(--brand); }
+    .button { fill: #0D1C2D; stroke: #2E657D; }
+    .button-design { fill: #24132D; stroke: var(--accent); }
+    .button-primary { fill: url(#buttonFill); stroke: #8CF9FF; filter: url(#neonGlow); }
+    .button-label { fill: var(--text); font: 500 13px/20px var(--font-sans); text-anchor: middle; }
+    .button-primary-label { fill: var(--brand-on); font: 700 13px/20px var(--font-sans); text-anchor: middle; }
+    .dot { fill: var(--success); filter: url(#neonGlow); }
+    .brand-mark { fill: var(--brand); filter: url(#neonGlow); }
     .accent-mark { fill: var(--accent); }
-    .active-tab { fill: var(--surface); stroke: var(--brand); }
+    .corner { fill: none; stroke: var(--brand); stroke-width: 1.4; stroke-linecap: square; }
+    .magenta-line { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+    .hud { fill: #6F9DB4; font: 500 10px/14px var(--font-mono); letter-spacing: 1.6px; }
   </style>
+  <defs>
+    <linearGradient id="bgFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#03060C"/>
+      <stop offset="55%" stop-color="#07101C"/>
+      <stop offset="100%" stop-color="#0A0714"/>
+    </linearGradient>
+    <linearGradient id="panelFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1A2A"/>
+      <stop offset="100%" stop-color="#09121F"/>
+    </linearGradient>
+    <linearGradient id="buttonFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#66F7FF"/>
+      <stop offset="100%" stop-color="#22BFD8"/>
+    </linearGradient>
+    <radialGradient id="cyanAura">
+      <stop offset="0%" stop-color="#00D9FF" stop-opacity=".13"/>
+      <stop offset="100%" stop-color="#00D9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="magentaAura">
+      <stop offset="0%" stop-color="#FF3DBB" stop-opacity=".09"/>
+      <stop offset="100%" stop-color="#FF3DBB" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0 H0 V32" fill="none" stroke="#1C5B73" stroke-width=".6" stroke-opacity=".28"/>
+      <circle cx="0" cy="0" r="1" fill="#36F1FF" opacity=".16"/>
+    </pattern>
+    <pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="1" x2="4" y2="1" stroke="#8DF7FF" stroke-width=".5" opacity=".07"/>
+    </pattern>
+    <filter id="neonGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
 
   <rect class="bg" x="0" y="0" width="1280" height="760" rx="20"/>
+  <rect x="0" y="0" width="1280" height="760" rx="20" fill="url(#grid)"/>
+  <ellipse cx="180" cy="80" rx="430" ry="280" fill="url(#cyanAura)"/>
+  <ellipse cx="1160" cy="670" rx="420" ry="300" fill="url(#magentaAura)"/>
+  <rect x="0" y="0" width="1280" height="760" rx="20" fill="url(#scanlines)" opacity=".32"/>
 
-  <!-- 顶部品牌与操作区 -->
-  <rect class="panel" x="40" y="24" width="1200" height="72" rx="12"/>
-  <g transform="translate(60 40)">
-    <path class="accent-mark" d="M8 0 H16 L8 40 H0 Z"/>
-    <path class="brand-mark" d="M22 0 H30 L22 40 H14 Z"/>
-    <path class="accent-mark" d="M36 0 H44 L36 40 H28 Z"/>
+  <!-- 品牌 -->
+  <rect class="panel" x="32" y="20" width="1216" height="64" rx="12"/>
+  <path class="corner" d="M32 46 V32 Q32 20 44 20 H82 M1198 20 H1236 Q1248 20 1248 32 V46"/>
+  <path class="magenta-line" d="M1190 84 H1236"/>
+  <g transform="translate(52 34)">
+    <path class="accent-mark" d="M8 0 H16 L8 36 H0 Z"/>
+    <path class="brand-mark" d="M22 0 H30 L22 36 H14 Z"/>
+    <path class="accent-mark" d="M36 0 H44 L36 36 H28 Z"/>
   </g>
-  <text class="title" x="120" y="52">MiniMax Design</text>
-  <text class="caption" x="120" y="75">H3 本地代理控制台 · 静态设计稿</text>
-  <rect class="button-primary" x="688" y="40" width="104" height="40" rx="8"/>
-  <text class="button-primary-label" x="740" y="65">启动代理</text>
-  <rect class="button" x="804" y="40" width="104" height="40" rx="8"/>
-  <text class="button-label" x="856" y="65">停止代理</text>
-  <rect class="button" x="920" y="40" width="128" height="40" rx="8"/>
-  <text class="button-label" x="984" y="65">启动 Design</text>
-  <rect class="button" x="1060" y="40" width="160" height="40" rx="8"/>
-  <text class="button-label" x="1140" y="65">打开生成目录</text>
+  <text class="title" x="116" y="48">MiniMax Design</text>
+  <text class="caption" x="116" y="69">H3 本地代理控制台</text>
+  <rect class="inset" x="1030" y="38" width="198" height="28" rx="14"/>
+  <text class="caption" x="1129" y="56" text-anchor="middle">静态视觉稿 · 演示数据</text>
 
-  <!-- 运行总览 -->
-  <rect class="focus-panel" x="40" y="112" width="1200" height="144" rx="12"/>
-  <circle class="dot" cx="66" cy="143" r="5"/>
-  <text class="title" x="82" y="149">代理运行中</text>
-  <rect class="inset" x="202" y="130" width="86" height="28" rx="14"/>
-  <text class="success-text" x="245" y="149" text-anchor="middle">全部正常</text>
-  <text class="brand-code" x="60" y="180">http://127.0.0.1:8765</text>
-  <text class="caption" x="60" y="204">本地服务已接管请求，3 个 ComfyUI 实例可用</text>
-  <line class="divider" x1="60" y1="216" x2="496" y2="216"/>
-  <text class="caption" x="60" y="238">Design：已启动 · 本地网关已适配</text>
-  <line class="divider" x1="520" y1="132" x2="520" y2="236"/>
-  <text class="caption" x="560" y="142">活动任务</text>
-  <text class="metric" x="560" y="176">02</text>
-  <text class="caption" x="560" y="204">视频 1 · 音乐 1</text>
-  <line class="divider" x1="776" y1="132" x2="776" y2="224"/>
-  <text class="caption" x="816" y="142">累计任务</text>
-  <text class="metric" x="816" y="176">128</text>
-  <text class="caption" x="816" y="204">本地会话持续统计</text>
-  <line class="divider" x1="1000" y1="132" x2="1000" y2="224"/>
-  <text class="caption" x="1040" y="142">任务结果</text>
-  <text class="metric" x="1040" y="176">121 / 5 / 2</text>
-  <text class="caption" x="1040" y="204">完成 / 失败 / 拒绝</text>
+  <!-- 主要操作 -->
+  <rect class="panel" x="32" y="96" width="1216" height="60" rx="12"/>
+  <path class="button-primary" d="M56 106 H144 L152 114 V138 L144 146 H56 L48 138 V114 Z"/>
+  <text class="button-primary-label" x="100" y="131">启动代理</text>
+  <rect class="button" x="160" y="106" width="104" height="40" rx="8"/>
+  <text class="button-label" x="212" y="131">停止代理</text>
+  <path class="button button-design" d="M280 106 H448 L456 114 V138 L448 146 H280 L272 138 V114 Z"/>
+  <text class="button-label" x="364" y="131">启动 MiniMax Design</text>
+  <rect class="button" x="464" y="106" width="144" height="40" rx="8"/>
+  <text class="button-label" x="536" y="131">打开生成目录</text>
+  <circle class="dot" cx="874" cy="126" r="4"/>
+  <text class="caption" x="888" y="130">MiniMax Design：运行中 · 由控制台接管</text>
 
-  <!-- ComfyUI 实例 -->
-  <text class="section" x="40" y="292">ComfyUI 实例</text>
-  <text class="caption" x="1240" y="292" text-anchor="end">3 / 3 可用 · 自动负载选择</text>
-  <rect class="panel" x="40" y="312" width="390" height="112" rx="12"/>
-  <text class="medium" x="60" y="342">实例 01</text>
-  <text class="code" x="410" y="342" text-anchor="end">:8188</text>
-  <text class="caption" x="60" y="374">活动负载</text>
-  <text class="body" x="60" y="400">0 个任务</text>
-  <text class="caption" x="246" y="374">环境预检</text>
-  <text class="success-text" x="246" y="400">通过</text>
-  <rect class="panel" x="446" y="312" width="389" height="112" rx="12"/>
-  <text class="medium" x="466" y="342">实例 02</text>
-  <text class="code" x="815" y="342" text-anchor="end">:8189</text>
-  <text class="caption" x="466" y="374">活动负载</text>
-  <text class="body" x="466" y="400">1 个任务</text>
-  <text class="caption" x="651" y="374">环境预检</text>
-  <text class="success-text" x="651" y="400">通过</text>
-  <rect class="panel" x="851" y="312" width="389" height="112" rx="12"/>
-  <text class="medium" x="871" y="342">实例 03</text>
-  <text class="code" x="1220" y="342" text-anchor="end">:8190</text>
-  <text class="caption" x="871" y="374">活动负载</text>
-  <text class="body" x="871" y="400">1 个任务</text>
-  <text class="caption" x="1056" y="374">环境预检</text>
-  <text class="success-text" x="1056" y="400">通过</text>
+  <!-- 管理操作与数据目录 -->
+  <rect class="panel" x="32" y="168" width="1216" height="44" rx="12"/>
+  <rect class="button" x="48" y="174" width="72" height="32" rx="7"/>
+  <text class="button-label" x="84" y="195">设置</text>
+  <rect class="button" x="128" y="174" width="104" height="32" rx="7"/>
+  <text class="button-label" x="180" y="195">恢复客户端</text>
+  <rect class="button" x="240" y="174" width="104" height="32" rx="7"/>
+  <text class="button-label" x="292" y="195">导出诊断</text>
+  <line class="divider" x1="364" y1="180" x2="364" y2="200"/>
+  <text class="caption" x="384" y="195">数据目录</text>
+  <text class="code" x="452" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
+  <text class="caption" x="1228" y="195" text-anchor="end">诊断日志自动脱敏</text>
 
-  <!-- 最近任务 -->
-  <text class="section" x="40" y="460">任务与运行详情</text>
-  <text class="caption" x="1240" y="460" text-anchor="end">最近 8 条任务 · 日志持续接收</text>
-  <rect class="panel" x="40" y="480" width="700" height="240" rx="12"/>
-  <text class="section" x="60" y="510">最近任务</text>
-  <text class="caption" x="720" y="510" text-anchor="end">按提交时间倒序</text>
-  <line class="divider" x1="60" y1="524" x2="720" y2="524"/>
-  <text class="caption" x="60" y="546">时间</text>
-  <text class="caption" x="156" y="546">类型 / provider</text>
-  <text class="caption" x="328" y="546">状态</text>
-  <text class="caption" x="430" y="546">文件</text>
-  <text class="caption" x="532" y="546">错误</text>
-  <line class="divider" x1="60" y1="556" x2="720" y2="556"/>
-  <text class="code" x="60" y="578">14:32:18</text>
-  <text class="body" x="156" y="578">视频生成 · h3</text>
-  <text class="brand-text" x="328" y="578">生成中</text>
-  <text class="code" x="430" y="578">—</text>
-  <text class="caption" x="532" y="578">—</text>
-  <line class="divider" x1="60" y1="588" x2="720" y2="588"/>
-  <text class="code" x="60" y="610">14:31:42</text>
-  <text class="body" x="156" y="610">音乐生成 · music3</text>
-  <text class="brand-text" x="328" y="610">生成中</text>
-  <text class="code" x="430" y="610">—</text>
-  <text class="caption" x="532" y="610">—</text>
-  <line class="divider" x1="60" y1="620" x2="720" y2="620"/>
-  <text class="code" x="60" y="642">14:28:06</text>
-  <text class="body" x="156" y="642">视频生成 · h3</text>
-  <text class="success-text" x="328" y="642">已完成</text>
-  <text class="code" x="430" y="642">1 段</text>
-  <text class="caption" x="532" y="642">—</text>
-  <line class="divider" x1="60" y1="652" x2="720" y2="652"/>
-  <text class="code" x="60" y="674">14:21:37</text>
-  <text class="body" x="156" y="674">图片生成 · h3</text>
-  <text class="success-text" x="328" y="674">已完成</text>
-  <text class="code" x="430" y="674">3 张</text>
-  <text class="caption" x="532" y="674">—</text>
-  <line class="divider" x1="60" y1="684" x2="720" y2="684"/>
-  <text class="code" x="60" y="706">14:16:09</text>
-  <text class="body" x="156" y="706">视频续片 · h3</text>
-  <text class="danger-text" x="328" y="706">失败</text>
-  <text class="code" x="430" y="706">—</text>
-  <text class="caption" x="532" y="706">实例预检失败</text>
+  <!-- 健康状态总览：实例数量、端口与负载均来自动态健康数据 -->
+  <path class="panel" d="M44 224 H1236 L1248 236 V324 L1236 336 H44 L32 324 V236 Z"/>
+  <path class="corner" d="M32 252 V236 L44 224 H92 M1188 224 H1236 L1248 236 V252 M32 308 V324 L44 336 H92 M1188 336 H1236 L1248 324 V308"/>
+  <path class="magenta-line" d="M292 224 H420"/>
+  <rect class="raised" x="32" y="236" width="3" height="88" rx="1.5"/>
+  <circle class="dot" cx="54" cy="248" r="5"/>
+  <text class="section" x="68" y="253">运行中</text>
+  <text class="brand-code" x="140" y="253">http://127.0.0.1:8787</text>
+  <text class="body" x="1228" y="253" text-anchor="end">任务 128 · 活动任务 2</text>
+  <line class="divider" x1="52" y1="266" x2="1228" y2="266"/>
+  <text class="medium" x="52" y="290">ComfyUI</text>
+  <text class="body" x="120" y="290">3 个实例</text>
+  <text class="code" x="194" y="290">10.203.3.52:8000 / :8001 / :8002</text>
+  <text class="caption" x="1228" y="290" text-anchor="end">完成 121 · 失败 5 · 拒绝 2</text>
+  <text class="caption" x="52" y="317">实例负载 0 / 1 / 1</text>
+  <rect class="inset" x="174" y="300" width="88" height="24" rx="12"/>
+  <text class="success-text" x="218" y="316" text-anchor="middle">预检 通过</text>
+  <text class="caption" x="548" y="317">上传、执行和结果下载保持同一实例</text>
+  <text class="caption" x="1228" y="317" text-anchor="end">健康状态自动刷新</text>
 
-  <!-- 日志页签 -->
-  <rect class="panel" x="756" y="480" width="484" height="240" rx="12"/>
-  <rect class="inset" x="776" y="496" width="444" height="40" rx="8"/>
-  <rect class="active-tab" x="780" y="500" width="216" height="32" rx="8"/>
-  <text class="brand-text" x="888" y="521" text-anchor="middle">运行事件</text>
-  <text class="caption" x="1108" y="521" text-anchor="middle">关键代理日志</text>
-  <text class="code" x="776" y="570">14:32:18</text>
-  <text class="brand-text" x="852" y="570">任务提交</text>
-  <text class="code" x="936" y="570">h3…92af → :8189</text>
-  <line class="divider" x1="776" y1="586" x2="1220" y2="586"/>
-  <text class="code" x="776" y="610">14:31:54</text>
-  <text class="brand-text" x="852" y="610">输出保存</text>
-  <text class="code" x="936" y="610">video_8f12.mp4</text>
-  <line class="divider" x1="776" y1="626" x2="1220" y2="626"/>
-  <text class="code" x="776" y="650">14:31:48</text>
-  <text class="brand-text" x="852" y="650">健康检查</text>
-  <text class="code" x="936" y="650">3 可用 · 2 活动</text>
-  <line class="divider" x1="776" y1="666" x2="1220" y2="666"/>
-  <text class="code" x="776" y="690">14:30:02</text>
-  <text class="brand-text" x="852" y="690">DESIGN</text>
-  <text class="code" x="936" y="690">网关适配已确认</text>
+  <!-- 左右可调双日志，权重 1:2 -->
+  <path class="panel" d="M44 348 H420 L432 360 V526 L420 538 H44 L32 526 V360 Z"/>
+  <path class="corner" d="M32 374 V360 L44 348 H76 M388 538 H420 L432 526 V502"/>
+  <text class="section" x="52" y="376">运行日志</text>
+  <text class="caption" x="412" y="376" text-anchor="end">控制台事件</text>
+  <line class="divider" x1="52" y1="390" x2="412" y2="390"/>
+  <text class="code" x="52" y="414">14:32:18</text>
+  <text class="body" x="126" y="414">代理健康检查完成</text>
+  <text class="code" x="52" y="438">14:32:02</text>
+  <text class="body" x="126" y="438">任务列表已刷新</text>
+  <text class="code" x="52" y="462">14:31:54</text>
+  <text class="body" x="126" y="462">Design 状态已确认</text>
+  <text class="code" x="52" y="486">14:31:40</text>
+  <text class="body" x="126" y="486">生成目录已打开</text>
+  <text class="code" x="52" y="510">14:31:22</text>
+  <text class="body" x="126" y="510">控制台已启动</text>
+  <line class="divider" x1="52" y1="522" x2="412" y2="522"/>
+  <text class="caption" x="52" y="534">日志持续接收 · 自动滚动到底部</text>
 
-  <text class="caption" x="40" y="744">关闭控制台不会停止后台代理</text>
-  <text class="caption" x="1240" y="744" text-anchor="end">700ms 自动刷新 · 全部数据均为演示</text>
+  <path class="panel" d="M460 348 H1236 L1248 360 V526 L1236 538 H460 L448 526 V360 Z"/>
+  <path class="corner" d="M448 374 V360 L460 348 H492 M1204 348 H1236 L1248 360 V386 M448 512 V526 L460 538 H492"/>
+  <path class="magenta-line" d="M1176 538 H1236 L1248 526"/>
+  <text class="section" x="468" y="376">关键代理日志</text>
+  <text class="caption" x="590" y="376">生成 / ComfyUI / 错误</text>
+  <text class="caption" x="1228" y="376" text-anchor="end">PROXY</text>
+  <line class="divider" x1="468" y1="390" x2="1228" y2="390"/>
+  <text class="code" x="468" y="414">14:32:18</text>
+  <text class="brand-text" x="544" y="414">SUBMIT</text>
+  <text class="code" x="620" y="414">video · h3 · 任务已提交至 10.203.3.52:8001</text>
+  <text class="code" x="468" y="438">14:31:54</text>
+  <text class="success-text" x="544" y="438">SAVED</text>
+  <text class="code" x="620" y="438">输出已下载并写入本地文件索引</text>
+  <text class="code" x="468" y="462">14:31:48</text>
+  <text class="brand-text" x="544" y="462">HEALTH</text>
+  <text class="code" x="620" y="462">3 个实例 · 活动负载 0 / 1 / 1 · 预检通过</text>
+  <text class="code" x="468" y="486">14:30:02</text>
+  <text class="brand-text" x="544" y="486">DESIGN</text>
+  <text class="code" x="620" y="486">客户端版本与网关适配状态已确认</text>
+  <text class="code" x="468" y="510">14:28:06</text>
+  <text class="danger-text" x="544" y="510">ERROR</text>
+  <text class="code" x="620" y="510">任务失败 · 错误摘要已写入最近任务</text>
+  <line class="divider" x1="468" y1="522" x2="1228" y2="522"/>
+  <text class="caption" x="468" y="534">仅保留关键事件，完整内容写入代理日志</text>
+
+  <!-- 分隔手柄 -->
+  <line class="divider" x1="440" y1="424" x2="440" y2="462"/>
+  <circle class="caption" cx="440" cy="434" r="1.5"/>
+  <circle class="caption" cx="440" cy="443" r="1.5"/>
+  <circle class="caption" cx="440" cy="452" r="1.5"/>
+
+  <!-- 最近任务：与当前五列结构一致 -->
+  <path class="panel" d="M44 550 H1236 L1248 562 V724 L1236 736 H44 L32 724 V562 Z"/>
+  <path class="corner" d="M32 576 V562 L44 550 H84 M1196 550 H1236 L1248 562 V578 M32 710 V724 L44 736 H84 M1196 736 H1236 L1248 724 V710"/>
+  <path class="magenta-line" d="M212 550 H332"/>
+  <text class="section" x="52" y="575">最近任务</text>
+  <text class="caption" x="1228" y="575" text-anchor="end">同步最近 8 条 · 当前视图 5 行</text>
+  <line class="divider" x1="52" y1="586" x2="1228" y2="586"/>
+  <rect class="raised" x="48" y="590" width="1184" height="24" rx="5"/>
+  <text class="caption" x="60" y="607">更新时间</text>
+  <text class="caption" x="200" y="607">类型</text>
+  <text class="caption" x="330" y="607">提供方</text>
+  <text class="caption" x="452" y="607">状态</text>
+  <text class="caption" x="566" y="607">提示 / 错误摘要</text>
+  <text class="code" x="60" y="631">12-01 14:32:18</text>
+  <text class="body" x="200" y="631">video</text>
+  <text class="body" x="330" y="631">h3</text>
+  <text class="brand-text" x="452" y="631">运行中</text>
+  <text class="caption" x="566" y="631">—</text>
+  <line class="divider" x1="52" y1="639" x2="1228" y2="639"/>
+  <text class="code" x="60" y="654">12-01 14:31:42</text>
+  <text class="body" x="200" y="654">music</text>
+  <text class="body" x="330" y="654">music3</text>
+  <text class="brand-text" x="452" y="654">提交中</text>
+  <text class="caption" x="566" y="654">—</text>
+  <line class="divider" x1="52" y1="662" x2="1228" y2="662"/>
+  <text class="code" x="60" y="677">12-01 14:28:06</text>
+  <text class="body" x="200" y="677">video</text>
+  <text class="body" x="330" y="677">h3</text>
+  <text class="success-text" x="452" y="677">成功</text>
+  <text class="caption" x="566" y="677">—</text>
+  <line class="divider" x1="52" y1="685" x2="1228" y2="685"/>
+  <text class="code" x="60" y="700">12-01 14:21:37</text>
+  <text class="body" x="200" y="700">image</text>
+  <text class="body" x="330" y="700">h3</text>
+  <text class="success-text" x="452" y="700">成功</text>
+  <text class="caption" x="566" y="700">—</text>
+  <line class="divider" x1="52" y1="708" x2="1228" y2="708"/>
+  <text class="code" x="60" y="723">12-01 14:16:09</text>
+  <text class="body" x="200" y="723">video</text>
+  <text class="body" x="330" y="723">h3</text>
+  <text class="danger-text" x="452" y="723">失败</text>
+  <text class="caption" x="566" y="723">ComfyUI 实例预检失败，请检查模型与节点</text>
+
+  <text class="caption" x="32" y="752">退出时可选择停止或保留后台代理；活动任务会阻止停止</text>
+  <text class="caption" x="1248" y="752" text-anchor="end">仅界面设计 · 尚未应用到程序</text>
 </svg>

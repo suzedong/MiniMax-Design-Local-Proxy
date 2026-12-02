@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -e
-ROOT="${0:A:h}"
+ROOT="${0:A:h:h}"
 cd "$ROOT"
 
 PYTHON="$ROOT/.venv/bin/python"
@@ -25,4 +25,4 @@ if [[ -z "$PYTHON" ]]; then
     exit 1
 fi
 
-exec "$PYTHON" "$ROOT/design_gateway.py" "$@"
+exec "$PYTHON" "$ROOT/src/design_gateway.py" "$@"

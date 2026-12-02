@@ -1,6 +1,6 @@
 #!/bin/zsh
 set -e
-ROOT="${0:A:h}"
+ROOT="${0:A:h:h}"
 cd "$ROOT"
 
 PYTHON="$ROOT/.venv/bin/python"
@@ -38,4 +38,4 @@ if ! "$PYTHON" -c 'import tkinter' 2>/dev/null; then
     exit 1
 fi
 "$PYTHON" -m pip install -r "$ROOT/requirements.txt"
-exec "$PYTHON" "$ROOT/proxy_client.py"
+exec "$PYTHON" "$ROOT/src/proxy_client.py"

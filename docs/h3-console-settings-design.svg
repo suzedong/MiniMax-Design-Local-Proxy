@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" role="img" aria-labelledby="settings-title settings-desc">
+  <title id="settings-title">MiniMax Design H3 本地代理控制台赛博科技风设置弹窗静态设计稿</title>
+  <desc id="settings-desc">赛博科技风设置弹窗静态设计稿，以蓝黑网格、青蓝霓虹、品红点缀和 HUD 切角呈现 ComfyUI 地址、生成文件目录、自动启动或安全接管、路径信息、连接检查、取消和保存。所有路径均为演示，未应用到程序。</desc>
+  <style>
+    :root {
+      --bg: #05080F;
+      --surface: #0B1523;
+      --surface-inset: #07111D;
+      --surface-raised: #10243A;
+      --text: #E9FCFF;
+      --muted: #86A6B9;
+      --border: #25465C;
+      --brand: #36F1FF;
+      --brand-text: #69F6FF;
+      --brand-on: #021116;
+      --accent: #FF3DBB;
+      --success: #42F5A7;
+      --font-sans: "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+    }
+    text { text-rendering: optimizeLegibility; }
+    .bg { fill: url(#settingsBgFill); }
+    .panel { fill: url(#settingsPanelFill); stroke: var(--border); }
+    .inset { fill: var(--surface-inset); stroke: #1E6275; }
+    .raised { fill: var(--surface-raised); }
+    .divider { stroke: #1D4B60; stroke-width: 1; stroke-opacity: .78; }
+    .title { fill: var(--text); font: 650 20px/28px var(--font-sans); letter-spacing: .5px; }
+    .section { fill: var(--text); font: 600 14px/20px var(--font-sans); }
+    .body { fill: #D8E9F3; font: 400 14px/20px var(--font-sans); }
+    .medium { fill: var(--text); font: 500 13px/20px var(--font-sans); }
+    .caption { fill: var(--muted); font: 400 12px/18px var(--font-sans); }
+    .code { fill: #8FB3C7; font: 400 12px/18px var(--font-mono); }
+    .brand-text { fill: var(--brand-text); font: 500 12px/18px var(--font-sans); }
+    .button { fill: #0D1C2D; stroke: #2E657D; }
+    .button-primary { fill: url(#settingsButtonFill); stroke: #8CF9FF; filter: url(#settingsNeonGlow); }
+    .button-label { fill: var(--text); font: 500 13px/20px var(--font-sans); text-anchor: middle; }
+    .button-primary-label { fill: var(--brand-on); font: 700 13px/20px var(--font-sans); text-anchor: middle; }
+    .brand-mark { fill: var(--brand); filter: url(#settingsNeonGlow); }
+    .accent-mark { fill: var(--accent); }
+    .corner { fill: none; stroke: var(--brand); stroke-width: 1.4; stroke-linecap: square; }
+    .magenta-line { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+    .hud { fill: #6F9DB4; font: 500 10px/14px var(--font-mono); letter-spacing: 1.6px; }
+  </style>
+  <defs>
+    <linearGradient id="settingsBgFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#03060C"/>
+      <stop offset="55%" stop-color="#07101C"/>
+      <stop offset="100%" stop-color="#0A0714"/>
+    </linearGradient>
+    <linearGradient id="settingsPanelFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1A2A"/>
+      <stop offset="100%" stop-color="#09121F"/>
+    </linearGradient>
+    <linearGradient id="settingsButtonFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#66F7FF"/>
+      <stop offset="100%" stop-color="#22BFD8"/>
+    </linearGradient>
+    <radialGradient id="settingsCyanAura">
+      <stop offset="0%" stop-color="#00D9FF" stop-opacity=".15"/>
+      <stop offset="100%" stop-color="#00D9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="settingsMagentaAura">
+      <stop offset="0%" stop-color="#FF3DBB" stop-opacity=".11"/>
+      <stop offset="100%" stop-color="#FF3DBB" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="settingsGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0 H0 V32" fill="none" stroke="#1C5B73" stroke-width=".6" stroke-opacity=".28"/>
+      <circle cx="0" cy="0" r="1" fill="#36F1FF" opacity=".16"/>
+    </pattern>
+    <pattern id="settingsScanlines" width="4" height="4" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="1" x2="4" y2="1" stroke="#8DF7FF" stroke-width=".5" opacity=".07"/>
+    </pattern>
+    <filter id="settingsNeonGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1120" height="800" rx="20"/>
+  <rect x="0" y="0" width="1120" height="800" rx="20" fill="url(#settingsGrid)"/>
+  <ellipse cx="180" cy="90" rx="420" ry="300" fill="url(#settingsCyanAura)"/>
+  <ellipse cx="980" cy="700" rx="400" ry="280" fill="url(#settingsMagentaAura)"/>
+  <rect x="0" y="0" width="1120" height="800" rx="20" fill="url(#settingsScanlines)" opacity=".32"/>
+
+  <!-- 主窗口背景示意 -->
+  <g opacity="0.34">
+    <rect class="panel" x="28" y="24" width="1064" height="64" rx="12"/>
+    <g transform="translate(48 38)">
+      <path class="accent-mark" d="M8 0 H16 L8 36 H0 Z"/>
+      <path class="brand-mark" d="M22 0 H30 L22 36 H14 Z"/>
+      <path class="accent-mark" d="M36 0 H44 L36 36 H28 Z"/>
+    </g>
+    <rect class="raised" x="112" y="43" width="190" height="12" rx="6"/>
+    <rect class="panel" x="28" y="104" width="1064" height="56" rx="12"/>
+    <rect class="raised" x="44" y="116" width="104" height="32" rx="7"/>
+    <rect class="raised" x="156" y="116" width="104" height="32" rx="7"/>
+    <rect class="raised" x="268" y="116" width="184" height="32" rx="7"/>
+    <rect class="panel" x="28" y="176" width="1064" height="108" rx="12"/>
+    <rect class="panel" x="28" y="300" width="348" height="354" rx="12"/>
+    <rect class="panel" x="392" y="300" width="700" height="354" rx="12"/>
+    <rect class="panel" x="28" y="670" width="1064" height="82" rx="12"/>
+  </g>
+  <rect x="0" y="0" width="1120" height="800" rx="20" fill="#050A12" opacity="0.62"/>
+
+  <!-- 设置弹窗 -->
+  <path class="panel" d="M164 40 H956 L980 64 V736 L956 760 H164 L140 736 V64 Z"/>
+  <path class="corner" d="M140 82 V64 L164 40 H218 M902 40 H956 L980 64 V88 M140 718 V736 L164 760 H218 M902 760 H956 L980 736 V712"/>
+  <path d="M238 40 H530" fill="none" stroke="#36F1FF" stroke-width="2" filter="url(#settingsNeonGlow)"/>
+  <path class="magenta-line" d="M770 760 H956 L980 736"/>
+  <text class="hud" x="172" y="113">LOCAL CONFIG / 8787</text>
+  <text class="title" x="172" y="86">设置</text>
+  <text class="caption" x="948" y="84" text-anchor="end">首次设置与后续调整</text>
+  <path d="M918 104 L934 120 M934 104 L918 120" fill="none" stroke="#69F6FF" stroke-width="1.5" stroke-linecap="round"/>
+  <line class="divider" x1="172" y1="134" x2="948" y2="134"/>
+
+  <text class="body" x="172" y="160">填写 ComfyUI 地址并选择输出目录。</text>
+  <text class="caption" x="172" y="181">地址每行一个，按顺序参与负载选择。</text>
+
+  <!-- ComfyUI 地址 -->
+  <text class="medium" x="172" y="216">ComfyUI 地址</text>
+  <rect class="inset" x="380" y="190" width="568" height="112" rx="8"/>
+  <rect x="380" y="190" width="3" height="112" rx="1.5" fill="#36F1FF"/>
+  <text class="code" x="398" y="216">http://10.203.3.52:8000</text>
+  <text class="code" x="398" y="244">http://10.203.3.52:8001</text>
+  <text class="code" x="398" y="272">http://10.203.3.52:8002</text>
+  <text class="caption" x="928" y="290" text-anchor="end">每行一个</text>
+
+  <!-- 输出目录 -->
+  <text class="medium" x="172" y="342">生成文件目录</text>
+  <rect class="inset" x="380" y="316" width="444" height="40" rx="8"/>
+  <text class="code" x="396" y="341">D:\Code\MiniMax-Design-Local-Proxy\generated_files</text>
+  <rect class="button" x="836" y="316" width="112" height="40" rx="8"/>
+  <text class="button-label" x="892" y="341">浏览…</text>
+
+  <!-- 自动启动或安全接管 -->
+  <rect class="inset" x="380" y="376" width="20" height="20" rx="5"/>
+  <path d="M385 386 L389 390 L396 381" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="body" x="412" y="391">控制台启动后自动启动或安全接管本实例代理</text>
+
+  <!-- 路径信息 -->
+  <rect class="raised" x="172" y="424" width="776" height="88" rx="10"/>
+  <text class="caption" x="192" y="452">应用数据目录</text>
+  <text class="code" x="326" y="452">C:\Users\…\AppData\Local\MiniMaxDesignLocalProxy</text>
+  <text class="caption" x="192" y="484">用户配置</text>
+  <text class="code" x="326" y="484">C:\Users\…\AppData\Local\MiniMaxDesignLocalProxy\config.user.yaml</text>
+  <text class="caption" x="928" y="500" text-anchor="end">演示路径</text>
+
+  <!-- 连接检查 -->
+  <rect class="panel" x="172" y="528" width="776" height="92" rx="10"/>
+  <rect class="button" x="192" y="554" width="176" height="40" rx="8"/>
+  <text class="button-label" x="280" y="579">检查 ComfyUI 连接</text>
+  <circle cx="398" cy="566" r="4" fill="#69F6FF"/>
+  <text class="body" x="412" y="571">尚未检查；检查不会提交生成任务。</text>
+  <text class="caption" x="412" y="594">逐地址检查连接状态</text>
+
+  <!-- 底部操作 -->
+  <line class="divider" x1="172" y1="648" x2="948" y2="648"/>
+  <text class="caption" x="172" y="697">配置仅用于本机控制台与代理</text>
+  <rect class="button" x="716" y="674" width="104" height="44" rx="8"/>
+  <text class="button-label" x="768" y="701">取消</text>
+  <path class="button-primary" d="M844 674 H940 L948 682 V710 L940 718 H844 L836 710 V682 Z"/>
+  <text class="button-primary-label" x="892" y="701">保存</text>
+
+  <text class="caption" x="32" y="786">设置弹窗 · 静态设计稿</text>
+  <text class="caption" x="1088" y="786" text-anchor="end">演示路径 · 尚未应用到程序</text>
+</svg>

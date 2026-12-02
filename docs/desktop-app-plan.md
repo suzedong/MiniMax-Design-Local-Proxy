@@ -1,7 +1,7 @@
 # 桌面应用改造方案与实施状态
 
 > 记录日期：2026-11-30；实施核对日期：2026-12-01。
-> 状态：第一至第三阶段源码实现与模拟/源码验证已完成。第四阶段已完成 Windows PyInstaller `onedir` spec、候选目录及隔离 EXE 启动验证；macOS `.app` 和 Windows 安装包尚未生成。第五阶段部分验收已记录，免 Python 实机、只读安装目录、签名/公证、真实客户端及真实生成验收仍未完成。
+> 状态：第一至第三阶段源码实现与模拟/源码验证已完成。第四阶段已完成 Windows PyInstaller `onedir` spec、候选目录及隔离 EXE 启动验证；生产源码与 spec 已分别归入 `src/` 和 `packaging/`，新布局已在临时目录完成重建及隔离运行验证，未覆盖现有 `dist` 候选目录。macOS `.app` 和 Windows 安装包尚未生成。第五阶段已完成 Windows 本机隔离目录、真实只读 ACL、异常退出接管、单实例和无活动任务时的关闭选择验收；无 Python 干净 Windows 机器、签名/公证、打包应用的真实客户端及真实生成验收仍未完成。
 > 职责：保存独立桌面应用的目标、改造范围、实施顺序和验收标准，并汇总实施状态；当前使用方式和行为以 [README.md](../README.md) 为准，历史验证证据及未验证项以 [VERIFICATION.md](../VERIFICATION.md) 为准。候选包不得据此描述为已完成正式发行。
 
 ## 一、目标与边界
@@ -65,7 +65,7 @@
 - macOS 继续使用现有标准库适配器，保留版本、哈希、外部备份、原子补丁与恢复边界。
 - Windows 改造必须维持明确的客户端退出检查、目标版本与原始文件哈希校验、应用目录外备份、原子补丁、补丁后复核和原子恢复；恢复前校验备份哈希，恢复后重新核对原始版本与哈希，禁止直接用 `.bak` 覆盖正在使用的文件。
 - 第二阶段验收门槛：跨平台进程身份与启停测试覆盖健康但非同项目、PID 复用、进程已替换及记录损坏；Windows 适配器覆盖补丁幂等、版本不符、备份损坏、写入失败与恢复复核，未实机执行的部分明确标为未验证。
-- `start_proxy.*`、`start_design.*` 和 `start_console.*` 仅作为源码开发、诊断和回退入口，不由桌面发行包调用。
+- `scripts/start_proxy.*`、`scripts/start_design.*` 和 `scripts/start_console.*` 仅作为源码开发、诊断和回退入口，不由桌面发行包调用。
 
 ### 4.4 补齐桌面操作流程
 
@@ -81,7 +81,7 @@
 
 ## 五、打包与发行
 
-打包采用 PyInstaller onedir，当前统一配置为根目录 `MiniMaxDesignLocalProxy.spec`：
+打包采用 PyInstaller onedir，当前统一配置为 `packaging/MiniMaxDesignLocalProxy.spec`：
 
 - macOS 生成 `.app`，配置图标和稳定 Bundle ID，再进行签名和公证。
 - Windows 生成无控制台窗口的 `.exe` 和配套运行目录，再提供安装包。
@@ -118,4 +118,4 @@ macOS“App 管理”权限仍需要用户明确授权。使用稳定签名和 B
 - 不重写 MiniMax Design。
 - 不迁移到 Electron 或其他 GUI 技术栈。
 - 不加入系统托盘、开机启动和自动更新。
-- 不因桌面化而大规模移动源码模块或官方模板目录。
+- 不移动官方模板目录。

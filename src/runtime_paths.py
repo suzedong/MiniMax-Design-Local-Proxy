@@ -9,7 +9,7 @@ from typing import Mapping
 
 APP_DIR_NAME = "MiniMaxDesignLocalProxy"
 PROJECT_ID = "com.minimax.design.localproxy"
-SOURCE_ROOT = Path(__file__).resolve().parent
+SOURCE_ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,10 @@ class RuntimePaths:
     @property
     def logs_dir(self) -> Path:
         return self.data_dir / "logs"
+
+    @property
+    def state_db_default(self) -> str:
+        return "proxy_state.sqlite3" if self.packaged else "data/proxy_state.sqlite3"
 
     @property
     def design_launch_record(self) -> Path:
