@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-02。
+> **核对日期**：2026-12-03。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及四类能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -166,15 +166,16 @@ R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_imag
 
 桌面 GUI 统一使用 PySide6 + Qt Quick/QML，不提供 `--tk` 或 QML 加载失败后的隐式 Tk 回退。`--proxy-child` 与 `--design-gateway` 在导入 Qt 和创建图形连接前分派，确保内部子进程不依赖显示环境。
 
-Windows 已有早期 PyInstaller `onedir` 候选包入口 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 当前 QML 版本仍待重新构建和实机验收，详细状态见 [VERIFICATION.md](VERIFICATION.md)。
+Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；当前包已重建并包含窗口图标及 MiniMax Design 4.0.19 适配。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面及部分真实客户端和生成流程已在本机核验，未通过项与完整发行边界见 [VERIFICATION.md](VERIFICATION.md)。
 
 桌面应用与代理使用以下方式运行：
 
-- 打包应用运行时不调用系统 Python、项目 `.venv`、pip、PowerShell 或源码启动脚本。主 EXE 通过内部 `--proxy-child` 入口启动独立 FastAPI 子进程；macOS 客户端适配另通过内部 `--design-gateway` 入口调用同一适配器。这些内部参数不是普通用户入口。
+- 打包应用运行时不调用系统 Python、项目 `.venv`、pip、PowerShell 或源码启动脚本。主 EXE 通过内部 `--proxy-child` 入口启动独立 FastAPI 子进程；Windows QML 当前直接调用 `windows_gateway`，macOS QML 通过内部 `--design-gateway` 子进程调用对应适配器，冻结 EXE 也保留该内部入口用于适配器诊断。这些内部参数不是普通用户入口。
 - 打包应用首次启动显示设置页；保存 ComfyUI 地址、生成目录及“自动启动”选项后，按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例。源码开发控制台保留手动启动默认值。
-- 打包默认可写数据位于 Windows `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`、macOS `~/Library/Application Support/MiniMaxDesignLocalProxy`；默认配置、生产模板、应用 QML 和 FFmpeg 位于只读应用资源目录，平台图标由打包器嵌入应用。首轮不自动迁移源码目录中的配置、SQLite、任务或生成结果。
-- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出并二次确认；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理；“导出诊断”会脱敏地址、令牌和请求内容。
-- 启动器本身不修改系统代理或 hosts；普通用户也无需手动修改全局代理设置。仅客户端适配操作按其版本、哈希、备份及权限规则执行。
+- 打包默认可写数据位于 Windows `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`、macOS `~/Library/Application Support/MiniMaxDesignLocalProxy`；默认配置、生产模板、应用 QML 和 FFmpeg 位于只读应用资源目录。打包器嵌入平台应用图标，Qt 同时将随包 H3 PNG 设为默认窗口图标，供主窗口、设置窗口和 Windows 任务栏使用。首轮不自动迁移源码目录中的配置、SQLite、任务或生成结果。
+- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出并二次确认；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理。“导出诊断”会执行现有脱敏并排除任务错误详情，但当前 Windows 包实测仍有用户目录和内网主机残留，修复前不能视为完整脱敏。
+- 管理栏“一键清除”需要二次确认；原代理运行中须在无活动任务时安全停止后才清理，完成后重新启动，原已停止则保持停止。清理范围、保留边界和部分失败语义见第 5.2 节。
+- 启动器本身不修改系统代理或 hosts；普通用户也无需手动修改全局代理设置。仅客户端适配操作按其版本、哈希、备份及权限规则执行。当前 Windows QML 的客户端启动按钮存在已报告启动、随后进程立即退出的未通过项；独立冻结适配器入口成功不代表该按钮通过，恢复按钮已实测可用。
 
 打开控制台后，确认代理健康及 ComfyUI 预检状态，再完全退出 MiniMax Design（Windows 含托盘）并点击“启动 MiniMax Design”。macOS 补丁操作需要实际桌面宿主获得“App 管理”权限；权限不足会明确报错，不改变原始文件。桌面窗口只管理本机代理和客户端适配，是否登录及云端功能可用性仍取决于 MiniMax Design 与官方服务。
 
@@ -203,6 +204,8 @@ macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集
 .\scripts\start_design.ps1 -Restore
 ```
 
+Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；当前仅支持 4.0.19（4.0.19.176），与下述 macOS 4.0.18 支持范围相互独立。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，实际 Python 必须满足 `>=3.10,<3.15`。
+
 ```zsh
 # macOS：分别在不同终端运行
 ./scripts/start_proxy.command
@@ -218,9 +221,9 @@ macOS `launch()` 从入口建立 30 秒共享启动预算，健康检查、进�
 
 补丁会改变 App 内已签名文件，原始代码签名校验预期失效；适配器不会重签，也不会使用 `sudo`、关闭或绕过 Gatekeeper。系统权限不足时会停止并保留原始文件，不应通过禁用系统安全机制继续操作。
 
-macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限属于宿主，不会从另一终端自动继承；授权并重启宿主后，需从已获授权的终端运行 `./scripts/start_console.command` 重新启动控制台，再重试补丁或恢复。无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
+macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 App 目录可写，仍在创建同目录临时文件时收到 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限属于宿主，不会从另一终端自动继承；授权并重启宿主后，源码运行需从已获授权的终端执行 `./scripts/start_console.command` 重新启动控制台，打包应用则需重新打开桌面应用，再重试补丁或恢复。无需也不应通过 `sudo`、重签或关闭 Gatekeeper 绕过。
 
-控制台状态区保留代理服务、运行环境和 MiniMax Design 三张卡片，每张正文固定两行：代理卡显示运行、任务与活动指标及代理地址；环境卡显示实例负载以及预检、完成、失败和拒绝指标；Design 卡显示运行结论及接管来源、代理状态或处理建议。代理 URL 不在主行重复；空间不足时各行省略，悬停可查看完整文本。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件和筛选后的关键请求、ComfyUI、错误日志，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志，健康检查、任务轮询及普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Qt GUI 主线程只通过 `QTimer` 消费队列并更新模型与属性；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
+控制台状态区保留代理服务、运行环境和 MiniMax Design 三张卡片，每张正文固定两行：代理卡显示运行、任务与活动指标及代理地址；环境卡显示实例负载以及预检、完成、失败和拒绝指标；Design 卡显示运行结论及接管来源、代理状态或处理建议。代理 URL 不在主行重复；空间不足时各行省略，悬停可查看完整文本。下方“最近任务”表格显示最近 8 条任务的时间、类型、提供方、状态与错误摘要，失败标红、成功标绿。运行日志区显示运行事件，并在指标变化时写出一行汇总（接收、复用、拒绝及请求体超限、完成、失败、实例切换）；预检详细错误进入运行日志。日志着色会排除“标准错误：”文件标签和“不含任务错误详情”的成功诊断说明，日志路径按普通信息显示、导出成功按成功显示，真实失败仍标红。关键代理日志按内容标注“接收 / 出站 / 取回 / 下载 / 运行 / 错误”，并将 `INFO:` 等日志级别前缀后的对齐空白规范为一个空格；入站行显式显示“客户端 来源IP:临时端口 → 代理 127.0.0.1:8787”，出站行保留实际目标 URL，据此区分 ComfyUI `8000/8001/8002` 或官方云端。ComfyUI `/view` 结果取回与客户端 `GET /__proxy/files/` 下载分别标注；健康检查、任务轮询和其他普通 HTTP 请求默认隐藏。代理日志和关键请求两个文本视图均只保留最新 `2000` 行；UI 每轮最多处理 `100` 个事件，其余留到下一轮，事件队列不因此阻塞写入或丢弃控制事件。健康请求、进程/端口检查、启停等待和日志读取由 daemon worker 执行，Qt GUI 主线程只通过 `QTimer` 消费队列并更新模型与属性；按钮忙碌时禁止重复操作，过期动作和刷新结果会被丢弃。连续两次健康失败才显示离线，单次闪断保留上一状态。
 
 由控制台启动的代理会将完整 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`。源码模式的三个文件位于项目内 `logs/`，打包模式位于第 5.1 节平台用户数据目录下的 `logs/`；目录不存在时自动创建，运行日志已加入 `.gitignore`。控制台启动代理时设置 `PYTHONIOENCODING=utf-8`，并按 UTF-8 完整行增量读取 stdout/stderr，避免 Windows 默认 GBK 输出或读取边界切断中文字符而产生乱码；修复前已经显示的乱码不会自动恢复。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；原始 stdout/stderr 文件不在代理运行期间按大小轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭窗口会按第 5.1 节策略询问保留或停止代理；活动任务会阻止停止，不会静默中断。Windows 与 macOS 接管和停止前都会复核项目 ID、安装实例 ID、监听 PID 与进程启动令牌，身份不符或进程已替换时拒绝操作，不会对整个未知进程树强杀。
 
@@ -228,7 +231,7 @@ Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未�
 
 Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`proxy_url`、`launch_source`（`console` 或 `command_line`）、平台与进程启动令牌；Windows 还记录进程启动 FILETIME。控制台只有同时匹配 PID 与进程启动身份才确认记录归属，缺少启动身份或 PID 被复用时均不会误判；归属匹配且 `launch_source=console` 时才在状态卡显示“控制台接管”，匹配命令行记录时显示“外部启动（命令行）”，旧记录、缺失记录或身份不匹配时显示“来源未确认”，完整描述仍写入运行日志。非控制台接管状态均提示“请完全退出 MiniMax Design 后再通过控制台启动”。
 
-当前 MiniMax Design 4.0.18 主进程会把内部网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址。Windows 和 macOS 适配器因此都会检查已知配置代码，并增加优先级更高的可选变量 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；正常启动且不设置该变量时仍使用原逻辑。客户端升级后若版本、哈希或代码特征不匹配，适配器会停止而不会猜测替换位置，需重新核对兼容修改。
+受支持的 MiniMax Design 主进程会把内部网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址。Windows 和 macOS 适配器因此都会检查已知配置代码，并增加优先级更高的可选变量 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；正常启动且不设置该变量时仍使用原逻辑。客户端升级后若版本、哈希或代码特征不匹配，适配器会停止而不会猜测替换位置，需重新核对兼容修改。
 
 ### 5.2 任务与产物
 
@@ -239,18 +242,19 @@ Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`p
 - `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。单个输出的网络错误或 5xx 按第 5.3 节配置有限重试，每个失败尝试都会清理自己的 `.part`。下载失败、取消、未选中的视频输出或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。
 - 官方云端透传并发由 `cloud.max_concurrent_requests` 独立控制，默认 `4`，`0` 或负数表示不限制。超限请求排队，不因该限制返回 `429`；许可在读取请求体之前取得，直到响应流完整结束、提前关闭或异常才释放。该限制与本地生成的 `server.max_active_tasks` 互不改写。
 - 官方云端透传响应使用 `StreamingResponse` 分块返回，结束、异常或客户端断开时关闭 upstream；流式中途失败不会再伪造成新的 502 响应。
-- 任务状态、固定实例、`prompt_id` 和文件索引保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
+- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt` 和文件索引保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列，旧记录的该字段为空。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
 - 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 30 秒，未命中会失败并提示确认后重新生成。
 - 重启后，已有 `prompt_id` 的 `running` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；`submitting/unknown` 任务只读对账，均不会重新 POST。仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
 - 总预算耗尽时任务以“ComfyUI 任务总等待时间已超时”失败，不会再于预算外调用 `cancel_pending()` 或向 `/queue` 发送删除请求，也不会创建后台清理任务；代理只记录未执行队列删除，避免清理请求本身突破总等待上限。
 - 恢复或提交后对账调用 `find_prompt_id` 时，每轮都查 `/queue`，全量 `/history` 只在首轮和之后每 3 轮查询一次，降低 history 较大时多实例轮询的开销；命中仍需 `client_id` 匹配。
 - 恢复与对账的每次 `/queue`、`/history` 探测使用 `comfyui.reconcile_timeout_seconds`（默认 10 秒）作为单次请求超时上限，并同时受对账窗口和任务总预算剩余时间约束，避免某个离线实例以 120 秒的单请求超时拖住 30 秒对账窗口；提交工作流和结果下载仍以 `request_timeout_seconds` 为单次请求上限，且不得超过任务总预算剩余时间。
-- `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方、状态、错误、文件数），默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示，按任务快照去重，未变化时不重建。
+- `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方、状态、提示词、错误、文件数），默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示。“提示 / 错误摘要”列优先显示非空错误，否则显示提示词，两者皆空时显示 `—`；升级前未保存提示词的旧任务仍显示 `—`。按完整任务快照去重，提示词或状态等字段变化时重建，未变化时不重建。
 - 状态为 `pending/submitting/running/unknown` 时，相同规范化请求复用原任务；`success/failed` 后指纹释放，相同提示词可以再次生成。列表顺序、URL、data URL 和显式 seed 均参与指纹，云端透传请求不去重。
 - 活动任务数量受 `server.max_active_tasks`（默认 `0`，即不限制）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时不再插入，`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`，不创建任务也不占用后台执行；同指纹请求仍可复用，不受上限拒绝。
 - 启动时若 `storage.retention_days` 大于 `0`，在 SQLite 中删除 `updated_at` 早于保留期的 `success/failed` 任务，并逐个删除其输出文件；活动任务不受影响，文件记录随任务级联删除。启用后由后台按 `storage.retention_check_interval_seconds`（默认 3600 秒）周期执行，设为 `0` 时只在启动清理一次。
 - 启动时总是清理输出目录中的 `.*.part` 临时文件；未被 SQLite 索引的 `comfy_file_*` 默认只统计并告警，只有设置 `storage.cleanup_orphan_files=true` 才会删除，避免误删启用 SQLite 前的历史产物。
+- 桌面“一键清除”只删除代理 stdout/stderr、`client.log` 及其轮转备份、日志目录的 `diagnostic-*.json`、按生效配置解析的任务 SQLite/`-wal`/`-shm`，以及当前输出目录直属的 `comfy_file_*` 文件和 `.*.part` 临时文件；不递归删除目录，保留配置、客户端备份、启动记录及输出目录中的其他文件。配置解析或进程安全检查失败时不删除任何内容；删除过程中部分失败会继续处理其他目标并明确报告，原运行代理仍会尝试重启。完整成功后清空控制台现有日志和最近任务，再记录本次结果，因此客户端日志可能随即重新创建。
 - 输入图片/视频/音频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
 - 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时沿用轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。释放采用向下取整，重复释放不会让计数低于 0。
 - 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
@@ -288,4 +292,4 @@ Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`p
 
 代码已加入打包模式路径分支：应用内只读资源与用户数据分离，默认加载应用内 `config.yaml`，再深度合并用户数据目录中的可选 `config.user.yaml`；Windows 数据默认位于 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`，macOS 位于 `~/Library/Application Support/MiniMaxDesignLocalProxy`，相对存储路径以该数据目录为基准。`H3_PROXY_CONFIG`、`H3_PROXY_USER_CONFIG` 和 `H3_PROXY_DATA_DIR` 可用于显式诊断或测试覆盖；显式指定主配置时，相对存储仍以主配置目录为基准。
 
-上述路径、内部子进程和桌面生命周期均已进入当前源码；macOS 当前 QML `.app` 和早期 Windows `onedir` 候选包的构建与隔离验证见 [VERIFICATION.md](VERIFICATION.md)，两者均不视为正式发行。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。剩余实机验收与后续范围统一见[桌面应用改造方案](docs/desktop-app-plan.md)。
+上述路径、内部子进程和桌面生命周期均已进入当前源码；macOS 当前 QML `.app` 的构建与隔离验证，以及 Windows 当前 QML `onedir` 候选包的构建、隔离和部分本机实机验证见 [VERIFICATION.md](VERIFICATION.md)，两者均不视为正式发行。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。

@@ -67,11 +67,11 @@ class WindowsGatewayTests(unittest.TestCase):
         with patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "client")}):
             found = gateway.find_installation()
         self.assertEqual(found, self.installation)
-        self.assertEqual(found.version, "4.0.18")
-        self.assertEqual(found.build, "4.0.18.174")
+        self.assertEqual(found.version, "4.0.19")
+        self.assertEqual(found.build, "4.0.19.176")
 
     def test_inspection_rejects_unsupported_version(self) -> None:
-        with patch.object(gateway, "_read_exe_version", return_value="4.0.19.174"):
+        with patch.object(gateway, "_read_exe_version", return_value="4.0.18.174"):
             with self.assertRaisesRegex(gateway.GatewayError, "不支持的.*版本"):
                 gateway.inspect_installation(self.installation.executable)
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
@@ -138,7 +138,7 @@ class WindowsGatewayTests(unittest.TestCase):
         gateway.apply_patch(self.installation, self.backup_root)
         _, manifest_path = gateway._backup_paths(self.installation, self.backup_root)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["build"] = "4.0.18.1"
+        manifest["build"] = "4.0.19.1"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaisesRegex(gateway.GatewayError, "元数据与当前客户端不匹配"):
             gateway.restore(self.installation, self.backup_root)

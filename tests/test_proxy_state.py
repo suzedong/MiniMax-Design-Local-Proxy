@@ -8,6 +8,7 @@ import os
 import plistlib
 import queue
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -387,14 +388,60 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
     def data_url(content, media_type="image/png"):
         return f"data:{media_type};base64," + base64.b64encode(content).decode()
 
-    def new_task(self, kind: str = "image", provider: str = "minimax"):
-        task, created = proxy.store.get_or_create(kind, provider, f"fp-{kind}-{provider}")
+    def new_task(
+        self,
+        kind: str = "image",
+        provider: str = "minimax",
+        prompt: str | None = None,
+    ):
+        task, created = proxy.store.get_or_create(
+            kind, provider, f"fp-{kind}-{provider}", prompt=prompt
+        )
         assert created
         return task
 
 class ProxyStateTests(ProxyStateTestCase):
+    def test_existing_database_adds_prompt_column(self) -> None:
+        database_path = Path(self.temp.name) / "legacy.sqlite3"
+        connection = sqlite3.connect(database_path)
+        connection.execute(
+            """
+            CREATE TABLE tasks (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                provider_task_id TEXT,
+                error TEXT,
+                fingerprint TEXT NOT NULL,
+                instance_url TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO tasks(
+                id, kind, provider, status, created_at, updated_at, fingerprint, instance_url
+            ) VALUES ('legacy', 'image', 'minimax', 'success', 1, 2, 'legacy-fp', '8000')
+            """
+        )
+        connection.commit()
+        connection.close()
+
+        store = TaskStore(Path(self.temp.name) / "generated", database_path)
+        try:
+            columns = {
+                row[1] for row in store._conn.execute("PRAGMA table_info(tasks)")
+            }
+            self.assertIn("prompt", columns)
+            self.assertIsNone(store.get("legacy").prompt)
+        finally:
+            store.close()
+
     async def test_sqlite_round_trip_and_idempotent_completion(self) -> None:
-        task = self.new_task("video", "minimax_v3")
+        task = self.new_task("video", "minimax_v3", prompt="湖面上的小船")
         proxy.store.set_instance(task.id, "http://comfy-0.test")
         proxy.store.mark_submitting(task.id)
         proxy.store.mark_running(task.id, "prompt-video", "http://comfy-0.test")
@@ -413,6 +460,7 @@ class ProxyStateTests(ProxyStateTestCase):
         proxy.store = TaskStore(Path(self.temp.name) / "generated", Path(self.temp.name) / "state.sqlite3")
         restored = proxy.store.get(task.id)
         self.assertEqual(restored.status, "success")
+        self.assertEqual(restored.prompt, "湖面上的小船")
         self.assertEqual(restored.provider_task_id, "prompt-video")
         self.assertEqual(restored.instance_url, "http://comfy-0.test")
         stored = proxy.store.get_file(first_file_id)
@@ -472,6 +520,28 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertTrue(created)
         self.assertNotEqual(after_failure.id, regenerated.id)
 
+    async def test_recent_tasks_include_prompt_and_remain_bounded(self) -> None:
+        old_task, _ = proxy.store.get_or_create(
+            "image", "minimax", "old-task", prompt="旧提示"
+        )
+        proxy.store.complete(old_task.id, [], "old-provider-task")
+        new_task, _ = proxy.store.get_or_create(
+            "video", "minimax_v3", "new-task", prompt="新提示"
+        )
+        proxy.store.fail(new_task.id, "明确错误")
+
+        recent = (await proxy.recent_tasks(1))["tasks"]
+        self.assertEqual(len(recent), 1)
+        self.assertEqual(recent[0]["prompt"], "新提示")
+        self.assertEqual(recent[0]["error"], "明确错误")
+        self.assertEqual((await proxy.recent_tasks(50))["tasks"][1]["prompt"], "旧提示")
+        for limit, expected in ((0, 1), (51, 50), (-1, 1), (100, 50)):
+            with self.subTest(limit=limit), patch.object(
+                proxy.store, "recent", return_value=[]
+            ) as recent_call:
+                await proxy.recent_tasks(limit)
+            recent_call.assert_called_once_with(expected)
+
     def test_schedule_dedupes_and_fingerprint_semantics(self) -> None:
         payload_a = {"prompt": "boat", "size": {"width": 1024, "height": 1024}}
         payload_b = {"size": {"height": 1024, "width": 1024}, "prompt": "boat"}
@@ -480,6 +550,7 @@ class ProxyStateTests(ProxyStateTestCase):
             first = proxy.schedule_generation("image", "minimax", payload_a, first_bg)
             second = proxy.schedule_generation("image", "minimax", payload_b, second_bg)
             self.assertEqual(first["task_id"], second["task_id"])
+            self.assertEqual(proxy.store.get(first["task_id"]).prompt, "boat")
             self.assertEqual(len(first_bg.tasks), 1)
             self.assertEqual(len(second_bg.tasks), 0)
             proxy.store.complete(first["task_id"], [], "prompt-done")
@@ -843,6 +914,39 @@ class ProxyStateTests(ProxyStateTestCase):
         response = await proxy.serve_generated_file(indexed.id)
         self.assertEqual(response.media_type, "audio/mpeg")
         self.assertEqual(Path(response.path).read_bytes(), b"MP3_OK")
+
+    async def test_music_query_skips_missing_file_index_entries(self) -> None:
+        task = self.new_task("audio", "minimax")
+        output = make_comfy_file(self.output_dir, "song.mp3", b"MP3", "audio/mpeg")
+        proxy.store.complete(task.id, [output], "music-partial-files")
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        valid_id = stored.file_ids[0]
+        stored.file_ids = ["missing-file", valid_id]
+
+        with patch.object(proxy.store, "get", return_value=stored):
+            result = await proxy.query_music_task(task.id, object())
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["base_resp"]["status_code"], 0)
+        self.assertEqual(
+            result["audio_url"],
+            f"http://127.0.0.1:8787/__proxy/files/{valid_id}",
+        )
+
+    async def test_music_query_without_valid_files_remains_running(self) -> None:
+        task = self.new_task("audio", "minimax")
+        proxy.store.complete(task.id, [], "music-missing-files")
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        stored.file_ids = ["missing-file-1", "missing-file-2"]
+
+        with patch.object(proxy.store, "get", return_value=stored):
+            result = await proxy.query_music_task(task.id, object())
+
+        self.assertEqual(result["status"], "running")
+        self.assertEqual(result["base_resp"]["status_code"], 0)
+        self.assertNotIn("audio_url", result)
 
     async def test_preflight_single_flight_cache_and_health(self) -> None:
         class SlowClient(FakeComfyUIClient):
@@ -2611,12 +2715,68 @@ class ConsoleStateTests(TestCase):
         worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
         path = Path("stdout.log")
         worker.tracebacks = {path: False}
-        submit = 'INFO: 127.0.0.1 "POST /api/v2/audio/music/minimax HTTP/1.1" 200'
-        poll = 'INFO: 127.0.0.1 "GET /api/v2/audio/music/minimax/tasks/task-1 HTTP/1.1" 200'
-        download = 'INFO: 127.0.0.1 "GET /__proxy/files/file-1 HTTP/1.1" 200'
-        self.assertIn("POST /api/v2/audio/music/minimax", worker._format_proxy_log(path, "请求", submit))
-        self.assertIsNone(worker._format_proxy_log(path, "请求", poll))
-        self.assertIn("GET /__proxy/files/file-1", worker._format_proxy_log(path, "请求", download))
+        submit = (
+            'INFO:     127.0.0.1:50268 - '
+            '"POST /api/v2/audio/music/minimax HTTP/1.1" 200 OK'
+        )
+        poll = (
+            'INFO:     127.0.0.1:50272 - '
+            '"GET /api/v2/audio/music/minimax/tasks/task-1 HTTP/1.1" 200 OK'
+        )
+        download = (
+            'INFO:     127.0.0.1:50274 - '
+            '"GET /__proxy/files/file-1 HTTP/1.1" 200 OK'
+        )
+        self.assertEqual(
+            worker._format_proxy_log(path, "运行", submit),
+            "[接收] INFO: 客户端 127.0.0.1:50268 → 代理 127.0.0.1:8787 | "
+            '"POST /api/v2/audio/music/minimax HTTP/1.1" 200 OK\n',
+        )
+        self.assertIsNone(worker._format_proxy_log(path, "运行", poll))
+        self.assertEqual(
+            worker._format_proxy_log(path, "运行", download),
+            "[下载] INFO: 客户端 127.0.0.1:50274 → 代理 127.0.0.1:8787 | "
+            '"GET /__proxy/files/file-1 HTTP/1.1" 200 OK\n',
+        )
+
+    def test_proxy_log_distinguishes_outbound_and_result_downloads(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        path = Path("stderr.log")
+        worker.tracebacks = {path: False}
+        prompt = (
+            "2026-12-02 23:29:18,171 INFO HTTP Request: "
+            'POST http://10.203.3.52:8000/prompt "HTTP/1.1 200 OK"'
+        )
+        history = (
+            "2026-12-02 23:29:19,171 INFO HTTP Request: "
+            'GET http://10.203.3.52:8000/history/task-1 "HTTP/1.1 200 OK"'
+        )
+        output = (
+            "2026-12-02 23:29:20,171 INFO HTTP Request: "
+            'GET http://10.203.3.52:8000/view?filename=result.png "HTTP/1.1 200 OK"'
+        )
+        cloud = (
+            "2026-12-02 23:29:21,171 INFO HTTP Request: "
+            'POST https://design.minimax.cn/api/v2/image/enhance/generate "HTTP/1.1 200 OK"'
+        )
+        cloud_poll = (
+            "2026-12-02 23:29:22,171 INFO HTTP Request: "
+            'GET https://design.minimax.cn/api/v1/config "HTTP/1.1 200 OK"'
+        )
+        self.assertEqual(
+            worker._format_proxy_log(path, "运行", prompt),
+            "[出站] " + prompt + "\n",
+        )
+        self.assertIsNone(worker._format_proxy_log(path, "运行", history))
+        self.assertEqual(
+            worker._format_proxy_log(path, "运行", output),
+            "[取回] " + output + "\n",
+        )
+        self.assertEqual(
+            worker._format_proxy_log(path, "运行", cloud),
+            "[出站] " + cloud + "\n",
+        )
+        self.assertIsNone(worker._format_proxy_log(path, "运行", cloud_poll))
 
     def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
         self.assertIsNone(desktop_runtime.metric_counts(None))
@@ -2675,6 +2835,7 @@ class ConsoleStateTests(TestCase):
                 "kind": "video",
                 "provider": "minimax_v3",
                 "updated_at": 1700000000,
+                "prompt": "原始提示",
                 "error": "第一行\n第二行",
             }
         )
@@ -2693,12 +2854,19 @@ class ConsoleStateTests(TestCase):
                 "provider": "minimax",
                 "updated_at": 1700000000,
                 "error": None,
+                "prompt": "一只戴红围巾的猫",
             }
         ]
         console._render_tasks(tasks)
         console._render_tasks(tasks)
         self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0][0][4], "一只戴红围巾的猫")
         self.assertEqual(rendered[0][0][5], "success")
+
+        console._render_tasks([dict(tasks[0], prompt="更新提示")])
+        self.assertEqual(len(rendered), 2)
+        self.assertEqual(rendered[1][0][4], "更新提示")
+        self.assertEqual(desktop_runtime.task_row({"status": "success"})[4], "")
 
     def test_settings_completion_starts_first_run_and_requests_safe_restart(self) -> None:
         settings = desktop_runtime.DesktopSettings(
@@ -2905,6 +3073,259 @@ class ConsoleStateTests(TestCase):
             self.assertNotIn("user:pass", rendered)
             self.assertNotIn("key=secret", rendered)
 
+    def test_clear_artifacts_deletes_only_program_files(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-clear-artifacts-") as temp:
+            root = Path(temp)
+            logs = root / "logs"
+            output = root / "output"
+            nested = output / "nested"
+            backup = root / "gateway-backup"
+            nested.mkdir(parents=True)
+            backup.mkdir()
+            stdout = logs / "stdout.log"
+            stderr = logs / "stderr.log"
+            client = logs / "client.log"
+            client_backup = logs / "client.log.1"
+            diagnostic = logs / "diagnostic-20261203-010101.json"
+            state_db = root / "proxy_state.sqlite3"
+            generated = output / "comfy_file_abc.mp4"
+            partial = output / ".abc.part"
+            deleted = [
+                stdout,
+                stderr,
+                client,
+                client_backup,
+                diagnostic,
+                state_db,
+                Path(f"{state_db}-wal"),
+                Path(f"{state_db}-shm"),
+                generated,
+                partial,
+            ]
+            for path in deleted:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("delete", encoding="utf-8")
+            preserved = [
+                logs / "other.log",
+                root / "config.yaml",
+                root / "config.user.yaml",
+                backup / "main.js",
+                output / "personal.mp4",
+                nested / "comfy_file_nested.mp4",
+            ]
+            for path in preserved:
+                path.write_text("keep", encoding="utf-8")
+            (output / "comfy_file_directory").mkdir()
+            manager = SimpleNamespace(
+                storage_path=lambda key, default: {
+                    "output_dir": output,
+                    "state_db": state_db,
+                }[key]
+            )
+            worker.offsets = {stdout: 123, stderr: 456}
+            worker.tracebacks = {stdout: True, stderr: True}
+            with (
+                patch.object(desktop_runtime, "LOG_DIR", logs),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "CLIENT_LOG", client),
+                patch.object(desktop_runtime, "CLIENT_LOG_BACKUP", client_backup),
+                patch.object(desktop_runtime, "WorkflowManager", return_value=manager),
+                patch.object(desktop_runtime, "_proxy_process_identity", return_value=None),
+            ):
+                worker._clear_artifacts(1, 1)
+
+            event = worker.events.get_nowait()
+            self.assertTrue(event.payload["ok"], event.payload["messages"])
+            for path in deleted:
+                self.assertFalse(path.exists(), path)
+            for path in preserved:
+                self.assertEqual(path.read_text(encoding="utf-8"), "keep", path)
+            self.assertTrue((output / "comfy_file_directory").is_dir())
+            self.assertEqual(worker.offsets, {stdout: 0, stderr: 0})
+            self.assertEqual(worker.tracebacks, {stdout: False, stderr: False})
+
+    def test_clear_artifacts_preflight_never_deletes_while_proxy_is_listening(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-clear-preflight-") as temp:
+            stdout = Path(temp) / "stdout.log"
+            stdout.write_text("keep", encoding="utf-8")
+            with (
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(
+                    desktop_runtime,
+                    "_proxy_process_identity",
+                    return_value=SimpleNamespace(pid=42),
+                ),
+                patch.object(desktop_runtime, "WorkflowManager") as manager_type,
+            ):
+                worker._clear_artifacts(1, 1)
+            event = worker.events.get_nowait()
+            self.assertFalse(event.payload["ok"])
+            self.assertIn("未删除任何内容", event.payload["messages"][0])
+            self.assertEqual(stdout.read_text(encoding="utf-8"), "keep")
+            manager_type.assert_not_called()
+
+    def test_clear_artifacts_collects_delete_errors_and_continues(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-clear-partial-") as temp:
+            root = Path(temp)
+            stdout = root / "stdout.log"
+            stderr = root / "stderr.missing.log"
+            client = root / "client.log"
+            client_backup = root / "client.missing.log.1"
+            stdout.write_text("locked", encoding="utf-8")
+            client.write_text("delete", encoding="utf-8")
+            output = root / "output"
+            state_db = root / "state.sqlite3"
+            manager = SimpleNamespace(
+                storage_path=lambda key, default: {
+                    "output_dir": output,
+                    "state_db": state_db,
+                }[key]
+            )
+            original_unlink = Path.unlink
+
+            def unlink(path: Path) -> None:
+                if path == stdout:
+                    raise PermissionError("occupied")
+                original_unlink(path)
+
+            with (
+                patch.object(desktop_runtime, "LOG_DIR", root),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "CLIENT_LOG", client),
+                patch.object(desktop_runtime, "CLIENT_LOG_BACKUP", client_backup),
+                patch.object(desktop_runtime, "WorkflowManager", return_value=manager),
+                patch.object(desktop_runtime, "_proxy_process_identity", return_value=None),
+                patch.object(Path, "unlink", new=unlink),
+            ):
+                worker._clear_artifacts(1, 1)
+            event = worker.events.get_nowait()
+            self.assertFalse(event.payload["ok"])
+            self.assertTrue(stdout.exists())
+            self.assertFalse(client.exists())
+            self.assertIn("1 项删除失败", event.payload["messages"][0])
+            self.assertIn("occupied", event.payload["messages"][1])
+
+    def test_clear_artifacts_rejects_active_tasks(self) -> None:
+        console = self.console()
+        console.health_state = desktop_runtime.HealthState(
+            online=True, health={"active_tasks": 2}
+        )
+        console.clear_artifacts()
+        self.assertTrue(console.clear_pending)
+        console.respond_clear_artifacts(True)
+        self.assertFalse(console.clear_pending)
+        self.assertFalse(console.clear_after_stop)
+        self.assertFalse(console.restart_after_clear)
+        self.assertTrue(console.commands.empty())
+
+    def test_clear_artifacts_stop_failure_never_queues_deletion(self) -> None:
+        console = self.console()
+        console.health_state = desktop_runtime.HealthState(
+            online=True, health={"active_tasks": 0}
+        )
+        console.log_event = MagicMock()
+        console._message = MagicMock()
+        console._enqueue_refresh = MagicMock()
+        console.start_proxy = MagicMock()
+        console.clear_artifacts()
+        console.respond_clear_artifacts(True)
+        sequence, action_sequence, _ = console.commands.get_nowait()[1:]
+        event = desktop_runtime.WorkerEvent(
+            "action",
+            sequence,
+            action_sequence,
+            {"action": "stop_proxy", "ok": False, "process": None, "messages": []},
+        )
+        desktop_runtime.ConsoleSession._handle_action(console, event)
+        self.assertTrue(console.commands.empty())
+        self.assertFalse(console.clear_after_stop)
+        self.assertFalse(console.restart_after_clear)
+        console.start_proxy.assert_not_called()
+        console._message.assert_called_once_with(
+            "已取消清除", "代理未安全停止，未删除任何内容。", "warning"
+        )
+
+    def test_clear_after_stop_restores_running_proxy_even_on_partial_failure(self) -> None:
+        for clear_ok in (True, False):
+            with self.subTest(clear_ok=clear_ok):
+                console = self.console()
+                console.health_state = desktop_runtime.HealthState(
+                    online=True, health={"active_tasks": 0}
+                )
+                console.log_event = MagicMock()
+                console._message = MagicMock()
+                console._enqueue_refresh = MagicMock()
+                console.start_proxy = MagicMock()
+                console.listener = SimpleNamespace(
+                    logs_cleared=MagicMock(), tasks_changed=MagicMock()
+                )
+                console.task_rows = [("old", "video", "h3", "已完成", "旧任务", "succeeded")]
+                console.clear_artifacts()
+                console.respond_clear_artifacts(True)
+                sequence, action_sequence, _ = console.commands.get_nowait()[1:]
+                desktop_runtime.ConsoleSession._handle_action(
+                    console,
+                    desktop_runtime.WorkerEvent(
+                        "action",
+                        sequence,
+                        action_sequence,
+                        {"action": "stop_proxy", "ok": True, "process": None, "messages": []},
+                    ),
+                )
+                command = console.commands.get_nowait()
+                self.assertEqual(command[0], "clear_artifacts")
+                console.start_proxy.assert_not_called()
+                desktop_runtime.ConsoleSession._handle_action(
+                    console,
+                    desktop_runtime.WorkerEvent(
+                        "action",
+                        command[1],
+                        command[2],
+                        {
+                            "action": "clear_artifacts",
+                            "ok": clear_ok,
+                            "messages": ["clear result"],
+                        },
+                    ),
+                )
+                console.start_proxy.assert_called_once_with()
+                self.assertFalse(console.restart_after_clear)
+                if clear_ok:
+                    self.assertEqual(console.task_rows, [])
+                    console.listener.logs_cleared.assert_called_once_with()
+                    console.listener.tasks_changed.assert_called_once_with([])
+                else:
+                    self.assertEqual(console.task_rows[0][0], "old")
+                    console.listener.logs_cleared.assert_not_called()
+
+    def test_clear_artifacts_keeps_originally_stopped_proxy_stopped(self) -> None:
+        console = self.console()
+        console.health_state = desktop_runtime.HealthState()
+        console.log_event = MagicMock()
+        console._message = MagicMock()
+        console._enqueue_refresh = MagicMock()
+        console.start_proxy = MagicMock()
+        console.clear_artifacts()
+        console.respond_clear_artifacts(True)
+        command = console.commands.get_nowait()
+        self.assertEqual(command[0], "clear_artifacts")
+        desktop_runtime.ConsoleSession._handle_action(
+            console,
+            desktop_runtime.WorkerEvent(
+                "action",
+                command[1],
+                command[2],
+                {"action": "clear_artifacts", "ok": True, "messages": ["cleared"]},
+            ),
+        )
+        console.start_proxy.assert_not_called()
+        self.assertFalse(console.restart_after_clear)
+
 
 class DesktopRuntimePathTests(TestCase):
     def test_source_runtime_preserves_project_paths(self) -> None:
@@ -2924,6 +3345,39 @@ class DesktopRuntimePathTests(TestCase):
             self.assertEqual(
                 runtime.paths.design_launch_record.parent, Path(tempfile.gettempdir())
             )
+
+    def test_design_launch_record_uses_shared_runtime_path(self) -> None:
+        expected = runtime_paths.runtime_configuration().paths.design_launch_record
+        self.assertEqual(design_gateway.LAUNCH_RECORD, expected)
+        self.assertEqual(desktop_runtime.DESIGN_LAUNCH_RECORD, expected)
+
+        with tempfile.TemporaryDirectory(prefix="h3-packaged-launch-record-") as temp:
+            root = Path(temp).resolve()
+            data_dir = root / "data"
+            script = (
+                "import runtime_paths; "
+                "runtime_paths.sys.frozen = True; "
+                f"runtime_paths.sys._MEIPASS = {str(root / 'resources')!r}; "
+                "import design_gateway, desktop_runtime; "
+                "print(design_gateway.LAUNCH_RECORD); "
+                "print(desktop_runtime.DESIGN_LAUNCH_RECORD)"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=ROOT,
+                env=dict(
+                    os.environ,
+                    PYTHONPATH=str(SRC),
+                    H3_PROXY_DATA_DIR=str(data_dir),
+                ),
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            packaged_record = data_dir / "minimax_h3_proxy.design.json"
+            self.assertEqual(result.stdout.splitlines(), [str(packaged_record)] * 2)
 
     def test_source_modules_use_src_and_share_project_root(self) -> None:
         self.assertEqual(runtime_paths.SOURCE_ROOT, ROOT)
@@ -3307,6 +3761,62 @@ class ReferenceAudioWorkflowTests(ProxyStateTestCase):
         with self.assertRaisesRegex(WorkflowError, "缺少音频上传器"):
             await self.manager.render(spec, one_audio, upload_image)
         upload_image.assert_not_awaited()
+
+    async def test_generic_binding_capacity_is_checked_before_asset_upload(self) -> None:
+        images = ["https://assets.test/one.png", "https://assets.test/two.png"]
+        audio = "https://assets.test/voice.wav"
+        spec = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            {"reference_images": images[:1], "reference_audios": [audio]},
+        )
+        spec["bindings"]["reference_images"] = spec["bindings"]["reference_images"][:1]
+        upload_image = AsyncMock(return_value="picture.png")
+        upload_video = AsyncMock(return_value="control.mp4")
+        upload_audio = AsyncMock(return_value="voice.wav")
+
+        with self.assertRaisesRegex(WorkflowError, "reference_images 有 2 个值"):
+            await self.manager.render(
+                spec,
+                {"reference_images": images, "reference_audios": [audio]},
+                upload_image,
+                upload_video=upload_video,
+                upload_audio=upload_audio,
+            )
+        upload_image.assert_not_awaited()
+        upload_video.assert_not_awaited()
+        upload_audio.assert_not_awaited()
+
+        workflow = await self.manager.render(
+            spec,
+            {"reference_images": images[:1], "reference_audios": [audio]},
+            upload_image,
+            upload_video=upload_video,
+            upload_audio=upload_audio,
+        )
+        self.assertEqual(workflow["137"]["inputs"]["image"], "picture.png")
+        self.assertEqual(workflow["147"]["inputs"]["audio"], "voice.wav")
+        upload_image.assert_awaited_once_with(images[0])
+        upload_audio.assert_awaited_once_with(audio)
+        upload_video.assert_not_awaited()
+
+    async def test_control_video_capacity_is_checked_before_asset_upload(self) -> None:
+        videos = ["https://assets.test/one.mp4", "https://assets.test/two.mp4"]
+        spec = self.manager.spec_for(
+            "video", "minimax_v3", {"reference_videos": videos}
+        )
+        upload_image = AsyncMock(return_value="picture.png")
+        upload_video = AsyncMock(return_value="control.mp4")
+
+        with self.assertRaisesRegex(WorkflowError, "最多支持 1 个控制视频"):
+            await self.manager.render(
+                spec,
+                {"reference_videos": videos},
+                upload_image,
+                upload_video=upload_video,
+            )
+        upload_image.assert_not_awaited()
+        upload_video.assert_not_awaited()
 
     async def test_reference_audio_rejects_unsupported_modes_and_invalid_sources(self) -> None:
         unsupported = [

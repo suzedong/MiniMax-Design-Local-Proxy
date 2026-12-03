@@ -10,10 +10,13 @@ HudPanel {
     property bool canOpenSettings: false
     property bool canRestoreDesign: false
     property bool canExportDiagnostics: false
+    property bool canClearArtifacts: false
+    property string busyAction: ""
 
     signal settingsRequested()
     signal restoreRequested()
     signal diagnosticsRequested()
+    signal clearArtifactsRequested()
 
     padding: 6
     implicitHeight: 44
@@ -45,6 +48,16 @@ HudPanel {
             Layout.preferredWidth: 104
             Layout.fillHeight: true
             onClicked: root.diagnosticsRequested()
+        }
+        HudButton {
+            objectName: "clearArtifactsButton"
+            text: "一键清除"
+            dense: true
+            enabled: root.canClearArtifacts
+            busy: root.busyAction === "clear_artifacts"
+            Layout.preferredWidth: 104
+            Layout.fillHeight: true
+            onClicked: root.clearArtifactsRequested()
         }
         Rectangle {
             Layout.preferredWidth: 1

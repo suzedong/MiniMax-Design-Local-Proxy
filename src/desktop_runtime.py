@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from ctypes import wintypes
 from dataclasses import dataclass, field, replace
@@ -278,7 +279,6 @@ def _summarize_preflight(health: dict) -> PreflightSummary:
 
 
 NOISY_PROXY_LOGS = (
-    "INFO HTTP Request:",
     '"GET /__proxy/health',
     '"GET /api/v1/video/minimax-v3/tasks/',
     '"GET /api/v2/image/',
@@ -298,6 +298,20 @@ KEY_PROXY_LOGS = (
     "Application shutdown complete",
 )
 PROBLEM_PROXY_LOGS = (" ERROR ", "ERROR:", "CRITICAL", "WARNING", "Traceback", "Exception", "失败")
+LOG_LEVEL_PREFIX_RE = re.compile(r"^(INFO|WARNING|ERROR|CRITICAL):[\t ]+")
+UVICORN_ACCESS_RE = re.compile(
+    r"^(?P<level>INFO|WARNING|ERROR|CRITICAL):\s+"
+    r"(?P<client>\S+) - "
+    r"(?P<detail>\"(?P<method>[A-Z]+) (?P<target>\S+) HTTP/[^\"]+\" \d{3}.*)$"
+)
+HTTPX_REQUEST_RE = re.compile(
+    r"\bHTTP Request:\s+(?P<method>[A-Z]+)\s+(?P<url>https?://\S+)\s+\"HTTP/"
+)
+
+
+def _is_key_request(method: str, target: str) -> bool:
+    request = f'"{method} {target}'
+    return any(marker in request for marker in KEY_PROXY_LOGS)
 
 
 def _starts_log_record(line: str) -> bool:
@@ -467,6 +481,8 @@ class ProxyWorker:
                     self._restore_design(sequence, action_sequence)
                 elif kind == "export_diagnostics":
                     self._export_diagnostics(sequence, action_sequence)
+                elif kind == "clear_artifacts":
+                    self._clear_artifacts(sequence, action_sequence)
                 elif kind == "open_generated":
                     self._open_generated_files(sequence, action_sequence)
             except Exception as exc:
@@ -1015,27 +1031,124 @@ class ProxyWorker:
                 "export_diagnostics", sequence, action_sequence, False, [f"导出诊断失败：{exc}"]
             )
 
+    def _clear_artifacts(self, sequence: int, action_sequence: int) -> None:
+        try:
+            if self.process is not None and self.process.poll() is None:
+                raise RuntimeError("自有代理仍在运行，拒绝清理。")
+            self.process = None
+            identity = _proxy_process_identity()
+            if identity is not None:
+                raise RuntimeError(f"代理仍在监听 8787 端口（PID={identity.pid}），拒绝清理。")
+            manager = WorkflowManager(
+                RUNTIME.config_path,
+                user_config_path=RUNTIME.user_config_path,
+                storage_base_dir=RUNTIME.storage_base_dir,
+            )
+            output_dir = manager.storage_path("output_dir", "generated_files")
+            state_db = manager.storage_path("state_db", RUNTIME.paths.state_db_default)
+            targets = [STDOUT_LOG, STDERR_LOG, CLIENT_LOG, CLIENT_LOG_BACKUP]
+            targets.extend(
+                path for path in LOG_DIR.glob("diagnostic-*.json") if path.is_file()
+            )
+            targets.extend(Path(f"{state_db}{suffix}") for suffix in ("", "-wal", "-shm"))
+            for pattern in ("comfy_file_*", ".*.part"):
+                targets.extend(
+                    path
+                    for path in output_dir.glob(pattern)
+                    if path.is_file() or path.is_symlink()
+                )
+        except Exception as exc:
+            self._action_result(
+                "clear_artifacts",
+                sequence,
+                action_sequence,
+                False,
+                [f"清理前检查失败，未删除任何内容：{exc}"],
+                self._process_info(),
+            )
+            return
+
+        deleted = 0
+        errors = []
+        for path in dict.fromkeys(targets):
+            try:
+                path.unlink()
+                deleted += 1
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                errors.append(f"删除失败：{path}：{exc}")
+        for path in (STDOUT_LOG, STDERR_LOG):
+            if not path.exists():
+                self.offsets[path] = 0
+                self.tracebacks[path] = False
+        messages = (
+            [f"一键清除完成：共删除 {deleted} 个文件。"]
+            if not errors
+            else [
+                f"一键清除部分完成：已删除 {deleted} 个文件，{len(errors)} 项删除失败。",
+                *errors,
+            ]
+        )
+        self._action_result(
+            "clear_artifacts",
+            sequence,
+            action_sequence,
+            not errors,
+            messages,
+            self._process_info(),
+        )
+
     def _format_proxy_log(self, path: Path, label: str, line: str) -> str | None:
+        line = LOG_LEVEL_PREFIX_RE.sub(r"\1: ", line, count=1)
         if self.tracebacks[path]:
             if _starts_log_record(line):
                 self.tracebacks[path] = False
             else:
-                return f"[{label}] {line}\n"
+                return f"[错误] {line}\n"
         if not line.strip():
             return None
+
+        access = UVICORN_ACCESS_RE.match(line)
+        if access:
+            method = access.group("method")
+            target = access.group("target")
+            if any(marker in line for marker in NOISY_PROXY_LOGS):
+                return None
+            if not _is_key_request(method, target):
+                return None
+            category = "下载" if target.startswith("/__proxy/files/") else "接收"
+            return (
+                f"[{category}] {access.group('level')}: "
+                f"客户端 {access.group('client')} → 代理 {PROXY_ENDPOINT} | "
+                f"{access.group('detail')}\n"
+            )
+
+        outbound = HTTPX_REQUEST_RE.search(line)
+        if outbound:
+            method = outbound.group("method")
+            url = outbound.group("url")
+            target = urllib.parse.urlsplit(url).path
+            if target == "/view":
+                return f"[取回] {line}\n"
+            if target in {"/prompt", "/upload/image"} or _is_key_request(method, target):
+                return f"[出站] {line}\n"
+            return None
+
+        problem = any(marker in line for marker in PROBLEM_PROXY_LOGS)
         if "Traceback (most recent call last)" in line:
             self.tracebacks[path] = True
-        elif not any(marker in line for marker in PROBLEM_PROXY_LOGS):
+        elif not problem:
             if any(marker in line for marker in NOISY_PROXY_LOGS):
                 return None
             if not any(marker in line for marker in KEY_PROXY_LOGS):
                 return None
-        return f"[{label}] {line}\n"
+        return f"[{'错误' if problem else label}] {line}\n"
 
     def _read_proxy_logs(self) -> tuple[str, list[str]]:
         output_parts: list[str] = []
         errors: list[str] = []
-        for path, label in ((STDOUT_LOG, "请求"), (STDERR_LOG, "运行")):
+        for path, label in ((STDOUT_LOG, "运行"), (STDERR_LOG, "运行")):
             try:
                 if not path.exists():
                     continue
@@ -1138,14 +1251,16 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
     except (TypeError, ValueError, OSError):
         time_text = "-"
     error = " ".join(str(task.get("error") or "").split())
-    if len(error) > 160:
-        error = error[:157] + "..."
+    prompt = " ".join(str(task.get("prompt") or "").split())
+    summary = error or prompt
+    if len(summary) > 160:
+        summary = summary[:157] + "..."
     return (
         time_text,
         str(task.get("kind") or "-"),
         str(task.get("provider") or "-"),
         labels.get(status, status or "-"),
-        error,
+        summary,
         status,
     )
 
@@ -1222,6 +1337,9 @@ class ConsoleSession:
         self.restart_pending = False
         self.restart_after_stop = False
         self.restore_pending = False
+        self.clear_pending = False
+        self.clear_after_stop = False
+        self.restart_after_clear = False
         self.sequence = 0
         self.action_sequence = 0
         self.generation = 0
@@ -1357,6 +1475,8 @@ class ConsoleSession:
         if not self._has_no_active_tasks():
             self.restart_after_stop = False
             self.close_after_stop = False
+            self.clear_after_stop = False
+            self.restart_after_clear = False
             return
         sequence = self._begin_action("stop_proxy")
         if sequence is None:
@@ -1406,6 +1526,40 @@ class ConsoleSession:
         sequence = self._begin_action("export_diagnostics")
         if sequence is not None:
             self.commands.put(("export_diagnostics", sequence, self.action_sequence, {}))
+
+    def clear_artifacts(self) -> None:
+        if (
+            self.closed
+            or self.closing
+            or self.busy_action is not None
+            or self.auto_start_pending
+            or self.restart_pending
+            or self.restore_pending
+            or self.close_choice_pending
+            or self.clear_pending
+        ):
+            return
+        self.clear_pending = True
+        self._notify("clear_artifacts_requested")
+        self._emit_state()
+
+    def respond_clear_artifacts(self, accepted: bool) -> None:
+        if not self.clear_pending:
+            return
+        self.clear_pending = False
+        if accepted:
+            self.restart_after_clear = (
+                self.health_state.online is True or self.owned_process is not None
+            )
+            if self.restart_after_clear:
+                self.clear_after_stop = True
+                self.stop_proxy()
+                if self.busy_action != "stop_proxy":
+                    self.clear_after_stop = False
+                    self.restart_after_clear = False
+            else:
+                self._queue_action("clear_artifacts")
+        self._emit_state()
 
     def open_settings(self, first_run: bool = False) -> None:
         if self.closed or self.busy_action is not None:
@@ -1487,12 +1641,18 @@ class ConsoleSession:
             return
         payload = event.payload
         action = payload.get("action")
+        ok = payload.get("ok") is True
         process = payload.get("process")
         if action in ("start_proxy", "stop_proxy"):
             if isinstance(process, dict) and process.get("generation") == self.generation:
                 self.owned_process = process
             else:
                 self.owned_process = None
+        if action == "clear_artifacts" and ok:
+            self._notify("logs_cleared")
+            self.task_rows = []
+            self.last_task_snapshot = []
+            self._notify("tasks_changed", [])
         for message in payload.get("messages", []):
             self.log_event(str(message))
         action_health = payload.get("health")
@@ -1501,7 +1661,14 @@ class ConsoleSession:
             self.health_state = _reduce_health_state(previous, health=action_health)
             self._show_health(action_health, previous)
         self.busy_action = None
-        ok = payload.get("ok") is True
+        if action == "stop_proxy" and self.clear_after_stop:
+            self.clear_after_stop = False
+            if ok:
+                self._queue_action("clear_artifacts")
+            else:
+                self.restart_after_clear = False
+                self.log_event("代理未停止，已取消一键清除；未删除任何内容。")
+                self._message("已取消清除", "代理未安全停止，未删除任何内容。", "warning")
         if action == "stop_proxy" and self.restart_after_stop:
             self.restart_after_stop = False
             if ok:
@@ -1514,6 +1681,17 @@ class ConsoleSession:
                 self._finish_close(preserve_proxy=False)
             else:
                 self.log_event("代理未停止，已取消退出。")
+        if action == "clear_artifacts":
+            messages = payload.get("messages", [])
+            self._message(
+                "一键清除完成" if ok else "一键清除未完成",
+                str(messages[0]) if messages else "请查看运行日志。",
+                "info" if ok else "warning",
+            )
+            if self.restart_after_clear:
+                self.restart_after_clear = False
+                self.log_event("按清理前状态重新启动代理。")
+                self.start_proxy()
         self._emit_state()
         self._enqueue_refresh()
 
@@ -1685,7 +1863,7 @@ class ConsoleSession:
 
     def _render_tasks(self, tasks: list[dict]) -> None:
         rows = [task_row(task) for task in tasks]
-        snapshot = [row[:5] for row in rows]
+        snapshot = list(rows)
         if snapshot == self.last_task_snapshot:
             return
         self.last_task_snapshot = snapshot
@@ -1721,6 +1899,9 @@ class ConsoleSession:
         self.restart_after_stop = False
         self.close_after_stop = False
         self.close_choice_pending = False
+        self.clear_pending = False
+        self.clear_after_stop = False
+        self.restart_after_clear = False
         self.commands.put(("close", 0, self.action_sequence, {}))
         if self.single_instance is not None:
             self.single_instance.close()

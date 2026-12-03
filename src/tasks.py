@@ -25,6 +25,7 @@ class TaskRecord:
     file_ids: list[str] = field(default_factory=list)
     provider_task_id: str | None = None
     error: str | None = None
+    prompt: str | None = None
     fingerprint: str = ""
     instance_url: str | None = None
     updated_at: float | None = None
@@ -76,7 +77,8 @@ class TaskStore:
                     fingerprint TEXT NOT NULL,
                     instance_url TEXT,
                     provider_task_id TEXT,
-                    error TEXT
+                    error TEXT,
+                    prompt TEXT
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS tasks_active_fingerprint
                     ON tasks(fingerprint)
@@ -92,6 +94,11 @@ class TaskStore:
                 );
                 """
             )
+            columns = {
+                row[1] for row in self._conn.execute("PRAGMA table_info(tasks)")
+            }
+            if "prompt" not in columns:
+                self._conn.execute("ALTER TABLE tasks ADD COLUMN prompt TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -137,6 +144,7 @@ class TaskStore:
             file_ids=file_ids,
             provider_task_id=row["provider_task_id"],
             error=row["error"],
+            prompt=row["prompt"],
             fingerprint=row["fingerprint"],
             instance_url=row["instance_url"],
             updated_at=row["updated_at"],
@@ -177,6 +185,7 @@ class TaskStore:
         provider: str,
         fingerprint: str,
         max_active: int = 0,
+        prompt: str | None = None,
     ) -> tuple[TaskRecord | None, bool]:
         task_id = f"comfy_{uuid.uuid4().hex}"
         now = time.time()
@@ -207,10 +216,10 @@ class TaskStore:
                 self._conn.execute(
                     """
                     INSERT INTO tasks(
-                        id, kind, provider, status, created_at, updated_at, fingerprint
-                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?)
+                        id, kind, provider, status, created_at, updated_at, fingerprint, prompt
+                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)
                     """,
-                    (task_id, kind, provider, now, now, fingerprint),
+                    (task_id, kind, provider, now, now, fingerprint, prompt),
                 )
                 self._conn.execute("COMMIT")
             except Exception:

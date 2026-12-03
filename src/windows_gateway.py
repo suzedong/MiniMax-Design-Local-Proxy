@@ -15,17 +15,18 @@ from pathlib import Path
 
 from design_gateway import (
     ORIGINAL,
-    ORIGINAL_SHA256,
     PATCHED,
-    PATCHED_SHA256,
     PROXY_URL,
-    SUPPORTED_BUILD,
-    SUPPORTED_VERSION,
     GatewayError,
     _atomic_write,
     sha256,
 )
 from runtime_paths import PROJECT_ID, runtime_configuration
+
+SUPPORTED_VERSION = "4.0.19"
+SUPPORTED_BUILD = "4.0.19.176"
+ORIGINAL_SHA256 = "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900"
+PATCHED_SHA256 = "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008"
 
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir

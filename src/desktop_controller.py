@@ -42,11 +42,12 @@ CODE = "#C8D6E8"
 
 def _log_color(line: str) -> str:
     lowered = line.lower()
-    if any(word in lowered for word in ("error", "failed", "exception", "失败", "错误", "异常")):
+    error_text = lowered.replace("标准错误：", "").replace("不含任务错误详情", "")
+    if any(word in error_text for word in ("error", "failed", "exception", "失败", "错误", "异常")):
         return DANGER
     if any(word in lowered for word in ("warning", "warn", "警告")):
         return "#E5B567"
-    if any(word in line for word in ("成功", "正常", "已启动", "已恢复", "已就绪", "已完成")):
+    if any(word in line for word in ("成功", "正常", "已启动", "已恢复", "已就绪", "已完成", "已导出")):
         return SUCCESS
     return CODE
 
@@ -90,15 +91,22 @@ class LogModel(QAbstractListModel):
         self._rows.extend((line, _log_color(line)) for line in lines)
         self.endInsertRows()
 
+    def clear(self) -> None:
+        if not self._rows:
+            return
+        self.beginResetModel()
+        self._rows.clear()
+        self.endResetModel()
+
 
 class TaskModel(QAbstractListModel):
     TimeRole = Qt.ItemDataRole.UserRole + 1
     KindRole = Qt.ItemDataRole.UserRole + 2
     ProviderRole = Qt.ItemDataRole.UserRole + 3
     StatusRole = Qt.ItemDataRole.UserRole + 4
-    ErrorRole = Qt.ItemDataRole.UserRole + 5
+    SummaryRole = Qt.ItemDataRole.UserRole + 5
     RawStatusRole = Qt.ItemDataRole.UserRole + 6
-    _ROLE_NAMES = (b"time", b"kind", b"provider", b"status", b"error", b"rawStatus")
+    _ROLE_NAMES = (b"time", b"kind", b"provider", b"status", b"summary", b"rawStatus")
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -125,7 +133,7 @@ class TaskModel(QAbstractListModel):
 
     def replace_tasks(self, rows: list[tuple[str, str, str, str, str, str]]) -> None:
         rows = rows[:8]
-        snapshot = tuple(row[:5] for row in rows)
+        snapshot = tuple(rows)
         if snapshot == self._snapshot:
             return
         self._snapshot = snapshot
@@ -359,6 +367,7 @@ class DesktopController(QObject):
     messageRequested = Signal(str, str, str)
     restartRequested = Signal()
     restoreRequested = Signal()
+    clearArtifactsRequested = Signal()
     closeRequested = Signal()
 
     def __init__(
@@ -395,6 +404,10 @@ class DesktopController(QObject):
     def proxy_logs(self, text: str) -> None:
         self.proxyLogModel.append_text(text)
 
+    def logs_cleared(self) -> None:
+        self.runtimeLogModel.clear()
+        self.proxyLogModel.clear()
+
     def tasks_changed(self, rows: list[tuple[str, str, str, str, str, str]]) -> None:
         self.taskModel.replace_tasks(rows)
 
@@ -412,6 +425,9 @@ class DesktopController(QObject):
 
     def restore_requested(self) -> None:
         self.restoreRequested.emit()
+
+    def clear_artifacts_requested(self) -> None:
+        self.clearArtifactsRequested.emit()
 
     def close_requested(self) -> None:
         self.closeRequested.emit()
@@ -481,6 +497,10 @@ class DesktopController(QObject):
         self.session.export_diagnostics()
 
     @Slot()
+    def clearArtifacts(self) -> None:
+        self.session.clear_artifacts()
+
+    @Slot()
     def openSettings(self) -> None:
         self._open_settings(False)
 
@@ -504,6 +524,10 @@ class DesktopController(QObject):
     def respondRestore(self, accepted: bool) -> None:
         self.session.respond_restore(accepted)
 
+    @Slot(bool)
+    def respondClearArtifacts(self, accepted: bool) -> None:
+        self.session.respond_clear_artifacts(accepted)
+
     def _can_manage(self) -> bool:
         return not self.session.closed and self.session.busy_action is None
 
@@ -521,6 +545,16 @@ class DesktopController(QObject):
 
     def _get_can_start_design(self) -> bool:
         return self._can_manage() and not self.session.design_processes
+
+    def _get_can_clear_artifacts(self) -> bool:
+        return self._can_manage() and not (
+            self.session.closing
+            or self.session.auto_start_pending
+            or self.session.restart_pending
+            or self.session.restore_pending
+            or self.session.close_choice_pending
+            or self.session.clear_pending
+        )
 
     runtimeLogModel = Property(
         QObject, lambda self: self._runtime_log_model, constant=True
@@ -551,6 +585,7 @@ class DesktopController(QObject):
     canRestoreDesign = Property(bool, _can_manage, notify=stateChanged)
     canOpenSettings = Property(bool, _can_manage, notify=stateChanged)
     canExportDiagnostics = Property(bool, _can_manage, notify=stateChanged)
+    canClearArtifacts = Property(bool, _get_can_clear_artifacts, notify=stateChanged)
     canOpenGenerated = Property(bool, _can_manage, notify=stateChanged)
 
 

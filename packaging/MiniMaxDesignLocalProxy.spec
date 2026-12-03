@@ -29,7 +29,11 @@ def collect_templates(value):
 
 
 collect_templates(config.get("workflows", {}))
-datas = [(str(config_path), "."), (str(project_dir / "src" / "qml"), "src/qml")]
+datas = [
+    (str(config_path), "."),
+    (str(project_dir / "src" / "qml"), "src/qml"),
+    (str(project_dir / "assets" / "h3_proxy.png"), "assets"),
+]
 for path in sorted(template_paths):
     datas.append((str(path), str(path.parent.relative_to(project_dir))))
 datas += collect_data_files("imageio_ffmpeg")

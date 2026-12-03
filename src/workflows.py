@@ -271,6 +271,46 @@ class WorkflowManager:
         if reference_audios and not isinstance(upload_audio, Callable):
             raise WorkflowError("所选工作流缺少音频上传器")
 
+        videos = payload.get("reference_videos") or []
+        if not isinstance(videos, list):
+            videos = [videos]
+        if references:
+            context["reference_images"] = references
+            for index, source in enumerate(references, 1):
+                context[f"reference_image_{index}"] = source
+        if reference_audios:
+            context["reference_audios"] = reference_audios
+        if videos:
+            context["reference_videos"] = videos
+            for index, source in enumerate(videos, 1):
+                context[f"reference_video_{index}"] = source
+            if "reference_videos" not in bindings:
+                capacity = sum(key.startswith("reference_video_") for key in bindings)
+                if capacity and len(videos) > capacity:
+                    raise WorkflowError(f"所选工作流最多支持 {capacity} 个控制视频，当前为 {len(videos)} 个")
+
+        value_maps = {
+            **self.config.get("value_maps", {}),
+            **spec.get("value_maps", {}),
+        }
+
+        def mapped_value(key: str, value: Any) -> Any:
+            mapping = value_maps.get(key, {})
+            if isinstance(value, list):
+                return [mapping.get(str(item), item) for item in value]
+            return mapping.get(str(value), value)
+
+        for key, destination in bindings.items():
+            value = context.get(key)
+            if value is None or not isinstance(destination, list):
+                continue
+            value = mapped_value(key, value)
+            values = value if isinstance(value, list) else [value]
+            if len(values) > len(destination):
+                raise WorkflowError(
+                    f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
+                )
+
         for key in ("first_frame_image", "last_frame_image"):
             if not context.get(key):
                 continue
@@ -294,9 +334,6 @@ class WorkflowManager:
                 await upload_audio(source) for source in reference_audios
             ]
 
-        videos = payload.get("reference_videos") or []
-        if not isinstance(videos, list):
-            videos = [videos]
         if videos:
             if "reference_videos" not in bindings and not any(
                 key.startswith("reference_video_") for key in bindings
@@ -304,24 +341,9 @@ class WorkflowManager:
                 raise WorkflowError("请求包含控制视频，但工作流未配置 reference_videos 节点绑定")
             video_uploader = upload_video or upload_image
             uploaded_videos = [await video_uploader(source) for source in videos]
-            if "reference_videos" not in bindings:
-                capacity = sum(key.startswith("reference_video_") for key in bindings)
-                if len(videos) > capacity:
-                    raise WorkflowError(f"所选工作流最多支持 {capacity} 个控制视频，当前为 {len(videos)} 个")
             context["reference_videos"] = uploaded_videos
             for index, name in enumerate(uploaded_videos, 1):
                 context[f"reference_video_{index}"] = name
-
-        value_maps = {
-            **self.config.get("value_maps", {}),
-            **spec.get("value_maps", {}),
-        }
-
-        def mapped_value(key: str, value: Any) -> Any:
-            mapping = value_maps.get(key, {})
-            if isinstance(value, list):
-                return [mapping.get(str(item), item) for item in value]
-            return mapping.get(str(value), value)
 
         for key, destination in bindings.items():
             value = context.get(key)

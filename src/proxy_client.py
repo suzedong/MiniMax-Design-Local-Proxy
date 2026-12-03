@@ -30,7 +30,7 @@ def _run_design_gateway_child(argv: list[str] | None = None) -> int:
 
 def _desktop_main() -> int:
     from PySide6.QtCore import QUrl
-    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -54,6 +54,9 @@ def _desktop_main() -> int:
         app = QGuiApplication(sys.argv[:1])
         app.setApplicationName("MiniMax Design Local Proxy")
         app.setApplicationDisplayName("MiniMax Design Local Proxy")
+        app.setWindowIcon(
+            QIcon(str(runtime.paths.resource_dir / "assets" / "h3_proxy.png"))
+        )
         app.setOrganizationName("MiniMax")
         app.setQuitOnLastWindowClosed(False)
 

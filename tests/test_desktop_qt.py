@@ -60,6 +60,30 @@ class LogModelTests(QtTestCase):
         self.assertEqual(model.rowCount(), 2000)
         self.assertEqual(model.index(0, 0).data(model.TextRole), "burst-100")
         self.assertEqual(model.index(1999, 0).data(model.TextRole), "burst-2099")
+        model.clear()
+        self.assertEqual(model.rowCount(), 0)
+        model.clear()
+        self.assertEqual(model.rowCount(), 0)
+
+    def test_informational_error_phrases_are_not_danger(self) -> None:
+        stderr_path = (
+            "[07:31:51] 标准错误：C:\\Users\\SZD\\AppData\\Local\\"
+            "MiniMaxDesignLocalProxy\\logs\\minimax_h3_proxy.stderr.log"
+        )
+        diagnostic = (
+            "[07:33:28] 诊断已导出（不含任务错误详情，日志已脱敏）："
+            "C:\\logs\\diagnostic-20261203-073328.json"
+        )
+        self.assertEqual(desktop_controller._log_color(stderr_path), desktop_controller.CODE)
+        self.assertEqual(desktop_controller._log_color(diagnostic), desktop_controller.SUCCESS)
+        self.assertEqual(
+            desktop_controller._log_color("[07:33:28] 诊断导出失败：权限不足"),
+            desktop_controller.DANGER,
+        )
+        self.assertEqual(
+            desktop_controller._log_color("[07:31:51] 标准错误：代理启动失败"),
+            desktop_controller.DANGER,
+        )
 
 
 class TaskModelTests(QtTestCase):
@@ -77,17 +101,18 @@ class TaskModelTests(QtTestCase):
         self.assertEqual(model.index(0, 0).data(model.KindRole), "video")
         self.assertEqual(model.index(0, 0).data(model.ProviderRole), "h3")
         self.assertEqual(model.index(0, 0).data(model.StatusRole), "运行中")
-        self.assertEqual(model.index(0, 0).data(model.ErrorRole), "")
+        self.assertEqual(model.index(0, 0).data(model.SummaryRole), "")
         self.assertEqual(model.index(0, 0).data(model.RawStatusRole), "running")
         self.assertEqual(len(resets), 1)
 
         model.replace_tasks(rows)
         self.assertEqual(len(resets), 1)
         changed = list(rows)
-        changed[0] = ("time-0", "video", "h3", "成功", "", "success")
+        changed[0] = ("time-0", "video", "h3", "运行中", "新的提示词", "running")
         model.replace_tasks(changed)
         self.assertEqual(len(resets), 2)
-        self.assertEqual(model.index(0, 0).data(Qt.ItemDataRole.DisplayRole), "成功")
+        self.assertEqual(model.index(0, 0).data(model.SummaryRole), "新的提示词")
+        self.assertEqual(model.index(0, 0).data(Qt.ItemDataRole.DisplayRole), "运行中")
 
 
 class SettingsDraftTests(QtTestCase):
@@ -279,6 +304,32 @@ class QmlIntegrationTests(QtTestCase):
         settings_window.setHeight(600)
         self.app.processEvents()
         self.assertGreater(scroll.property("contentHeight"), scroll.height())
+
+    def test_task_table_shows_prompt_and_prefers_error(self) -> None:
+        self.controller.taskModel.replace_tasks([
+            ("time-0", "image", "minimax", "成功", "蓝色立方体", "success"),
+            ("time-1", "video", "h3", "失败", "明确错误", "failed"),
+            ("time-2", "audio", "minimax", "成功", "", "success"),
+        ])
+        self.app.processEvents()
+        table = self.window.findChild(QQuickItem, "taskTable")
+        self.assertIsNotNone(table)
+        task_list = table.findChild(QQuickItem, "taskList")
+        self.assertIsNotNone(task_list)
+        self.assertEqual(task_list.property("count"), 3)
+        self.assertEqual(self.qml_warnings, [])
+        cells = []
+        pending = list(task_list.childItems())
+        while pending:
+            item = pending.pop()
+            if item.objectName() == "taskSummaryText":
+                cells.append(item)
+            pending.extend(item.childItems())
+        cells.sort(key=lambda cell: cell.parent().parent().property("index"))
+        self.assertEqual(
+            [cell.property("text") for cell in cells],
+            ["蓝色立方体", "明确错误", "—"],
+        )
 
     def test_settings_browse_uses_folder_dialog_and_updates_draft(self) -> None:
         self.controller.openSettings()
@@ -516,6 +567,41 @@ class QmlIntegrationTests(QtTestCase):
         self.assertEqual(close_requests, [])
         self.assertEqual(messages[-1][0], "操作正在进行")
         self.assertTrue(self.window.isVisible())
+
+    def test_clear_artifacts_requires_confirmation_and_supports_cancel(self) -> None:
+        session = self.controller.session
+        session.auto_start_pending = False
+        session.health_state = replace(session.health_state, online=False)
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+        button = self.window.findChild(QObject, "clearArtifactsButton")
+        dialog = self.window.findChild(QObject, "appDialog")
+        self.assertTrue(button.property("enabled"))
+
+        button.clicked.emit()
+        self.app.processEvents()
+        self.assertTrue(dialog.property("visible"))
+        self.assertEqual(dialog.property("kind"), "clear")
+        self.assertEqual(dialog.property("severity"), "error")
+        self.assertIn("永久删除", dialog.property("message"))
+        cancel = next(
+            item
+            for item in dialog.findChildren(QObject)
+            if item.property("text") == "取消"
+        )
+        cancel.clicked.emit()
+        self.app.processEvents()
+        self.assertFalse(session.clear_pending)
+        self.assertTrue(session.commands.empty())
+
+        session.respond_clear_artifacts = Mock()
+        button.clicked.emit()
+        self.app.processEvents()
+        primary = dialog.findChild(QObject, "dialogPrimaryButton")
+        self.assertEqual(primary.property("text"), "永久清除")
+        primary.clicked.emit()
+        self.app.processEvents()
+        session.respond_clear_artifacts.assert_called_once_with(True)
 
     def test_all_hud_components_instantiate(self) -> None:
         for path in sorted((SRC / "qml" / "components").glob("*.qml")):

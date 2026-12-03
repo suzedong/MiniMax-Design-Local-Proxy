@@ -1001,7 +1001,14 @@ def schedule_generation(
         )
     fingerprint = request_fingerprint(kind, provider, payload)
     max_active = int(manager.config.get("server", {}).get("max_active_tasks", 0))
-    task, created = store.get_or_create(kind, provider, fingerprint, max_active=max_active)
+    prompt = payload.get("prompt")
+    task, created = store.get_or_create(
+        kind,
+        provider,
+        fingerprint,
+        max_active=max_active,
+        prompt=prompt if isinstance(prompt, str) else None,
+    )
     if task is None:
         metrics["rejected"] += 1
         logger.warning(
@@ -1036,6 +1043,7 @@ async def recent_tasks(limit: int = 10) -> dict[str, Any]:
                 "provider": task.provider,
                 "status": task.status,
                 "error": task.error,
+                "prompt": task.prompt,
                 "provider_task_id": task.provider_task_id,
                 "instance_url": task.instance_url,
                 "file_count": len(task.file_ids),
@@ -1249,7 +1257,11 @@ async def query_music_task(task_id: str, request: Request):
         return result
     if task.status != "success":
         return result
-    files = [store.get_file(file_id) for file_id in task.file_ids]
+    files = [
+        stored_file
+        for file_id in task.file_ids
+        if (stored_file := store.get_file(file_id)) is not None
+    ]
     if not files:
         result["status"] = "running"
         return result

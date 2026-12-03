@@ -99,6 +99,7 @@ HudPanel {
 
             ListView {
                 id: taskView
+                objectName: "taskList"
                 anchors.fill: parent
                 clip: true
                 model: root.taskModel
@@ -113,7 +114,7 @@ HudPanel {
                     required property string kind
                     required property string provider
                     required property string status
-                    required property string error
+                    required property string summary
                     required property string rawStatus
 
                     width: ListView.view ? ListView.view.width : 0
@@ -159,19 +160,20 @@ HudPanel {
                             emphasized: true
                         }
                         CellText {
-                            id: errorText
+                            id: summaryText
+                            objectName: "taskSummaryText"
                             width: root.columnWidth(4, parent.width)
-                            text: taskRow.error.length > 0 ? taskRow.error : "—"
+                            text: taskRow.summary.length > 0 ? taskRow.summary : "—"
                             color: taskRow.rawStatus === "failed" ? Theme.danger : Theme.muted
 
                             MouseArea {
-                                id: errorHover
+                                id: summaryHover
                                 anchors.fill: parent
                                 acceptedButtons: Qt.NoButton
                                 hoverEnabled: true
                             }
-                            ToolTip.visible: errorHover.containsMouse && errorText.truncated
-                            ToolTip.text: taskRow.error
+                            ToolTip.visible: summaryHover.containsMouse && summaryText.truncated
+                            ToolTip.text: taskRow.summary
                             ToolTip.delay: 450
                         }
                     }

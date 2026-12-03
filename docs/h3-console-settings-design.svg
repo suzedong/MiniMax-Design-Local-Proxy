@@ -1,37 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800" role="img" aria-labelledby="settings-title settings-desc">
-  <title id="settings-title">MiniMax Design H3 本地代理控制台赛博科技风设置弹窗静态设计稿</title>
-  <desc id="settings-desc">赛博科技风设置弹窗静态设计稿，以蓝黑网格、青蓝霓虹、品红点缀和 HUD 切角呈现 ComfyUI 地址、生成文件目录、自动启动或安全接管、路径信息、连接检查、取消和保存。所有路径均为演示；当前 QML 设置窗口已按此原型实施。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="820" viewBox="0 0 1120 820" role="img" aria-labelledby="settings-title settings-desc">
+  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口现行界面设计对照</title>
+  <desc id="settings-desc">现行 SettingsWindow.qml 静态设计对照，非未来计划。画面为 1120×820 的独立 ApplicationWindow 内容区，窗口使用 Qt.ApplicationModal，最小尺寸 860×600，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是可纵向滚动的 HUD 主面板，底部操作保持固定；设置网格以内容宽度 720 为双栏阈值。当前默认视图呈现 ComfyUI 服务地址、生成目录与启动双栏，以及只读资源与模板、应用数据目录、用户配置三类路径和连接检查；检查不会提交生成任务，主按钮为“保存设置”。所有路径和状态均为静态演示，实际值由 settings draft 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
-      --surface: #0B1523;
       --surface-inset: #07111D;
       --surface-raised: #10243A;
       --text: #E9FCFF;
+      --body: #D8E9F3;
       --muted: #86A6B9;
+      --code: #8FB3C7;
       --border: #25465C;
       --brand: #36F1FF;
       --brand-text: #69F6FF;
       --brand-on: #021116;
       --accent: #FF3DBB;
-      --success: #42F5A7;
-      --font-sans: "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
-      --font-mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+      --font-sans: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      --font-mono: "Cascadia Mono", Menlo, Consolas, monospace;
     }
     text { text-rendering: optimizeLegibility; }
     .bg { fill: url(#settingsBgFill); }
     .panel { fill: url(#settingsPanelFill); stroke: var(--border); }
+    .subpanel { fill: url(#settingsSubpanelFill); stroke: var(--border); }
     .inset { fill: var(--surface-inset); stroke: #1E6275; }
     .raised { fill: var(--surface-raised); }
     .divider { stroke: #1D4B60; stroke-width: 1; stroke-opacity: .78; }
-    .title { fill: var(--text); font: 650 20px/28px var(--font-sans); letter-spacing: .5px; }
-    .section { fill: var(--text); font: 600 14px/20px var(--font-sans); }
-    .body { fill: #D8E9F3; font: 400 14px/20px var(--font-sans); }
-    .medium { fill: var(--text); font: 500 13px/20px var(--font-sans); }
+    .title { fill: var(--text); font: 650 18px/26px var(--font-sans); }
+    .section { fill: var(--text); font: 600 15px/22px var(--font-sans); }
+    .body { fill: var(--body); font: 400 13px/20px var(--font-sans); }
+    .medium { fill: var(--text); font: 500 12px/18px var(--font-sans); }
     .caption { fill: var(--muted); font: 400 12px/18px var(--font-sans); }
-    .code { fill: #8FB3C7; font: 400 12px/18px var(--font-mono); }
-    .brand-text { fill: var(--brand-text); font: 500 12px/18px var(--font-sans); }
+    .micro { fill: var(--muted); font: 400 10px/14px var(--font-sans); }
+    .code { fill: var(--code); font: 400 13px/20px var(--font-mono); }
+    .code-small { fill: var(--code); font: 400 11px/16px var(--font-mono); }
+    .brand-code { fill: var(--brand-text); font: 500 12px/18px var(--font-mono); }
+    .panel-subtitle { fill: var(--muted); font: 400 10px/14px var(--font-mono); }
+    .check-label { fill: var(--body); font: 400 12px/18px var(--font-sans); }
     .button { fill: #0D1C2D; stroke: #2E657D; }
     .button-primary { fill: url(#settingsButtonFill); stroke: #8CF9FF; filter: url(#settingsNeonGlow); }
     .button-label { fill: var(--text); font: 500 13px/20px var(--font-sans); text-anchor: middle; }
@@ -40,7 +45,6 @@
     .accent-mark { fill: var(--accent); }
     .corner { fill: none; stroke: var(--brand); stroke-width: 1.4; stroke-linecap: square; }
     .magenta-line { fill: none; stroke: var(--accent); stroke-width: 1.4; }
-    .hud { fill: #6F9DB4; font: 500 10px/14px var(--font-mono); letter-spacing: 1.6px; }
   </style>
   <defs>
     <linearGradient id="settingsBgFill" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -52,16 +56,20 @@
       <stop offset="0%" stop-color="#0D1A2A"/>
       <stop offset="100%" stop-color="#09121F"/>
     </linearGradient>
+    <linearGradient id="settingsSubpanelFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1A2A"/>
+      <stop offset="100%" stop-color="#05080F"/>
+    </linearGradient>
     <linearGradient id="settingsButtonFill" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#66F7FF"/>
       <stop offset="100%" stop-color="#22BFD8"/>
     </linearGradient>
     <radialGradient id="settingsCyanAura">
-      <stop offset="0%" stop-color="#00D9FF" stop-opacity=".15"/>
+      <stop offset="0%" stop-color="#00D9FF" stop-opacity=".13"/>
       <stop offset="100%" stop-color="#00D9FF" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="settingsMagentaAura">
-      <stop offset="0%" stop-color="#FF3DBB" stop-opacity=".11"/>
+      <stop offset="0%" stop-color="#FF3DBB" stop-opacity=".09"/>
       <stop offset="100%" stop-color="#FF3DBB" stop-opacity="0"/>
     </radialGradient>
     <pattern id="settingsGrid" width="32" height="32" patternUnits="userSpaceOnUse">
@@ -77,91 +85,104 @@
     </filter>
   </defs>
 
-  <rect class="bg" x="0" y="0" width="1120" height="800" rx="20"/>
-  <rect x="0" y="0" width="1120" height="800" rx="20" fill="url(#settingsGrid)"/>
-  <ellipse cx="180" cy="90" rx="420" ry="300" fill="url(#settingsCyanAura)"/>
-  <ellipse cx="980" cy="700" rx="400" ry="280" fill="url(#settingsMagentaAura)"/>
-  <rect x="0" y="0" width="1120" height="800" rx="20" fill="url(#settingsScanlines)" opacity=".32"/>
+  <!-- 独立设置 ApplicationWindow 的内容区；不叠加主窗口遮罩 -->
+  <rect class="bg" x="0" y="0" width="1120" height="820"/>
+  <rect x="0" y="0" width="1120" height="820" fill="url(#settingsGrid)"/>
+  <ellipse cx="157" cy="82" rx="470" ry="300" fill="url(#settingsCyanAura)"/>
+  <ellipse cx="1008" cy="722" rx="448" ry="300" fill="url(#settingsMagentaAura)"/>
+  <rect x="0" y="0" width="1120" height="820" fill="url(#settingsScanlines)" opacity=".32"/>
 
-  <!-- 主窗口背景示意 -->
-  <g opacity="0.34">
-    <rect class="panel" x="28" y="24" width="1064" height="64" rx="12"/>
-    <g transform="translate(48 38)">
-      <path class="accent-mark" d="M8 0 H16 L8 36 H0 Z"/>
-      <path class="brand-mark" d="M22 0 H30 L22 36 H14 Z"/>
-      <path class="accent-mark" d="M36 0 H44 L36 36 H28 Z"/>
-    </g>
-    <rect class="raised" x="112" y="43" width="190" height="12" rx="6"/>
-    <rect class="panel" x="28" y="104" width="1064" height="56" rx="12"/>
-    <rect class="raised" x="44" y="116" width="104" height="32" rx="7"/>
-    <rect class="raised" x="156" y="116" width="104" height="32" rx="7"/>
-    <rect class="raised" x="268" y="116" width="184" height="32" rx="7"/>
-    <rect class="panel" x="28" y="176" width="1064" height="108" rx="12"/>
-    <rect class="panel" x="28" y="300" width="348" height="354" rx="12"/>
-    <rect class="panel" x="392" y="300" width="700" height="354" rx="12"/>
-    <rect class="panel" x="28" y="670" width="1064" height="82" rx="12"/>
+  <!-- BrandBar：MINIMAX DESIGN / SETTINGS -->
+  <path class="panel" d="M46 20 H1074 L1088 34 V70 L1074 84 H46 L32 70 V34 Z"/>
+  <path class="corner" d="M32 48 V34 L46 20 H120 M1000 20 H1074 L1088 34 V48 M32 56 V70 L46 84 H96 M1000 84 H1074 L1088 70 V56"/>
+  <path class="magenta-line" d="M938 84 H1074 L1088 70"/>
+  <g transform="translate(52 34)">
+    <path class="accent-mark" d="M8 0 H16 L8 36 H0 Z"/>
+    <path class="brand-mark" d="M22 0 H30 L22 36 H14 Z"/>
+    <path class="accent-mark" d="M36 0 H44 L36 36 H28 Z"/>
   </g>
-  <rect x="0" y="0" width="1120" height="800" rx="20" fill="#050A12" opacity="0.62"/>
+  <text class="title" x="116" y="49">MINIMAX DESIGN / SETTINGS</text>
+  <text class="caption" x="116" y="70">本地代理运行参数</text>
+  <rect class="inset" x="850" y="37" width="218" height="30" rx="15"/>
+  <text class="brand-code" x="959" y="57" text-anchor="middle">LOCAL CONFIG / 8787</text>
 
-  <!-- 设置弹窗 -->
-  <path class="panel" d="M164 40 H956 L980 64 V736 L956 760 H164 L140 736 V64 Z"/>
-  <path class="corner" d="M140 82 V64 L164 40 H218 M902 40 H956 L980 64 V88 M140 718 V736 L164 760 H218 M902 760 H956 L980 736 V712"/>
-  <path d="M238 40 H530" fill="none" stroke="#36F1FF" stroke-width="2" filter="url(#settingsNeonGlow)"/>
-  <path class="magenta-line" d="M770 760 H956 L980 736"/>
-  <text class="hud" x="172" y="113">LOCAL CONFIG / 8787</text>
-  <text class="title" x="172" y="86">设置</text>
-  <text class="caption" x="948" y="84" text-anchor="end">首次设置与后续调整</text>
-  <path d="M918 104 L934 120 M934 104 L918 120" fill="none" stroke="#69F6FF" stroke-width="1.5" stroke-linecap="round"/>
-  <line class="divider" x1="172" y1="134" x2="948" y2="134"/>
+  <!-- 主 HudPanel：64 像素标题、可滚动内容、72 像素固定底部操作 -->
+  <path class="panel" d="M52 96 H1068 L1088 116 V780 L1068 800 H52 L32 780 V116 Z"/>
+  <path class="corner" d="M32 124 V116 L52 96 H120 M1000 96 H1068 L1088 116 V124 M32 772 V780 L52 800 H96 M1000 800 H1068 L1088 780 V772"/>
+  <path class="magenta-line" d="M938 800 H1068 L1088 780"/>
+  <text class="section" x="56" y="134">设置</text>
+  <text class="panel-subtitle" x="1064" y="132" text-anchor="end">LOCAL RUNTIME / READONLY RESOURCES</text>
+  <line class="divider" x1="56" y1="160" x2="1064" y2="160"/>
 
-  <text class="body" x="172" y="160">填写 ComfyUI 地址并选择输出目录。</text>
-  <text class="caption" x="172" y="181">地址每行一个，按顺序参与负载选择。</text>
+  <!-- 常规设置介绍；首次使用时会在其前方增加首次使用提示 -->
+  <text class="body" x="56" y="179">地址每行一个，按顺序参与负载选择；保存后沿用原健康检查、预检和实例调度规则。</text>
 
-  <!-- ComfyUI 地址 -->
-  <text class="medium" x="172" y="216">ComfyUI 地址</text>
-  <rect class="inset" x="380" y="190" width="568" height="112" rx="8"/>
-  <rect x="380" y="190" width="3" height="112" rx="1.5" fill="#36F1FF"/>
-  <text class="code" x="398" y="216">http://10.203.3.52:8000</text>
-  <text class="code" x="398" y="244">http://10.203.3.52:8001</text>
-  <text class="code" x="398" y="272">http://10.203.3.52:8002</text>
-  <text class="caption" x="928" y="290" text-anchor="end">每行一个</text>
+  <!-- GridLayout 左栏：01 / COMFYUI 服务地址 -->
+  <path class="subpanel" d="M68 194 H542 L554 206 V358 L542 370 H68 L56 358 V206 Z"/>
+  <path class="corner" d="M56 218 V206 L68 194 H120 M490 194 H542 L554 206 V218 M56 346 V358 L68 370 H112 M490 370 H542 L554 358 V346"/>
+  <text class="section" x="68" y="216">01 / COMFYUI 服务地址</text>
+  <text class="panel-subtitle" x="542" y="215" text-anchor="end">ONE URL PER LINE</text>
+  <line class="divider" x1="68" y1="230" x2="542" y2="230"/>
+  <rect class="inset" x="68" y="230" width="474" height="96" rx="6"/>
+  <rect x="68" y="230" width="3" height="96" rx="1.5" fill="#36F1FF"/>
+  <text class="code" x="82" y="255">http://10.203.3.52:8000</text>
+  <text class="code" x="82" y="278">http://10.203.3.52:8001</text>
+  <text class="code" x="82" y="301">http://10.203.3.52:8002</text>
+  <text class="caption" x="68" y="351">每行一个实例 · HTTP(S) · 支持同端口多个工作流</text>
 
-  <!-- 输出目录 -->
-  <text class="medium" x="172" y="342">生成文件目录</text>
-  <rect class="inset" x="380" y="316" width="444" height="40" rx="8"/>
-  <text class="code" x="396" y="341">D:\Code\MiniMax-Design-Local-Proxy\generated_files</text>
-  <rect class="button" x="836" y="316" width="112" height="40" rx="8"/>
-  <text class="button-label" x="892" y="341">浏览…</text>
+  <!-- GridLayout 右栏：02 / 生成目录与启动 -->
+  <path class="subpanel" d="M578 194 H1052 L1064 206 V358 L1052 370 H578 L566 358 V206 Z"/>
+  <path class="corner" d="M566 218 V206 L578 194 H630 M1000 194 H1052 L1064 206 V218 M566 346 V358 L578 370 H622 M1000 370 H1052 L1064 358 V346"/>
+  <path class="magenta-line" d="M914 370 H1052 L1064 358"/>
+  <text class="section" x="578" y="216">02 / 生成目录与启动</text>
+  <text class="panel-subtitle" x="1052" y="215" text-anchor="end">STORAGE &amp; AUTOSTART</text>
+  <line class="divider" x1="578" y1="230" x2="1052" y2="230"/>
+  <text class="medium" x="578" y="246">生成文件目录</text>
+  <rect class="inset" x="578" y="258" width="366" height="32" rx="6"/>
+  <text class="code-small" x="588" y="279">D:\Code\MiniMax-Design-Local-Proxy\generated_files</text>
+  <path class="button" d="M960 258 H1044 L1052 266 V282 L1044 290 H960 L952 282 V266 Z"/>
+  <text class="button-label" x="1002" y="279">浏览…</text>
+  <rect class="raised" x="578" y="307" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M581 317 L586 322 L595 311" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="606" y="322">控制台启动后自动启动或安全接管本实例代理</text>
+  <text class="micro" x="578" y="354">自动启动只执行一次；安全接管前仍核验项目、实例与进程身份。</text>
 
-  <!-- 自动启动或安全接管 -->
-  <rect class="inset" x="380" y="376" width="20" height="20" rx="5"/>
-  <path d="M385 386 L389 390 L396 381" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text class="body" x="412" y="391">控制台启动后自动启动或安全接管本实例代理</text>
+  <!-- 路径信息：三个 ReadOnlyPath 行，标签宽 140，值可选择但只读 -->
+  <path class="panel" d="M68 382 H1052 L1064 394 V534 L1052 546 H68 L56 534 V394 Z"/>
+  <path class="corner" d="M56 406 V394 L68 382 H120 M1000 382 H1052 L1064 394 V406 M56 522 V534 L68 546 H112 M1000 546 H1052 L1064 534 V522"/>
+  <text class="section" x="68" y="406">路径信息</text>
+  <text class="panel-subtitle" x="1052" y="405" text-anchor="end">READONLY / USER OVERRIDE / WRITABLE DATA</text>
+  <line class="divider" x1="68" y1="418" x2="1052" y2="418"/>
 
-  <!-- 路径信息 -->
-  <rect class="raised" x="172" y="424" width="776" height="88" rx="10"/>
-  <text class="caption" x="192" y="452">应用数据目录</text>
-  <text class="code" x="326" y="452">C:\Users\…\AppData\Local\MiniMaxDesignLocalProxy</text>
-  <text class="caption" x="192" y="484">用户配置</text>
-  <text class="code" x="326" y="484">C:\Users\…\AppData\Local\MiniMaxDesignLocalProxy\config.user.yaml</text>
-  <text class="caption" x="928" y="500" text-anchor="end">演示路径</text>
+  <text class="caption" x="68" y="437">只读资源与模板</text>
+  <rect class="inset" x="218" y="418" width="834" height="28" rx="4" stroke="#25465C"/>
+  <text class="code-small" x="226" y="437">D:\Code\MiniMax-Design-Local-Proxy</text>
 
-  <!-- 连接检查 -->
-  <rect class="panel" x="172" y="528" width="776" height="92" rx="10"/>
-  <rect class="button" x="192" y="554" width="176" height="40" rx="8"/>
-  <text class="button-label" x="280" y="579">检查 ComfyUI 连接</text>
-  <circle cx="398" cy="566" r="4" fill="#69F6FF"/>
-  <text class="body" x="412" y="571">尚未检查；检查不会提交生成任务。</text>
-  <text class="caption" x="412" y="594">逐地址检查连接状态</text>
+  <text class="caption" x="68" y="469">应用数据目录</text>
+  <rect class="inset" x="218" y="450" width="834" height="28" rx="4" stroke="#25465C"/>
+  <text class="code-small" x="226" y="469">D:\Code\MiniMax-Design-Local-Proxy</text>
 
-  <!-- 底部操作 -->
-  <line class="divider" x1="172" y1="648" x2="948" y2="648"/>
-  <text class="caption" x="172" y="697">配置仅用于本机控制台与代理</text>
-  <rect class="button" x="716" y="674" width="104" height="44" rx="8"/>
-  <text class="button-label" x="768" y="701">取消</text>
-  <path class="button-primary" d="M844 674 H940 L948 682 V710 L940 718 H844 L836 710 V682 Z"/>
-  <text class="button-primary-label" x="892" y="701">保存</text>
+  <text class="caption" x="68" y="501">用户配置</text>
+  <rect class="inset" x="218" y="482" width="834" height="28" rx="4" stroke="#25465C"/>
+  <text class="code-small" x="226" y="501">D:\Code\MiniMax-Design-Local-Proxy\config.user.yaml</text>
+  <text class="micro" x="68" y="529">生产模板保持只读；用户配置、任务数据库、日志与生成结果独立保存。</text>
 
-  <text class="caption" x="32" y="786">设置弹窗 · 静态设计稿</text>
-  <text class="caption" x="1088" y="786" text-anchor="end">界面设计原型 · 当前 QML 已实施</text>
+  <!-- 连接检查：主按钮、动态结果和 /system_stats 说明 -->
+  <path class="panel" d="M68 558 H1052 L1064 570 V642 L1052 654 H68 L56 642 V570 Z"/>
+  <path class="corner" d="M56 582 V570 L68 558 H120 M1000 558 H1052 L1064 570 V582 M56 630 V642 L68 654 H112 M1000 654 H1052 L1064 642 V630"/>
+  <text class="section" x="68" y="582">连接检查</text>
+  <text class="panel-subtitle" x="1052" y="581" text-anchor="end">PREFLIGHT / NO GENERATION</text>
+  <line class="divider" x1="68" y1="594" x2="1052" y2="594"/>
+  <path class="button-primary" d="M76 602 H248 L256 610 V626 L248 634 H76 L68 626 V610 Z"/>
+  <text class="button-primary-label" x="162" y="623">检查 ComfyUI 连接</text>
+  <text class="body" x="272" y="616">尚未检查；检查不会提交生成任务。</text>
+  <text class="micro" x="272" y="637">逐地址检查 /system_stats；检查失败不会阻止保存。</text>
+
+  <!-- 固定底部操作：分隔线、说明、取消、保存设置 -->
+  <line class="divider" x1="56" y1="704" x2="1064" y2="704"/>
+  <text class="caption" x="56" y="750">配置仅用于本机控制台与代理；连接检查不会提交生成任务。</text>
+  <path class="button" d="M844 730 H932 L940 738 V754 L932 762 H844 L836 754 V738 Z"/>
+  <text class="button-label" x="888" y="751">取消</text>
+  <path class="button-primary" d="M960 730 H1056 L1064 738 V754 L1056 762 H960 L952 754 V738 Z"/>
+  <text class="button-primary-label" x="1008" y="751">保存设置</text>
 </svg>

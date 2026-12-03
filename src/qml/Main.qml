@@ -88,9 +88,12 @@ ApplicationWindow {
             canOpenSettings: controller.canOpenSettings
             canRestoreDesign: controller.canRestoreDesign
             canExportDiagnostics: controller.canExportDiagnostics
+            canClearArtifacts: controller.canClearArtifacts
+            busyAction: controller.busyAction
             onSettingsRequested: controller.openSettings()
             onRestoreRequested: controller.restoreDesign()
             onDiagnosticsRequested: controller.exportDiagnostics()
+            onClearArtifactsRequested: controller.clearArtifacts()
         }
 
         ProxyStatusPanel {
@@ -151,7 +154,7 @@ ApplicationWindow {
             }
             LogPanel {
                 heading: "关键代理日志"
-                subheading: "生成 / ComfyUI / 错误"
+                subheading: "接收 / 出站 / 取回 / 下载 / 错误"
                 footerText: "仅保留关键事件 · 完整内容写入代理日志"
                 logModel: controller.proxyLogModel
                 SplitView.minimumWidth: 320
@@ -161,6 +164,7 @@ ApplicationWindow {
         }
 
         TaskTable {
+            objectName: "taskTable"
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
             compact: root.compact
@@ -211,6 +215,8 @@ ApplicationWindow {
                 controller.respondRestart(result === "confirm")
             } else if (kind === "restore") {
                 controller.respondRestore(result === "confirm")
+            } else if (kind === "clear") {
+                controller.respondClearArtifacts(result === "confirm")
             }
         }
     }
@@ -243,6 +249,13 @@ ApplicationWindow {
             appDialog.title = "恢复 MiniMax Design"
             appDialog.message = "将从安装目录外的备份恢复官方 main.js，并在恢复后复核。\n恢复前请确认 MiniMax Design 已退出；此操作不会删除用户数据。"
             appDialog.severity = "warning"
+            appDialog.open()
+        }
+        function onClearArtifactsRequested() {
+            appDialog.kind = "clear"
+            appDialog.title = "永久清除本程序运行数据"
+            appDialog.message = "将永久删除：\n• 本程序运行日志和已导出诊断\n• 全部本地任务记录\n• 当前输出目录中的本程序生成文件及临时文件\n\n保留配置、客户端备份和输出目录中的其他文件。\n原代理运行中会在安全停止后清理并重新启动；原已停止则保持停止。活动任务会阻止清理。\n\n此操作无法撤销。"
+            appDialog.severity = "error"
             appDialog.open()
         }
         function onCloseRequested() {

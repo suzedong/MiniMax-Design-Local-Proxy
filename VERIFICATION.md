@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-02。
+> **核对日期**：2026-12-03。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
@@ -16,6 +16,7 @@
 #### H3 图片、视频与多实例执行
 
 - 2026-11-29，三个实例按 `8000 → 8001 → 8002` 各完成一张 1024×1024 H3 Image T2I。直接代理 API 还真实完成 T2V（864×480、24 fps、约 1.63 秒、H.264/AAC）、以真实 T2I 图片为首帧的 I2V（640×640、24 fps、约 1.63 秒）及 Image Edit；上传、history 绑定、代理下载、本地文件 SHA-256、完整解码和人工内容查看均通过。产物保存在 `generated_files/`。
+- 2026-12-02，Windows 4.0.19 适配验收期间，通过直接代理 API 完成 H3 Image T2I：任务 `comfy_dd26a1d4cf854a60933566de98935e8e` 固定到 `http://10.203.3.52:8000`，ComfyUI prompt 为 `a60e62c7-629b-4a36-97e5-cf5f53c14a1b`；输出 `generated_files/comfy_file_22ef17faf9704352a1b159ce505d53fd.png` 为 1024×1024 PNG、1,082,012 字节，SHA-256 为 `2edd2b4aee738c9fdf11adea4a76f5b59440833e19d459ccf5c081ee8593f838`，代理下载、本地哈希及人工内容查看通过，画面为白色摄影棚中的蓝色立方体。该任务不是从 MiniMax Design 4.0.19 GUI 发起。
 - 同日在活动任务和各实例队列均为 0 的条件下，严格串行完成以下验收，未自动重试或切换实例：
 
 | 用例 | 本地任务 | 实例 | 实际输出与关键 history 绑定 |
@@ -202,6 +203,47 @@
 - 同日修复 macOS 图标未替换：`BUNDLE` 现显式使用 `assets/h3_proxy.icns`，该文件由现有 1024×1024 H3 PNG 生成并包含完整 Retina 尺寸。重新构建仓库 `dist/MiniMax Design Local Proxy.app` 后，`CFBundleIconFile=h3_proxy.icns`，包内 ICNS 与源文件逐字节一致，不再包含 PyInstaller 默认 `icon-windowed.icns`；`codesign --verify --deep --strict` 通过并已刷新 LaunchServices 注册。本项是包结构与图标资源核验，不是发布签名或公证。
 - 打包 GUI 使用隔离用户配置和数据目录实际启动内部代理；health 确认仅访问 `http://127.0.0.1:1`，资源根位于 App 的 `Contents/Resources`，实例 ID 基于稳定的 `Contents/MacOS`，数据目录为 `/private/tmp/minimax-qml-final.MPag4S/runtime`，任务和活动任务均为 0，离线预检按预期失败。选择停止并退出后主程序、内部代理均终止，8787 释放，日志记录“控制台已关闭；代理进程已停止。”最终隔离运行未访问真实 ComfyUI；整个迁移验收未提交真实生成，亦未启动、补丁或恢复真实 MiniMax Design。
 - 同日完成状态面板三卡两行正文布局的离屏核验：在 1440×900、1280×760、900×560 下检查实际行高、单行省略和完整文本保留，并以模拟健康数据核对在线、离线、检查中、忙碌、控制台接管、外部启动和来源未确认状态。完整 unittest 共 **217 项**通过（6.537 秒），Python 编译、QML lint 和 `git diff --check` 通过；`Main.qml` 仅有既有未限定上下文属性警告。重新构建 `dist/MiniMax Design Local Proxy.app` 后，`codesign --verify --deep --strict` 通过，包内 `ProxyStatusPanel.qml`、`Main.qml` 与源码一致，`CFBundleIconFile=h3_proxy.icns` 且 ICNS 与源文件一致，内部 `--design-gateway --help` 退出码为 0。本轮未启动真实代理或 Design，未执行补丁、恢复或真实生成；当前行为见[桌面应用与源码入口](README.md#51-桌面应用与源码入口)。
+- 同日修复 Windows QML 窗口及任务栏缺少应用图标：`proxy_client.py` 在创建 `QGuiApplication` 后设置随包 H3 PNG 为默认窗口图标，spec 同时保留 EXE 的 ICO 嵌入并收集 PNG 运行资源。使用 PyInstaller 6.22.3 实际重建 `dist/MiniMaxDesignLocalProxy`，确认 EXE 可提取内嵌图标、包内 PNG 与源文件逐字节一致且 Qt 能加载并设为默认窗口图标。全量 217 项测试中 215 项通过；失败项为 `test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符断言，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 上返回 0 而非测试期待的 7。两项在 4.0.19 常量修改前的基线运行中同样失败，本次未修改相关逻辑。本项未做 Windows 原生窗口或任务栏视觉验收。
+- 同日完成 Windows 真实 MiniMax Design 4.0.19（build `4.0.19.176`）适配：`windows_gateway.py` 对 18,468,870 字节网关确认原始特征 1 处、补丁特征 0 处，原始/补丁 SHA-256 分别为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900` / `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`。已在应用目录外创建 `design-gateway-backup/4.0.19-4.0.19.176/main.js.original` 及 manifest，完成原子补丁、补丁后复核和真实启动；启动记录为 `%TEMP%/minimax_h3_proxy.design.json`，PID 为 15088。代理日志确认 4.0.19 客户端的 `/api/v1/credit/wallet`、`/api/v1/models/config` 和 `/api/v1/client_config` 经本地代理返回 HTTP 200。通过客户端“退出”对话框正常关闭后，恢复原网关并复核原始哈希，无残留 Design 进程。这里只证明启动和 GET 云端透传，不证明 GUI 本地生成或云端生成。
+- 同日再次重建最新 Windows `onedir` 包，包含 4.0.19 适配和上述图标修复。将已校验原始备份及 manifest 复制到打包运行时备份目录后，内部 `--design-gateway --restore` 在客户端原始状态下退出码为 0、stderr 为空，原始哈希保持不变；该项仅覆盖 frozen 适配器精确识别与幂等恢复，未由打包 GUI 重新补丁或启动客户端。
+- 同日晚些时候，实际显示并操作上述最新 Windows 包的原生 QML 主窗口和设置窗口。21:19:46 保存桌面设置；21:22:25 经确认停止复核后的自有代理 PID 18536，21:22:27 启动 PID 18592，启动后的健康与进程身份检查通过。本项证明当前包的设置保存和安全重启路径，不代表安装包或干净机器验收。
+- 23:14:15 通过打包 GUI 导出 `logs/diagnostic-20261202-231415.json`，JSON 可解析，包含 `schema`、`created_at`、`health`、`recent_tasks` 和 `logs`，任务列表仅保留约定状态字段。但内容复核未通过：`user_config_path` 和 `health.data_dir` 仍含 `C:\Users\SZD`，`health.comfyui`、`instances` 和 `preflight` 仍含内网主机 `10.203.3.52`。因此只能记为导出动作成功，不能按界面提示将整个报告记为完全脱敏。
+- 打包 GUI 的“启动 MiniMax Design”两次记录已启动 PID 596、17772，但客户端随即退出，状态分别立即或约 1 秒后回到“未运行”，实际进程检查也为 0；该按钮入口未通过。独立调用同一个冻结 EXE 的 `--design-gateway --launch-source console` 曾成功启动 PID 27352，仅证明独立适配器入口可用，不替代 GUI 按钮验收。23:35:08 和 23:40:31 两次通过 GUI“恢复客户端”并确认，均按外部备份恢复并复核；最终网关 SHA-256 回到 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，无真实客户端残留进程。
+- 通过独立冻结适配器启动真实 MiniMax Design 4.0.19 后，在既有项目 `H3本地代理端到端验证-20261129` 的 GUI 中提交标识 `H3GUI4019-20261202`，明确使用 MiniMax H3 Image 单张生成 1K、1:1 图片。GUI 显示生成完成且画布新增带该标识的图片；任务 `comfy_a577c5c39b674dd9bb70dad5a3f6130f` 固定到 `http://10.203.3.52:8000`，ComfyUI prompt `3b5c9915-e37e-4807-997e-dab37ff66d4f` 的 history 为 `success/completed`。文件 `comfy_file_e541648171254f3bb19bdb66549be60d` 经当前打包内部代理下载返回 200，PNG 解码及 1024×1024 尺寸检查通过。本项证明真实 4.0.19 GUI 经本地代理生成，不改变上述 GUI 启动按钮未通过的结论。
+- 通过当前打包内部代理直接提交标识 `MUSICPKG-20261202` 的 Music-3.0 任务 `comfy_421ff21dcfe4454bb3c217c2c266f90a`，实例 `http://10.203.3.52:8002`、prompt `3cf889e8-e4e6-4cde-b161-e7df0979c257`、history 成功。文件 `comfy_file_c87959cf34874ab79af40816a10db95f` 的代理下载与本地文件均为 961,978 字节，SHA-256 均为 `961b51ec40407e160f6633d2b4da63e5c22d5dac778d6f6bd0c09fc57968409f`；随包 FFmpeg 解码通过，媒体为 MP3、44.1 kHz、双声道、约 31.11 秒。
+- 通过当前打包内部代理直接提交标识 `H3PKGVIDEO-20261202` 的 H3 T2V 任务 `comfy_73a6d15168b14c53931c14df6ae81117`，实例 `http://10.203.3.52:8001`、prompt `6704fe3b-669b-47e3-a26d-d45824b7d6c6`、history `success/completed`。文件 `comfy_file_5bfe4fa70ec04eeea4d15f514c2b5680` 的代理下载与本地文件均为 3,973,111 字节，SHA-256 均为 `00e46ae71913feac5f25a1a3b159e660d507f65009463a54c8b35d03a3705897`；随包 FFmpeg 完整解码返回 0，媒体为 H.264/AAC、1376×768、24 fps、158 帧、约 6.58 秒。
+- 将上述视频的同代理文件 URL 作为 `video_url` 提交标识 `H3PKGCONT-20261202` 的真实续片，任务 `comfy_2f9d13735afd402a8dc4e3851ea659ea` 固定到 `http://10.203.3.52:8000`，prompt `81d72ae1-9360-4297-ae1d-ec4b9ad3e135`、history `success/completed`。运行中 prompt 的 `LoadImage` 绑定上传文件 `520396e29df14750941f8760a6700dd7_image.png`；该文件为 503,827 字节，SHA-256 为 `4478385350f6bc0f965ff3f1c2b29287c2c52031fb20d707b2b53d8d5dac0434`，与使用包内 `ffmpeg-win-x86_64-v9.0.2.exe` 从源视频提取的末帧逐字节一致。续片文件 `comfy_file_133064d44cb34b0c94f65a4d8f49a09d` 的代理下载与本地文件均为 3,988,503 字节，SHA-256 均为 `7b6e65c8fa0fdc34362782fc235eebedd2d80aa95097f19cc90d22addfae4320`；随包 FFmpeg 完整解码返回 0，媒体为 H.264/AAC、1376×768、24 fps、158 帧、约 6.58 秒。本项验证实际末帧提取和生成链路，不只是随包资源存在性。
+- 生成结束后，健康响应为 `active_tasks=0`，三实例活动计数及 ComfyUI 运行/等待队列均为 0。通过打包 GUI“关闭”→“停止并退出”后，控制台 PID 5612 和内部代理 PID 18592 均退出，`127.0.0.1:8787` 连接检查确认端口已释放；SQLite `integrity_check=ok`，4 个任务均为 `success`、文件索引为 4 条，`wal_checkpoint(TRUNCATE)` 返回 `(0,0,0)`，输出目录无 `.part` 文件。最终再次确认真实客户端进程为 0，网关保持上述原始 SHA-256。
+
+#### 桌面关键代理日志分类修复（2026-12-03）
+
+- 根据真实 Windows 打包代理日志核对入站 Uvicorn 访问记录与 HTTPX 出站记录，确认 `127.0.0.1:<临时端口>` 是客户端来源，`127.0.0.1:8787` 是代理监听地址，ComfyUI 实际目标地址和 `8000/8001/8002` 端口位于此前被桌面过滤器隐藏的 `HTTP Request:` 行。
+- 桌面显示层现按内容区分生成请求接收、代理出站、ComfyUI 结果取回、客户端下载和运行/错误事件；入站行显式标注来源与监听地址，出站行保留实际目标 URL，`INFO:` 等前缀后的多余对齐空白压缩为一个空格。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 新增真实格式样例的回归，覆盖入站来源/目标、ComfyUI `/prompt` 出站、`/view` 取回、云端生成出站、客户端下载以及 history/云端高频轮询过滤。实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_proxy_state.py"`，共 168 项，167 项通过；唯一失败仍是既有 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非 7，与本轮日志修改无关。
+- 全量 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"` 共 218 项，216 项通过；除上述 Darwin 用例外，另一项为既有 `QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft`。Python 编译和 `pyside6-qmllint src\qml\Main.qml` 通过，Windows `onedir` 已用 PyInstaller `--noconfirm --clean` 重建。
+- 原生启动可见新的“接收 / 出站 / 取回 / 下载 / 错误”分类标题；计算机使用观察在后台客户端日志已记录代理就绪后仍停留于初始绘制，因此本轮不宣称原生日志行内容已验收，也不以文本解析单测替代。测试实例通过“停止并退出”关闭，控制台 PID 24468、代理 PID 1776 均退出，`8787` 无监听；未提交新生成任务。
+
+#### 最近任务提示词持久化与显示修复（2026-12-03）
+
+- 针对“最近任务”成功行的“提示 / 错误摘要”均为 `—`，只读检查 Windows 实际用户数据库确认：`tasks` 表当时没有 `prompt` 列，截图对应的四条近期成功任务均为 `error=NULL`。原 QML 又只读取 `error`，因此界面空摘要同时涉及未持久化和未绑定提示词，并非刷新延迟。
+- 已按[任务与产物](README.md#52-任务与产物)补齐链路：创建本地任务时仅保存字符串 `prompt`，旧库打开时自动补列，`GET /__proxy/tasks` 返回提示词；控制台优先显示非空错误，否则显示提示词，空值仍为 `—`。完整任务快照参与去重，提示词或原始状态变化可触发模型及界面更新。
+- 回归覆盖旧库迁移、SQLite 提示词往返、活动请求去重后的提示词保留、最近任务接口字段及 limit 钳制、错误优先级、提示词变化通知和空值回退。`TaskModel` 回归与离屏 QML 集成测试实际创建三行 delegate，逐项读到 `蓝色立方体`、`明确错误`、`—`，不是仅检查源码或模型。
+- 全量 `unittest discover` 共 221 项，219 项通过；两项仍为既有失败：`test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。本次聚焦用例均通过。
+- 相关 Python `py_compile`、`pyside6-qmllint src/qml/Main.qml` 和 `git diff --check` 通过；qmllint 仅报告既有 unqualified access 警告。PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。
+- 本轮未发起真实生成，也未消耗云端额度。升级前任务没有可安全回填的提示词，仍显示 `—`；新任务的提示词链路已有持久化、接口和离屏 QML 证据，但尚未在重建后的原生打包窗口中完成新任务视觉验收。
+
+#### 信息性日志颜色修复（2026-12-03）
+
+- 复核“标准错误”文件路径和“诊断已导出（不含任务错误详情…）”两条事件，确认源事件均非失败；红色来自 `LogModel` 对正文中“错误”关键词的再次匹配。现仅排除这两个明确的信息性短语，stderr 文件路径使用普通色、诊断导出成功使用成功色，真实“诊断导出失败”和“标准错误：代理启动失败”仍为红色。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 实际执行 `LogModelTests` 聚焦回归，2 项通过；覆盖用户给出的两种文本及上述两种真实失败文本。全量 `unittest discover` 共 222 项，220 项通过；两项仍为既有失败：`test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。
+- 相关 Python `py_compile` 通过；PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未发起真实生成或消耗云端额度，也未做重建后原生窗口日志颜色的视觉验收，不以颜色函数和模型测试替代该项。
+
+#### 桌面一键清除程序产物（2026-12-03）
+
+- 管理栏新增“一键清除”和不可撤销操作的二次确认；原代理运行时先安全停止、清理后重启，原已停止则保持停止，活动任务、状态未知或停止失败均不进入删除。精确删除范围、保留边界及部分失败语义见 [README 第 5.2 节](README.md#52-任务与产物)。
+- 7 项聚焦状态回归全部使用临时目录，覆盖日志、诊断、SQLite 三件套及生成文件的精确删除，配置、客户端备份、个人文件和嵌套目录保留；另覆盖代理仍监听时预检零删除、单文件占用后继续处理其他目标、活动任务拒绝、停止失败不删除，以及原运行时代理在全部成功或部分失败后均尝试重启、原停止代理不启动。离屏 QML 回归覆盖按钮、错误级确认框、“永久清除”、取消不排队命令和确认信号；`LogModel` 重复清空回归通过。
+- 全量 `unittest discover` 共 **235 项，233 项通过**，耗时 17.025 秒；两项仍为既有失败：`test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。相关 Python `py_compile`、`pyside6-qmllint src/qml/Main.qml` 和 `git diff --check` 通过；qmllint 仅报告既有 unqualified access 警告。
+- PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未清除真实用户数据、未提交生成或消耗云端额度，也未做重建后原生窗口交互和视觉验收；临时目录删除及离屏测试不替代这些项目。
 
 #### 生产部署与启动清理
 
@@ -210,13 +252,9 @@
 
 ## 未验证
 
-截至 2026-12-02，macOS 当前 QML `.app` 已完成临时构建及本机隔离冒烟，Windows 仅有早期 `onedir` 候选记录；二者均未完成正式发行验收。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
-- 尚未在没有系统 Python、项目 `.venv` 和源码目录的干净 Windows 或 macOS 机器安装/复制后运行；本机清除环境变量、缩小 `PATH`、隔离数据目录并复制到源码外，不等同于干净机器验收。
-- 尚未提供 Windows 安装包；当前 QML 版本尚未在 Windows 重新构建或进行原生界面验收，早期 Tk/EXE 结果不能替代。Windows 发布签名、macOS 发布签名与公证均未验证；本轮 macOS `codesign --verify` 不是发布签名或公证证据。
+- Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测，但打包 GUI 启动按钮两次出现“已启动”后客户端立即退出，仍未通过；独立冻结适配器启动成功不能替代该入口。
 - macOS 打包后的内部 `--design-gateway --help` 已核验，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
-- 未通过打包应用提交真实 ComfyUI 图片、视频、音乐任务，也未验证打包续片的 FFmpeg 末帧提取；随包 FFmpeg 和资源检查不替代该链路。
-- Windows 打包 GUI 的设置保存/安全重启、诊断导出、恢复确认等按钮仍未完成当前 QML 实机验收；macOS 本轮已核验活动任务阻止停止及停止失败保留窗口，但不据此推断 Windows 或其他未测真实客户端路径通过。
-- 首轮明确不自动迁移源码配置、SQLite、任务或生成结果；这是当前边界，不将“未迁移”写成数据迁移验收。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。
