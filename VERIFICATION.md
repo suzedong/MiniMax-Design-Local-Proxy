@@ -101,6 +101,7 @@
 - **控制台与可观测性**：覆盖健康闪断、重复操作、乱序事件、旧退新启、PID/启动令牌身份、日志截断与滚动、指标和最近任务、云端并发许可释放、启动来源及分阶段耗时；相关 Python 和脚本另做编译或语法检查。
 - **桌面运行路径（2026-12-01）**：覆盖源码路径兼容、Windows/macOS 打包数据目录、显式目录覆盖、用户配置深度合并、模板资源路径与相对存储路径分离，以及控制台按实际配置打开生成目录。统一路径实现位于 `runtime_paths.py`，当前仍只有临时目录和单元回归证据。
 - 上述项目使用 MockTransport、Fake 客户端、伪时钟、事件门控、临时文件或静态检查；除另列的真实 Uvicorn、HTTP 和客户端证据外，不代表真实 ComfyUI/云端故障注入，也未消耗真实 GPU。
+- 2026-12-03，输出下载前类型筛选、音视频首个匹配、文件数去重边界、跨文件声明/实际累计超限及失败清理的 3 项新增回归通过；既有单文件声明/实际超限、输出断流重试和重试耗尽清理用例也通过。独立临时 Python 3.12 环境执行全量 `unittest discover -s tests`，共 249 项通过。证据仅覆盖 MockTransport 和临时目录，未连接真实 ComfyUI、未提交生成，也未重新执行真实 512 MiB 边界传输；当前行为见[任务与产物](README.md#52-任务与产物)及[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。
 
 #### 真实协议、大小边界与受控网络故障
 
@@ -109,6 +110,20 @@
 - **真实输出上的重试、断流与重定向修复**：复用 `8002` 已有 `minimax_h3_image_t2i_00029_.png`（1,721,766 字节，SHA-256 `a4c317460349aa6f96d8526dc1d2803463a3487971c7f3eb49f17a240c58ffe3`），本机依次注入 503、半长度断流和完整 200，第三次请求得到相同文件，失败尝试无陈旧 `.part`。302/307 复测曾错误成功并保存 0 字节；在 `ComfyUIClient._download_output()` 的 `/view` 请求设置 `follow_redirects=True` 后，两者均取得上述真实 PNG，最终响应仍检查状态、声明及实际大小并分块写入，媒体类型仅记录到文件索引。故障均由本机注入，未提交新生成，也不代表 ComfyUI 自身返回过重定向。
 - **真实公网输入**：生产 `_fetch()` 从 MiniMax CDN 直接 200 下载 1024×1024 RGB PNG，未发生重定向；[公开 GitHub 附件](https://github.com/Logisim-Ita/Logisim/issues/48)样本则真实经过 302 → AWS 签名地址 → 200，得到 1402×820 RGBA PNG，签名到期后另真实返回 403、`AccessDenied` 和 `Request has expired`。这些证据不证明 MiniMax CDN 会出现相同行为；两项均只读公网资产，未上传 ComfyUI、提交生成或写入本地产物。
 - **真实本地网络异常**：输入或输出停滞时，0.2 秒读取超时和配置重试按预期抛出错误或清理 `.part`；既有真实 PNG 分块慢速发送时，生产下载得到原文件，临时 `TaskStore.complete()` 原子完成且 SQLite 完整性为 `ok`。本地回环服务还核验 302、307、相对 `Location` 成功，`file://` 和超过 5 跳被拒绝。慢速、停滞及状态码均为真实 HTTP 收发或生产代码路径故障注入，不冒充真实 ComfyUI/CDN 自身故障，临时任务也不是新生成。
+
+#### 流式输入与有限默认并发（2026-12-03）
+
+- 新增大图片/视频/音频分块上传及节点绑定、下载取消、上传取消和默认并发四项回归，并更新下载重试、媒体类型拒绝和续片临时文件断言；测试记录实际文件读取块不超过 65,536 字节，覆盖失败、取消、重试后的文件关闭与删除。独立 Python 3.12 环境执行全量 `unittest discover -s tests`，共 **253 项通过**，耗时 6.893 秒。
+- 使用生产配置和本地真实 HTTP 服务并发执行图片编辑、控制视频及 3 图 + 3 音频 R2V 三条准备链路。代表性素材为 9,446,921 字节 PNG、13,681,556 字节 MP4 和 5,292,078 字节 WAV；8 次 multipart 上传共 67,349,324 字节，逐文件 SHA-256 与源素材一致，计数为图片 4 次、视频 1 次、音频 3 次。图片节点 `45`、视频节点 `174`、R2V 图片节点 `137/139/150` 和音频节点 `147/148/149` 均绑定到对应上传响应，8 个输入临时文件全部删除。
+- 三个并发任务准备完成后、整读和解析 multipart 前采样：`tracemalloc` 峰值为 4,930,284 字节，进程 `ru_maxrss` 为 49,709,056 字节；后者是包含解释器和依赖的进程历史最高 RSS，不是增量内存。该数据仅来自上述本地验证脚本，不是真实 ComfyUI、GPU 或长稳压测结论。
+- 使用真实 FFmpeg 直接读取上述 MP4 完成末帧提取，生成 199,524 字节 PNG，并完整解码通过。默认准入另以 16 个线程并发提交不同指纹：配置键缺失时 3 个接受、13 个立即返回 503，health 显示上限 3；既有回归继续覆盖显式上限 1 时的同指纹活动任务复用。
+- 本轮上传目标是本机模拟 ComfyUI `/upload/image`，**未进行真实 ComfyUI 大素材上传、`/prompt` 提交或 GPU 生成**；真实 FFmpeg 冒烟也不替代真实续片生成验收。
+
+#### 删除失败的持久重试与一键清除恢复（2026-12-03）
+
+- 新增 6 项聚焦回归，覆盖任务与文件索引同事务登记后模拟提交崩溃、`EACCES`/`EBUSY` 逐项失败且不阻断其他文件、无新过期任务时再次执行保留清理、asyncio 取消后底层删除结束并保留记录、opt-in 孤儿清理失败后的精确重试，以及一键清除先删除损坏 SQLite 后仍由独立 JSON 清单恢复。既有活动任务拒绝、单文件失败继续处理和保留边界回归同时通过；隔离 Python 环境执行全量 `unittest discover -s tests`，共 **259 项通过**。
+- 使用当前源码在仓库外构建 macOS `onedir` 真实 App，并在 `H3_PROXY_DATA_DIR` 与 `config.user.yaml` 隔离的数据/输出目录中三次启动内部 `--proxy-child`，均通过 `/__proxy/health`。从现有源码库克隆的 SQLite 原有 tasks=0、files=0，首次启动自动创建 `pending_file_deletions`；随后以目录权限 `0500` 造成真实 `EACCES`，2 条 SQLite 待删记录均 `attempts=1` 且保留错误，JSON 清单中的 1 个输出也保留并告警。恢复目录权限后再次启动，SQLite 待删记录和 JSON 清单均清空，3 个登记输出删除，未登记 `comfy_file_*` 历史文件及个人文件保留；两次完整性检查为 `ok`，任务数仍为 0。`codesign --verify --deep --strict` 通过，仅表示本地构建完整性。
+- 上述包验证使用克隆数据库和隔离构造的路径，不是真实生成或生产数据清除；`EBUSY` 来自故障注入，**未实测真实 Windows 文件占用，也未执行 Windows 包 GUI 验收**。当前删除边界见 [README 第 5.2 节](README.md#52-任务与产物)。
 
 #### 对账与 health 实测
 
@@ -248,9 +263,10 @@
 #### P0 正确性、隐私与 Windows 启动状态修复（2026-12-03）
 
 - **ComfyUI 客户端生命周期**：`process_task` 将客户端关闭移入统一清理路径，实例选择成功后的素材下载、续片末帧提取、工作流渲染、提交、等待、失败和取消都会执行 `aclose`，活动计数只释放一次；关闭异常会记录告警，但不会阻止实例释放和终态指标。新增 4 项聚焦回归覆盖素材上传失败、末帧提取失败、渲染失败和准备阶段取消，断言客户端关闭、实例计数归零、释放仅一次且失败路径不提交 `/prompt`。
-- **诊断结构化脱敏**：`desktop_services` 新增结构化递归脱敏，覆盖 JSON 键和值、Windows（含 JSON 转义路径）与 macOS/Linux 用户目录、配置内网主机（生成稳定别名以避免键冲突）、URL 凭据与查询参数以及 token/secret/password 等字段；公开云端主机和回环地址保留。新增回归使用 Windows 报告格式与 macOS 路径样例，导出后递归遍历 JSON 全部键和值并确认结构可解析。该证据只覆盖源码导出路径。
+- **诊断结构化脱敏**：`desktop_services` 新增结构化递归脱敏，覆盖 JSON 键和值、Windows（含 JSON 转义路径）与 macOS/Linux 用户目录、配置内网主机（生成稳定别名以避免键冲突）、URL 凭据与查询参数以及 token/secret/password 等字段；公开云端主机和回环地址保留。新增回归使用 Windows 报告格式与 macOS 路径样例，导出后递归遍历 JSON 全部键和值并确认结构可解析。该轮证据只覆盖源码导出路径。
 - **Windows GUI 启动状态**：`windows_gateway.launch` 在 `Popen` 后按有界稳定性窗口确认进程持续存活，并复核进程列表中 PID 与启动 FILETIME 一致；提前退出会报告退出码并触发安全恢复，身份复核失败或恢复失败都有明确错误。新增/更新回归覆盖存活、提前退出、身份不一致和恢复失败；GUI 与独立适配器共用同一 `launch`，环境和工作目录一致。本轮未执行真实打包 GUI 启动、生成和恢复。
 - 实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests`，共 **246 项，244 项通过**，耗时约 16 秒；两项仍为既有失败：`QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。Python `compileall` 通过。PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未发起真实生成、未修改真实客户端网关、未消耗云端额度，也未运行重建包执行 GUI 启动或诊断导出。
+- **macOS 打包 GUI 诊断复核**：使用当前源码执行 PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 macOS `.app`，并在真实打包控制台点击“导出诊断”，生成 `diagnostic-20261203-141454.json`（167,851 字节）。JSON 可正常解析，递归遍历全部键、字符串和嵌套值后，检查实际用户目录、用户名 token、macOS `/Users/...`、Windows `C:\Users\...`（含 JSON 转义形式）、私网 IPv4、URL 凭据与查询参数、Bearer、敏感键值及配置的内网主机；共复核 1 个经 `desktop_services.is_internal_host()` 判定的内网主机，发现 0 项。生命周期与诊断脱敏的 7 项聚焦测试同时通过。该证据仅覆盖 macOS 打包 GUI，不替代 Windows 包；本轮未发起真实生成，也未修改、补丁或恢复 MiniMax Design 网关。
 
 #### macOS MiniMax Design 4.0.19 适配（2026-12-03）
 
@@ -268,7 +284,7 @@
 截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测。启动按钮的假成功已在源码修复，并有存活、提前退出、身份复核失败和恢复失败回归；但真实打包 GUI 的“启动→保持运行→本地生成→退出→恢复原始网关”仍未执行，该项仍未通过。独立冻结适配器启动成功不能替代该入口。
-- Windows 打包 GUI 的诊断导出尚未执行全文扫描；源码导出路径的结构化递归脱敏已有回归，但不能替代该入口的实测结论，复核前不将界面或文档表述为“可安全外发”。
+- Windows 打包 GUI 的诊断导出尚未执行全文扫描；现有源码回归和 macOS 打包 GUI 报告不能替代 Windows 包实测，因此不将该结论扩展到全部安装包。
 - macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

@@ -21,7 +21,7 @@ from comfy import (
 )
 from process_identity import process_start_token
 from runtime_paths import PROJECT_ID, runtime_configuration
-from tasks import TaskStore, request_fingerprint
+from tasks import TaskStore, request_fingerprint, retry_clear_journal
 from workflows import WorkflowError, WorkflowManager
 
 RUNTIME = runtime_configuration()
@@ -250,6 +250,20 @@ async def lifespan(_: FastAPI):
     retention_days = float(
         manager.config.get("storage", {}).get("retention_days", 0)
     )
+    _, clear_failures = retry_clear_journal(
+        storage_path("state_db", RUNTIME.paths.state_db_default)
+    )
+    if clear_failures:
+        logger.warning(
+            "一键清除后仍有 %d 个已登记输出文件删除失败，将在后续清理时重试",
+            clear_failures,
+        )
+    _, pending_failures = store.retry_pending_deletions()
+    if pending_failures:
+        logger.warning(
+            "启动重试后仍有 %d 个已登记输出文件删除失败，将在后续清理时重试",
+            pending_failures,
+        )
     stale_parts, orphan_files = store.cleanup_stale_files(
         remove_orphans=bool(
             manager.config.get("storage", {}).get("cleanup_orphan_files", False)
@@ -1002,7 +1016,7 @@ def schedule_generation(
             status_code=503, content={"base_resp": base_resp(503, str(exc))}
         )
     fingerprint = request_fingerprint(kind, provider, payload)
-    max_active = int(manager.config.get("server", {}).get("max_active_tasks", 0))
+    max_active = int(manager.config.get("server", {}).get("max_active_tasks", 3))
     prompt = payload.get("prompt")
     task, created = store.get_or_create(
         kind,
@@ -1082,7 +1096,7 @@ async def health() -> dict[str, Any]:
             ),
             "max_cloud_concurrent_requests": cloud_max_concurrent_requests,
             "max_active_tasks": int(
-                manager.config.get("server", {}).get("max_active_tasks", 0)
+                manager.config.get("server", {}).get("max_active_tasks", 3)
             ),
             "max_image_bytes": int(comfy.get("max_image_bytes", 33554432)),
             "max_video_bytes": int(comfy.get("max_video_bytes", 134217728)),
@@ -1091,6 +1105,10 @@ async def health() -> dict[str, Any]:
                 comfy.get("max_total_asset_bytes", 201326592)
             ),
             "max_output_bytes": int(comfy.get("max_output_bytes", 536870912)),
+            "max_output_files": int(comfy.get("max_output_files", 32)),
+            "max_total_output_bytes": int(
+                comfy.get("max_total_output_bytes", 1073741824)
+            ),
         },
         "instances": comfy_pool.active_counts(),
         "preflight": preflight.summary(),

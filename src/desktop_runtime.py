@@ -29,6 +29,7 @@ from desktop_services import (
 from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from process_identity import process_start_token as _operating_process_start_token
 from runtime_paths import PROJECT_ID, runtime_configuration
+from tasks import load_clear_journal, save_clear_journal
 from workflows import WorkflowManager
 
 RUNTIME = runtime_configuration()
@@ -1068,17 +1069,24 @@ class ProxyWorker:
             )
             output_dir = manager.storage_path("output_dir", "generated_files")
             state_db = manager.storage_path("state_db", RUNTIME.paths.state_db_default)
+            output_targets = load_clear_journal(state_db)
+            for pattern in ("comfy_file_*", ".*.part"):
+                output_targets.extend(
+                    path
+                    for path in output_dir.glob(pattern)
+                    if path.is_file() or path.is_symlink()
+                )
+            output_targets = list(dict.fromkeys(output_targets))
+            # 在删除数据库和任何输出前持久化完整精确路径；即使中途崩溃，
+            # 下次代理启动也只重试清单中的文件，不重新扫描扩大范围。
+            save_clear_journal(state_db, output_targets)
+
             targets = [STDOUT_LOG, STDERR_LOG, CLIENT_LOG, CLIENT_LOG_BACKUP]
             targets.extend(
                 path for path in LOG_DIR.glob("diagnostic-*.json") if path.is_file()
             )
             targets.extend(Path(f"{state_db}{suffix}") for suffix in ("", "-wal", "-shm"))
-            for pattern in ("comfy_file_*", ".*.part"):
-                targets.extend(
-                    path
-                    for path in output_dir.glob(pattern)
-                    if path.is_file() or path.is_symlink()
-                )
+            targets.extend(output_targets)
         except Exception as exc:
             self._action_result(
                 "clear_artifacts",
@@ -1092,6 +1100,8 @@ class ProxyWorker:
 
         deleted = 0
         errors = []
+        failed_outputs = []
+        output_target_set = set(output_targets)
         for path in dict.fromkeys(targets):
             try:
                 path.unlink()
@@ -1100,6 +1110,12 @@ class ProxyWorker:
                 pass
             except OSError as exc:
                 errors.append(f"删除失败：{path}：{exc}")
+                if path in output_target_set:
+                    failed_outputs.append(path)
+        try:
+            save_clear_journal(state_db, failed_outputs)
+        except OSError as exc:
+            errors.append(f"删除失败：清除重试记录：{exc}")
         for path in (STDOUT_LOG, STDERR_LOG):
             if not path.exists():
                 self.offsets[path] = 0

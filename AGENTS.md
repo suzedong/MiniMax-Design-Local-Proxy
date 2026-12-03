@@ -22,7 +22,7 @@
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/workflows.py` | 读取及深度合并配置、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
-| `src/tasks.py` | SQLite 任务状态、活动请求指纹和本地输出文件索引 |
+| `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；一键清除的独立 JSON 路径清单 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频使用独立派生模板，不修改参考件 |

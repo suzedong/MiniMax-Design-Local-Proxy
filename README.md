@@ -173,7 +173,7 @@ Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为
 - 打包应用运行时不调用系统 Python、项目 `.venv`、pip、PowerShell 或源码启动脚本。主 EXE 通过内部 `--proxy-child` 入口启动独立 FastAPI 子进程；Windows QML 当前直接调用 `windows_gateway`，macOS QML 通过内部 `--design-gateway` 子进程调用对应适配器，冻结 EXE 也保留该内部入口用于适配器诊断。这些内部参数不是普通用户入口。
 - 打包应用首次启动显示设置页；保存 ComfyUI 地址、生成目录及“自动启动”选项后，按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例。源码开发控制台保留手动启动默认值。
 - 打包默认可写数据位于 Windows `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`、macOS `~/Library/Application Support/MiniMaxDesignLocalProxy`；默认配置、生产模板、应用 QML 和 FFmpeg 位于只读应用资源目录。打包器嵌入平台应用图标，Qt 同时将随包 H3 PNG 设为默认窗口图标，供主窗口、设置窗口和 Windows 任务栏使用。首轮不自动迁移源码目录中的配置、SQLite、任务或生成结果。
-- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出并二次确认；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理。“导出诊断”会执行结构化递归脱敏：隐藏当前及常见平台用户目录（含 JSON 转义路径）、配置的内网主机、URL 凭据与查询参数和令牌字段，并排除任务错误详情；源码导出路径已有回归覆盖。真实 Windows 打包 GUI 导出的全文扫描尚未复核，复核前不宣称可安全外发。
+- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出并二次确认；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理。“导出诊断”会执行结构化递归脱敏：隐藏当前及常见平台用户目录（含 JSON 转义路径）、配置的内网主机、URL 凭据与查询参数和令牌字段，并排除任务错误详情；源码导出路径已有回归覆盖，macOS 打包 GUI 导出的 JSON 报告已完成递归全文扫描；Windows 打包 GUI 导出的全文扫描尚未复核，不将该结论扩展到全部安装包。
 - 管理栏“一键清除”需要二次确认；原代理运行中须在无活动任务时安全停止后才清理，完成后重新启动，原已停止则保持停止。清理范围、保留边界和部分失败语义见第 5.2 节。
 - 启动器本身不修改系统代理或 hosts；普通用户也无需手动修改全局代理设置。仅客户端适配操作按其版本、哈希、备份及权限规则执行。Windows QML 客户端启动按钮与独立适配器共用 `windows_gateway.launch`；启动后会有界确认进程持续存活并复核启动时间，提前退出会返回明确失败并触发安全恢复，不再仅凭 `Popen` 返回判定成功。源码回归已覆盖存活、提前退出、身份复核失败和恢复失败；真实 Windows 打包 GUI 的“启动→保持运行→本地生成→退出→恢复原始网关”尚未执行，不能据此视为已通过。恢复按钮已实测可用。
 
@@ -239,10 +239,11 @@ Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`p
 - `config.yaml` 的 `comfyui.base_urls` 每项必须是 `http://` 或 `https://` 地址；启动构造实例池时即校验，非法配置直接报错，不会拖到预检或首个任务才暴露。
 - 图像任务返回全部识别到的图片 URL；视频和音乐任务各返回第一个识别到的对应类型文件，音乐通过完整 `audio_url` 返回。
 - 结果下载只接受显式 `type=output` 的输出；缺少 `type`、`type=input`、`type=temp`（如 `PreviewImage` 预览）及其他自定义类型都会被跳过，不再下载后再删除。
-- `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。单个输出的网络错误或 5xx 按第 5.3 节配置有限重试，每个失败尝试都会清理自己的 `.part`。下载失败、取消、未选中的视频输出或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。
+- 调用 `/view` 前还会按任务类型筛选扩展名：图片匹配 `.png/.jpg/.jpeg/.webp` 并保留全部；音频匹配 `.mp3/.wav/.flac/.ogg/.m4a/.aac`，视频匹配 `.mp4/.webm/.mov/.mkv/.gif/.webp`，两者均只下载顺序中的首个匹配项。类型不匹配的描述符及音视频首个匹配之后的其他输出不产生 `/view` 请求，也不占用下载磁盘空间。
+- `/view` 输出按块流式写入 `generated_files/` 内唯一的同卷 `.*.part` 临时文件，不整读响应；完成时先原子改名为以本地 `file_id` 命名的 `comfy_file_*`，再于同一 SQLite 事务登记文件和成功状态。单个输出的网络错误或 5xx 按第 5.3 节配置有限重试，每个失败尝试都会清理自己的 `.part`。下载失败、取消、文件数/单文件/任务累计大小超限或事务失败会清理本次临时/已改名文件，重复完成保持原 `file_id` 并清理重复临时文件。完成失败等由任务存储执行的删除会先持久化精确路径，删除未成功时按下文待删记录重试；下载尝试中未删净的 `.*.part` 由下次启动的临时文件扫描兜底。
 - 官方云端透传并发由 `cloud.max_concurrent_requests` 独立控制，默认 `4`，`0` 或负数表示不限制。超限请求排队，不因该限制返回 `429`；许可在读取请求体之前取得，直到响应流完整结束、提前关闭或异常才释放。该限制与本地生成的 `server.max_active_tasks` 互不改写。
 - 官方云端透传响应使用 `StreamingResponse` 分块返回，结束、异常或客户端断开时关闭 upstream；流式中途失败不会再伪造成新的 502 响应。
-- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt` 和文件索引保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列，旧记录的该字段为空。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
+- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions` 表，旧记录的 `prompt` 为空；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。
 - 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 30 秒，未命中会失败并提示确认后重新生成。
 - 重启后，已有 `prompt_id` 的 `running` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；`submitting/unknown` 任务只读对账，均不会重新 POST。仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
@@ -251,10 +252,10 @@ Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`p
 - 恢复与对账的每次 `/queue`、`/history` 探测使用 `comfyui.reconcile_timeout_seconds`（默认 10 秒）作为单次请求超时上限，并同时受对账窗口和任务总预算剩余时间约束，避免某个离线实例以 120 秒的单请求超时拖住 30 秒对账窗口；提交工作流和结果下载仍以 `request_timeout_seconds` 为单次请求上限，且不得超过任务总预算剩余时间。
 - `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方、状态、提示词、错误、文件数），默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示。“提示 / 错误摘要”列优先显示非空错误，否则显示提示词，两者皆空时显示 `—`；升级前未保存提示词的旧任务仍显示 `—`。按完整任务快照去重，提示词或状态等字段变化时重建，未变化时不重建。
 - 状态为 `pending/submitting/running/unknown` 时，相同规范化请求复用原任务；`success/failed` 后指纹释放，相同提示词可以再次生成。列表顺序、URL、data URL 和显式 seed 均参与指纹，云端透传请求不去重。
-- 活动任务数量受 `server.max_active_tasks`（默认 `0`，即不限制）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时不再插入，`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`，不创建任务也不占用后台执行；同指纹请求仍可复用，不受上限拒绝。
-- 启动时若 `storage.retention_days` 大于 `0`，在 SQLite 中删除 `updated_at` 早于保留期的 `success/failed` 任务，并逐个删除其输出文件；活动任务不受影响，文件记录随任务级联删除。启用后由后台按 `storage.retention_check_interval_seconds`（默认 3600 秒）周期执行，设为 `0` 时只在启动清理一次。
-- 启动时总是清理输出目录中的 `.*.part` 临时文件；未被 SQLite 索引的 `comfy_file_*` 默认只统计并告警，只有设置 `storage.cleanup_orphan_files=true` 才会删除，避免误删启用 SQLite 前的历史产物。
-- 桌面“一键清除”只删除代理 stdout/stderr、`client.log` 及其轮转备份、日志目录的 `diagnostic-*.json`、按生效配置解析的任务 SQLite/`-wal`/`-shm`，以及当前输出目录直属的 `comfy_file_*` 文件和 `.*.part` 临时文件；不递归删除目录，保留配置、客户端备份、启动记录及输出目录中的其他文件。配置解析或进程安全检查失败时不删除任何内容；删除过程中部分失败会继续处理其他目标并明确报告，原运行代理仍会尝试重启。完整成功后清空控制台现有日志和最近任务，再记录本次结果，因此客户端日志可能随即重新创建。
+- 活动任务数量受 `server.max_active_tasks`（默认 `3`，配置缺失时也按 `3`）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时立即拒绝、不排队，也不插入任务或占用后台执行；`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`。同指纹活动请求仍可复用，不受上限拒绝；显式设为 `0` 可关闭上限。
+- 启动时总是重试 `pending_file_deletions` 中的精确路径，与 `retention_days` 是否大于 `0` 无关。启用保留期时，另在启动及后台周期清理中删除 `updated_at` 早于保留期的 `success/failed` 任务；过期任务的文件路径先登记到待删表，再与任务删除在同一事务提交，随后逐项删除，活动任务不受影响。每次 `purge_expired()` 即使没有新过期任务也先重试旧记录；`retention_days=0` 只关闭按年龄清理及周期任务。文件不存在视为已删除；其他 `OSError` 保留记录，增加尝试次数并记录最后错误，然后继续处理其余文件，后续启动或保留清理再重试。启用后后台周期由 `storage.retention_check_interval_seconds` 控制，默认 3600 秒。
+- 启动时总是清理输出目录中的 `.*.part` 临时文件；这些临时文件及设置 `storage.cleanup_orphan_files=true` 后删除的未登记 `comfy_file_*` 也先登记精确路径，删除失败按同一机制重试。`files.path`、待删表和一键清除清单中的路径均视为已知文件，不会因任务或文件索引已删除而被误判为未登记孤儿；默认只统计并告警未被上述记录覆盖的 `comfy_file_*`，不删除启用 SQLite 前的历史产物。
+- 桌面“一键清除”只删除代理 stdout/stderr、`client.log` 及其轮转备份、日志目录的 `diagnostic-*.json`、按生效配置解析的任务 SQLite/`-wal`/`-shm`，以及当前输出目录直属的 `comfy_file_*` 文件和 `.*.part` 临时文件；不递归删除目录，保留配置、客户端备份、启动记录及输出目录中的其他文件。删除前会把旧清单与本次扫描到的输出精确路径合并，原子写入 `state_db.clear-pending.json`，然后才删除 SQLite 和其他目标；清单只包含输出文件，不包含数据库、日志或启动记录。清单保存后，即使输出删除失败或进程中断，代理启动及每次保留清理也只重试清单中的精确路径，不重新扫描扩大范围；全部处理后删除清单，清单无法读取时只告警且不据此删除。配置解析或进程安全检查失败时不删除任何内容；删除过程中部分失败会继续处理其他目标并明确报告，原运行代理仍会尝试重启。完整成功后清空控制台现有日志和最近任务，再记录本次结果，因此客户端日志可能随即重新创建。
 - 输入图片/视频/音频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
 - 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时沿用轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。实例选择成功后创建的 HTTP 客户端在素材下载、末帧提取、工作流渲染、提交、等待、失败和取消路径统一 `aclose`，活动计数只释放一次；释放采用向下取整，重复释放不会让计数低于 0。
 - 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
@@ -275,13 +276,16 @@ Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`p
 | `comfyui.max_video_bytes` | `134217728`（128 MiB） | 单个输入视频，含续片源视频 |
 | `comfyui.max_audio_bytes` | `33554432`（32 MiB） | 单个 H3 R2V 参考音频 |
 | `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频、音频及续片首帧的解码后累计大小 |
+| `comfyui.max_output_bytes` | `536870912`（512 MiB） | 单个输出文件的声明及实际写入大小 |
+| `comfyui.max_output_files` | `32` | 每个任务经类型筛选、去重后实际下载的目标输出文件数 |
+| `comfyui.max_total_output_bytes` | `1073741824`（1 GiB） | 每个任务全部已成功下载目标输出的累计大小 |
 
 - 请求体中间件同时检查声明的 `Content-Length` 和实际读取字节数，覆盖分块传输及声明长度不实的情况；即使下游路由未读取请求体，也会在首个响应开始前继续读取并核验剩余分块。超过限制时返回 HTTP 413，响应包含 `base_resp.status_code=413`，不会创建本地 SQLite 任务。恰好等于上限的请求体可通过。
-- 图片、视频和音频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
+- 图片、视频和音频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；下载或解码内容逐块写入系统临时目录中的 `h3-input-*.part`，上传时由 HTTPX 直接读取该文件，不再构造完整输入 `bytearray` 或完整 multipart 内存副本。每次下载尝试使用独立临时文件，上传或末帧提取结束以及下载失败、重试、取消时都会关闭并删除对应文件。HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
 - 输入资产超限时当前本地任务以明确错误进入 `failed`，超限资产不会上传，任务不会向 ComfyUI 发送 `/prompt`；不会自动重试或切换实例。累计限制在多个资产之间生效，不撤销此前已成功上传的资产。
-- 续片源视频按视频限额读取一次，末帧由全局 `extract_last_frame(content)` 通过 FFmpeg stdin 从内存字节提取，不创建资产临时文件；源视频和随后上传的 PNG 首帧计入同一任务客户端的累计资产。控制视频继续使用现有 `/upload/image` multipart 协议，但通过独立的 `upload_video()` 应用视频限额。
+- 续片源视频按视频限额下载到临时文件，末帧由异步 `extract_last_frame(source_path)` 让 FFmpeg 直接读取该文件；取消、超时或异常会终止并回收子进程。源视频在末帧提取结束后删除，随后上传的 PNG 首帧使用独立临时文件；源视频和 PNG 首帧计入同一任务客户端的累计资产。控制视频继续使用现有 `/upload/image` multipart 协议，但通过独立的 `upload_video()` 应用视频限额。
 - 参考音频通过独立的 `upload_audio()` 应用音频限额，复用 ComfyUI `/upload/image`，multipart 字段仍为 `image`。HTTP(S) 和 data URL 的 MIME 允许空类型、`audio/*`、`application/octet-stream`、`binary/octet-stream`，拒绝 HTML、JSON、图片和视频等类型；代理不转码，也不校验或生成参考音色。
-- ComfyUI 输出按 `comfyui.max_output_bytes`（默认 `536870912`，即 512 MiB）逐个文件校验，同时检查声明长度和实际累计字节数；超限时任务失败并清理 `.part` 临时文件，不登记文件记录。
+- ComfyUI 输出同时受上表的单文件、任务文件数和任务累计字节限制。文件数在 `/view` 前按去重后的候选描述符检查；声明的 `Content-Length` 和分块实际写入量都会与单文件上限及任务累计剩余额度比较，比较均为 `>`，恰好等于上限可通过。累计值按已成功下载的最终文件大小计算，失败尝试的半成品不计入，但会立即删除；任一输出超限或后续事务失败时，本次已下载文件也会清理，不登记文件记录。
 - `/view` 输出下载在该请求上单独启用 HTTPX 自动重定向：带有效 `Location` 的 301、302、303、307、308 会跟随到目标，按最终响应检查状态码、声明及实际大小并分块写入，媒体类型仅记录到文件索引，重定向响应正文不会作为最终输出。该设置未全局启用，不改变输入资产下载或官方云端透传。
 - 输出下载重试由 `comfyui.output_download_retries`（默认 `2`，即额外两次）和 `comfyui.output_download_retry_backoff_seconds`（默认 `0.5`）控制，按单个输出文件对 HTTPX 请求错误（含网络和重定向协议错误）和 5xx 做线性退避重试，等待依次为 0.5、1.0 秒；4xx、大小超限、本地写入错误和取消不重试。重试与退避均消耗第 5.2 节的同一任务总预算。
 - 输入资产的重定向仅在输入下载 `_fetch` 内处理：跟随 HTTP 301、302、303、307、308，固定最多 5 跳；相对 `Location` 按当前响应 URL 解析，目标仍必须是带网络地址的 HTTP(S) URL。缺少 `Location`、目标 scheme 不受支持、其他 3xx 或超过跳数上限均立即失败且不进入下载重试，重定向响应体不会被当作图片、视频或音频资产。网络错误或 5xx 按 `comfyui.input_download_retries`（默认额外 2 次）和 `comfyui.input_download_retry_backoff_seconds`（默认 0.5 秒，线性退避）重试，每次都从原始 URL 开始；4xx 立即失败。最终成功响应仍执行声明长度、实际长度、单文件和任务累计大小检查，半成品内容会被丢弃，只有最终成功内容才计入累计资产。未全局启用 HTTPX 自动重定向，官方云端透传不因此改变。

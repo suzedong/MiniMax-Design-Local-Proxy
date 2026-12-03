@@ -6,7 +6,7 @@ import itertools
 import json
 import logging
 import mimetypes
-import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -98,41 +98,53 @@ class ComfyUIInstancePool:
             return dict(self._active)
 
 
-async def extract_last_frame(content: bytes) -> str:
-    if not content:
+async def extract_last_frame(source_path: Path) -> str:
+    if source_path.stat().st_size == 0:
         raise ComfyUIError("续片源视频为空")
 
-    def extract() -> bytes:
-        command = [
-            imageio_ffmpeg.get_ffmpeg_exe(),
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-sseof",
-            "-0.1",
-            "-i",
-            "pipe:0",
-            "-frames:v",
-            "1",
-            "-f",
-            "image2pipe",
-            "-vcodec",
-            "png",
-            "-",
-        ]
-        try:
-            result = subprocess.run(
-                command, input=content, capture_output=True, timeout=120, check=False
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise ComfyUIError(f"提取续片视频末帧失败：{exc}") from exc
-        if result.returncode != 0 or not result.stdout:
-            detail = result.stderr.decode("utf-8", errors="replace")[-1000:]
-            raise ComfyUIError(f"提取续片视频末帧失败：{detail or 'FFmpeg 未输出图片'}")
-        return result.stdout
+    command = [
+        imageio_ffmpeg.get_ffmpeg_exe(),
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-sseof",
+        "-0.1",
+        "-i",
+        str(source_path),
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "png",
+        "-",
+    ]
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:
+        raise ComfyUIError(f"提取续片视频末帧失败：{exc}") from exc
 
-    frame = await asyncio.to_thread(extract)
-    return "data:image/png;base64," + base64.b64encode(frame).decode("ascii")
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=120)
+    except BaseException as exc:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+        await process.communicate()
+        if isinstance(exc, asyncio.TimeoutError):
+            raise ComfyUIError("提取续片视频末帧失败：FFmpeg 超过 120 秒") from exc
+        raise
+    if process.returncode != 0 or not stdout:
+        detail = stderr.decode("utf-8", errors="replace")[-1000:]
+        raise ComfyUIError(f"提取续片视频末帧失败：{detail or 'FFmpeg 未输出图片'}")
+    return "data:image/png;base64," + base64.b64encode(stdout).decode("ascii")
 
 
 class ComfyUIClient:
@@ -149,6 +161,10 @@ class ComfyUIClient:
             settings.get("max_total_asset_bytes", 201326592)
         )
         self.max_output_bytes = int(settings.get("max_output_bytes", 536870912))
+        self.max_output_files = int(settings.get("max_output_files", 32))
+        self.max_total_output_bytes = int(
+            settings.get("max_total_output_bytes", 1073741824)
+        )
         self.poll_error_grace = float(settings.get("poll_error_grace_seconds", 60))
         self.missing_prompt_seconds = float(
             settings.get("missing_prompt_seconds", 30)
@@ -295,9 +311,21 @@ class ComfyUIClient:
             return
         raise ComfyUIError(f"参考音频响应类型不支持：{normalized}")
 
-    async def _fetch(
-        self, source: Any, asset_kind: str
-    ) -> tuple[bytes, str, str]:
+    @staticmethod
+    def _new_input_path() -> Path:
+        with tempfile.NamedTemporaryFile(
+            prefix="h3-input-", suffix=".part", delete=False
+        ) as temporary:
+            return Path(temporary.name)
+
+    @staticmethod
+    def _discard_input(path: Path) -> None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("清理输入素材临时文件失败：%s", exc)
+
+    async def _fetch(self, source: Any, asset_kind: str) -> ComfyFile:
         label, default_media_type, default_extension, _ = self._asset_profile(
             asset_kind
         )
@@ -307,36 +335,48 @@ class ComfyUIClient:
             raise ComfyUIError(f"{label}引用必须是 URL、data URL 或包含 url 的对象")
 
         if source.startswith("data:"):
+            path = self._new_input_path()
+            written = 0
             try:
-                header, encoded = source.split(",", 1)
-                media_type = header[5:].split(";", 1)[0] or default_media_type
-                self._check_audio_media_type(asset_kind, media_type)
-                content = bytearray()
-                for offset in range(0, len(encoded), 65536):
-                    decoded = base64.b64decode(
-                        encoded[offset : offset + 65536], validate=True
-                    )
-                    self._check_asset_size(len(content) + len(decoded), asset_kind)
-                    content.extend(decoded)
-            except (ValueError, TypeError) as exc:
-                raise ComfyUIError(f"无法解析{label} data URL") from exc
-            self._asset_bytes += len(content)
-            filename = f"{asset_kind}{mimetypes.guess_extension(media_type) or default_extension}"
-            return bytes(content), media_type, filename
+                try:
+                    header, encoded = source.split(",", 1)
+                    media_type = header[5:].split(";", 1)[0] or default_media_type
+                    self._check_audio_media_type(asset_kind, media_type)
+                    with path.open("wb") as output:
+                        for offset in range(0, len(encoded), 65536):
+                            decoded = base64.b64decode(
+                                encoded[offset : offset + 65536], validate=True
+                            )
+                            self._check_asset_size(written + len(decoded), asset_kind)
+                            output.write(decoded)
+                            written += len(decoded)
+                except (ValueError, TypeError) as exc:
+                    raise ComfyUIError(f"无法解析{label} data URL") from exc
+                filename = (
+                    f"{asset_kind}"
+                    f"{mimetypes.guess_extension(media_type) or default_extension}"
+                )
+                file = ComfyFile(
+                    filename=filename, path=path, media_type=media_type
+                )
+                self._asset_bytes += written
+                return file
+            except BaseException:
+                self._discard_input(path)
+                raise
 
         if source.startswith("//"):
             source = "https:" + source
         if not source.startswith(("http://", "https://")):
             raise ComfyUIError(f"不支持的{label}引用：{source[:120]}")
 
-        content = bytearray()
-        media_type = ""
         attempts = self.input_download_retries + 1
         last_error = ""
         for attempt in range(attempts):
-            content = bytearray()
+            path = self._new_input_path()
+            written = 0
+            media_type = ""
             retryable = False
-            completed = False
             current_url = source
             try:
                 for redirect_count in range(MAX_INPUT_REDIRECTS + 1):
@@ -386,22 +426,36 @@ class ComfyUIClient:
                                 declared = -1
                             if declared >= 0:
                                 self._check_asset_size(declared, asset_kind)
-                            async for chunk in response.aiter_bytes():
-                                self._check_asset_size(
-                                    len(content) + len(chunk), asset_kind
-                                )
-                                content.extend(chunk)
+                            with path.open("wb") as output:
+                                async for chunk in response.aiter_bytes():
+                                    self._check_asset_size(
+                                        written + len(chunk), asset_kind
+                                    )
+                                    output.write(chunk)
+                                    written += len(chunk)
                             media_type = response.headers.get(
                                 "content-type", ""
                             ).split(";", 1)[0]
-                            completed = True
                         break
-                if completed:
-                    break
+                if not retryable:
+                    filename = Path(unquote(urlparse(source).path)).name or asset_kind
+                    if not Path(filename).suffix:
+                        filename += (
+                            mimetypes.guess_extension(media_type) or default_extension
+                        )
+                    file = ComfyFile(
+                        filename=filename, path=path, media_type=media_type
+                    )
+                    self._asset_bytes += written
+                    return file
             except httpx.HTTPError as exc:
                 last_error = str(exc)
                 retryable = True
-            if not retryable or attempt + 1 >= attempts:
+            except BaseException:
+                self._discard_input(path)
+                raise
+            self._discard_input(path)
+            if attempt + 1 >= attempts:
                 raise ComfyUIError(f"下载{label}失败：{last_error}")
             logger.warning(
                 "下载%s失败（第 %d/%d 次）：%s，稍后重试",
@@ -412,26 +466,35 @@ class ComfyUIClient:
             )
             await asyncio.sleep(self.input_download_retry_backoff * (attempt + 1))
 
-        self._asset_bytes += len(content)
-        filename = Path(unquote(urlparse(source).path)).name or asset_kind
-        if not Path(filename).suffix:
-            filename += mimetypes.guess_extension(media_type) or default_extension
-        return bytes(content), media_type, filename
+        raise ComfyUIError(f"下载{label}失败：{last_error}")
 
     async def extract_last_frame(self, source: Any) -> str:
-        content, _, _ = await self._fetch(source, "video")
-        return await extract_last_frame(content)
+        asset = await self._fetch(source, "video")
+        try:
+            return await extract_last_frame(asset.path)
+        finally:
+            self._discard_input(asset.path)
 
     async def _upload(self, source: Any, asset_kind: str) -> str:
         label, _, _, _ = self._asset_profile(asset_kind)
-        content, media_type, source_filename = await self._fetch(source, asset_kind)
-        filename = f"{uuid.uuid4().hex}_{Path(source_filename).name}"
-        response = await self._request(
-            "POST",
-            "/upload/image",
-            files={"image": (filename, content, media_type or "application/octet-stream")},
-            data={"overwrite": "true", "type": "input", "subfolder": ""},
-        )
+        asset = await self._fetch(source, asset_kind)
+        filename = f"{uuid.uuid4().hex}_{Path(asset.filename).name}"
+        try:
+            with asset.path.open("rb") as input_file:
+                response = await self._request(
+                    "POST",
+                    "/upload/image",
+                    files={
+                        "image": (
+                            filename,
+                            input_file,
+                            asset.media_type or "application/octet-stream",
+                        )
+                    },
+                    data={"overwrite": "true", "type": "input", "subfolder": ""},
+                )
+        finally:
+            self._discard_input(asset.path)
         try:
             uploaded = response.json()
         except ValueError as exc:
@@ -578,7 +641,10 @@ class ComfyUIClient:
                         active_phase = "output_download"
                         phase_started = time.monotonic()
                         files = await self._download_outputs(
-                            entry.get("outputs", {}), output_dir, deadline=deadline
+                            entry.get("outputs", {}),
+                            output_dir,
+                            output_kind=output_kind,
+                            deadline=deadline,
                         )
                         observe(active_phase, phase_started, "success")
                         active_phase = ""
@@ -740,10 +806,16 @@ class ComfyUIClient:
         outputs: dict[str, Any],
         output_dir: Path,
         *,
+        output_kind: str | None = None,
         deadline: float | None = None,
     ) -> list[ComfyFile]:
         descriptors: list[dict[str, Any]] = []
         seen: set[tuple[str, str, str]] = set()
+        extensions = (
+            self._output_extensions(output_kind)
+            if output_kind is not None
+            else None
+        )
         for node_output in outputs.values():
             if not isinstance(node_output, dict):
                 continue
@@ -757,8 +829,14 @@ class ComfyUIClient:
                         or item.get("type") != "output"
                     ):
                         continue
+                    filename = str(item["filename"])
+                    if (
+                        extensions is not None
+                        and Path(filename).suffix.lower() not in extensions
+                    ):
+                        continue
                     key = (
-                        str(item["filename"]),
+                        filename,
                         str(item.get("subfolder", "")),
                         str(item.get("type", "output")),
                     )
@@ -766,13 +844,28 @@ class ComfyUIClient:
                         seen.add(key)
                         descriptors.append(item)
 
+        # 与选择语义一致：图片保留全部，音频和视频只保留首个匹配项。
+        if output_kind is not None and output_kind != "image":
+            descriptors = descriptors[:1]
+        if len(descriptors) > self.max_output_files:
+            raise ComfyUIError(
+                f"ComfyUI 任务输出文件数 {len(descriptors)} 超过上限 "
+                f"{self.max_output_files}"
+            )
+
         output_dir.mkdir(parents=True, exist_ok=True)
         files: list[ComfyFile] = []
+        downloaded_bytes = 0
         try:
             for item in descriptors:
-                files.append(
-                    await self._download_output(item, output_dir, deadline=deadline)
+                file = await self._download_output(
+                    item,
+                    output_dir,
+                    deadline=deadline,
+                    already_downloaded_bytes=downloaded_bytes,
                 )
+                files.append(file)
+                downloaded_bytes += file.path.stat().st_size
             if deadline is not None:
                 self._remaining(deadline)
             return files
@@ -786,6 +879,7 @@ class ComfyUIClient:
         output_dir: Path,
         *,
         deadline: float | None = None,
+        already_downloaded_bytes: int = 0,
     ) -> ComfyFile:
         source_name = str(item["filename"])
         params = {
@@ -824,6 +918,16 @@ class ComfyUIClient:
                             f"ComfyUI 输出 {source_name} 声明大小 {declared} 字节，"
                             f"超过上限 {self.max_output_bytes} 字节"
                         )
+                    if (
+                        declared >= 0
+                        and already_downloaded_bytes + declared
+                        > self.max_total_output_bytes
+                    ):
+                        raise ComfyUIError(
+                            f"ComfyUI 输出 {source_name} 声明大小 {declared} 字节，"
+                            f"加上已下载的 {already_downloaded_bytes} 字节后超过任务累计"
+                            f"输出上限 {self.max_total_output_bytes} 字节"
+                        )
                     written = 0
                     with temporary_path.open("xb") as output:
                         async for chunk in response.aiter_bytes():
@@ -832,6 +936,14 @@ class ComfyUIClient:
                                 raise ComfyUIError(
                                     f"ComfyUI 输出 {source_name} 超过上限 "
                                     f"{self.max_output_bytes} 字节"
+                                )
+                            if (
+                                already_downloaded_bytes + written
+                                > self.max_total_output_bytes
+                            ):
+                                raise ComfyUIError(
+                                    f"ComfyUI 输出 {source_name} 实际写入量使任务累计输出"
+                                    f"超过上限 {self.max_total_output_bytes} 字节"
                                 )
                             await asyncio.to_thread(output.write, chunk)
                     media_type = response.headers.get("content-type", "").split(
@@ -887,23 +999,23 @@ class ComfyUIClient:
             ComfyUIClient._cleanup_path(file.path)
 
     @staticmethod
-    def _select_outputs(files: list[ComfyFile], kind: str) -> list[ComfyFile]:
+    def _output_extensions(kind: str) -> set[str]:
         if kind == "image":
-            extensions = {".png", ".jpg", ".jpeg", ".webp"}
-            selected = [f for f in files if Path(f.filename).suffix.lower() in extensions]
-            if not selected:
-                raise ComfyUIError("ComfyUI 工作流完成，但没有找到图片输出")
-            return selected
-
+            return {".png", ".jpg", ".jpeg", ".webp"}
         if kind == "audio":
-            extensions = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
-            selected = [f for f in files if Path(f.filename).suffix.lower() in extensions]
-            if not selected:
-                raise ComfyUIError("ComfyUI 工作流完成，但没有找到音频输出（需要 MP3/WAV 等保存节点）")
-            return selected[:1]
+            return {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
+        return {".mp4", ".webm", ".mov", ".mkv", ".gif", ".webp"}
 
-        extensions = {".mp4", ".webm", ".mov", ".mkv", ".gif", ".webp"}
+    @staticmethod
+    def _select_outputs(files: list[ComfyFile], kind: str) -> list[ComfyFile]:
+        extensions = ComfyUIClient._output_extensions(kind)
         selected = [f for f in files if Path(f.filename).suffix.lower() in extensions]
         if not selected:
+            if kind == "image":
+                raise ComfyUIError("ComfyUI 工作流完成，但没有找到图片输出")
+            if kind == "audio":
+                raise ComfyUIError("ComfyUI 工作流完成，但没有找到音频输出（需要 MP3/WAV 等保存节点）")
             raise ComfyUIError("ComfyUI 工作流完成，但没有找到视频输出（需要 MP4/WebM 等保存节点）")
+        if kind == "image":
+            return selected
         return selected[:1]

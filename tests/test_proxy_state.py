@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import errno
 import json
 import os
 import plistlib
@@ -12,6 +13,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -101,7 +103,13 @@ from comfy import (  # noqa: E402
     ComfyUISubmissionUnknown,
     MAX_INPUT_REDIRECTS,
 )
-from tasks import TaskStore, request_fingerprint  # noqa: E402
+from tasks import (  # noqa: E402
+    TaskStore,
+    load_clear_journal,
+    request_fingerprint,
+    retry_clear_journal,
+    save_clear_journal,
+)
 from workflows import WorkflowError, WorkflowManager  # noqa: E402
 
 
@@ -327,6 +335,19 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
             transport=httpx.MockTransport(handler), base_url=client.base_url
         )
         return client
+
+    @staticmethod
+    def track_input_files(client: RealComfyUIClient) -> list[Path]:
+        paths: list[Path] = []
+        original_new = client._new_input_path
+
+        def tracked_new() -> Path:
+            path = original_new()
+            paths.append(path)
+            return path
+
+        client._new_input_path = tracked_new
+        return paths
 
     @staticmethod
     def json_request(payload: dict, on_body=None) -> Request:
@@ -989,6 +1010,10 @@ class ProxyStateTests(ProxyStateTestCase):
             self.assertEqual(health["limits"]["max_request_body_bytes"], 128)
             self.assertEqual(health["limits"]["max_audio_bytes"], 33554432)
             self.assertEqual(health["limits"]["max_output_bytes"], 536870912)
+            self.assertEqual(health["limits"]["max_output_files"], 32)
+            self.assertEqual(
+                health["limits"]["max_total_output_bytes"], 1073741824
+            )
             self.assertEqual(health["preflight"][base_url]["status"], "passed")
             self.assertEqual(len(SlowClient.object_info_calls), 1)
             self.assertEqual(proxy.store.get(active.id).status, "pending")
@@ -3415,6 +3440,61 @@ class ConsoleStateTests(TestCase):
             self.assertIn("1 项删除失败", event.payload["messages"][0])
             self.assertIn("occupied", event.payload["messages"][1])
 
+    def test_clear_artifacts_keeps_retry_record_after_database_deletion(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-clear-retry-") as temp:
+            root = Path(temp)
+            logs = root / "logs"
+            output = root / "output"
+            output.mkdir(parents=True)
+            state_db = root / "state.sqlite3"
+            state_db.write_text("not-a-database", encoding="utf-8")
+            locked = output / "comfy_file_locked.mp4"
+            removed = output / "comfy_file_removed.mp4"
+            locked.write_bytes(b"locked")
+            removed.write_bytes(b"removed")
+            manager = SimpleNamespace(
+                storage_path=lambda key, default: {
+                    "output_dir": output,
+                    "state_db": state_db,
+                }[key]
+            )
+            original_unlink = Path.unlink
+
+            def unlink(path: Path) -> None:
+                if path == locked:
+                    raise PermissionError(errno.EACCES, "occupied")
+                original_unlink(path)
+
+            with (
+                patch.object(desktop_runtime, "LOG_DIR", logs),
+                patch.object(desktop_runtime, "STDOUT_LOG", logs / "stdout.log"),
+                patch.object(desktop_runtime, "STDERR_LOG", logs / "stderr.log"),
+                patch.object(desktop_runtime, "CLIENT_LOG", logs / "client.log"),
+                patch.object(
+                    desktop_runtime, "CLIENT_LOG_BACKUP", logs / "client.log.1"
+                ),
+                patch.object(desktop_runtime, "WorkflowManager", return_value=manager),
+                patch.object(
+                    desktop_runtime, "_proxy_process_identity", return_value=None
+                ),
+                patch.object(Path, "unlink", new=unlink),
+            ):
+                worker._clear_artifacts(1, 1)
+
+            event = worker.events.get_nowait()
+            self.assertFalse(event.payload["ok"])
+            self.assertFalse(state_db.exists())
+            self.assertFalse(removed.exists())
+            self.assertTrue(locked.exists())
+            self.assertEqual(load_clear_journal(state_db), [locked])
+            self.assertIn("1 项删除失败", event.payload["messages"][0])
+
+            resolved, failed = retry_clear_journal(state_db)
+            self.assertEqual((resolved, failed), (1, 0))
+            self.assertFalse(locked.exists())
+            self.assertEqual(load_clear_journal(state_db), [])
+
     def test_clear_artifacts_rejects_active_tasks(self) -> None:
         console = self.console()
         console.health_state = desktop_runtime.HealthState(
@@ -4299,6 +4379,7 @@ class ProxyLimitTests(ProxyStateTestCase):
             raise AssertionError(request.url.path)
 
         client = await self.download_client(handler)
+        input_files = self.track_input_files(client)
         async with client:
             for media_type in ("text/html", "application/json", "video/mp4", "image/png"):
                 with self.subTest(media_type=media_type):
@@ -4320,6 +4401,8 @@ class ProxyLimitTests(ProxyStateTestCase):
                     )
             self.assertEqual(len(uploads), 4)
             self.assertEqual(client._asset_bytes, 16)
+        self.assertTrue(input_files)
+        self.assertTrue(all(not path.exists() for path in input_files))
 
     async def test_audio_download_retries_after_redirect(self):
         paths = []
@@ -4344,6 +4427,7 @@ class ProxyLimitTests(ProxyStateTestCase):
         client = await self.download_client(
             handler, input_download_retries=1, input_download_retry_backoff_seconds=0
         )
+        input_files = self.track_input_files(client)
         async with client:
             self.assertEqual(
                 await client.upload_audio("https://cdn.test/start"), "voice.wav"
@@ -4352,6 +4436,186 @@ class ProxyLimitTests(ProxyStateTestCase):
         self.assertEqual(
             paths, ["/start", "/final.wav", "/start", "/final.wav", "/upload/image"]
         )
+        self.assertEqual(len(input_files), 2)
+        self.assertTrue(all(not path.exists() for path in input_files))
+
+    async def test_large_inputs_stream_upload_unchanged_and_bind_nodes(self):
+        input_files: list[Path] = []
+        read_sizes: list[int] = []
+        original_new = RealComfyUIClient._new_input_path
+        original_open = Path.open
+
+        def tracked_new() -> Path:
+            path = original_new()
+            input_files.append(path)
+            return path
+
+        class TrackingReader:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def read(self, size: int = -1):
+                read_sizes.append(size)
+                return self.handle.read(size)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return self.handle.__exit__(*args)
+
+            def __getattr__(self, name):
+                return getattr(self.handle, name)
+
+        def tracked_open(path, *args, **kwargs):
+            handle = original_open(path, *args, **kwargs)
+            mode = args[0] if args else kwargs.get("mode", "r")
+            if path in input_files and mode == "rb":
+                return TrackingReader(handle)
+            return handle
+
+        with patch.object(RealComfyUIClient, "_new_input_path", side_effect=tracked_new), patch.object(
+            Path, "open", new=tracked_open
+        ):
+            for kind, filename, media_type in (
+                ("image", "large.png", "image/png"),
+                ("video", "control.mp4", "video/mp4"),
+                ("audio", "voice.wav", "audio/wav"),
+            ):
+                with self.subTest(kind=kind):
+                    input_files.clear()
+                    read_sizes.clear()
+                    uploads = []
+                    pattern = kind.encode("ascii") + b"\0" + bytes(range(256))
+                    content = (pattern * (1024 * 1024 // len(pattern) + 1))[:1024 * 1024]
+                    source_url = f"http://assets.test/{filename}"
+
+                    def handler(request):
+                        if request.url.path == f"/{filename}":
+                            return httpx.Response(
+                                200, content=content, headers={"content-type": media_type}
+                            )
+                        if request.url.path == "/upload/image":
+                            uploads.append(request)
+                            return httpx.Response(
+                                200, json={"name": f"stored-{kind}", "subfolder": ""}
+                            )
+                        raise AssertionError(request.url.path)
+
+                    if kind == "image":
+                        spec = {
+                            "template": "image.json",
+                            "bindings": {"reference_images": ["2.inputs.image"]},
+                        }
+                        payload = {"reference_images": [source_url]}
+                        node, input_name = "2", "image"
+                    elif kind == "video":
+                        spec = {
+                            "template": "video.json",
+                            "bindings": {"reference_video_1": "3.inputs.file"},
+                        }
+                        payload = {"reference_videos": [source_url]}
+                        node, input_name = "3", "file"
+                    else:
+                        spec = {
+                            "template": "video.json",
+                            "max_reference_audios": 1,
+                            "bindings": {"reference_audios": ["3.inputs.audio"]},
+                        }
+                        payload = {"reference_audios": [source_url]}
+                        node, input_name = "3", "audio"
+
+                    client = await self.download_client(handler)
+                    async with client:
+                        workflow = await proxy.manager.render(
+                            spec,
+                            payload,
+                            client.upload_image,
+                            client.upload_video,
+                            client.upload_audio,
+                        )
+                    self.assertEqual(
+                        workflow[node]["inputs"][input_name], f"stored-{kind}"
+                    )
+                    self.assertEqual(len(uploads), 1)
+                    body = uploads[0].content
+                    self.assertIn(content, body)
+                    self.assertIn(filename.encode(), body)
+                    self.assertIn(media_type.encode(), body)
+                    self.assertTrue(read_sizes)
+                    self.assertTrue(all(0 < size <= 65536 for size in read_sizes))
+                    self.assertEqual(client._asset_bytes, len(content))
+                    self.assertEqual(len(input_files), 1)
+                    self.assertFalse(input_files[0].exists())
+
+    async def test_cancelled_input_download_removes_temp_file(self):
+        started = asyncio.Event()
+
+        class SlowStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b"partial"
+                started.set()
+                await asyncio.Event().wait()
+
+        def handler(request):
+            if request.url.path == "/source.png":
+                return httpx.Response(
+                    200,
+                    headers={"content-type": "image/png"},
+                    stream=SlowStream(),
+                )
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(handler)
+        input_files = self.track_input_files(client)
+        async with client:
+            task = asyncio.create_task(
+                client.upload_image("http://assets.test/source.png")
+            )
+            await asyncio.wait_for(started.wait(), timeout=2)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertEqual(client._asset_bytes, 0)
+        self.assertEqual(len(input_files), 1)
+        self.assertFalse(input_files[0].exists())
+
+    async def test_cancelled_upload_closes_and_removes_temp_file(self):
+        upload_started = asyncio.Event()
+        handles = []
+        original_open = Path.open
+
+        def tracked_open(path, *args, **kwargs):
+            handle = original_open(path, *args, **kwargs)
+            mode = args[0] if args else kwargs.get("mode", "r")
+            if mode == "rb":
+                handles.append(handle)
+            return handle
+
+        async def handler(request):
+            if request.url.path == "/source.png":
+                return httpx.Response(200, content=b"image-bytes")
+            if request.url.path == "/upload/image":
+                upload_started.set()
+                await asyncio.Event().wait()
+            raise AssertionError(request.url.path)
+
+        client = await self.download_client(handler)
+        input_files = self.track_input_files(client)
+        with patch.object(Path, "open", new=tracked_open):
+            async with client:
+                task = asyncio.create_task(
+                    client.upload_image("http://assets.test/source.png")
+                )
+                await asyncio.wait_for(upload_started.wait(), timeout=2)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertEqual(client._asset_bytes, len(b"image-bytes"))
+        self.assertEqual(len(handles), 1)
+        self.assertTrue(handles[0].closed)
+        self.assertEqual(len(input_files), 1)
+        self.assertFalse(input_files[0].exists())
 
     async def test_control_video_uses_video_budget_and_render_fallback(self):
         uploads = []
@@ -4400,11 +4664,19 @@ class ProxyLimitTests(ProxyStateTestCase):
             max_total_asset_bytes=10,
         )
         frame = self.data_url(b"1234")
+        source_paths = []
+
+        async def extract(source_path):
+            source_paths.append(source_path)
+            self.assertEqual(source_path.read_bytes(), b"123456")
+            return frame
+
         async with client:
-            with patch("comfy.extract_last_frame", new=AsyncMock(return_value=frame)) as extract:
+            with patch("comfy.extract_last_frame", side_effect=extract) as extract_mock:
                 extracted = await client.extract_last_frame("http://assets.test/source.mp4")
                 self.assertEqual(extracted, frame)
-                extract.assert_awaited_once_with(b"123456")
+                extract_mock.assert_awaited_once()
+            self.assertFalse(source_paths[0].exists())
             self.assertEqual(client._asset_bytes, 6)
             await client.upload_image(extracted)
             self.assertEqual(client._asset_bytes, 10)
@@ -4618,6 +4890,188 @@ class ProxyLimitTests(ProxyStateTestCase):
         self.assertEqual(calls.count("exact.png"), 1)
         self.assertEqual(list(self.output_dir.glob(".*.part")), [])
 
+
+    async def test_output_kind_filters_descriptors_before_view_download(self):
+        cases = {
+            "video": (
+                ["poster.png", "first.mp4", "second.mp4"],
+                ["first.mp4"],
+            ),
+            "image": (
+                ["clip.mp4", "first.png", "second.jpg"],
+                ["first.png", "second.jpg"],
+            ),
+            "audio": (
+                ["cover.png", "first.mp3", "second.wav"],
+                ["first.mp3"],
+            ),
+        }
+        for kind, (descriptor_names, expected) in cases.items():
+            with self.subTest(kind=kind):
+                calls = []
+
+                def handler(request):
+                    if request.url.path.startswith("/history/"):
+                        outputs = {
+                            "9": {
+                                "images": [
+                                    {
+                                        "filename": name,
+                                        "subfolder": "",
+                                        "type": "output",
+                                    }
+                                    for name in descriptor_names
+                                ]
+                            }
+                        }
+                        return httpx.Response(
+                            200,
+                            json={
+                                "prompt": {
+                                    "status": {"completed": True},
+                                    "outputs": outputs,
+                                }
+                            },
+                        )
+                    self.assertEqual(request.url.path, "/view")
+                    filename = request.url.params["filename"]
+                    calls.append(filename)
+                    if filename in {"poster.png", "clip.mp4", "cover.png"}:
+                        return httpx.Response(500, text="unrelated output broken")
+                    return httpx.Response(
+                        200,
+                        headers={"content-type": "application/octet-stream"},
+                        stream=AsyncChunks([b"output"]),
+                    )
+
+                client = await self.download_client(handler)
+                task_dir = self.output_dir / kind
+                async with client:
+                    files = await client.wait_for_result(
+                        "prompt", kind, task_dir
+                    )
+                    try:
+                        self.assertEqual(
+                            [file.filename for file in files], expected
+                        )
+                    finally:
+                        RealComfyUIClient._cleanup_paths(files)
+                self.assertEqual(calls, expected)
+                self.assertEqual(list(task_dir.glob(".*.part")), [])
+
+    async def test_output_file_count_limit_and_deduplicated_boundary(self):
+        calls = []
+
+        def handler(request):
+            calls.append(request.url.params["filename"])
+            return httpx.Response(
+                200,
+                headers={"content-length": "1"},
+                stream=AsyncChunks([b"x"]),
+            )
+
+        entries = [
+            {"filename": f"{index}.png", "subfolder": "", "type": "output"}
+            for index in range(3)
+        ]
+        client = await self.download_client(handler, max_output_files=2)
+        async with client:
+            with self.assertRaisesRegex(ComfyUIError, "任务输出文件数 3 超过上限 2"):
+                await client._download_outputs(
+                    {"9": {"images": entries}},
+                    self.output_dir,
+                    output_kind="image",
+                )
+            self.assertEqual(calls, [])
+            self.assertEqual(list(self.output_dir.iterdir()), [])
+
+            files = await client._download_outputs(
+                {"9": {"images": entries[:2] + [entries[0]]}},
+                self.output_dir,
+                output_kind="image",
+            )
+            try:
+                self.assertEqual(len(files), 2)
+            finally:
+                RealComfyUIClient._cleanup_paths(files)
+        self.assertEqual(calls, ["0.png", "1.png"])
+        self.assertEqual(list(self.output_dir.glob(".*.part")), [])
+
+    async def test_output_total_byte_limit_declared_actual_and_cleanup(self):
+        calls = []
+
+        def handler(request):
+            filename = request.url.params["filename"]
+            calls.append(filename)
+            if filename == "first.png":
+                return httpx.Response(
+                    200,
+                    headers={"content-length": "4"},
+                    stream=AsyncChunks([b"1234"]),
+                )
+            if filename == "second-declared.png":
+                return httpx.Response(
+                    200,
+                    headers={"content-length": "5"},
+                    stream=AsyncChunks([b"12345"]),
+                )
+            if filename == "second-actual.png":
+                return httpx.Response(
+                    200,
+                    headers={"content-length": "1"},
+                    stream=AsyncChunks([b"12", b"3456"]),
+                )
+            return httpx.Response(
+                200,
+                headers={"content-length": "3"},
+                stream=AsyncChunks([b"123"]),
+            )
+
+        def entry(filename):
+            return {"filename": filename, "subfolder": "", "type": "output"}
+
+        client = await self.download_client(
+            handler,
+            max_output_bytes=20,
+            max_output_files=4,
+            max_total_output_bytes=7,
+        )
+        async with client:
+            for mode in ("declared", "actual"):
+                with self.subTest(mode=mode):
+                    calls.clear()
+                    task_dir = self.output_dir / mode
+                    second = f"second-{mode}.png"
+                    with self.assertRaisesRegex(ComfyUIError, "累计输出"):
+                        await client._download_outputs(
+                            {"9": {"images": [entry("first.png"), entry(second)]}},
+                            task_dir,
+                            output_kind="image",
+                        )
+                    self.assertEqual(calls, ["first.png", second])
+                    self.assertEqual(list(task_dir.iterdir()), [])
+
+            files = await client._download_outputs(
+                {
+                    "9": {
+                        "images": [
+                            entry("first.png"),
+                            entry("second-exact.png"),
+                        ]
+                    }
+                },
+                self.output_dir / "exact",
+                output_kind="image",
+            )
+            try:
+                self.assertEqual(
+                    [file.path.stat().st_size for file in files], [4, 3]
+                )
+            finally:
+                RealComfyUIClient._cleanup_paths(files)
+            self.assertEqual(
+                list((self.output_dir / "exact").iterdir()), []
+            )
 
     async def test_output_download_retries_transient_failures(self) -> None:
         calls = []
@@ -4883,6 +5337,36 @@ class ProxyP2Tests(ProxyStateTestCase):
             else:
                 server["max_active_tasks"] = original
 
+    async def test_default_admission_limit_is_three_under_concurrent_requests(self) -> None:
+        server = proxy.manager.config["server"]
+        original = server.pop("max_active_tasks", None)
+        try:
+            with patch.object(proxy.manager, "spec_for", return_value={"spec": True}):
+                async def submit(index: int):
+                    return await asyncio.to_thread(
+                        proxy.schedule_generation,
+                        "image",
+                        "minimax",
+                        {"prompt": f"concurrent-{index}"},
+                        BackgroundTasks(),
+                    )
+
+                results = await asyncio.gather(*(submit(index) for index in range(16)))
+
+            statuses = [
+                0 if isinstance(result, dict) else result.status_code
+                for result in results
+            ]
+            self.assertEqual(statuses.count(0), 3)
+            self.assertEqual(statuses.count(503), 13)
+            health = await proxy.health()
+            self.assertEqual(health["limits"]["max_active_tasks"], 3)
+        finally:
+            if original is None:
+                server.pop("max_active_tasks", None)
+            else:
+                server["max_active_tasks"] = original
+
     def test_retention_purge_removes_terminal_tasks_and_files(self) -> None:
         success = self.new_task("image", "minimax")
         output = make_comfy_file(self.output_dir, "done.png", b"bytes", "image/png")
@@ -4911,6 +5395,212 @@ class ProxyP2Tests(ProxyStateTestCase):
         self.assertEqual(
             proxy.store._conn.execute("SELECT COUNT(*) FROM files").fetchone()[0], 0
         )
+
+    def create_expired_file_task(self, label: str) -> tuple[Any, Any]:
+        task = self.new_task("image", "minimax")
+        output = make_comfy_file(
+            self.output_dir, f"{label}.png", label.encode(), "image/png"
+        )
+        proxy.store.complete(task.id, [output], f"prompt-{label}")
+        record = proxy.store.get(task.id)
+        assert record is not None
+        stored = proxy.store.get_file(record.file_ids[0])
+        assert stored is not None
+        proxy.store._conn.execute(
+            "UPDATE tasks SET updated_at=1.0 WHERE id=?", (task.id,)
+        )
+        return task, stored
+
+    def test_purge_records_each_failure_and_retries_without_new_tasks(self) -> None:
+        _, first = self.create_expired_file_task("first")
+        _, second = self.create_expired_file_task("second")
+        _, third = self.create_expired_file_task("third")
+        history = self.output_dir / "comfy_file_pre_sqlite_history.png"
+        history.write_bytes(b"keep-history")
+        notes = self.output_dir / "notes.txt"
+        notes.write_bytes(b"keep-notes")
+
+        real_unlink = Path.unlink
+
+        def fail_two(path: Path) -> None:
+            if path == first.path:
+                raise PermissionError(errno.EACCES, "permission denied")
+            if path == second.path:
+                raise OSError(errno.EBUSY, "file in use")
+            real_unlink(path)
+
+        with patch.object(Path, "unlink", autospec=True, side_effect=fail_two):
+            with self.assertLogs("tasks", level="WARNING") as logs:
+                deleted_tasks, deleted_files = proxy.store.purge_expired(100.0)
+
+        self.assertEqual((deleted_tasks, deleted_files), (3, 1))
+        self.assertFalse(third.path.exists())
+        self.assertTrue(first.path.exists())
+        self.assertTrue(second.path.exists())
+        self.assertEqual(proxy.store.pending_deletion_count(), 2)
+        rows = {
+            row["path"]: row
+            for row in proxy.store._conn.execute(
+                "SELECT path, attempts, last_error FROM pending_file_deletions"
+            )
+        }
+        self.assertEqual(rows[str(first.path)]["attempts"], 1)
+        self.assertIn("permission denied", rows[str(first.path)]["last_error"])
+        self.assertEqual(rows[str(second.path)]["attempts"], 1)
+        self.assertIn("file in use", rows[str(second.path)]["last_error"])
+        self.assertEqual(len(logs.output), 2)
+
+        # 待删路径不因为任务/files 索引已删除而被当成未登记历史产物。
+        parts, orphans = proxy.store.cleanup_stale_files()
+        self.assertEqual((parts, orphans), (0, 1))
+        self.assertTrue(history.exists())
+        self.assertTrue(notes.exists())
+
+        # 即使没有新的过期任务，后续定期清理也会重试既有待删记录。
+        deleted_tasks, deleted_files = proxy.store.purge_expired(100.0)
+        self.assertEqual((deleted_tasks, deleted_files), (0, 0))
+        self.assertFalse(first.path.exists())
+        self.assertFalse(second.path.exists())
+        self.assertEqual(proxy.store.pending_deletion_count(), 0)
+        self.assertTrue(history.exists())
+        self.assertTrue(notes.exists())
+
+    async def test_commit_crash_is_retried_by_startup_after_reopen(self) -> None:
+        _, stored = self.create_expired_file_task("crash")
+
+        class SimulatedCommitCrash(BaseException):
+            pass
+
+        original = proxy.store._delete_registered_paths
+
+        def crash_after_commit(paths: list[Path]) -> tuple[int, int]:
+            if paths:
+                raise SimulatedCommitCrash
+            return original(paths)
+
+        with patch.object(
+            proxy.store, "_delete_registered_paths", side_effect=crash_after_commit
+        ):
+            with self.assertRaises(SimulatedCommitCrash):
+                proxy.store.purge_expired(100.0)
+
+        self.assertEqual(proxy.store.pending_deletion_count(), 1)
+        self.assertTrue(stored.path.exists())
+        state_db = proxy.store.state_db
+        proxy.store.close()
+        proxy.store = TaskStore(self.output_dir, state_db)
+
+        storage_config = proxy.manager.config["storage"]
+        with (
+            patch.object(proxy.comfy_pool, "urls", []),
+            patch.dict(
+                storage_config,
+                {"retention_days": 0, "cleanup_orphan_files": False},
+            ),
+        ):
+            async with proxy.app.router.lifespan_context(proxy.app):
+                pass
+
+        self.assertFalse(stored.path.exists())
+        self.assertEqual(proxy.store.pending_deletion_count(), 0)
+
+    async def test_startup_retries_only_exact_clear_journal_paths(self) -> None:
+        registered = self.output_dir / "comfy_file_registered.png"
+        unregistered = self.output_dir / "comfy_file_unregistered.png"
+        personal = self.output_dir / "personal.png"
+        registered.write_bytes(b"registered")
+        unregistered.write_bytes(b"history")
+        personal.write_bytes(b"personal")
+        state_db = proxy.store.state_db
+        save_clear_journal(state_db, [registered])
+
+        # 模拟一键清除已删除数据库及 WAL/SHM，只留下独立的精确路径清单。
+        proxy.store.close()
+        for suffix in ("", "-wal", "-shm"):
+            Path(f"{state_db}{suffix}").unlink(missing_ok=True)
+        proxy.store = TaskStore(self.output_dir, state_db)
+
+        storage_config = proxy.manager.config["storage"]
+        with (
+            patch.object(proxy.comfy_pool, "urls", []),
+            patch.dict(
+                storage_config,
+                {
+                    "output_dir": str(self.output_dir),
+                    "state_db": str(state_db),
+                    "retention_days": 0,
+                    "cleanup_orphan_files": False,
+                },
+            ),
+        ):
+            async with proxy.app.router.lifespan_context(proxy.app):
+                pass
+
+        self.assertFalse(registered.exists())
+        self.assertTrue(unregistered.exists())
+        self.assertTrue(personal.exists())
+        self.assertEqual(load_clear_journal(state_db), [])
+
+    async def test_retention_cancellation_leaves_retryable_pending_paths(self) -> None:
+        _, stored = self.create_expired_file_task("cancel")
+        started = threading.Event()
+        release = threading.Event()
+        finished = threading.Event()
+        real_unlink = Path.unlink
+
+        def block_then_fail(path: Path) -> None:
+            if path == stored.path:
+                started.set()
+                release.wait(2)
+                raise PermissionError(errno.EACCES, "still locked")
+            real_unlink(path)
+
+        def run_purge() -> tuple[int, int]:
+            try:
+                return proxy.store.purge_expired(100.0)
+            finally:
+                finished.set()
+
+        with patch.object(
+            Path, "unlink", autospec=True, side_effect=block_then_fail
+        ):
+            worker = asyncio.create_task(asyncio.to_thread(run_purge))
+            self.assertTrue(await asyncio.to_thread(started.wait, 2))
+            worker.cancel()
+            release.set()
+            await asyncio.gather(worker, return_exceptions=True)
+            self.assertTrue(await asyncio.to_thread(finished.wait, 2))
+
+        self.assertEqual(proxy.store.pending_deletion_count(), 1)
+        self.assertTrue(stored.path.exists())
+        resolved, failed = proxy.store.retry_pending_deletions()
+        self.assertEqual((resolved, failed), (1, 0))
+        self.assertFalse(stored.path.exists())
+
+    def test_orphan_cleanup_failure_is_isolated_and_retried_exactly(self) -> None:
+        part = self.output_dir / ".broken.part"
+        part.write_bytes(b"partial")
+        orphan = self.output_dir / "comfy_file_opt_in.png"
+        orphan.write_bytes(b"orphan")
+        real_unlink = Path.unlink
+
+        def fail_orphan(path: Path) -> None:
+            if path == orphan:
+                raise PermissionError(errno.EACCES, "locked")
+            real_unlink(path)
+
+        with patch.object(Path, "unlink", autospec=True, side_effect=fail_orphan):
+            parts, orphans = proxy.store.cleanup_stale_files(remove_orphans=True)
+
+        self.assertEqual((parts, orphans), (1, 0))
+        self.assertFalse(part.exists())
+        self.assertTrue(orphan.exists())
+        self.assertEqual(proxy.store.pending_deletion_count(), 1)
+
+        resolved, failed = proxy.store.retry_pending_deletions()
+        self.assertEqual((resolved, failed), (1, 0))
+        self.assertFalse(orphan.exists())
+        self.assertEqual(proxy.store.pending_deletion_count(), 0)
 
     async def test_input_download_retries_transient_failures(self) -> None:
         calls = []

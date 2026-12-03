@@ -24,7 +24,10 @@ comfyui:
   max_video_bytes: 134217728
   max_audio_bytes: 33554432
   max_total_asset_bytes: 201326592
+  # 单个输出文件、每任务目标输出文件数及全部目标输出累计字节上限。
   max_output_bytes: 536870912
+  max_output_files: 32
+  max_total_output_bytes: 1073741824
   # 输入图片/视频/音频 HTTP(S) 下载遇到网络错误或 5xx 时的重试次数与线性退避基数（秒）。
   input_download_retries: 2
   input_download_retry_backoff_seconds: 0.5
@@ -44,8 +47,8 @@ server:
   port: 8787
   public_base_url: "http://127.0.0.1:8787"
   max_request_body_bytes: 268435456
-  # 同时活动的本地任务上限；0 表示不限制。
-  max_active_tasks: 0
+  # 同时活动的本地任务上限（含 pending/submitting/running/unknown）；超限立即拒绝新任务，同指纹活动任务仍复用。0 表示不限制。
+  max_active_tasks: 3
 
 storage:
   output_dir: "generated_files"
