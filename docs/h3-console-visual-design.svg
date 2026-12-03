@@ -124,7 +124,7 @@
   <path class="button" d="M1066 104 H1392 L1400 112 V140 L1392 148 H1066 L1058 140 V112 Z"/>
   <text class="button-label" x="1229" y="132">打开生成目录</text>
 
-  <!-- ManagementBar：设置、恢复、诊断与源码模式数据目录示例 -->
+  <!-- ManagementBar：设置、恢复、诊断、一键清除与源码模式数据目录示例 -->
   <path class="panel" d="M44 168 H1396 L1408 180 V200 L1396 212 H44 L32 200 V180 Z"/>
   <path class="button" d="M45 174 H103 L110 181 V199 L103 206 H45 L38 199 V181 Z"/>
   <text class="button-label" x="74" y="195">设置</text>
@@ -132,9 +132,11 @@
   <text class="button-label" x="170" y="195">恢复客户端</text>
   <path class="button" d="M237 174 H327 L334 181 V199 L327 206 H237 L230 199 V181 Z"/>
   <text class="button-label" x="282" y="195">导出诊断</text>
-  <line class="divider" x1="358" y1="179" x2="358" y2="201"/>
-  <text class="caption" x="382" y="195">数据目录</text>
-  <text class="code" x="450" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
+  <path class="button" d="M349 174 H439 L446 181 V199 L439 206 H349 L342 199 V181 Z"/>
+  <text class="button-label" x="394" y="195">一键清除</text>
+  <line class="divider" x1="470" y1="179" x2="470" y2="201"/>
+  <text class="caption" x="494" y="195">数据目录</text>
+  <text class="code" x="562" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
   <text class="caption" x="1388" y="195" text-anchor="end">仅本机监听 · 诊断自动脱敏</text>
 
   <!-- ProxyStatusPanel：代理服务 / 运行环境 / MiniMax Design 三列等宽状态 -->
