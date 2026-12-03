@@ -7,7 +7,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -237,12 +236,24 @@ class WindowsGatewayTests(unittest.TestCase):
 
     def test_launch_uses_popen_environment_and_real_filetime_record(self) -> None:
         token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000 + 1_234_567
-        process = SimpleNamespace(pid=2468, _handle=777)
+        process = MagicMock(pid=2468, _handle=777)
+        process.poll.return_value = None
+        clock = [100.0]
+
+        def advance(seconds: float) -> None:
+            clock[0] += seconds
+
         with (
             patch.object(gateway, "check_proxy_health", return_value={"status": "ok"}),
-            patch.object(gateway, "design_processes", side_effect=[{}, {}]),
+            patch.object(
+                gateway,
+                "design_processes",
+                side_effect=[{}, {}, {2468: token}],
+            ),
             patch.object(gateway, "_process_start_filetime", return_value=token) as start_time,
             patch.object(gateway.subprocess, "Popen", return_value=process) as popen,
+            patch.object(gateway.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(gateway.time, "sleep", side_effect=advance),
         ):
             pid = gateway.launch(
                 self.installation,
@@ -252,6 +263,7 @@ class WindowsGatewayTests(unittest.TestCase):
             )
         self.assertEqual(pid, 2468)
         start_time.assert_called_once_with(2468, 777)
+        self.assertGreaterEqual(clock[0], 100.0 + gateway.LAUNCH_STABILITY_SECONDS)
         self.assertEqual(popen.call_args.args[0], [str(self.installation.executable)])
         self.assertEqual(popen.call_args.kwargs["cwd"], str(self.installation.app))
         environment = popen.call_args.kwargs["env"]
@@ -264,6 +276,62 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(record["started_at"], gateway._filetime_iso(token))
         self.assertEqual(record["platform"], "win32")
         self.assertEqual(record["launch_source"], "console")
+
+    def test_early_exit_reports_code_and_restores_gateway(self) -> None:
+        token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000
+        process = MagicMock(pid=2468, _handle=777)
+        process.poll.return_value = 1
+        with (
+            patch.object(gateway, "check_proxy_health", return_value={"status": "ok"}),
+            patch.object(gateway, "design_processes", side_effect=[{}, {}, {}]),
+            patch.object(gateway, "_process_start_filetime", return_value=token),
+            patch.object(gateway.subprocess, "Popen", return_value=process),
+            patch.object(gateway.time, "monotonic", return_value=100.0),
+        ):
+            with self.assertRaisesRegex(gateway.GatewayError, "退出码 1"):
+                gateway.launch(self.installation, self.backup_root, self.record_path)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertFalse(self.record_path.exists())
+
+    def test_identity_mismatch_errors_and_restores_gateway(self) -> None:
+        token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000
+        process = MagicMock(pid=2468, _handle=777)
+        process.poll.return_value = None
+        clock = [100.0]
+
+        def advance(seconds: float) -> None:
+            clock[0] += seconds
+
+        with (
+            patch.object(gateway, "check_proxy_health", return_value={"status": "ok"}),
+            patch.object(gateway, "design_processes", side_effect=[{}, {}, {}, {}]),
+            patch.object(gateway, "_process_start_filetime", return_value=token),
+            patch.object(gateway.subprocess, "Popen", return_value=process),
+            patch.object(gateway.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(gateway.time, "sleep", side_effect=advance),
+        ):
+            with self.assertRaisesRegex(gateway.GatewayError, "身份复核失败"):
+                gateway.launch(self.installation, self.backup_root, self.record_path)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertFalse(self.record_path.exists())
+
+    def test_restore_failure_after_early_exit_is_reported(self) -> None:
+        token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000
+        process = MagicMock(pid=2468, _handle=777)
+        process.poll.return_value = 3
+        with (
+            patch.object(gateway, "check_proxy_health", return_value={"status": "ok"}),
+            patch.object(gateway, "design_processes", side_effect=[{}, {}, {}]),
+            patch.object(gateway, "_process_start_filetime", return_value=token),
+            patch.object(gateway.subprocess, "Popen", return_value=process),
+            patch.object(gateway.time, "monotonic", return_value=100.0),
+            patch.object(
+                gateway, "restore", side_effect=gateway.GatewayError("disk busy")
+            ),
+        ):
+            with self.assertRaisesRegex(gateway.GatewayError, "自动恢复也失败"):
+                gateway.launch(self.installation, self.backup_root, self.record_path)
+        self.assertFalse(self.record_path.exists())
 
     def test_popen_failure_restores_only_when_no_client_process_exists(self) -> None:
         with (

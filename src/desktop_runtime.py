@@ -22,8 +22,9 @@ from desktop_services import (
     DesktopSettings,
     SingleInstance,
     default_desktop_settings,
+    is_internal_host,
     load_desktop_settings,
-    redact_diagnostic_text,
+    redact_diagnostic_value,
 )
 from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from process_identity import process_start_token as _operating_process_start_token
@@ -326,6 +327,22 @@ def _health() -> dict:
     if not isinstance(data, dict):
         raise ValueError("健康接口返回值不是对象")
     return data
+
+
+def _diagnostic_hosts(health: object) -> tuple[str, ...]:
+    """收集健康状态中配置的内网主机，供诊断导出统一替换为别名。"""
+    hosts: set[str] = set()
+    if isinstance(health, dict):
+        for key in ("comfyui", "cloud"):
+            value = health.get(key)
+            values = value if isinstance(value, list) else [value]
+            for item in values:
+                if not isinstance(item, str) or "://" not in item:
+                    continue
+                host = urllib.parse.urlsplit(item).hostname
+                if host and is_internal_host(host):
+                    hosts.add(host)
+    return tuple(hosts)
 
 
 def _recent_tasks(limit: int = 8) -> list[dict]:
@@ -992,8 +1009,9 @@ class ProxyWorker:
             log_excerpts = {}
             for path in (STDOUT_LOG, STDERR_LOG, CLIENT_LOG):
                 try:
-                    content = path.read_text(encoding="utf-8", errors="replace")[-131072:]
-                    log_excerpts[path.name] = redact_diagnostic_text(content)
+                    log_excerpts[path.name] = path.read_text(
+                        encoding="utf-8", errors="replace"
+                    )[-131072:]
                 except OSError as exc:
                     log_excerpts[path.name] = f"读取失败：{exc}"
             if health is not None:
@@ -1014,7 +1032,11 @@ class ProxyWorker:
                 "recent_tasks": recent_tasks,
                 "logs": log_excerpts,
             }
-            serialized = redact_diagnostic_text(json.dumps(report, ensure_ascii=False, indent=2))
+            serialized = json.dumps(
+                redact_diagnostic_value(report, _diagnostic_hosts(health)),
+                ensure_ascii=False,
+                indent=2,
+            )
             LOG_DIR.mkdir(parents=True, exist_ok=True)
             path = LOG_DIR / f"diagnostic-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
             path.write_text(serialized, encoding="utf-8")

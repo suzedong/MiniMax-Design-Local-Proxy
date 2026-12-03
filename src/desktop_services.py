@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import queue
@@ -293,23 +294,158 @@ class SingleInstance:
         self._release_lock()
 
 
-def redact_diagnostic_text(text: str) -> str:
-    home = str(Path.home())
-    if home:
-        text = text.replace(home, "~")
-    text = re.sub(r"(?i)(authorization[\"'\s:=]+bearer\s+)[^\s,\"'}]+", r"\1<redacted>", text)
-    text = re.sub(r"(?i)(api[_-]?key[\"'\s:=]+)[^\s,\"'}]+", r"\1<redacted>", text)
+_SENSITIVE_KEY_TOKENS = {
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "authorization",
+    "apikey",
+    "api_key",
+    "cookie",
+    "credential",
+    "credentials",
+    "access_key",
+    "private_key",
+}
+_SENSITIVE_KEY_SUFFIXES = ("token", "secret", "password", "apikey", "api_key")
+_WINDOWS_USER_DIR = re.compile(
+    r"(?i)(?P<drive>[A-Z]:)(?P<sep>(?:\\\\|\\|/)+)Users"
+    r"(?P<sep2>(?:\\\\|\\|/)+)[^\\/\s\"']+"
+)
+_UNIX_USER_DIR = re.compile(r"(?<![\w.])(?:/Users|/home)/[^/\s\"']+")
+_SENSITIVE_VALUE = re.compile(
+    r"(?i)((?:access|refresh)[_-]?token|token|secret|password|passwd|"
+    r"api[_-]?key|apikey|cookie|credentials?)"
+    r"([\"'\s:=]+)(?!<redacted>)[^\s,\"'}&]+"
+)
 
-    def redact_url(match: re.Match[str]) -> str:
-        try:
-            parsed = urlsplit(match.group(0))
-            host = parsed.hostname or ""
-            if ":" in host and not host.startswith("["):
-                host = f"[{host}]"
-            if parsed.port is not None:
-                host += f":{parsed.port}"
-            return urlunsplit((parsed.scheme, host, parsed.path, "", ""))
-        except ValueError:
-            return "<invalid-url>"
 
-    return re.sub(r"https?://[^\s\"'<>]+", redact_url, text)
+def _is_sensitive_key(key: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", "_", key.casefold()).strip("_")
+    if normalized in _SENSITIVE_KEY_TOKENS:
+        return True
+    return any(
+        normalized.startswith(f"{token}_") or normalized.endswith(f"_{token}")
+        for token in _SENSITIVE_KEY_SUFFIXES
+    )
+
+
+def is_internal_host(host: str) -> bool:
+    """判断主机是否属于需要隐藏的内网/本机范围；回环地址保留以便诊断。"""
+    name = host.casefold().strip("[]")
+    if not name or name in {"localhost", "127.0.0.1", "::1"}:
+        return False
+    if name.endswith((".local", ".lan", ".internal", ".home", ".localdomain")):
+        return True
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return "." not in name
+    return address.is_private or address.is_link_local or address.is_reserved
+
+
+def _netloc(parsed: Any) -> str:
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if parsed.port is not None:
+        host += f":{parsed.port}"
+    return host
+
+
+class _DiagnosticRedactor:
+    """一次导出内共享主机别名，保证结构化键替换后仍可区分、可解析。"""
+
+    def __init__(self, sensitive_hosts: Any = ()) -> None:
+        self._explicit = {
+            str(host).casefold()
+            for host in sensitive_hosts
+            if host and str(host).strip()
+        }
+        self._aliases: dict[str, str] = {}
+
+    def _alias(self, host: str) -> str | None:
+        name = host.casefold().strip("[]")
+        if not name:
+            return None
+        if name not in self._explicit and not is_internal_host(name):
+            return None
+        alias = self._aliases.get(name)
+        if alias is None:
+            alias = f"<host-{len(self._aliases) + 1}>"
+            self._aliases[name] = alias
+        return alias
+
+    def redact_text(self, text: str) -> str:
+        home = str(Path.home())
+        for candidate in (home, json.dumps(home)[1:-1]):
+            if candidate and len(candidate) > 1:
+                text = text.replace(candidate, "~")
+
+        def redact_user_dir(match: re.Match[str]) -> str:
+            original = match.group(0)
+            return original.rsplit("/", 1)[0] + "/<user>"
+
+        def redact_windows_dir(match: re.Match[str]) -> str:
+            return (
+                f"{match.group('drive')}{match.group('sep')}Users"
+                f"{match.group('sep2')}<user>"
+            )
+
+        text = _WINDOWS_USER_DIR.sub(redact_windows_dir, text)
+        text = _UNIX_USER_DIR.sub(redact_user_dir, text)
+        text = re.sub(
+            r"(?i)(authorization[\"'\s:=]+bearer\s+)[^\s,\"'}]+",
+            r"\1<redacted>",
+            text,
+        )
+        text = _SENSITIVE_VALUE.sub(r"\1\2<redacted>", text)
+
+        def redact_url(match: re.Match[str]) -> str:
+            try:
+                parsed = urlsplit(match.group(0))
+            except ValueError:
+                return "<invalid-url>"
+            alias = self._alias(parsed.hostname or "")
+            if alias is None:
+                netloc = _netloc(parsed)
+            else:
+                netloc = alias
+                if parsed.port is not None:
+                    netloc = f"{alias}:{parsed.port}"
+            return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
+
+        text = re.sub(r"https?://[^\s\"'<>]+", redact_url, text)
+        for name in sorted(self._explicit):
+            self._alias(name)
+        for name, alias in sorted(self._aliases.items(), key=lambda item: -len(item[0])):
+            text = re.sub(
+                r"(?i)(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", alias, text
+            )
+        return text
+
+    def redact(self, value: Any) -> Any:
+        if isinstance(value, dict):
+            result: dict[str, Any] = {}
+            for index, (key, item) in enumerate(value.items()):
+                new_key = self.redact_text(str(key))
+                if new_key in result:
+                    new_key = f"{new_key}#{index}"
+                result[new_key] = (
+                    "<redacted>" if _is_sensitive_key(str(key)) else self.redact(item)
+                )
+            return result
+        if isinstance(value, (list, tuple)):
+            return [self.redact(item) for item in value]
+        if isinstance(value, str):
+            return self.redact_text(value)
+        return value
+
+
+def redact_diagnostic_text(text: str, sensitive_hosts: Any = ()) -> str:
+    return _DiagnosticRedactor(sensitive_hosts).redact_text(text)
+
+
+def redact_diagnostic_value(value: Any, sensitive_hosts: Any = ()) -> Any:
+    return _DiagnosticRedactor(sensitive_hosts).redact(value)

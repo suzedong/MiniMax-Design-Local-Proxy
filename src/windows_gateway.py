@@ -7,6 +7,7 @@ import os
 import stat
 import subprocess
 import sys
+import time
 import urllib.request
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -37,6 +38,9 @@ TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_NO_MORE_FILES = 18
 WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000
+LAUNCH_BUDGET = 20.0
+LAUNCH_STABILITY_SECONDS = 2.0
+LAUNCH_POLL_INTERVAL = 0.2
 
 
 @dataclass(frozen=True)
@@ -519,6 +523,36 @@ def _write_launch_record(
     _atomic_write(record_path, json.dumps(record, ensure_ascii=False).encode("utf-8"))
 
 
+def _await_launch(
+    process: subprocess.Popen,
+    installation: Installation,
+    deadline: float,
+) -> tuple[int, int]:
+    """有界确认新进程持续存活并复核启动身份，避免 Popen 返回即判定成功。"""
+    token = _process_start_filetime(process.pid, getattr(process, "_handle", None))
+    if token is None:
+        raise GatewayError("无法读取新客户端进程的真实启动 FILETIME。")
+    started = time.monotonic()
+    while True:
+        code = process.poll()
+        if code is not None:
+            raise GatewayError(
+                f"客户端启动后立即退出（退出码 {code}），未保持运行。"
+            )
+        if time.monotonic() - started >= LAUNCH_STABILITY_SECONDS:
+            processes = design_processes(installation.executable)
+            if processes.get(process.pid) != token:
+                raise GatewayError(
+                    f"客户端进程 {process.pid} 身份复核失败："
+                    "进程列表中没有匹配的启动时间。"
+                )
+            return process.pid, token
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise GatewayError(f"MiniMax Design 启动超过 {LAUNCH_BUDGET:g} 秒总预算")
+        time.sleep(min(LAUNCH_POLL_INTERVAL, remaining))
+
+
 def launch(
     installation: Installation,
     backup_root: Path = BACKUP_ROOT,
@@ -526,6 +560,7 @@ def launch(
     launch_source: str = "command_line",
 ) -> int:
     _require_windows()
+    deadline = time.monotonic() + LAUNCH_BUDGET
     check_proxy_health(timeout=3.0)
     if design_processes(installation.executable):
         raise GatewayError("MiniMax Design 已在运行。请先完全退出（包括托盘），再重新启动。")
@@ -544,11 +579,9 @@ def launch(
             cwd=str(installation.app),
             env=environment,
         )
-        token = _process_start_filetime(process.pid, getattr(process, "_handle", None))
-        if token is None:
-            raise GatewayError("无法读取新客户端进程的真实启动 FILETIME。")
-        _write_launch_record(record_path, process.pid, token, launch_source)
-        return process.pid
+        pid, token = _await_launch(process, installation, deadline)
+        _write_launch_record(record_path, pid, token, launch_source)
+        return pid
     except Exception as exc:
         try:
             processes = design_processes(installation.executable)

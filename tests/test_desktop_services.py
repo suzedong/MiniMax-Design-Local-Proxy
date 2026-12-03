@@ -23,6 +23,7 @@ from desktop_services import (
     default_desktop_settings,
     load_desktop_settings,
     redact_diagnostic_text,
+    redact_diagnostic_value,
     save_desktop_settings,
     validate_comfyui_urls,
 )
@@ -143,6 +144,73 @@ class DiagnosticRedactionTests(unittest.TestCase):
         self.assertNotIn("id=secret", redacted)
         self.assertNotIn(str(Path.home()), redacted)
         self.assertIn("https://example.com:8443/v1/assets", redacted)
+
+    def test_redacts_platform_user_dirs_json_escaped_paths_and_internal_hosts(
+        self,
+    ) -> None:
+        text = (
+            r"C:\\Users\\alice\\AppData\\Local\\MiniMax Design"
+            "\n"
+            "C:\\Users\\alice\\AppData\\Roaming\\config.yaml\n"
+            "/Users/alice/Library/Logs/proxy.log\n"
+            "/home/bob/.cache/comfy.log\n"
+            "http://192.168.1.20:8188/object_info?token=abc\n"
+            "http://comfy-box:8188/history\n"
+            "https://user:pass@192.168.1.30/view?filename=x\n"
+        )
+        redacted = redact_diagnostic_text(text, ["comfy-box"])
+        self.assertNotIn("alice", redacted)
+        self.assertNotIn("bob", redacted)
+        self.assertNotIn("192.168.1.20", redacted)
+        self.assertNotIn("192.168.1.30", redacted)
+        self.assertNotIn("comfy-box", redacted)
+        self.assertNotIn("user:pass", redacted)
+        self.assertNotIn("token=abc", redacted)
+        self.assertIn("/Users/<user>/Library/Logs/proxy.log", redacted)
+        self.assertIn("C:\\Users\\<user>\\AppData\\Roaming\\config.yaml", redacted)
+
+    def test_structured_redaction_keeps_json_parseable_and_aliases_hosts(self) -> None:
+        report = {
+            "config_path": r"C:\\Users\\alice\\app\\config.yaml",
+            "health": {
+                "comfyui": ["http://192.168.1.20:8188", "http://comfy-box:8188"],
+                "cloud": "https://api.example.com/v1?key=secret",
+                "instances": {
+                    "http://192.168.1.20:8188": 1,
+                    "http://comfy-box:8188": 0,
+                },
+                "access_token": "supersecret",
+                "proxy_host": "comfy-box",
+                "nested": [{"password": "pw"}, {"note": "https://user:pass@10.0.0.5/x"}],
+            },
+            "logs": {
+                "stdout.log": "GET http://192.168.1.20:8188/history?token=xyz",
+            },
+        }
+        sanitized = redact_diagnostic_value(
+            report, ["192.168.1.20", "comfy-box"]
+        )
+        rendered = json.dumps(sanitized, ensure_ascii=False)
+        self.assertEqual(json.loads(rendered), sanitized)
+        for secret in (
+            "alice",
+            "192.168.1.20",
+            "comfy-box",
+            "10.0.0.5",
+            "supersecret",
+            '"pw"',
+            "key=secret",
+            "token=xyz",
+            "user:pass",
+        ):
+            self.assertNotIn(secret, rendered)
+        self.assertEqual(sanitized["health"]["access_token"], "<redacted>")
+        self.assertEqual(sanitized["health"]["nested"][0]["password"], "<redacted>")
+        self.assertEqual(len(sanitized["health"]["instances"]), 2)
+        self.assertNotEqual(
+            list(sanitized["health"]["instances"])[0],
+            list(sanitized["health"]["instances"])[1],
+        )
 
 
 if __name__ == "__main__":

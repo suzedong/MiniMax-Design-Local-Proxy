@@ -177,6 +177,7 @@ class FakeComfyUIClient:
     upload_calls: list[str] = []
     deadline_calls: list[tuple[str, float]] = []
     clients: list[FakeComfyUIClient] = []
+    close_calls: list[str] = []
 
     @classmethod
     def reset(cls) -> None:
@@ -193,20 +194,23 @@ class FakeComfyUIClient:
         cls.upload_calls = []
         cls.deadline_calls = []
         cls.clients = []
+        cls.close_calls = []
 
     def __init__(self, settings: dict):
         self.base_url = settings["base_url"]
         self.poll_interval = float(settings.get("poll_interval_seconds", 0.01))
+        self.closed = False
         type(self).clients.append(self)
 
     async def __aenter__(self):
         return self
 
     async def __aexit__(self, *_):
-        return None
+        await self.aclose()
 
     async def aclose(self) -> None:
-        return None
+        self.closed = True
+        type(self).close_calls.append(self.base_url)
 
     async def submit(
         self, workflow: dict, client_id: str, *, deadline: float | None = None
@@ -1117,6 +1121,127 @@ class ProxyStateTests(ProxyStateTestCase):
             ["http://comfy-1.test"],
         )
         self.assertEqual(PartlyOfflineClient.upload_calls, [])
+
+    async def test_prepare_upload_failure_closes_client_and_releases_instance(self) -> None:
+        class UploadFailClient(FakeComfyUIClient):
+            async def upload_image(self, source) -> str:
+                type(self).upload_calls.append(str(source))
+                raise ComfyUIError("素材上传失败")
+
+        UploadFailClient.reset()
+        payload = {"reference_images": ["https://assets.test/ref.png"]}
+        spec = proxy.manager.spec_for("image", "minimax", payload)
+        task = self.new_task()
+        with (
+            patch.object(proxy, "ComfyUIClient", UploadFailClient),
+            patch.object(
+                proxy.comfy_pool, "release", wraps=proxy.comfy_pool.release
+            ) as release,
+        ):
+            await proxy.process_task(task.id, "image", "minimax", payload, spec)
+        result = proxy.store.get(task.id)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("素材上传失败", result.error)
+        self.assertEqual(release.call_count, 1)
+        self.assertEqual(release.call_args.args[0], result.instance_url)
+        self.assertTrue(UploadFailClient.clients)
+        self.assertTrue(all(client.closed for client in UploadFailClient.clients))
+        self.assertEqual(sum(proxy.comfy_pool.active_counts().values()), 0)
+        self.assertEqual(UploadFailClient.submit_calls, [])
+
+    async def test_continuation_frame_failure_closes_client_and_releases_instance(
+        self,
+    ) -> None:
+        class FrameFailClient(FakeComfyUIClient):
+            async def extract_last_frame(self, source) -> str:
+                type(self).upload_calls.append(str(source))
+                raise ComfyUIError("末帧提取失败")
+
+        FrameFailClient.reset()
+        payload = {"video_url": "https://assets.test/source.mp4"}
+        spec = proxy.manager.spec_for("video", "continuation", payload)
+        task = self.new_task("video", "continuation")
+        with (
+            patch.object(proxy, "ComfyUIClient", FrameFailClient),
+            patch.object(
+                proxy.comfy_pool, "release", wraps=proxy.comfy_pool.release
+            ) as release,
+        ):
+            await proxy.process_task(
+                task.id, "video", "continuation", payload, spec
+            )
+        result = proxy.store.get(task.id)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("末帧提取失败", result.error)
+        self.assertEqual(release.call_count, 1)
+        self.assertTrue(all(client.closed for client in FrameFailClient.clients))
+        self.assertEqual(sum(proxy.comfy_pool.active_counts().values()), 0)
+        self.assertEqual(FrameFailClient.submit_calls, [])
+
+    async def test_render_failure_closes_client_and_releases_instance(self) -> None:
+        FakeComfyUIClient.reset()
+        payload = {"prompt": "测试渲染失败"}
+        spec = proxy.manager.spec_for("image", "minimax", payload)
+        task = self.new_task()
+        with (
+            patch.object(proxy, "ComfyUIClient", FakeComfyUIClient),
+            patch.object(
+                proxy.manager,
+                "render",
+                new=AsyncMock(side_effect=RuntimeError("工作流渲染失败")),
+            ),
+            patch.object(
+                proxy.comfy_pool, "release", wraps=proxy.comfy_pool.release
+            ) as release,
+        ):
+            await proxy.process_task(task.id, "image", "minimax", payload, spec)
+        result = proxy.store.get(task.id)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("工作流渲染失败", result.error)
+        self.assertEqual(release.call_count, 1)
+        self.assertTrue(all(client.closed for client in FakeComfyUIClient.clients))
+        self.assertEqual(sum(proxy.comfy_pool.active_counts().values()), 0)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
+    async def test_cancelled_prepare_closes_client_and_releases_instance_once(
+        self,
+    ) -> None:
+        class BlockingUploadClient(FakeComfyUIClient):
+            started: asyncio.Event
+            block: asyncio.Event
+
+            async def upload_image(self, source) -> str:
+                type(self).upload_calls.append(str(source))
+                type(self).started.set()
+                await type(self).block.wait()
+                return "input.png"
+
+        BlockingUploadClient.reset()
+        BlockingUploadClient.started = asyncio.Event()
+        BlockingUploadClient.block = asyncio.Event()
+        payload = {"reference_images": ["https://assets.test/ref.png"]}
+        spec = proxy.manager.spec_for("image", "minimax", payload)
+        task = self.new_task()
+        with (
+            patch.object(proxy, "ComfyUIClient", BlockingUploadClient),
+            patch.object(
+                proxy.comfy_pool, "release", wraps=proxy.comfy_pool.release
+            ) as release,
+        ):
+            running = asyncio.create_task(
+                proxy.process_task(task.id, "image", "minimax", payload, spec)
+            )
+            await asyncio.wait_for(BlockingUploadClient.started.wait(), 1)
+            running.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await running
+        BlockingUploadClient.block.set()
+        self.assertEqual(release.call_count, 1)
+        self.assertTrue(
+            all(client.closed for client in BlockingUploadClient.clients)
+        )
+        self.assertEqual(sum(proxy.comfy_pool.active_counts().values()), 0)
+        self.assertEqual(BlockingUploadClient.submit_calls, [])
 
     async def test_startup_preflight_failure_does_not_block_streaming_cloud(self) -> None:
         class OfflineClient(FakeComfyUIClient):
@@ -3072,6 +3197,86 @@ class ConsoleStateTests(TestCase):
             self.assertNotIn("secret-token", rendered)
             self.assertNotIn("user:pass", rendered)
             self.assertNotIn("key=secret", rendered)
+
+    def test_diagnostic_export_redacts_structured_health_and_all_keys(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with tempfile.TemporaryDirectory(prefix="h3-diagnostic-structured-") as temp:
+            root = Path(temp)
+            stdout = root / "stdout.log"
+            stderr = root / "stderr.log"
+            client = root / "client.log"
+            stdout.write_text(
+                "GET http://192.168.1.50:8188/history?token=log-token\n"
+                r"C:\\Users\\alice\\AppData\\Local\\MiniMax Design\log.json"
+                "\n/Users/alice/Library/Logs/client.log\n",
+                encoding="utf-8",
+            )
+            stderr.write_text("stderr", encoding="utf-8")
+            client.write_text("client", encoding="utf-8")
+            health = {
+                "status": "ok",
+                "comfyui": ["http://192.168.1.50:8188"],
+                "cloud": "https://api.minimax.test/v1?key=cloud-key",
+                "instances": {"http://192.168.1.50:8188": 1},
+                "preflight": {
+                    "http://192.168.1.50:8188": {
+                        "status": "passed",
+                        "error": "http://192.168.1.50:8188 连接成功",
+                    }
+                },
+                "access_token": "health-token",
+                "recent_tasks": [
+                    {
+                        "kind": "image",
+                        "status": "failed",
+                        "created_at": 1,
+                        "updated_at": 2,
+                        "error": "task detail",
+                    }
+                ],
+            }
+            with (
+                patch.object(desktop_runtime, "LOG_DIR", root),
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
+                patch.object(desktop_runtime, "CLIENT_LOG", client),
+                patch.object(desktop_runtime, "_health", return_value=health),
+            ):
+                worker._export_diagnostics(1, 1)
+            event = worker.events.get_nowait()
+            self.assertTrue(event.payload["ok"])
+            report_path = next(root.glob("diagnostic-*.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+
+            def walk(value):
+                if isinstance(value, dict):
+                    for key, item in value.items():
+                        yield str(key)
+                        yield from walk(item)
+                elif isinstance(value, list):
+                    for item in value:
+                        yield from walk(item)
+                else:
+                    yield str(value)
+
+            joined = "\n".join(walk(report))
+            for secret in (
+                "alice",
+                "192.168.1.50",
+                "health-token",
+                "log-token",
+                "cloud-key",
+                "task detail",
+            ):
+                self.assertNotIn(secret, joined)
+            self.assertIn("api.minimax.test", report["health"]["cloud"])
+            self.assertEqual(report["health"]["access_token"], "<redacted>")
+            self.assertEqual(len(report["health"]["instances"]), 1)
+            self.assertEqual(len(report["health"]["preflight"]), 1)
+            self.assertEqual(
+                list(report["health"]["instances"]),
+                list(report["health"]["preflight"]),
+            )
 
     def test_clear_artifacts_deletes_only_program_files(self) -> None:
         worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())

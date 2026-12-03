@@ -245,6 +245,13 @@
 - 全量 `unittest discover` 共 **235 项，233 项通过**，耗时 17.025 秒；两项仍为既有失败：`test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。相关 Python `py_compile`、`pyside6-qmllint src/qml/Main.qml` 和 `git diff --check` 通过；qmllint 仅报告既有 unqualified access 警告。
 - PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未清除真实用户数据、未提交生成或消耗云端额度，也未做重建后原生窗口交互和视觉验收；临时目录删除及离屏测试不替代这些项目。
 
+#### P0 正确性、隐私与 Windows 启动状态修复（2026-12-03）
+
+- **ComfyUI 客户端生命周期**：`process_task` 将客户端关闭移入统一清理路径，实例选择成功后的素材下载、续片末帧提取、工作流渲染、提交、等待、失败和取消都会执行 `aclose`，活动计数只释放一次；关闭异常会记录告警，但不会阻止实例释放和终态指标。新增 4 项聚焦回归覆盖素材上传失败、末帧提取失败、渲染失败和准备阶段取消，断言客户端关闭、实例计数归零、释放仅一次且失败路径不提交 `/prompt`。
+- **诊断结构化脱敏**：`desktop_services` 新增结构化递归脱敏，覆盖 JSON 键和值、Windows（含 JSON 转义路径）与 macOS/Linux 用户目录、配置内网主机（生成稳定别名以避免键冲突）、URL 凭据与查询参数以及 token/secret/password 等字段；公开云端主机和回环地址保留。新增回归使用 Windows 报告格式与 macOS 路径样例，导出后递归遍历 JSON 全部键和值并确认结构可解析。该证据只覆盖源码导出路径。
+- **Windows GUI 启动状态**：`windows_gateway.launch` 在 `Popen` 后按有界稳定性窗口确认进程持续存活，并复核进程列表中 PID 与启动 FILETIME 一致；提前退出会报告退出码并触发安全恢复，身份复核失败或恢复失败都有明确错误。新增/更新回归覆盖存活、提前退出、身份不一致和恢复失败；GUI 与独立适配器共用同一 `launch`，环境和工作目录一致。本轮未执行真实打包 GUI 启动、生成和恢复。
+- 实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests`，共 **246 项，244 项通过**，耗时约 16 秒；两项仍为既有失败：`QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。Python `compileall` 通过。PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未发起真实生成、未修改真实客户端网关、未消耗云端额度，也未运行重建包执行 GUI 启动或诊断导出。
+
 #### macOS MiniMax Design 4.0.19 适配（2026-12-03）
 
 - 真实 `/Applications/MiniMax Design.app` 的 Info.plist 为 `version=4.0.19`、`build=4.0.19.176`、`bundle=com.minimax.hub`，主程序及网关路径符合适配器预期。网关原始 SHA-256 为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，与已核验的 Windows 4.0.19 原始备份逐字节相同；原始/补丁代码特征计数分别为 1/0，单次替换后的 SHA-256 为 `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`。当前支持范围见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
@@ -260,7 +267,8 @@
 
 截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
-- Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测，但打包 GUI 启动按钮两次出现“已启动”后客户端立即退出，仍未通过；独立冻结适配器启动成功不能替代该入口。
+- Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测。启动按钮的假成功已在源码修复，并有存活、提前退出、身份复核失败和恢复失败回归；但真实打包 GUI 的“启动→保持运行→本地生成→退出→恢复原始网关”仍未执行，该项仍未通过。独立冻结适配器启动成功不能替代该入口。
+- Windows 打包 GUI 的诊断导出尚未执行全文扫描；源码导出路径的结构化递归脱敏已有回归，但不能替代该入口的实测结论，复核前不将界面或文档表述为“可安全外发”。
 - macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

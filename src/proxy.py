@@ -930,59 +930,61 @@ async def process_task(
             "success",
             instance_url=comfy.base_url,
         )
+        deadline = time.monotonic() + _max_wait_seconds(kind)
+        store.mark_submitting(task_id)
+        submit_started = time.monotonic()
         try:
-            deadline = time.monotonic() + _max_wait_seconds(kind)
-            store.mark_submitting(task_id)
-            submit_started = time.monotonic()
-            try:
-                prompt_id = await comfy.submit(workflow, task_id, deadline=deadline)
-            except ComfyUISubmissionUnknown as exc:
-                _record_timing(
-                    task_id,
-                    "submit",
-                    time.monotonic() - submit_started,
-                    "unknown",
-                    instance_url=comfy.base_url,
-                )
-                await _reconcile_submission(
-                    task_id, kind, comfy, str(exc), deadline=deadline
-                )
-                return
-            except BaseException as exc:
-                _record_timing(
-                    task_id,
-                    "submit",
-                    time.monotonic() - submit_started,
-                    "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
-                    instance_url=comfy.base_url,
-                )
-                raise
+            prompt_id = await comfy.submit(workflow, task_id, deadline=deadline)
+        except ComfyUISubmissionUnknown as exc:
             _record_timing(
                 task_id,
                 "submit",
                 time.monotonic() - submit_started,
-                "success",
+                "unknown",
                 instance_url=comfy.base_url,
-                prompt_id=prompt_id,
             )
-            store.mark_running(task_id, prompt_id, comfy.base_url)
-            logger.info(
-                "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
+            await _reconcile_submission(
+                task_id, kind, comfy, str(exc), deadline=deadline
+            )
+            return
+        except BaseException as exc:
+            _record_timing(
                 task_id,
-                comfy.base_url,
-                prompt_id,
+                "submit",
+                time.monotonic() - submit_started,
+                "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+                instance_url=comfy.base_url,
             )
-            await _wait_and_complete(
-                task_id, kind, comfy, prompt_id, deadline=deadline
-            )
-        finally:
-            await comfy.aclose()
+            raise
+        _record_timing(
+            task_id,
+            "submit",
+            time.monotonic() - submit_started,
+            "success",
+            instance_url=comfy.base_url,
+            prompt_id=prompt_id,
+        )
+        store.mark_running(task_id, prompt_id, comfy.base_url)
+        logger.info(
+            "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
+            task_id,
+            comfy.base_url,
+            prompt_id,
+        )
+        await _wait_and_complete(
+            task_id, kind, comfy, prompt_id, deadline=deadline
+        )
     except Exception as exc:
         store.fail(task_id, str(exc))
         logger.exception("任务 %s 失败", task_id)
     finally:
         if selected is not None:
-            comfy_pool.release(selected.base_url)
+            try:
+                await selected.aclose()
+            except Exception:
+                logger.warning("关闭 ComfyUI 客户端失败（%s）", selected.base_url, exc_info=True)
+            finally:
+                comfy_pool.release(selected.base_url)
         _count_terminal_metric(task_id)
 
 
