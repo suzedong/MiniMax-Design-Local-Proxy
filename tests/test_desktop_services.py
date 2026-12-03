@@ -19,6 +19,7 @@ import desktop_services
 from desktop_services import (
     DesktopError,
     DesktopSettings,
+    InvalidUserConfig,
     SingleInstance,
     default_desktop_settings,
     load_desktop_settings,
@@ -68,11 +69,105 @@ class DesktopSettingsTests(unittest.TestCase):
                     validate_comfyui_urls(urls)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.user.yaml"
-            path.write_text("- not-a-mapping\n", encoding="utf-8")
-            with self.assertRaises(DesktopError):
+            original = b"- not-a-mapping\n"
+            path.write_bytes(original)
+            with self.assertRaises(InvalidUserConfig):
                 load_desktop_settings(path, True)
             with self.assertRaises(DesktopError):
-                save_desktop_settings(path, DesktopSettings(("http://localhost:8188",), "", True))
+                save_desktop_settings(
+                    path,
+                    DesktopSettings(("http://localhost:8188",), "", True),
+                )
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(path.parent.glob(f"{path.name}.invalid-*")), [])
+
+    def test_invalid_yaml_encoding_top_level_and_fields_are_recoverable(self) -> None:
+        cases = {
+            "yaml": b"comfyui: [\n",
+            "utf8": b"desktop:\n  auto_start: \xff\n",
+            "top_level": b"- not-a-mapping\n",
+            "urls": yaml.safe_dump(
+                {"comfyui": {"base_urls": ["file:///tmp/comfy"]}}
+            ).encode("utf-8"),
+            "output_dir": yaml.safe_dump(
+                {"storage": {"output_dir": ["not", "a", "path"]}}
+            ).encode("utf-8"),
+            "auto_start": yaml.safe_dump(
+                {"desktop": {"auto_start": "yes"}}
+            ).encode("utf-8"),
+            "section": yaml.safe_dump({"comfyui": []}).encode("utf-8"),
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.user.yaml"
+            for name, content in cases.items():
+                with self.subTest(case=name):
+                    path.write_bytes(content)
+                    with self.assertRaises(InvalidUserConfig):
+                        load_desktop_settings(path, False)
+
+    def test_repair_invalid_fields_backs_up_original_and_preserves_advanced_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.user.yaml"
+            original = yaml.safe_dump(
+                {
+                    "cloud": {"max_concurrent_requests": 2},
+                    "comfyui": {
+                        "base_urls": ["file:///tmp/invalid"],
+                        "poll_interval_seconds": 0.2,
+                    },
+                    "storage": {
+                        "output_dir": ["invalid"],
+                        "cleanup_orphan_files": True,
+                    },
+                    "desktop": {"auto_start": "yes", "custom_value": 7},
+                }
+            ).encode("utf-8")
+            path.write_bytes(original)
+            replacement = DesktopSettings(
+                ("https://comfy.example/prefix",), "recovered-output", False
+            )
+
+            backup = save_desktop_settings(path, replacement)
+
+            self.assertIsNotNone(backup)
+            assert backup is not None
+            self.assertTrue(backup.name.startswith(f"{path.name}.invalid-"))
+            self.assertEqual(backup.read_bytes(), original)
+            self.assertEqual(load_desktop_settings(path, False), replacement)
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["cloud"]["max_concurrent_requests"], 2)
+            self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
+            self.assertTrue(data["storage"]["cleanup_orphan_files"])
+            self.assertEqual(data["desktop"]["custom_value"], 7)
+
+    def test_repair_invalid_yaml_starts_from_empty_overlay(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.user.yaml"
+            original = b"comfyui: [unterminated\n"
+            path.write_bytes(original)
+            replacement = DesktopSettings(
+                ("http://127.0.0.1:8188",), "generated_files", True
+            )
+
+            backup = save_desktop_settings(path, replacement)
+
+            self.assertIsNotNone(backup)
+            assert backup is not None
+            self.assertEqual(backup.read_bytes(), original)
+            self.assertEqual(load_desktop_settings(path, True), replacement)
+
+    def test_failed_invalid_config_backup_refuses_to_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.user.yaml"
+            original = b"comfyui: [\n"
+            path.write_bytes(original)
+            with patch.object(desktop_services, "_atomic_write", side_effect=OSError("locked")):
+                with self.assertRaisesRegex(DesktopError, "无法备份无效用户配置"):
+                    save_desktop_settings(
+                        path,
+                        DesktopSettings(("http://127.0.0.1:8188",), "output", False),
+                    )
+            self.assertEqual(path.read_bytes(), original)
 
     def test_failed_replace_preserves_previous_config_and_cleans_temporary(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -168,6 +263,17 @@ class DiagnosticRedactionTests(unittest.TestCase):
         self.assertNotIn("token=abc", redacted)
         self.assertIn("/Users/<user>/Library/Logs/proxy.log", redacted)
         self.assertIn("C:\\Users\\<user>\\AppData\\Roaming\\config.yaml", redacted)
+
+    def test_explicit_runtime_paths_remove_unique_data_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "h3-private-data"
+            config = root / "config.user.yaml"
+            escaped = json.dumps(str(config))[1:-1]
+            text = f"{config}\n{root.as_posix()}/logs/proxy.log\n{escaped}"
+            redacted = redact_diagnostic_text(text, sensitive_paths=[root])
+            self.assertNotIn(root.name, redacted)
+            self.assertNotIn(str(root), redacted)
+            self.assertEqual(redacted.count("<path-1>"), 3)
 
     def test_structured_redaction_keeps_json_parseable_and_aliases_hosts(self) -> None:
         report = {

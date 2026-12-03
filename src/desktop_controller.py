@@ -33,7 +33,12 @@ from desktop_runtime import (
     DesktopSettings,
     SingleInstance,
 )
-from desktop_services import save_desktop_settings, validate_comfyui_urls
+from desktop_services import (
+    InvalidUserConfig,
+    default_desktop_settings,
+    save_desktop_settings,
+    validate_comfyui_urls,
+)
 
 DANGER = "#FF6B81"
 SUCCESS = "#45D6B5"
@@ -147,6 +152,7 @@ class SettingsDraft(QObject):
     outputDirChanged = Signal()
     autoStartChanged = Signal()
     firstRunChanged = Signal()
+    loadWarningChanged = Signal()
     checkingChanged = Signal()
     checkStateChanged = Signal()
     checkTextChanged = Signal()
@@ -161,6 +167,7 @@ class SettingsDraft(QObject):
         self._auto_start = False
         self._settings: DesktopSettings | None = None
         self._first_run: bool | None = None
+        self._load_warning = ""
         self._checking = False
         self._check_state = "idle"
         self._check_text = "尚未检查；检查不会提交生成任务。"
@@ -168,10 +175,13 @@ class SettingsDraft(QObject):
         self._check_generation: int | None = None
         self._generation_counter = 0
 
-    def load(self, settings: DesktopSettings, first_run: bool) -> None:
+    def load(
+        self, settings: DesktopSettings, first_run: bool, load_warning: str = ""
+    ) -> None:
         self.cancel_check()
         self._settings = settings
         self._first_run = first_run
+        self._set_load_warning(load_warning)
         self.urlsText = "\n".join(settings.comfyui_urls)
         self.outputDir = settings.output_dir
         self.autoStart = settings.auto_start
@@ -214,6 +224,15 @@ class SettingsDraft(QObject):
             self._first_run = value
             self.firstRunChanged.emit()
 
+    def _get_load_warning(self) -> str:
+        return self._load_warning
+
+    def _set_load_warning(self, value: str) -> None:
+        value = str(value)
+        if value != self._load_warning:
+            self._load_warning = value
+            self.loadWarningChanged.emit()
+
     def _get_checking(self) -> bool:
         return self._checking
 
@@ -245,6 +264,7 @@ class SettingsDraft(QObject):
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
     configPath = Property(str, lambda self: str(USER_CONFIG_PATH), constant=True)
     firstRun = Property(bool, _get_first_run, notify=firstRunChanged)
+    loadWarning = Property(str, _get_load_warning, notify=loadWarningChanged)
     checking = Property(bool, _get_checking, notify=checkingChanged)
     checkState = Property(str, _get_check_state, notify=checkStateChanged)
     checkText = Property(str, _get_check_text, notify=checkTextChanged)
@@ -337,6 +357,7 @@ class SettingsDraft(QObject):
         first_run = bool(self._first_run)
         self._settings = None
         self._first_run = None
+        self._set_load_warning("")
         self.cancel_check()
         self._session.settings_finished(settings, first_run)
         self.finished.emit(True)
@@ -462,14 +483,22 @@ class DesktopController(QObject):
     def _open_settings(self, first_run: bool = False) -> None:
         if self.session.closed or self.session.busy_action is not None:
             return
+        load_warning = ""
         try:
             settings = self.session.settings_for_edit()
+        except InvalidUserConfig as exc:
+            settings = default_desktop_settings(RUNTIME.paths.packaged)
+            load_warning = (
+                f"原用户配置无效：{exc}\n"
+                "已载入可编辑的默认草稿。保存时会先将原文件备份到配置同目录，"
+                "再写入本次设置。"
+            )
         except DesktopError as exc:
-            self.messageRequested.emit("用户配置无效", str(exc), "error")
+            self.messageRequested.emit("无法读取用户配置", str(exc), "error")
             return
         self._settings_draft = SettingsDraft(self.session, self)
         self._draft = self._settings_draft
-        self._settings_draft.load(settings, first_run)
+        self._settings_draft.load(settings, first_run, load_warning)
         self.settingsRequested.emit()
 
     @Slot()
@@ -544,7 +573,23 @@ class DesktopController(QObject):
         )
 
     def _get_can_start_design(self) -> bool:
-        return self._can_manage() and not self.session.design_processes
+        return (
+            self._can_manage()
+            and not self.session.design_processes
+            and not self.session.design_process_error
+        )
+
+    def _get_task_notice_text(self) -> str:
+        if not self.session.tasks_error:
+            return ""
+        if self._task_model.rowCount():
+            return "任务状态未知 · 显示上次成功结果"
+        return "任务状态未知"
+
+    def _get_task_empty_text(self) -> str:
+        if self.session.tasks_error:
+            return "暂时无法获取最近任务，请查看运行日志"
+        return "暂无任务记录"
 
     def _get_can_clear_artifacts(self) -> bool:
         return self._can_manage() and not (
@@ -561,6 +606,10 @@ class DesktopController(QObject):
     )
     proxyLogModel = Property(QObject, lambda self: self._proxy_log_model, constant=True)
     taskModel = Property(QObject, lambda self: self._task_model, constant=True)
+    taskNoticeText = Property(
+        str, _get_task_notice_text, notify=stateChanged
+    )
+    taskEmptyText = Property(str, _get_task_empty_text, notify=stateChanged)
     settingsDraft = Property(QObject, lambda self: self._settings_draft, constant=True)
     statusText = Property(str, lambda self: self.session.status_text, notify=stateChanged)
     detailText = Property(str, lambda self: self.session.detail_text, notify=stateChanged)

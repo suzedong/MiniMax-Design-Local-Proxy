@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from ctypes import wintypes
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -47,6 +48,7 @@ LOG_TEXT_MAX_LINES = 2000
 CLIENT_LOG_MAX_BYTES = 1024 * 1024
 CLIENT_LOG_LOCK = threading.Lock()
 EVENT_BATCH_SIZE = 100
+PROBE_TIMEOUT_SECONDS = 4.0
 DESIGN_LAUNCH_RECORD = RUNTIME.paths.design_launch_record
 DESIGN_EXE = "MiniMax Design.exe"
 DESIGN_MAC_EXECUTABLES = tuple(
@@ -152,9 +154,13 @@ def _design_launch_record() -> dict:
     try:
         with DESIGN_LAUNCH_RECORD.open("r", encoding="utf-8-sig") as stream:
             data = json.load(stream)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except ValueError as exc:
+        raise RuntimeError(f"Design 启动记录不是有效 JSON：{exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Design 启动记录顶层必须是对象")
+    return data
 
 
 def _design_record_matches(record: dict, processes: dict[int, int | str | None]) -> bool:
@@ -347,16 +353,13 @@ def _diagnostic_hosts(health: object) -> tuple[str, ...]:
 
 
 def _recent_tasks(limit: int = 8) -> list[dict]:
-    try:
-        with urllib.request.urlopen(
-            f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5
-        ) as response:
-            data = json.load(response)
-    except Exception:
-        return []
+    with urllib.request.urlopen(
+        f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5
+    ) as response:
+        data = json.load(response)
     tasks = data.get("tasks") if isinstance(data, dict) else None
     if not isinstance(tasks, list):
-        return []
+        raise ValueError("最近任务响应缺少 tasks 数组")
     return [item for item in tasks if isinstance(item, dict)]
 
 
@@ -464,6 +467,30 @@ class WorkerEvent:
     sequence: int
     action_sequence: int
     payload: dict
+
+
+def _run_probe(
+    name: str,
+    probe: Callable[[], object],
+    timeout: float = PROBE_TIMEOUT_SECONDS,
+) -> object:
+    result: queue.Queue[tuple[str, object]] = queue.Queue(maxsize=1)
+
+    def run() -> None:
+        try:
+            result.put(("value", probe()))
+        except Exception as exc:
+            result.put(("error", exc))
+
+    threading.Thread(target=run, name=f"desktop-probe-{name}", daemon=True).start()
+    try:
+        kind, value = result.get(timeout=timeout)
+    except queue.Empty as exc:
+        raise TimeoutError(f"{name} 探测超过 {timeout:g} 秒") from exc
+    if kind == "error":
+        assert isinstance(value, Exception)
+        raise value
+    return value
 
 
 class ProxyWorker:
@@ -1034,7 +1061,11 @@ class ProxyWorker:
                 "logs": log_excerpts,
             }
             serialized = json.dumps(
-                redact_diagnostic_value(report, _diagnostic_hosts(health)),
+                redact_diagnostic_value(
+                    report,
+                    _diagnostic_hosts(health),
+                    (RUNTIME.paths.data_dir, USER_CONFIG_PATH.parent, LOG_DIR),
+                ),
                 ensure_ascii=False,
                 indent=2,
             )
@@ -1051,7 +1082,12 @@ class ProxyWorker:
             )
         except Exception as exc:
             self._action_result(
-                "export_diagnostics", sequence, action_sequence, False, [f"导出诊断失败：{exc}"]
+                "export_diagnostics",
+                sequence,
+                action_sequence,
+                False,
+                [f"导出诊断失败：{exc}"],
+                None,
             )
 
     def _clear_artifacts(self, sequence: int, action_sequence: int) -> None:
@@ -1224,15 +1260,24 @@ class ProxyWorker:
                     "intentional_stop": self.process_generation in self.stopping_generations,
                 }
                 self.process = None
-        try:
-            health = _health()
-            tasks = _recent_tasks()
-            error = None
-        except Exception as exc:
-            health = None
-            tasks = []
-            error = str(exc)
-        logs, log_errors = self._read_proxy_logs()
+        probe_errors: dict[str, str] = {}
+
+        def probe(key: str, callback: Callable[[], object]) -> object:
+            try:
+                return _run_probe(key, callback, PROBE_TIMEOUT_SECONDS)
+            except Exception as exc:
+                probe_errors[key] = str(exc) or exc.__class__.__name__
+                return None
+
+        health = probe("health", _health)
+        tasks = probe("tasks", _recent_tasks)
+        design_processes = probe("design_processes", _design_processes)
+        design_record = probe("design_record", _design_launch_record)
+        logs_result = probe("logs", self._read_proxy_logs)
+        if isinstance(logs_result, tuple) and len(logs_result) == 2:
+            logs, log_errors = logs_result
+        else:
+            logs, log_errors = "", []
         self.events.put(
             WorkerEvent(
                 "refresh",
@@ -1241,11 +1286,12 @@ class ProxyWorker:
                 {
                     "health": health,
                     "tasks": tasks,
-                    "error": error,
+                    "error": probe_errors.get("health"),
+                    "probe_errors": probe_errors,
                     "process": self._process_info(),
                     "process_exit": process_exit,
-                    "design_processes": _design_processes(),
-                    "design_record": _design_launch_record(),
+                    "design_processes": design_processes,
+                    "design_record": design_record,
                     "logs": logs,
                     "log_errors": log_errors,
                 },
@@ -1366,8 +1412,13 @@ class ConsoleSession:
         except DesktopError as exc:
             settings_error = str(exc)
             self.settings = default_desktop_settings(RUNTIME.paths.packaged)
+        self.settings_error = settings_error
         self.desktop_ready = not self.first_run and settings_error is None
         self.auto_start_pending = self.desktop_ready and self.settings.auto_start
+        self.tasks_error: str | None = None
+        self.design_process_error: str | None = None
+        self.design_record_error: str | None = None
+        self.probe_error_messages: dict[str, str] = {}
         self.closed = False
         self.closing = False
         self.close_choice_pending = False
@@ -1415,6 +1466,15 @@ class ConsoleSession:
     def _emit_state(self) -> None:
         self._notify("state_changed")
 
+    def _note_probe_error(self, key: str, label: str, error: object) -> None:
+        message = str(error) or "未知错误"
+        if self.probe_error_messages.get(key) != message:
+            self.log_event(f"{label}失败，状态未知：{message}")
+        self.probe_error_messages[key] = message
+
+    def _clear_probe_error(self, key: str) -> None:
+        self.probe_error_messages.pop(key, None)
+
     def _set_status(self, text: str) -> None:
         self.status_text = text
         self._emit_state()
@@ -1460,8 +1520,12 @@ class ConsoleSession:
         self.enqueue_refresh()
 
     def desktop_startup(self) -> None:
-        if not self.closed and self.first_run:
+        if self.closed:
+            return
+        if self.first_run:
             self.open_settings(True)
+        elif self.settings_error:
+            self.open_settings(False)
 
     def settings_for_edit(self) -> DesktopSettings:
         return load_desktop_settings(USER_CONFIG_PATH, RUNTIME.paths.packaged)
@@ -1533,6 +1597,13 @@ class ConsoleSession:
         )
 
     def start_design(self) -> None:
+        if self.design_process_error:
+            self._message(
+                "无法确认 Design 进程状态",
+                "进程探测失败，为避免重复启动或误接管，请等待探测恢复后再试。",
+                "warning",
+            )
+            return
         sequence = self._begin_action("start_design")
         if sequence is None:
             return
@@ -1607,16 +1678,21 @@ class ConsoleSession:
     def settings_finished(self, settings: DesktopSettings | None, first_run: bool) -> None:
         if first_run:
             self.first_run = False
-            self.desktop_ready = True
-            self.auto_start_pending = bool(settings and settings.auto_start)
             if settings is None:
+                self.desktop_ready = True
+                self.auto_start_pending = False
                 self.log_event("已跳过首次设置；可通过“设置”重新打开。")
                 self._emit_state()
                 return
         if settings is None:
             self._emit_state()
             return
+        was_blocked = not self.desktop_ready
         self.settings = settings
+        self.settings_error = None
+        if was_blocked:
+            self.desktop_ready = True
+            self.auto_start_pending = settings.auto_start
         self.log_event("桌面设置已保存；用户配置将在下次代理启动时生效。")
         self._enqueue_refresh()
         if self.health_state.online:
@@ -1761,8 +1837,11 @@ class ConsoleSession:
         else:
             self.owned_process = None
 
+        probe_errors = payload.get("probe_errors")
+        if not isinstance(probe_errors, dict):
+            probe_errors = {}
         health = payload.get("health")
-        error = payload.get("error")
+        error = probe_errors.get("health") or payload.get("error")
         previous = self.health_state
         self.health_state = _reduce_health_state(
             previous,
@@ -1776,12 +1855,50 @@ class ConsoleSession:
         elif previous.failures == 0:
             self.log_event(f"代理健康检查失败（1/2），保留上一状态：{error}")
 
-        self.design_processes = payload.get("design_processes", {})
-        self._refresh_design_status(payload.get("design_record", {}))
-        self._render_tasks(payload.get("tasks") or [])
+        if "design_processes" in payload:
+            processes = payload.get("design_processes")
+            if isinstance(processes, dict):
+                self.design_processes = processes
+                self.design_process_error = None
+                self._clear_probe_error("design_processes")
+            else:
+                self.design_process_error = str(
+                    probe_errors.get("design_processes") or "未返回有效进程列表"
+                )
+                self._note_probe_error(
+                    "design_processes", "Design 进程探测", self.design_process_error
+                )
+        record = payload.get("design_record")
+        if "design_record" in payload:
+            if isinstance(record, dict):
+                self.design_record_error = None
+                self._clear_probe_error("design_record")
+            else:
+                self.design_record_error = str(
+                    probe_errors.get("design_record") or "未返回有效启动记录"
+                )
+                self._note_probe_error(
+                    "design_record", "Design 启动记录读取", self.design_record_error
+                )
+        self._refresh_design_status(record if isinstance(record, dict) else {})
+
+        if "tasks" in payload:
+            tasks = payload.get("tasks")
+            if isinstance(tasks, list):
+                self.tasks_error = None
+                self._clear_probe_error("tasks")
+                self._render_tasks(tasks)
+            else:
+                self.tasks_error = str(probe_errors.get("tasks") or "未返回有效任务列表")
+                self._note_probe_error("tasks", "最近任务探测", self.tasks_error)
+
         logs = payload.get("logs", "")
         if logs:
             self._notify("proxy_logs", logs)
+        if "logs" in payload and "logs" in probe_errors:
+            self._note_probe_error("logs", "日志读取", probe_errors["logs"])
+        elif "logs" in payload:
+            self._clear_probe_error("logs")
         for log_error in payload.get("log_errors", []):
             self.log_event(str(log_error))
         if self.desktop_ready and self.auto_start_pending and self.busy_action is None:
@@ -1870,10 +1987,18 @@ class ConsoleSession:
             self.last_metrics = snapshot
 
     def _refresh_design_status(self, record: dict) -> None:
-        if not self.design_processes:
+        if self.design_process_error:
+            primary = "○ 状态未知"
+            detail = "进程探测失败，已暂停启动与来源判断"
+            status = "MiniMax Design：○ 状态未知（进程探测失败）"
+        elif not self.design_processes:
             primary = "○ 未运行"
             detail = "本地健康监测"
             status = "MiniMax Design：○ 未运行"
+        elif self.design_record_error:
+            primary = "● 运行中 · 来源未知"
+            detail = "启动记录读取失败，无法确认是否由控制台接管"
+            status = "MiniMax Design：● 运行中 · 启动记录读取失败，来源未知"
         else:
             configured = _design_record_matches(record, self.design_processes)
             launch_source = record.get("launch_source") if configured else None

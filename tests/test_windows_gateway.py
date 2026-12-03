@@ -244,6 +244,7 @@ class WindowsGatewayTests(unittest.TestCase):
             clock[0] += seconds
 
         with (
+            patch.dict(os.environ, {"ELECTRON_RUN_AS_NODE": "1"}),
             patch.object(gateway, "check_proxy_health", return_value={"status": "ok"}),
             patch.object(
                 gateway,
@@ -267,6 +268,7 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(popen.call_args.args[0], [str(self.installation.executable)])
         self.assertEqual(popen.call_args.kwargs["cwd"], str(self.installation.app))
         environment = popen.call_args.kwargs["env"]
+        self.assertNotIn("ELECTRON_RUN_AS_NODE", environment)
         self.assertEqual(environment["CLOUD_GATEWAY_BASE_URL"], gateway.PROXY_URL)
         self.assertEqual(environment["HILO_LOCAL_CLOUD_GATEWAY_BASE_URL"], gateway.PROXY_URL)
         record = json.loads(self.record_path.read_text(encoding="utf-8"))

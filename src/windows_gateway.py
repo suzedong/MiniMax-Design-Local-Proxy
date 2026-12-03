@@ -573,6 +573,7 @@ def launch(
         "CLOUD_GATEWAY_BASE_URL": PROXY_URL,
         "HILO_LOCAL_CLOUD_GATEWAY_BASE_URL": PROXY_URL,
     }
+    environment.pop("ELECTRON_RUN_AS_NODE", None)
     try:
         process = subprocess.Popen(
             [str(installation.executable)],

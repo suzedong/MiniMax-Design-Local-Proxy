@@ -12,6 +12,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,10 @@ from runtime_paths import PROJECT_ID, RuntimePaths
 
 class DesktopError(RuntimeError):
     pass
+
+
+class InvalidUserConfig(DesktopError):
+    """用户配置无法解析或未通过桌面字段校验，可在备份后修复。"""
 
 
 @dataclass(frozen=True)
@@ -62,34 +67,43 @@ def validate_comfyui_urls(values: list[str] | tuple[str, ...]) -> tuple[str, ...
 
 def _read_user_config(path: Path) -> dict[str, Any]:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = path.read_bytes()
     except FileNotFoundError:
         return {}
-    except (OSError, yaml.YAMLError) as exc:
+    except OSError as exc:
         raise DesktopError(f"无法读取用户配置 {path}：{exc}") from exc
+    try:
+        data = yaml.safe_load(raw.decode("utf-8")) or {}
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise InvalidUserConfig(f"用户配置不是有效的 UTF-8 YAML：{path}；{exc}") from exc
     if not isinstance(data, dict):
-        raise DesktopError(f"用户配置顶层必须是映射：{path}")
+        raise InvalidUserConfig(f"用户配置顶层必须是映射：{path}")
     return data
 
 
 def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
     data = _read_user_config(path)
     defaults = default_desktop_settings(packaged)
-    comfyui = data.get("comfyui", {})
-    storage = data.get("storage", {})
-    desktop = data.get("desktop", {})
-    if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
-        raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
-    raw_urls = comfyui.get("base_urls", list(defaults.comfyui_urls))
-    if not isinstance(raw_urls, list) or not all(isinstance(value, str) for value in raw_urls):
-        raise DesktopError("comfyui.base_urls 必须是字符串数组。")
-    output_dir = storage.get("output_dir", defaults.output_dir)
-    auto_start = desktop.get("auto_start", defaults.auto_start)
-    if not isinstance(output_dir, str) or not output_dir.strip() or "\x00" in output_dir:
-        raise DesktopError("storage.output_dir 必须是非空路径。")
-    if not isinstance(auto_start, bool):
-        raise DesktopError("desktop.auto_start 必须是布尔值。")
-    return DesktopSettings(validate_comfyui_urls(raw_urls), output_dir.strip(), auto_start)
+    try:
+        comfyui = data.get("comfyui", {})
+        storage = data.get("storage", {})
+        desktop = data.get("desktop", {})
+        if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
+            raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
+        raw_urls = comfyui.get("base_urls", list(defaults.comfyui_urls))
+        if not isinstance(raw_urls, list) or not all(isinstance(value, str) for value in raw_urls):
+            raise DesktopError("comfyui.base_urls 必须是字符串数组。")
+        output_dir = storage.get("output_dir", defaults.output_dir)
+        auto_start = desktop.get("auto_start", defaults.auto_start)
+        if not isinstance(output_dir, str) or not output_dir.strip() or "\x00" in output_dir:
+            raise DesktopError("storage.output_dir 必须是非空路径。")
+        if not isinstance(auto_start, bool):
+            raise DesktopError("desktop.auto_start 必须是布尔值。")
+        return DesktopSettings(validate_comfyui_urls(raw_urls), output_dir.strip(), auto_start)
+    except InvalidUserConfig:
+        raise
+    except DesktopError as exc:
+        raise InvalidUserConfig(f"用户配置字段无效：{exc}") from exc
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
@@ -109,23 +123,52 @@ def _atomic_write(path: Path, data: bytes) -> None:
         raise
 
 
-def save_desktop_settings(path: Path, settings: DesktopSettings) -> None:
-    data = _read_user_config(path)
-    comfyui = data.setdefault("comfyui", {})
-    storage = data.setdefault("storage", {})
-    desktop = data.setdefault("desktop", {})
-    if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
-        raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
-    comfyui["base_urls"] = list(validate_comfyui_urls(settings.comfyui_urls))
-    if not settings.output_dir.strip() or "\x00" in settings.output_dir:
+def _backup_invalid_config(path: Path) -> Path | None:
+    try:
+        original = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise DesktopError(f"无法备份无效用户配置，已拒绝覆盖 {path}：{exc}") from exc
+    backup = path.with_name(f"{path.name}.invalid-{time.time_ns()}")
+    try:
+        _atomic_write(backup, original)
+    except OSError as exc:
+        raise DesktopError(f"无法备份无效用户配置，已拒绝覆盖 {path}：{exc}") from exc
+    return backup
+
+
+def save_desktop_settings(path: Path, settings: DesktopSettings) -> Path | None:
+    urls = validate_comfyui_urls(settings.comfyui_urls)
+    output_dir = settings.output_dir.strip()
+    if not output_dir or "\x00" in output_dir:
         raise DesktopError("输出目录不能为空。")
-    storage["output_dir"] = settings.output_dir.strip()
-    desktop["auto_start"] = bool(settings.auto_start)
+
+    backup: Path | None = None
+    try:
+        load_desktop_settings(path, packaged=False)
+    except InvalidUserConfig:
+        backup = _backup_invalid_config(path)
+        try:
+            data = _read_user_config(path)
+        except InvalidUserConfig:
+            # 无法解析的原文已备份；修复保存只保留可安全重建的桌面配置。
+            data = {}
+    else:
+        data = _read_user_config(path)
+
+    for section in ("comfyui", "storage", "desktop"):
+        if not isinstance(data.get(section), dict):
+            data[section] = {}
+    data["comfyui"]["base_urls"] = list(urls)
+    data["storage"]["output_dir"] = output_dir
+    data["desktop"]["auto_start"] = bool(settings.auto_start)
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
     try:
         _atomic_write(path, serialized)
     except OSError as exc:
         raise DesktopError(f"无法保存用户配置 {path}：{exc}") from exc
+    return backup
 
 
 class SingleInstance:
@@ -357,13 +400,35 @@ def _netloc(parsed: Any) -> str:
 class _DiagnosticRedactor:
     """一次导出内共享主机别名，保证结构化键替换后仍可区分、可解析。"""
 
-    def __init__(self, sensitive_hosts: Any = ()) -> None:
+    def __init__(self, sensitive_hosts: Any = (), sensitive_paths: Any = ()) -> None:
         self._explicit = {
             str(host).casefold()
             for host in sensitive_hosts
             if host and str(host).strip()
         }
         self._aliases: dict[str, str] = {}
+        self._path_patterns: list[tuple[re.Pattern[str], str, int]] = []
+        seen_paths: set[str] = set()
+        for raw_path in sensitive_paths:
+            if raw_path is None or not str(raw_path).strip():
+                continue
+            path = Path(raw_path)
+            key = os.path.normcase(str(path))
+            if key in seen_paths:
+                continue
+            seen_paths.add(key)
+            alias = f"<path-{len(seen_paths)}>"
+            variants = {str(path), path.as_posix()}
+            for variant in list(variants):
+                variants.add(json.dumps(variant)[1:-1])
+            for candidate in variants:
+                if len(candidate) <= 1:
+                    continue
+                flags = re.IGNORECASE if sys.platform == "win32" else 0
+                self._path_patterns.append(
+                    (re.compile(re.escape(candidate), flags), alias, len(candidate))
+                )
+        self._path_patterns.sort(key=lambda item: -item[2])
 
     def _alias(self, host: str) -> str | None:
         name = host.casefold().strip("[]")
@@ -378,6 +443,8 @@ class _DiagnosticRedactor:
         return alias
 
     def redact_text(self, text: str) -> str:
+        for pattern, alias, _ in self._path_patterns:
+            text = pattern.sub(alias, text)
         home = str(Path.home())
         for candidate in (home, json.dumps(home)[1:-1]):
             if candidate and len(candidate) > 1:
@@ -405,15 +472,18 @@ class _DiagnosticRedactor:
         def redact_url(match: re.Match[str]) -> str:
             try:
                 parsed = urlsplit(match.group(0))
+                hostname = parsed.hostname or ""
+                port = parsed.port
             except ValueError:
+                # 日志中的损坏 URL 不能让整份诊断导出失败，也不保留其中的主机名。
                 return "<invalid-url>"
-            alias = self._alias(parsed.hostname or "")
+            alias = self._alias(hostname)
             if alias is None:
                 netloc = _netloc(parsed)
             else:
                 netloc = alias
-                if parsed.port is not None:
-                    netloc = f"{alias}:{parsed.port}"
+                if port is not None:
+                    netloc = f"{alias}:{port}"
             return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
 
         text = re.sub(r"https?://[^\s\"'<>]+", redact_url, text)
@@ -443,9 +513,13 @@ class _DiagnosticRedactor:
         return value
 
 
-def redact_diagnostic_text(text: str, sensitive_hosts: Any = ()) -> str:
-    return _DiagnosticRedactor(sensitive_hosts).redact_text(text)
+def redact_diagnostic_text(
+    text: str, sensitive_hosts: Any = (), sensitive_paths: Any = ()
+) -> str:
+    return _DiagnosticRedactor(sensitive_hosts, sensitive_paths).redact_text(text)
 
 
-def redact_diagnostic_value(value: Any, sensitive_hosts: Any = ()) -> Any:
-    return _DiagnosticRedactor(sensitive_hosts).redact(value)
+def redact_diagnostic_value(
+    value: Any, sensitive_hosts: Any = (), sensitive_paths: Any = ()
+) -> Any:
+    return _DiagnosticRedactor(sensitive_hosts, sensitive_paths).redact(value)

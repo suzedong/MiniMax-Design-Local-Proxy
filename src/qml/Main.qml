@@ -169,6 +169,8 @@ ApplicationWindow {
             Layout.preferredHeight: implicitHeight
             compact: root.compact
             taskModel: controller.taskModel
+            noticeText: controller.taskNoticeText
+            emptyText: controller.taskEmptyText
         }
     }
 

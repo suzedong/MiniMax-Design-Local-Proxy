@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +12,15 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from desktop_runtime import HealthState, ProxyWorker, _reduce_health_state, _summarize_preflight, task_row
+import desktop_runtime
+from desktop_runtime import (
+    HealthState,
+    ProxyWorker,
+    _reduce_health_state,
+    _run_probe,
+    _summarize_preflight,
+    task_row,
+)
 
 
 class HealthStateTests(unittest.TestCase):
@@ -77,6 +86,66 @@ class WorkerProtocolTests(unittest.TestCase):
             worker.run()
         refresh.assert_called_once_with(12, 5)
         self.assertTrue(commands.empty())
+
+
+class ProbeIsolationTests(unittest.TestCase):
+    def test_run_probe_returns_value_and_propagates_exception(self) -> None:
+        self.assertEqual(_run_probe("ok", lambda: 42, timeout=0.1), 42)
+        error = RuntimeError("probe failed")
+
+        def fail() -> None:
+            raise error
+
+        with self.assertRaises(RuntimeError) as caught:
+            _run_probe("fail", fail, timeout=0.1)
+        self.assertIs(caught.exception, error)
+
+    def test_refresh_records_each_failure_and_keeps_other_probe_results(self) -> None:
+        worker = ProxyWorker(queue.Queue(), queue.Queue())
+        release_record = threading.Event()
+        health = {"status": "ok"}
+        processes = {101: 123456}
+
+        def broken_tasks() -> list[dict]:
+            raise RuntimeError("tasks unavailable")
+
+        def blocked_record() -> dict:
+            release_record.wait(timeout=2)
+            return {}
+
+        try:
+            with (
+                patch.object(desktop_runtime, "PROBE_TIMEOUT_SECONDS", 0.01),
+                patch.object(desktop_runtime, "_health", return_value=health),
+                patch.object(desktop_runtime, "_recent_tasks", side_effect=broken_tasks),
+                patch.object(desktop_runtime, "_design_processes", return_value=processes),
+                patch.object(desktop_runtime, "_design_launch_record", side_effect=blocked_record),
+                patch.object(
+                    worker,
+                    "_read_proxy_logs",
+                    return_value=("new log", ["log warning"]),
+                ),
+            ):
+                try:
+                    worker._refresh(9, 3)
+                finally:
+                    release_record.set()
+        finally:
+            release_record.set()
+
+        event = worker.events.get_nowait()
+        self.assertEqual((event.kind, event.sequence, event.action_sequence), ("refresh", 9, 3))
+        self.assertIs(event.payload["health"], health)
+        self.assertIsNone(event.payload["tasks"])
+        self.assertIs(event.payload["design_processes"], processes)
+        self.assertIsNone(event.payload["design_record"])
+        self.assertEqual(event.payload["logs"], "new log")
+        self.assertEqual(event.payload["log_errors"], ["log warning"])
+        self.assertEqual(event.payload["probe_errors"]["tasks"], "tasks unavailable")
+        self.assertIn("design_record 探测超过 0.01 秒", event.payload["probe_errors"]["design_record"])
+        self.assertNotIn("health", event.payload["probe_errors"])
+        self.assertNotIn("design_processes", event.payload["probe_errors"])
+        self.assertNotIn("logs", event.payload["probe_errors"])
 
 
 class TaskPresentationTests(unittest.TestCase):

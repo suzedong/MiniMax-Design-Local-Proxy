@@ -24,8 +24,9 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 import desktop_controller
+import desktop_runtime
 from desktop_controller import DesktopController, LogModel, SettingsDraft, TaskModel
-from desktop_services import default_desktop_settings
+from desktop_services import default_desktop_settings, load_desktop_settings
 
 
 class QtTestCase(unittest.TestCase):
@@ -331,6 +332,84 @@ class QmlIntegrationTests(QtTestCase):
             ["蓝色立方体", "明确错误", "—"],
         )
 
+    def test_invalid_config_opens_editable_defaults_and_save_repairs_file(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-invalid-config-") as directory:
+            config_path = Path(directory) / "config.user.yaml"
+            original = b"comfyui: [unterminated\n"
+            config_path.write_bytes(original)
+            with (
+                patch.object(desktop_runtime, "USER_CONFIG_PATH", config_path),
+                patch.object(desktop_controller, "USER_CONFIG_PATH", config_path),
+            ):
+                session = self.controller.session
+                session.first_run = False
+                session.desktop_ready = False
+                session.settings_error = "invalid yaml"
+                self.controller.openSettings()
+                self.app.processEvents()
+
+                draft = self.controller.settingsDraft
+                defaults = default_desktop_settings(desktop_controller.RUNTIME.paths.packaged)
+                self.assertEqual(draft.urlsText, "\n".join(defaults.comfyui_urls))
+                self.assertEqual(draft.outputDir, defaults.output_dir)
+                self.assertTrue(draft.loadWarning)
+
+                loader = self.window.findChild(QObject, "settingsLoader")
+                settings_window = loader.property("item")
+                intro = settings_window.findChild(QQuickItem, "settingsIntro")
+                urls = settings_window.findChild(QQuickItem, "urlsField")
+                self.assertIn("原用户配置无效", intro.property("text"))
+                self.assertFalse(urls.property("readOnly"))
+
+                output_dir = Path(directory) / "generated"
+                draft.outputDir = str(output_dir)
+                draft.autoStart = True
+                draft.save()
+                self.app.processEvents()
+
+                self.assertEqual(draft.loadWarning, "")
+                self.assertTrue(session.desktop_ready)
+                self.assertTrue(session.auto_start_pending)
+                self.assertIsNone(session.settings_error)
+                repaired = load_desktop_settings(config_path, False)
+                self.assertEqual(repaired.output_dir, str(output_dir))
+                self.assertTrue(repaired.auto_start)
+                backups = list(config_path.parent.glob(f"{config_path.name}.invalid-*"))
+                self.assertEqual(len(backups), 1)
+                self.assertEqual(backups[0].read_bytes(), original)
+
+    def test_task_and_design_probe_errors_update_qml_state(self) -> None:
+        row = ("time", "video", "h3", "运行中", "上次结果", "running")
+        self.controller.tasks_changed([row])
+        session = self.controller.session
+        session.task_rows = [row]
+        session.tasks_error = "tasks unavailable"
+        session.design_process_error = "process unavailable"
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+
+        table = self.window.findChild(QQuickItem, "taskTable")
+        self.assertIsNotNone(table)
+        self.assertEqual(table.property("noticeText"), "任务状态未知 · 显示上次成功结果")
+        self.assertEqual(table.property("subtitle"), "任务状态未知 · 显示上次成功结果")
+        self.assertFalse(self.controller.canStartDesign)
+
+        self.controller.tasks_changed([])
+        session.task_rows = []
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+        self.assertEqual(table.property("noticeText"), "任务状态未知")
+        self.assertEqual(table.property("emptyText"), "暂时无法获取最近任务，请查看运行日志")
+
+        session.tasks_error = None
+        session.design_process_error = None
+        session.design_processes = {}
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+        self.assertEqual(table.property("noticeText"), "")
+        self.assertTrue(self.controller.canStartDesign)
+        self.assertEqual(self.qml_warnings, [])
+
     def test_settings_browse_uses_folder_dialog_and_updates_draft(self) -> None:
         self.controller.openSettings()
         self.app.processEvents()
@@ -351,7 +430,10 @@ class QmlIntegrationTests(QtTestCase):
             self.controller.settingsDraft.select_output_directory(
                 QUrl.fromLocalFile(directory)
             )
-            self.assertEqual(self.controller.settingsDraft.outputDir, directory)
+            # Windows 的 QUrl.toLocalFile() 返回正斜杠路径，按原生路径归一后比较。
+            self.assertEqual(
+                Path(self.controller.settingsDraft.outputDir), Path(directory)
+            )
 
     def test_settings_minimum_size_scrolls_to_connection_check(self) -> None:
         self.controller.openSettings()

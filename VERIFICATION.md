@@ -268,11 +268,48 @@
 - 实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests`，共 **246 项，244 项通过**，耗时约 16 秒；两项仍为既有失败：`QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。Python `compileall` 通过。PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未发起真实生成、未修改真实客户端网关、未消耗云端额度，也未运行重建包执行 GUI 启动或诊断导出。
 - **macOS 打包 GUI 诊断复核**：使用当前源码执行 PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 macOS `.app`，并在真实打包控制台点击“导出诊断”，生成 `diagnostic-20261203-141454.json`（167,851 字节）。JSON 可正常解析，递归遍历全部键、字符串和嵌套值后，检查实际用户目录、用户名 token、macOS `/Users/...`、Windows `C:\Users\...`（含 JSON 转义形式）、私网 IPv4、URL 凭据与查询参数、Bearer、敏感键值及配置的内网主机；共复核 1 个经 `desktop_services.is_internal_host()` 判定的内网主机，发现 0 项。生命周期与诊断脱敏的 7 项聚焦测试同时通过。该证据仅覆盖 macOS 打包 GUI，不替代 Windows 包；本轮未发起真实生成，也未修改、补丁或恢复 MiniMax Design 网关。
 
+#### P1 桌面探测隔离与损坏配置恢复（2026-12-03）
+
+- 健康、最近任务、Design 进程、启动记录和日志探测已逐项隔离并增加独立超时；任务失败保留上次成功结果，Design 进程失败显示未知并阻止启动，启动记录失败保留进程运行结论但不判断接管来源。无效 YAML、非法 UTF-8、顶层结构或桌面字段可在设置中恢复，保存前备份无效原文并保留可解析的高级配置。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 新增回归覆盖探测异常与超时、其他探针结果保留、任务旧行及恢复提示、Design 进程和记录异常、非首启取消阻塞与修复后自动启动，以及无效配置备份、高级值保留、不可解析 YAML 重建、新设置无效时不备份不覆盖和备份失败拒绝写入。两个离屏 QML 用例还实际检查默认草稿、警告、可编辑 URL、保存后错误清除，以及任务提示、空表文本和启动按钮状态恢复。
+- 实际执行 `.venv\Scripts\python.exe -m compileall -q src tests` 通过；`.venv\Scripts\python.exe -m unittest tests.test_desktop_services tests.test_desktop_runtime tests.test_proxy_state.ConsoleStateTests` 共 **54 项通过**。上述两个新增 QML 用例单独执行共 **2 项通过**。全量 `unittest discover -s tests` 共 **270 项，2 项失败**，失败仍为 `QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符断言，以及 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7；本轮未修改这两个既有平台问题，也未将全量结果记为通过。
+- 上述证据均为临时目录中的单元、会话状态和 offscreen QML 测试。本轮未进行可见原生 GUI 验收，未重建 Windows `onedir`，现有 `dist/MiniMaxDesignLocalProxy` 仍是 P0 阶段构建、不含本轮修改；未执行真实 Design 补丁、启动或恢复、ComfyUI 生成及云端任务，未清除真实用户数据。
+
+#### 平台相关测试断言修复（2026-12-03）
+
+- `QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的失败原因是 Windows `QUrl.toLocalFile()` 返回正斜杠路径，而断言直接比较 `tempfile` 提供的反斜杠路径。现改为两侧经 `Path` 归一后比较，实际选择目录行为不变。
+- `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 的失败原因是测试只假设 `--design-gateway` 子进程分派到 `design_gateway`，而 Windows 实际分派到 `windows_gateway`。现分别固定 `sys.platform` 为 `darwin` 和 `win32` 覆盖两条分支；`windows_gateway` 只在 Windows 分支内导入，因为其依赖的 `ctypes.wintypes` 仅在该平台可导入。
+- 实际执行上述两项聚焦测试，共 **2 项通过**；全量 `unittest discover -s tests -p "test_*.py"` 共 **270 项全部通过**，耗时 16.043 秒；`compileall -q src tests` 和 `git diff --check` 通过。本轮为测试断言适配，未修改生产代码，也未运行 macOS 全量测试；双平台门禁仍需在 macOS 上实际执行。
+
+#### Windows 打包诊断导出与路径脱敏复核（2026-12-03）
+
+- 真实 Windows `onedir` 控制台首次导出失败，暴露失败响应漏传 `process` 参数；源码复现进一步确认，日志中紧贴中文标点的畸形 URL 会在读取 `parsed.port` 时抛出 `ValueError`，并被上述次级异常掩盖。现已修复无效 URL 的主机/端口解析和导出失败响应，并补充回归。
+- 重建后成功导出 `diagnostic-20261203-194533.json`，但递归扫描发现 `user_config_path`、`health.data_dir` 和日志仍保留隔离数据目录的完整名称；当时仅隐藏了用户主目录，因此该次不能记为通过。随后将运行时数据目录、用户配置父目录和日志目录加入精确路径别名，覆盖正斜杠、反斜杠及 JSON 转义形式，并新增独立回归；诊断脱敏与导出相关聚焦测试通过。
+- 最终 Windows 包再次重建成功，使用同一隔离配置、数据库和日志目录启动，并在预置用户名、临时目录、内网地址及合成 API Key/Bearer 标记后，由真实 GUI 导出 `diagnostic-20261203-195611.json`（9,190 字节，`schema=1`、`packaged=true`、`platform=win32`）。递归遍历 **143 个字典键、列表项和标量节点**并检查原始 JSON 文本，上述用户名、用户目录、隔离目录名、`10.203.3.52`、两个合成凭据均为 0 命中；其他非回环私网 IPv4、未脱敏敏感键值和任务错误详情字段也为 0。报告中的运行时路径和主机分别使用 `<path-N>`、`<host-N>` 别名，任务列表仅含约定状态字段。该结论只覆盖本次样本和检查规则，不证明任意未知秘密都能被识别。
+- 通过真实窗口“关闭 → 停止并退出”结束最终实例，控制台 PID 21244、内部代理 PID 27912 均退出，`127.0.0.1:8787` 无监听。最终代码的 `compileall -q src tests`、`git diff --check` 通过；全量 `unittest discover -s tests -p "test_*.py"` 共 **272 项全部通过**，耗时 20.536 秒。本轮未执行 macOS 全量测试，未发起真实生成或云端任务，也未补丁、启动或恢复真实 MiniMax Design 网关。
+
 #### macOS MiniMax Design 4.0.19 适配（2026-12-03）
 
 - 真实 `/Applications/MiniMax Design.app` 的 Info.plist 为 `version=4.0.19`、`build=4.0.19.176`、`bundle=com.minimax.hub`，主程序及网关路径符合适配器预期。网关原始 SHA-256 为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，与已核验的 Windows 4.0.19 原始备份逐字节相同；原始/补丁代码特征计数分别为 1/0，单次替换后的 SHA-256 为 `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`。当前支持范围见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
 - 使用上述真实网关的临时副本完成补丁、重复补丁、恢复和重复恢复，最终内容与真实原始文件一致；新增回归确认 macOS 检查接受 4.0.19 并拒绝 4.0.18。全量 `unittest discover` 共 **236 项全部通过**，相关 Python 编译及 `git diff --check` 通过。
 - 使用 PyInstaller 6.22.3 重建仓库 `dist/MiniMax Design Local Proxy.app`，`codesign --verify --deep --strict` 通过。打包内部 `--design-gateway` 在代理离线时通过真实客户端版本、结构及网关哈希检查，随后按预期以本地代理未响应退出；调用前后真实网关 SHA-256 均保持上述原始值。本轮未对真实客户端执行补丁、启动或恢复，也不将该离线识别检查记为 GUI 启动验收。
+
+#### Windows 真实打包链路只读预检（2026-12-03）
+
+- 仅读取安装结构、版本、文件哈希、进程、配置、备份和既有产物，未修改网关，未启动真实 Design 或代理，未上传素材、提交 `/prompt` 或发起云端任务。真实 MiniMax Design 为 `4.0.19`（build `4.0.19.176`），网关当前为原始 SHA-256 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`；无相关客户端/代理进程，`127.0.0.1:8787` 无监听。打包默认数据目录中的原始备份及 manifest 存在，`schema=1`、`platform=win32`、版本、构建、原始/补丁哈希均与当前支持版本一致，备份文件哈希等于上述原始值。
+- 当前 Windows 包内 `config.yaml` 与仓库 `config.yaml` 的 SHA-256 一致，且存在打包用户覆盖配置；生效的 ComfyUI 仍为 `10.203.3.52:8000/8001/8002`。三个地址的 `GET /system_stats`、`GET /queue`、`GET /object_info` 均超时；在沙箱外对 `8000/system_stats` 以 8 秒超时复核仍超时。当前未配置 HTTP(S) 代理，到该主机的路由经 WLAN 默认网关。因此当时只能确认**从本机当前网络不可达**，不能据此判断远端服务是否离线，也未取得当时的队列、节点和模型兼容性证据；网络恢复后的复查结果见下条。
+- 打包输出目录已有 4 个媒体文件：`comfy_file_e541648171254f3bb19bdb66549be60d.png` 为 1024×1024 PNG；`comfy_file_133064d44cb34b0c94f65a4d8f49a09d.mp4` 和 `comfy_file_5bfe4fa70ec04eeea4d15f514c2b5680.mp4` 均为 1376×768、24 fps、6.58 秒 H.264/AAC；`comfy_file_c87959cf34874ab79af40816a10db95f.mp3` 为 31.11 秒 MP3。它们可作为后续首帧图生视频、续片或参考音频候选，本轮未重新生成、上传或在 Design 中选用。
+- 同日网络恢复后复查：三个实例均返回 ComfyUI `0.45.3` 和 RTX 4090 设备信息，`/queue` 均为 `running=0`、`pending=0`；`/object_info` 分别返回 1311、1064、1064 个节点定义。使用当前包内配置和 9 个生产 spec 逐项检查节点、模型选项及输出节点，三台均为 `failed_specs=0`、`total_errors=0`。该结果只证明复查时在线、队列为空且静态兼容检查通过，不等于真实生成已成功。
+- 结论：客户端版本、原始备份、本地测试素材以及 ComfyUI 可达性、队列、节点/模型预检均已通过，可进入真实打包 GUI 链路验收。预检当时尚未执行真实打包 GUI 的“启动→保持运行→本地生成→退出→恢复原始网关”，该限制只描述预检阶段；后续修复与完整链路结果见下条。
+
+#### Windows 真实打包 GUI 完整链路与启动环境修复（2026-12-03）
+
+- 首次通过真实打包控制台按钮启动时，Design 提前退出，控制台于 21:04:20 报告“客户端启动后立即退出（退出码 0），未保持运行”，并自动恢复原始网关；该次没有提交生成。只读环境检查发现旧控制台进程带有 `ELECTRON_RUN_AS_NODE=1`。随后仅在 `windows_gateway.launch` 构造的 Design 子进程环境中移除该变量，保留两个本地网关地址变量，不修改控制台自身环境；未做单变量 A/B 实验，因此不将其表述为所有机器上的唯一根因。
+- 更新后的启动回归断言会从继承环境中剔除 `ELECTRON_RUN_AS_NODE`。实际执行全量 `unittest discover -s tests -p "test_*.py"`，共 **272 项通过**；PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 Windows `onedir`。修复后的验收控制台自身仍故意保留 `ELECTRON_RUN_AS_NODE=1`，通过真实“启动 MiniMax Design”按钮启动的 Design PID 15636 于 21:28:17 被记录为已启动并由控制台接管，随后保持运行；没有以独立 CLI 或离屏测试替代该按钮入口。
+- 在 Design 中只发送一次本地 H3 图片生成。打包 SQLite 的任务总数由 4 增至 5，唯一新任务 `comfy_48e5ae9f67f543288b81e7f7eb67064e` 为 `kind=image`、`provider=minimax`、`status=success`、`error=None`，`provider_task_id=1c73bc8f-616b-4f60-9223-acc09a1bb0c3`，实际执行实例为 `http://10.203.3.52:8000`；最终活动任务为 0，控制台指标为接收 1、完成 1、失败 0、拒绝 0、实例切换 0。
+- ComfyUI history 为 `status_str=success`、`completed=true`，SaveImage 输出 `minimax_h3_image_t2i_00039_.png`。代理文件记录指向 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy\generated_files\comfy_file_fb01c83a919a4b90a5bcf1205f96045a.png`；文件实际存在，大小 1,445,007 字节，PNG 签名有效，尺寸 1024×1024，`media_type=image/png`。Design 当前回复和画布显示该图片已完成并保存至作品“深蓝背景卡片台灯产品摄影”。没有再次发送、重试、修改或从该结果重新生成，也没有视频、音频或云端生成。
+- 退出 Design 并选择“退出”后，其根进程及全部相关进程均确认结束；控制台于 21:39:32 记录网关已按外部备份恢复并复核，独立 SHA-256 检查等于原始值 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`。随后通过真实“关闭控制台 → 停止并退出”结束控制台，日志于 21:40:25 确认控制台 PID 556、内部代理 PID 30396 退出，代理进程已停止。最终复核确认两个 PID 均未运行、`127.0.0.1:8787` 无监听、无 `MiniMax Design` 或 `MiniMaxDesignLocalProxy` 进程，网关 SHA-256 仍为原始值。
+- 本证据仅覆盖本机 Windows 4.0.19（build 4.0.19.176）、当前打包实例、一次 H3 图片生成及上述退出路径，不扩展为 macOS、其他客户端版本、其他生成类型或所有环境的长稳验收。本轮未提交云端任务、未清理真实用户数据，也未删除生成图片、任务数据库、备份或启动记录。
 
 #### 生产部署与启动清理
 
@@ -283,8 +320,7 @@
 
 截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
-- Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测。启动按钮的假成功已在源码修复，并有存活、提前退出、身份复核失败和恢复失败回归；但真实打包 GUI 的“启动→保持运行→本地生成→退出→恢复原始网关”仍未执行，该项仍未通过。独立冻结适配器启动成功不能替代该入口。
-- Windows 打包 GUI 的诊断导出尚未执行全文扫描；现有源码回归和 macOS 打包 GUI 报告不能替代 Windows 包实测，因此不将该结论扩展到全部安装包。
+- macOS 全量测试尚未在当前 Windows 本轮变更后重新执行；Windows 全量通过不能替代 macOS 平台门禁，路径和进程相关行为仍需在 macOS 实测。
 - macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

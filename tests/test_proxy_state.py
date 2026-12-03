@@ -2530,6 +2530,15 @@ class ConsoleStateTests(TestCase):
         console.auto_start_pending = False
         return console
 
+    @staticmethod
+    def apply_refresh(console: desktop_runtime.ConsoleSession, **payload) -> None:
+        sequence = console.refresh_sequence
+        console.pending_refresh = sequence
+        event = desktop_runtime.WorkerEvent(
+            "refresh", sequence, console.action_sequence, payload
+        )
+        console._handle_refresh(event)
+
     def test_health_single_blip_and_recovery(self) -> None:
         initial = desktop_runtime.HealthState(online=True, health={"tasks": 3})
         first = desktop_runtime._reduce_health_state(initial, error="temporary")
@@ -2589,6 +2598,73 @@ class ConsoleStateTests(TestCase):
 
         desktop_runtime.ConsoleSession.start_design(console)
         self.assertTrue(console.commands.empty())
+
+    def test_failed_task_probe_keeps_last_rows_and_recovery_clears_notice(self) -> None:
+        console = self.console()
+        rows = [("old", "video", "h3", "运行中", "保留", "running")]
+        console.task_rows = rows
+        console.last_task_snapshot = list(rows)
+        console._render_tasks = MagicMock()
+
+        self.apply_refresh(
+            console,
+            health={"status": "ok"},
+            tasks=None,
+            design_processes={},
+            design_record={},
+            probe_errors={"tasks": "tasks unavailable"},
+        )
+
+        self.assertEqual(console.task_rows, rows)
+        self.assertEqual(console.last_task_snapshot, rows)
+        self.assertEqual(console.tasks_error, "tasks unavailable")
+        console._render_tasks.assert_not_called()
+
+        self.apply_refresh(
+            console,
+            health={"status": "ok"},
+            tasks=[],
+            design_processes={},
+            design_record={},
+            probe_errors={},
+        )
+        self.assertIsNone(console.tasks_error)
+        console._render_tasks.assert_called_once_with([])
+
+    def test_design_probe_failures_show_unknown_and_block_unsafe_start(self) -> None:
+        console = self.console()
+        console._message = MagicMock()
+
+        self.apply_refresh(
+            console,
+            health={"status": "ok"},
+            design_processes=None,
+            design_record=None,
+            probe_errors={
+                "design_processes": "process unavailable",
+                "design_record": "record unavailable",
+            },
+        )
+
+        self.assertEqual(console.design_process_error, "process unavailable")
+        self.assertEqual(console.design_status_text, "○ 状态未知")
+        self.assertIn("暂停启动", console.design_detail_text)
+        console.start_design()
+        console._message.assert_called_once()
+        self.assertTrue(console.commands.empty())
+
+        self.apply_refresh(
+            console,
+            health={"status": "ok"},
+            design_processes={42: 123456},
+            design_record=None,
+            probe_errors={"design_record": "record unavailable"},
+        )
+
+        self.assertIsNone(console.design_process_error)
+        self.assertEqual(console.design_record_error, "record unavailable")
+        self.assertEqual(console.design_status_text, "● 运行中 · 来源未知")
+        self.assertIn("启动记录读取失败", console.design_detail_text)
 
     def test_windows_design_launch_uses_python_gateway(self) -> None:
         worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
@@ -3060,6 +3136,35 @@ class ConsoleStateTests(TestCase):
         self.assertTrue(console.desktop_ready)
         self.assertFalse(console.auto_start_pending)
 
+    def test_non_first_invalid_settings_recovery_restores_auto_start(self) -> None:
+        console = self.console()
+        console.first_run = False
+        console.desktop_ready = False
+        console.settings_error = "用户配置无法解析"
+        console.log_event = MagicMock()
+        console.open_settings = MagicMock()
+
+        console.desktop_startup()
+        console.open_settings.assert_called_once_with(False)
+
+        console.settings_finished(None, False)
+        self.assertFalse(console.desktop_ready)
+        self.assertFalse(console.auto_start_pending)
+        self.assertEqual(console.settings_error, "用户配置无法解析")
+
+        settings = desktop_runtime.DesktopSettings(
+            ("http://127.0.0.1:8188",), "generated_files", True
+        )
+        console.settings_finished(settings, False)
+        self.assertTrue(console.desktop_ready)
+        self.assertTrue(console.auto_start_pending)
+        self.assertIsNone(console.settings_error)
+
+        console.start_proxy = MagicMock()
+        self.apply_refresh(console, health={"status": "ok"})
+        console.start_proxy.assert_called_once_with()
+        self.assertFalse(console.auto_start_pending)
+
     def test_failed_stop_never_restarts_or_closes(self) -> None:
         for flag in ("restart_after_stop", "close_after_stop"):
             with self.subTest(flag=flag):
@@ -3232,6 +3337,7 @@ class ConsoleStateTests(TestCase):
             client = root / "client.log"
             stdout.write_text(
                 "GET http://192.168.1.50:8188/history?token=log-token\n"
+                "WARNING http://192.168.1.50:9：请求 ComfyUI 失败\n"
                 r"C:\\Users\\alice\\AppData\\Local\\MiniMax Design\log.json"
                 "\n/Users/alice/Library/Logs/client.log\n",
                 encoding="utf-8",
@@ -3302,6 +3408,23 @@ class ConsoleStateTests(TestCase):
                 list(report["health"]["instances"]),
                 list(report["health"]["preflight"]),
             )
+
+    def test_diagnostic_export_failure_returns_action_result(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        with (
+            patch.object(desktop_runtime, "_health", return_value={}),
+            patch.object(
+                desktop_runtime,
+                "redact_diagnostic_value",
+                side_effect=RuntimeError("redaction boom"),
+            ),
+        ):
+            worker._export_diagnostics(1, 1)
+        event = worker.events.get_nowait()
+        self.assertEqual(event.kind, "action")
+        self.assertFalse(event.payload["ok"])
+        self.assertIsNone(event.payload["process"])
+        self.assertIn("导出诊断失败：redaction boom", event.payload["messages"][0])
 
     def test_clear_artifacts_deletes_only_program_files(self) -> None:
         worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
@@ -6392,7 +6515,24 @@ class DarwinCompatibilityTests(TestCase):
     def test_design_gateway_child_forwards_arguments_and_exit_code(self) -> None:
         import proxy_client
 
-        with patch.object(design_gateway, "main", return_value=7) as main:
+        with (
+            patch.object(proxy_client.sys, "platform", "darwin"),
+            patch.object(design_gateway, "main", return_value=7) as main,
+        ):
+            with self.assertRaises(SystemExit) as raised:
+                proxy_client._run_design_gateway_child(["--restore"])
+        self.assertEqual(raised.exception.code, 7)
+        main.assert_called_once_with(["--restore"])
+
+        if sys.platform != "win32":
+            return
+        # Windows 子进程分派到 windows_gateway；ctypes.wintypes 仅在该平台可导入。
+        import windows_gateway
+
+        with (
+            patch.object(proxy_client.sys, "platform", "win32"),
+            patch.object(windows_gateway, "main", return_value=7) as main,
+        ):
             with self.assertRaises(SystemExit) as raised:
                 proxy_client._run_design_gateway_child(["--restore"])
         self.assertEqual(raised.exception.code, 7)

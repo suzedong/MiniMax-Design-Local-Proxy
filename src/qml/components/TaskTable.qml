@@ -9,9 +9,11 @@ HudPanel {
 
     property var taskModel: null
     property bool compact: false
+    property string noticeText: ""
+    property string emptyText: "暂无任务记录"
 
     titleText: "最近任务"
-    subtitle: compact ? "最近 8 条 · 当前视图 1 行" : "最近 8 条 · 当前视图 5 行"
+    subtitle: noticeText || (compact ? "最近 8 条 · 当前视图 1 行" : "最近 8 条 · 当前视图 5 行")
     padding: 8
     headerHeight: 36
     implicitHeight: compact ? 98 : 186
@@ -193,7 +195,7 @@ HudPanel {
             Text {
                 anchors.centerIn: parent
                 visible: taskView.count === 0
-                text: "暂无任务记录"
+                text: root.emptyText
                 color: Theme.muted
                 font.family: Theme.sansFamily
                 font.pixelSize: Theme.fontCaption

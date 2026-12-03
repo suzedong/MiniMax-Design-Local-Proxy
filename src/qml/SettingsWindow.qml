@@ -164,12 +164,17 @@ ApplicationWindow {
 
                             Text {
                                 id: introText
+                                objectName: "settingsIntro"
                                 width: parent.width
-                                text: (root.draft && root.draft.firstRun
-                                       ? "首次使用：填写 ComfyUI 地址并选择输出目录，保存设置并启动代理后，再启动 MiniMax Design。\n"
+                                text: (root.draft && root.draft.loadWarning
+                                       ? root.draft.loadWarning + "\n\n"
                                        : "")
+                                      + (root.draft && root.draft.firstRun
+                                         ? "首次使用：填写 ComfyUI 地址并选择输出目录，保存设置并启动代理后，再启动 MiniMax Design。\n"
+                                         : "")
                                       + "地址每行一个，按顺序参与负载选择；保存后沿用原健康检查、预检和实例调度规则。"
-                                color: Theme.muted
+                                color: root.draft && root.draft.loadWarning
+                                       ? Theme.warning : Theme.muted
                                 font.family: Theme.sansFamily
                                 font.pixelSize: Theme.fontBody
                                 lineHeight: 1.3
