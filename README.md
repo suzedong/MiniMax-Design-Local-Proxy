@@ -204,7 +204,7 @@ macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集
 .\scripts\start_design.ps1 -Restore
 ```
 
-Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；当前仅支持 4.0.19（4.0.19.176），与下述 macOS 4.0.18 支持范围相互独立。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，实际 Python 必须满足 `>=3.10,<3.15`。
+Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；当前仅支持 4.0.19（4.0.19.176），与下述 macOS 4.0.19 支持范围按平台分别核验。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，实际 Python 必须满足 `>=3.10,<3.15`。
 
 ```zsh
 # macOS：分别在不同终端运行
@@ -215,7 +215,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 ./scripts/start_design.command --restore
 ```
 
-`scripts/start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.18（4.0.18.174，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.18-4.0.18.174/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。
+`scripts/start_design.command` 只使用 Python 标准库，可复用项目 `.venv` 或选择系统 Python 3.10+。macOS 适配器仅支持本机 MiniMax Design 4.0.19（4.0.19.176，`com.minimax.hub`），修改前精确校验 bundle、主程序、网关原始/补丁 SHA-256 和唯一代码特征，不匹配时拒绝写入。首次修改前将原始网关及版本、哈希元数据备份到 App Bundle 外的 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.19-4.0.19.176/`；补丁和恢复均原子写入并回读校验，补丁写入失败时按实际修改情况回滚，重复执行保持幂等。
 
 macOS `launch()` 从入口建立 30 秒共享启动预算，健康检查、进程检查、`open` 和主进程轮询均使用剩余时间；失败后另有 5 秒清理宽限用于最终进程状态复核。控制台对启动脚本使用由两者得出的 35 秒外层超时，超时或非零退出会保留并合并 stdout/stderr（含 bytes 输出的容错解码），不会只显示“无输出”而丢失已产生日志。启动失败且确认未出现客户端主进程时会自动恢复原始网关；无法确认进程状态时会明确报告且不会擅自恢复。
 

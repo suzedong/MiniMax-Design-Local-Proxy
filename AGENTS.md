@@ -12,6 +12,7 @@
 | --- | --- |
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 尚未完成的开发任务、优先级、实施要求和验收标准 |
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |

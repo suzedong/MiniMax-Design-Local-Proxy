@@ -245,6 +245,12 @@
 - 全量 `unittest discover` 共 **235 项，233 项通过**，耗时 17.025 秒；两项仍为既有失败：`test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符比较，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7。相关 Python `py_compile`、`pyside6-qmllint src/qml/Main.qml` 和 `git diff --check` 通过；qmllint 仅报告既有 unqualified access 警告。
 - PyInstaller `--noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec` 成功重建 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`。本轮未清除真实用户数据、未提交生成或消耗云端额度，也未做重建后原生窗口交互和视觉验收；临时目录删除及离屏测试不替代这些项目。
 
+#### macOS MiniMax Design 4.0.19 适配（2026-12-03）
+
+- 真实 `/Applications/MiniMax Design.app` 的 Info.plist 为 `version=4.0.19`、`build=4.0.19.176`、`bundle=com.minimax.hub`，主程序及网关路径符合适配器预期。网关原始 SHA-256 为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，与已核验的 Windows 4.0.19 原始备份逐字节相同；原始/补丁代码特征计数分别为 1/0，单次替换后的 SHA-256 为 `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`。当前支持范围见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 使用上述真实网关的临时副本完成补丁、重复补丁、恢复和重复恢复，最终内容与真实原始文件一致；新增回归确认 macOS 检查接受 4.0.19 并拒绝 4.0.18。全量 `unittest discover` 共 **236 项全部通过**，相关 Python 编译及 `git diff --check` 通过。
+- 使用 PyInstaller 6.22.3 重建仓库 `dist/MiniMax Design Local Proxy.app`，`codesign --verify --deep --strict` 通过。打包内部 `--design-gateway` 在代理离线时通过真实客户端版本、结构及网关哈希检查，随后按预期以本地代理未响应退出；调用前后真实网关 SHA-256 均保持上述原始值。本轮未对真实客户端执行补丁、启动或恢复，也不将该离线识别检查记为 GUI 启动验收。
+
 #### 生产部署与启动清理
 
 - 2026-11-29 至 2026-11-30 的生产部署均在活动任务为 0、三个 ComfyUI 队列为空时通过真实 Tk 控制台接管或重启，复核健康接口、`console_owned`、实例负载、限额/指标及模板预检；部署后的真实短任务归入 H3 主题。收尾复核 SQLite 完整性、WAL、活动和实例计数及 `.part` 清理；重启期间的健康探测超时不写成生成失败。
@@ -255,6 +261,6 @@
 截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - Windows 4.0.19 的真实客户端备份、补丁、恢复及 GUI 本地 H3 已有实测，但打包 GUI 启动按钮两次出现“已启动”后客户端立即退出，仍未通过；独立冻结适配器启动成功不能替代该入口。
-- macOS 打包后的内部 `--design-gateway --help` 已核验，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
+- macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

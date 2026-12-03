@@ -20,13 +20,13 @@ from runtime_paths import runtime_configuration
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir
 PROXY_URL = "http://127.0.0.1:8787"
-SUPPORTED_VERSION = "4.0.18"
-SUPPORTED_BUILD = "4.0.18.174"
+SUPPORTED_VERSION = "4.0.19"
+SUPPORTED_BUILD = "4.0.19.176"
 SUPPORTED_BUNDLE_ID = "com.minimax.hub"
 ORIGINAL = "cloudGateway:{baseUrl:(process.env.CLOUD_GATEWAY_BASE_URL??"
 PATCHED = "cloudGateway:{baseUrl:(process.env.HILO_LOCAL_CLOUD_GATEWAY_BASE_URL??process.env.CLOUD_GATEWAY_BASE_URL??"
-ORIGINAL_SHA256 = "39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c3118f8"
-PATCHED_SHA256 = "b757be048854e7933dc8cae20794c83ab1ee4a5fd9ee0bbf3355ec3aab9ab00b"
+ORIGINAL_SHA256 = "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900"
+PATCHED_SHA256 = "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008"
 BACKUP_ROOT = Path.home() / "Library" / "Application Support" / "MiniMaxDesignLocalProxy"
 LAUNCH_RECORD = RUNTIME.paths.design_launch_record
 LAUNCH_BUDGET = 30.0
@@ -60,7 +60,9 @@ def find_installation() -> Installation:
     for app in candidates:
         if app.is_dir():
             return inspect_installation(app)
-    raise GatewayError("未找到 MiniMax Design.app；仅支持 macOS 4.0.18（4.0.18.174）。")
+    raise GatewayError(
+        f"未找到 MiniMax Design.app；仅支持 macOS {SUPPORTED_VERSION}（{SUPPORTED_BUILD}）。"
+    )
 
 
 def inspect_installation(app: Path) -> Installation:

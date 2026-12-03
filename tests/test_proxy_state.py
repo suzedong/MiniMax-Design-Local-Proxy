@@ -5665,6 +5665,21 @@ class DesignGatewayTests(TestCase):
         gateway.chmod(0o640)
         return design_gateway.inspect_installation(app)
 
+    def test_inspection_accepts_4019_and_rejects_4018(self) -> None:
+        self.assertEqual(
+            (self.installation.version, self.installation.build),
+            ("4.0.19", "4.0.19.176"),
+        )
+        info_path = self.installation.app / "Contents" / "Info.plist"
+        info = plistlib.loads(info_path.read_bytes())
+        info["CFBundleShortVersionString"] = "4.0.18"
+        info["CFBundleVersion"] = "4.0.18.174"
+        info_path.write_bytes(plistlib.dumps(info))
+        with self.assertRaisesRegex(design_gateway.GatewayError, "不支持的.*版本"):
+            design_gateway.inspect_installation(self.installation.app)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertFalse(self.backup_root.exists())
+
     def test_patch_is_idempotent_and_never_overwrites_original_backup(self) -> None:
         gateway = self.installation.gateway
         self.assertTrue(design_gateway.apply_patch(self.installation, self.backup_root))
