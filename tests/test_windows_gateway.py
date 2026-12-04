@@ -14,6 +14,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+import gateway_common  # noqa: E402
 import windows_gateway as gateway  # noqa: E402
 
 
@@ -144,7 +145,7 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
 
     def test_patch_write_failure_after_replace_rolls_back(self) -> None:
-        real_write = gateway._atomic_write
+        real_write = gateway_common.atomic_write
         failed = False
 
         def fail_after_patch(path: Path, data: bytes, mode: int = 0o600) -> None:
@@ -154,7 +155,7 @@ class WindowsGatewayTests(unittest.TestCase):
                 failed = True
                 raise OSError("simulated post-write failure")
 
-        with patch.object(gateway, "_atomic_write", side_effect=fail_after_patch):
+        with patch.object(gateway_common, "atomic_write", side_effect=fail_after_patch):
             with self.assertRaisesRegex(gateway.GatewayError, "已回滚原始文件"):
                 gateway.apply_patch(self.installation, self.backup_root)
         self.assertTrue(failed)
@@ -163,14 +164,14 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(backup.read_bytes(), self.original)
 
     def test_patch_write_denied_leaves_original_unchanged(self) -> None:
-        real_write = gateway._atomic_write
+        real_write = gateway_common.atomic_write
 
         def deny_patch(path: Path, data: bytes, mode: int = 0o600) -> None:
             if path == self.installation.gateway and data == self.patched:
                 raise PermissionError("simulated denial")
             real_write(path, data, mode)
 
-        with patch.object(gateway, "_atomic_write", side_effect=deny_patch):
+        with patch.object(gateway_common, "atomic_write", side_effect=deny_patch):
             with self.assertRaisesRegex(gateway.GatewayError, "原始文件未改变"):
                 gateway.apply_patch(self.installation, self.backup_root)
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
@@ -189,8 +190,8 @@ class WindowsGatewayTests(unittest.TestCase):
 
     def test_restore_reports_post_write_readback_failure(self) -> None:
         gateway.apply_patch(self.installation, self.backup_root)
-        real_write = gateway._atomic_write
-        real_read = gateway._read_gateway
+        real_write = gateway_common.atomic_write
+        real_read = gateway_common.read_gateway
         restored = False
 
         def write_and_mark(path: Path, data: bytes, mode: int = 0o600) -> None:
@@ -199,14 +200,14 @@ class WindowsGatewayTests(unittest.TestCase):
             if path == self.installation.gateway and data == self.original:
                 restored = True
 
-        def fail_readback(installation: gateway.Installation):
+        def fail_readback(spec: gateway.PatchSpec):
             if restored:
                 raise OSError("simulated readback failure")
-            return real_read(installation)
+            return real_read(spec)
 
         with (
-            patch.object(gateway, "_atomic_write", side_effect=write_and_mark),
-            patch.object(gateway, "_read_gateway", side_effect=fail_readback),
+            patch.object(gateway_common, "atomic_write", side_effect=write_and_mark),
+            patch.object(gateway_common, "read_gateway", side_effect=fail_readback),
         ):
             with self.assertRaisesRegex(gateway.GatewayError, "回读复核失败"):
                 gateway.restore(self.installation, self.backup_root)
@@ -367,8 +368,8 @@ class WindowsGatewayTests(unittest.TestCase):
         response = MagicMock()
         response.__enter__.return_value = response
         with (
-            patch.object(gateway.urllib.request, "urlopen", return_value=response),
-            patch.object(gateway.json, "load", return_value=health),
+            patch.object(gateway_common.urllib.request, "urlopen", return_value=response),
+            patch.object(gateway_common.json, "load", return_value=health),
         ):
             self.assertEqual(gateway.check_proxy_health(), health)
 
@@ -377,8 +378,10 @@ class WindowsGatewayTests(unittest.TestCase):
                 invalid = dict(health)
                 invalid[field] = "different-instance"
                 with (
-                    patch.object(gateway.urllib.request, "urlopen", return_value=response),
-                    patch.object(gateway.json, "load", return_value=invalid),
+                    patch.object(
+                        gateway_common.urllib.request, "urlopen", return_value=response
+                    ),
+                    patch.object(gateway_common.json, "load", return_value=invalid),
                 ):
                     with self.assertRaisesRegex(gateway.GatewayError, "当前安装实例"):
                         gateway.check_proxy_health()

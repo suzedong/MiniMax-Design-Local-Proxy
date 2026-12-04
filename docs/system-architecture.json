@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "MiniMax Design 本地代理系统架构",
+    "locale": "zh-CN",
+    "output": "docs/system-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/suzedong/MiniMax-Design-Local-Proxy.git",
+      "revision": "962515efc5fe0f367e77c39c41aa383cb185f986",
+      "provider": "github"
+    }
+  },
+  "components": [
+    {
+      "id": "design",
+      "type": "external",
+      "label": "MiniMax Design",
+      "sublabel": "官方桌面客户端",
+      "tag": "网关地址指向 :8787",
+      "pos": [60, 280],
+      "size": [170, 76],
+      "sources": [
+        { "path": "README.md", "line": 12, "end_line": 14 },
+        { "path": "src/windows_gateway.py", "line": 152, "end_line": 159 },
+        { "path": "src/windows_gateway.py", "line": 571, "end_line": 580 }
+      ]
+    },
+    {
+      "id": "console",
+      "type": "frontend",
+      "label": "桌面控制台",
+      "sublabel": "QML · 会话与进程控制",
+      "pos": [330, 90],
+      "size": [190, 76],
+      "sources": [
+        { "path": "src/proxy_client.py", "line": 31, "end_line": 76 },
+        { "path": "src/desktop_runtime.py", "line": 649, "end_line": 663 },
+        { "path": "src/qml/Main.qml", "line": 10, "end_line": 47 }
+      ]
+    },
+    {
+      "id": "gateway",
+      "type": "security",
+      "label": "Design 网关适配器",
+      "sublabel": "Windows / macOS · 备份与启动",
+      "pos": [60, 90],
+      "size": [170, 76],
+      "sources": [
+        { "path": "src/windows_gateway.py", "line": 274, "end_line": 332 },
+        { "path": "src/windows_gateway.py", "line": 556, "end_line": 599 },
+        { "path": "src/design_gateway.py", "line": 321, "end_line": 346 }
+      ]
+    },
+    {
+      "id": "proxy",
+      "type": "backend",
+      "label": "FastAPI 本地代理",
+      "sublabel": "路由 · 指纹复用 · 调度与恢复",
+      "tag": "127.0.0.1:8787",
+      "pos": [380, 280],
+      "size": [190, 84],
+      "sources": [
+        { "path": "src/proxy.py", "line": 305, "end_line": 313 },
+        { "path": "src/proxy.py", "line": 1005, "end_line": 1027 },
+        { "path": "src/proxy.py", "line": 1120, "end_line": 1262 }
+      ]
+    },
+    {
+      "id": "comfy",
+      "type": "backend",
+      "label": "ComfyUI 实例池",
+      "sublabel": "上传 · 提交 · 轮询 · 下载",
+      "tag": "当前配置 3 个实例",
+      "pos": [760, 280],
+      "size": [180, 84],
+      "sources": [
+        { "path": "config.yaml", "line": 1, "end_line": 6 },
+        { "path": "src/comfy.py", "line": 478, "end_line": 625 },
+        { "path": "src/comfy.py", "line": 893, "end_line": 959 }
+      ]
+    },
+    {
+      "id": "cloud",
+      "type": "cloud",
+      "label": "MiniMax 官方云端",
+      "sublabel": "design.minimax.cn",
+      "pos": [760, 90],
+      "size": [180, 76],
+      "sources": [
+        { "path": "config.yaml", "line": 38, "end_line": 43 },
+        { "path": "config.yaml", "line": 45, "end_line": 54 },
+        { "path": "src/proxy.py", "line": 455, "end_line": 506 }
+      ]
+    },
+    {
+      "id": "workflow",
+      "type": "backend",
+      "label": "工作流渲染",
+      "sublabel": "模板选择 · 参数与节点绑定",
+      "pos": [60, 490],
+      "size": [200, 76],
+      "sources": [
+        { "path": "src/workflows.py", "line": 65, "end_line": 89 },
+        { "path": "src/workflows.py", "line": 180, "end_line": 209 },
+        { "path": "src/workflows.py", "line": 348, "end_line": 378 }
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "SQLite 与输出文件",
+      "sublabel": "任务记录 · 文件映射 · generated_files",
+      "pos": [365, 490],
+      "size": [220, 84],
+      "sources": [
+        { "path": "src/tasks.py", "line": 138, "end_line": 187 },
+        { "path": "src/tasks.py", "line": 382, "end_line": 414 },
+        { "path": "src/proxy.py", "line": 1297, "end_line": 1302 }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "console-gateway",
+      "from": "console",
+      "to": "gateway",
+      "label": "调用",
+      "variant": "default"
+    },
+    {
+      "id": "gateway-design",
+      "from": "gateway",
+      "to": "design",
+      "label": "适配后启动 / 恢复",
+      "variant": "security"
+    },
+    {
+      "id": "console-proxy",
+      "from": "console",
+      "to": "proxy",
+      "label": "进程控制 / 健康状态",
+      "variant": "default"
+    },
+    {
+      "id": "design-proxy",
+      "from": "design",
+      "to": "proxy",
+      "label": "本地 API",
+      "variant": "emphasis"
+    },
+    {
+      "id": "proxy-cloud",
+      "from": "proxy",
+      "to": "cloud",
+      "label": "未接管请求 / 兜底",
+      "variant": "dashed"
+    },
+    {
+      "id": "proxy-comfy",
+      "from": "proxy",
+      "to": "comfy",
+      "label": "上传 / 执行 / 取结果",
+      "variant": "emphasis"
+    },
+    {
+      "id": "proxy-workflow",
+      "from": "proxy",
+      "to": "workflow",
+      "label": "选择 / 渲染",
+      "variant": "default"
+    },
+    {
+      "id": "proxy-store",
+      "from": "proxy",
+      "to": "store",
+      "label": "状态读写 / 文件响应",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "接管边界",
+      "items": [
+        "仅接管可由本地 ComfyUI 工作流实现的视频、图像与普通 Music-3.0 音乐",
+        "未接管模型、通用文件上传及其他业务继续透传官方云端",
+        "Design 自带且不经过 FastAPI 的本地模型入口不属于本代理链路"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "任务执行与恢复",
+      "items": [
+        "相同规范化请求的活动任务复用；新任务受最大活动任务数限制",
+        "启动恢复对已有提交进行只读对账和续查，不重新 POST /prompt",
+        "输出先写临时文件，再改为正式文件名并登记 SQLite 文件映射"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "阅读范围",
+      "items": [
+        "网关只负责启动前校验、备份、补丁、启动与恢复，不在每次 HTTP 请求链路中",
+        "桌面控制台同时展示代理任务与最近运行状态，但不执行 GPU 工作流",
+        "源码引用固定于 HEAD 962515e；工作区未提交的模块拆分未展开为独立节点"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+target-version = "py310"
+extend-exclude = [
+    "_ref_官方模板",
+    "design-gateway-backup",
+    "generated_files",
+    "logs",
+    "data",
+    "build",
+    "dist",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[lint.per-file-ignores]
+"tests/test_desktop_qt.py" = ["E402"]
+"tests/test_desktop_runtime.py" = ["E402"]
+"tests/test_desktop_services.py" = ["E402"]

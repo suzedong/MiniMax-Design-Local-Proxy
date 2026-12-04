@@ -2,12 +2,14 @@
 .trae
 .trae-html-share-packages
 .venv
-generated_files
+.archify/
+generated_files/
 logs/
-__pycache__
+__pycache__/
 data/
 config.user.yaml
 desktop-instance.json
 desktop-instance.lock
 build/
 dist/
+design-gateway-backup/

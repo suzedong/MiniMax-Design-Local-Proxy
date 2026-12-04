@@ -2,32 +2,20 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import json
 import os
-import stat
 import subprocess
 import sys
 import time
-import urllib.request
 from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from design_gateway import (
-    ORIGINAL,
-    PATCHED,
-    PROXY_URL,
-    GatewayError,
-    _atomic_write,
-    sha256,
-)
+import gateway_common
 from runtime_paths import PROJECT_ID, runtime_configuration
 
 SUPPORTED_VERSION = "4.0.19"
 SUPPORTED_BUILD = "4.0.19.176"
-ORIGINAL_SHA256 = "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900"
-PATCHED_SHA256 = "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008"
 
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir
@@ -41,6 +29,15 @@ WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000
 LAUNCH_BUDGET = 20.0
 LAUNCH_STABILITY_SECONDS = 2.0
 LAUNCH_POLL_INTERVAL = 0.2
+
+PROXY_URL = gateway_common.PROXY_URL
+ORIGINAL = gateway_common.ORIGINAL
+PATCHED = gateway_common.PATCHED
+ORIGINAL_SHA256 = gateway_common.ORIGINAL_SHA256
+PATCHED_SHA256 = gateway_common.PATCHED_SHA256
+GatewayError = gateway_common.GatewayError
+PatchSpec = gateway_common.PatchSpec
+sha256 = gateway_common.sha256
 
 
 @dataclass(frozen=True)
@@ -184,30 +181,6 @@ def inspect_installation(executable: Path) -> Installation:
     return Installation(app, executable, gateway, version, build)
 
 
-def _read_gateway(installation: Installation) -> tuple[bytes, str, str]:
-    data = installation.gateway.read_bytes()
-    digest = sha256(data)
-    if digest not in (ORIGINAL_SHA256, PATCHED_SHA256):
-        raise GatewayError(
-            f"客户端网关哈希不受支持，拒绝修改：{installation.gateway}\nSHA-256={digest}"
-        )
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise GatewayError("客户端网关不是有效 UTF-8，拒绝修改。") from exc
-    original_count = text.count(ORIGINAL)
-    patched_count = text.count(PATCHED)
-    expected_counts = (1, 0) if digest == ORIGINAL_SHA256 else (0, 1)
-    if (original_count, patched_count) != expected_counts:
-        raise GatewayError("客户端网关代码特征不唯一或不符合预期，拒绝修改。")
-    return data, text, digest
-
-
-def _backup_paths(installation: Installation, backup_root: Path) -> tuple[Path, Path]:
-    directory = backup_root / f"{installation.version}-{installation.build}"
-    return directory / "main.js.original", directory / "manifest.json"
-
-
 def _manifest(installation: Installation) -> dict[str, object]:
     return {
         "schema": 1,
@@ -216,132 +189,46 @@ def _manifest(installation: Installation) -> dict[str, object]:
         "build": installation.build,
         "original_sha256": ORIGINAL_SHA256,
         "patched_sha256": PATCHED_SHA256,
-        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "created_at": gateway_common.timestamp(),
     }
 
 
-def _validate_backup(
-    installation: Installation, backup_root: Path
-) -> tuple[Path, bytes, dict[str, object]]:
-    backup, manifest_path = _backup_paths(installation, backup_root)
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        original = backup.read_bytes()
-    except (OSError, ValueError) as exc:
-        raise GatewayError(f"原始网关备份或元数据不可读：{backup.parent}") from exc
-    if not isinstance(manifest, dict):
-        raise GatewayError("原始网关备份元数据格式无效。")
-    expected = _manifest(installation)
-    for key in (
-        "schema",
-        "platform",
-        "version",
-        "build",
-        "original_sha256",
-        "patched_sha256",
-    ):
-        if manifest.get(key) != expected[key]:
-            raise GatewayError(f"备份元数据与当前客户端不匹配，拒绝使用：{manifest_path}")
-    if sha256(original) != ORIGINAL_SHA256:
-        raise GatewayError(f"原始网关备份哈希校验失败：{backup}")
-    return backup, original, manifest
+def _patch_spec(installation: Installation) -> PatchSpec:
+    return PatchSpec(
+        gateway=installation.gateway,
+        version=installation.version,
+        build=installation.build,
+        original_sha256=ORIGINAL_SHA256,
+        patched_sha256=PATCHED_SHA256,
+        manifest=_manifest(installation),
+        identity_keys=(
+            "schema",
+            "platform",
+            "version",
+            "build",
+            "original_sha256",
+            "patched_sha256",
+        ),
+    )
 
 
-def _ensure_backup(installation: Installation, backup_root: Path, original: bytes) -> Path:
-    backup, manifest_path = _backup_paths(installation, backup_root)
-    if backup.exists() or manifest_path.exists():
-        _validate_backup(installation, backup_root)
-        return backup
-    _atomic_write(backup, original)
-    try:
-        manifest = _manifest(installation)
-        _atomic_write(
-            manifest_path,
-            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
-        )
-    except Exception:
-        backup.unlink(missing_ok=True)
-        manifest_path.unlink(missing_ok=True)
-        raise
-    _validate_backup(installation, backup_root)
-    return backup
-
-
-def _file_mode(path: Path) -> int:
-    return stat.S_IMODE(path.stat().st_mode)
+def _backup_paths(installation: Installation, backup_root: Path) -> tuple[Path, Path]:
+    return gateway_common.backup_paths(installation.version, installation.build, backup_root)
 
 
 def apply_patch(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool:
-    original, text, digest = _read_gateway(installation)
-    if digest == PATCHED_SHA256:
-        _validate_backup(installation, backup_root)
-        return False
-
-    patched = text.replace(ORIGINAL, PATCHED, 1).encode("utf-8")
-    if sha256(patched) != PATCHED_SHA256:
-        raise GatewayError("补丁结果哈希与已核验版本不一致，拒绝写入。")
-    backup = _ensure_backup(installation, backup_root, original)
-    mode = _file_mode(installation.gateway)
-    if installation.gateway.read_bytes() != original:
-        raise GatewayError("客户端网关在备份期间发生变化，拒绝覆盖。")
-    try:
-        _atomic_write(installation.gateway, patched, mode)
-        written, _, written_digest = _read_gateway(installation)
-        if written_digest != PATCHED_SHA256 or written != patched:
-            raise GatewayError("补丁写入后回读哈希校验失败。")
-        if _file_mode(installation.gateway) != mode:
-            raise GatewayError("补丁写入后文件权限校验失败。")
-    except Exception as exc:
-        try:
-            was_modified = installation.gateway.read_bytes() != original
-            if was_modified:
-                _atomic_write(installation.gateway, original, mode)
-                restored, _, restored_digest = _read_gateway(installation)
-                if restored_digest != ORIGINAL_SHA256 or restored != original:
-                    raise GatewayError("回滚后的网关哈希或代码特征不一致。")
-                if _file_mode(installation.gateway) != mode:
-                    raise GatewayError("回滚后的文件权限不一致。")
-        except Exception as rollback_error:
-            raise GatewayError(
-                f"补丁写入失败且自动回滚失败：{rollback_error}；原始备份：{backup}"
-            ) from exc
-        outcome = "已回滚原始文件" if was_modified else "原始文件未改变"
-        raise GatewayError(f"补丁写入失败，{outcome}：{exc}") from exc
-    return True
+    return gateway_common.apply_patch(_patch_spec(installation), backup_root)
 
 
 def restore(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool:
-    current, _, digest = _read_gateway(installation)
-    backup, original, _ = _validate_backup(installation, backup_root)
-    if digest == ORIGINAL_SHA256:
-        return False
-    mode = _file_mode(installation.gateway)
-    if installation.gateway.read_bytes() != current:
-        raise GatewayError("客户端网关在恢复前发生变化，拒绝覆盖。")
-    try:
-        _atomic_write(installation.gateway, original, mode)
-        restored, _, restored_digest = _read_gateway(installation)
-        if restored_digest != ORIGINAL_SHA256 or restored != original:
-            raise GatewayError("恢复后的网关哈希或代码特征不一致。")
-        if _file_mode(installation.gateway) != mode:
-            raise GatewayError("恢复后的文件权限不一致。")
-    except Exception as exc:
-        raise GatewayError(
-            f"恢复写入或回读复核失败；原始备份仍保留在：{backup}：{exc}"
-        ) from exc
-    return True
+    return gateway_common.restore(_patch_spec(installation), backup_root)
 
 
 def check_proxy_health(timeout: float = 3.0) -> dict:
-    try:
-        with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=timeout) as response:
-            health = json.load(response)
-    except Exception as exc:
-        raise GatewayError(
-            f"本地代理未响应：{PROXY_URL}/__proxy/health。请先通过控制台启动代理。"
-        ) from exc
-    if not isinstance(health, dict) or health.get("status") != "ok":
-        raise GatewayError("本地代理健康检查异常。")
+    health = gateway_common.read_proxy_health(
+        timeout,
+        hint="请先通过控制台启动代理。",
+    )
     if (
         health.get("project_id") != PROJECT_ID
         or health.get("instance_id") != RUNTIME.paths.instance_id
@@ -511,16 +398,15 @@ def _filetime_iso(token: int) -> str:
 def _write_launch_record(
     record_path: Path, pid: int, token: int, launch_source: str
 ) -> None:
-    record = {
-        "pid": pid,
-        "started_at": _filetime_iso(token),
-        "process_start_token": str(token),
-        "process_start_filetime": token,
-        "proxy_url": PROXY_URL,
-        "platform": "win32",
-        "launch_source": launch_source,
-    }
-    _atomic_write(record_path, json.dumps(record, ensure_ascii=False).encode("utf-8"))
+    record = gateway_common.launch_record(
+        pid=pid,
+        token=str(token),
+        platform="win32",
+        launch_source=launch_source,
+        started_at=_filetime_iso(token),
+        extra={"process_start_filetime": token},
+    )
+    gateway_common.write_launch_record(record_path, record)
 
 
 def _await_launch(

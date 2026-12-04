@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import math
 import re
 import secrets
@@ -9,6 +10,79 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import yaml
+
+logger = logging.getLogger(__name__)
+
+_TOP_LEVEL_CONFIG_KEYS = frozenset(
+    {"comfyui", "cloud", "server", "storage", "value_maps", "workflows", "desktop"}
+)
+_CONFIG_SECTION_KEYS = {
+    "comfyui": frozenset(
+        {
+            "base_url",
+            "base_urls",
+            "poll_interval_seconds",
+            "poll_error_grace_seconds",
+            "missing_prompt_seconds",
+            "max_wait_seconds",
+            "video_max_wait_seconds",
+            "image_max_wait_seconds",
+            "request_timeout_seconds",
+            "submission_reconcile_seconds",
+            "reconcile_timeout_seconds",
+            "preflight_cache_seconds",
+            "preflight_failure_cache_seconds",
+            "max_image_bytes",
+            "max_video_bytes",
+            "max_audio_bytes",
+            "max_total_asset_bytes",
+            "max_output_bytes",
+            "max_output_files",
+            "max_total_output_bytes",
+            "input_download_retries",
+            "input_download_retry_backoff_seconds",
+            "output_download_retries",
+            "output_download_retry_backoff_seconds",
+        }
+    ),
+    "cloud": frozenset({"base_url", "timeout_seconds", "max_concurrent_requests"}),
+    "server": frozenset(
+        {
+            "host",
+            "port",
+            "public_base_url",
+            "allowed_hosts",
+            "allowed_origins",
+            "max_request_body_bytes",
+            "max_active_tasks",
+        }
+    ),
+    "storage": frozenset(
+        {
+            "output_dir",
+            "state_db",
+            "retention_days",
+            "retention_check_interval_seconds",
+            "cleanup_orphan_files",
+        }
+    ),
+    "desktop": frozenset({"auto_start"}),
+}
+_WORKFLOW_SPEC_KEYS = frozenset(
+    {
+        "template",
+        "fps",
+        "resolution_megapixels",
+        "min_reference_images",
+        "max_reference_images",
+        "max_reference_audios",
+        "bindings",
+        "optional_inputs",
+        "optional_nodes",
+        "value_maps",
+        "frames_offset",
+    }
+)
 
 
 class WorkflowError(RuntimeError):
@@ -31,11 +105,13 @@ class WorkflowManager:
         )
         self.config = self._read_config(self.config_path, "配置")
         if self.user_config_path and self.user_config_path.exists():
-            override = self._read_config(self.user_config_path, "用户配置")
+            override = self._read_config(
+                self.user_config_path, "用户配置", override=True
+            )
             self.config = self._merge_config(self.config, override)
 
     @staticmethod
-    def _read_config(path: Path, label: str) -> dict[str, Any]:
+    def _read_config(path: Path, label: str, *, override: bool = False) -> dict[str, Any]:
         try:
             config = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except FileNotFoundError as exc:
@@ -44,7 +120,71 @@ class WorkflowManager:
             raise WorkflowError(f"{label}文件 YAML 格式错误：{exc}") from exc
         if not isinstance(config, dict):
             raise WorkflowError(f"{label}文件顶层必须是映射：{path}")
+        WorkflowManager._warn_unknown_config_keys(
+            config, path, "用户覆盖配置" if override else "基础配置"
+        )
         return config
+
+    @staticmethod
+    def _unknown_config_paths(config: dict[str, Any]) -> list[str]:
+        unknown = [str(key) for key in config if key not in _TOP_LEVEL_CONFIG_KEYS]
+        for section, allowed in _CONFIG_SECTION_KEYS.items():
+            values = config.get(section)
+            if isinstance(values, dict):
+                unknown.extend(
+                    f"{section}.{key}" for key in values if key not in allowed
+                )
+
+        workflows = config.get("workflows")
+        if isinstance(workflows, dict):
+            for kind, providers in workflows.items():
+                if not isinstance(providers, dict):
+                    continue
+                for provider, group in providers.items():
+                    if not isinstance(group, dict):
+                        continue
+                    prefix = f"workflows.{kind}.{provider}"
+                    if "template" in group or "bindings" in group:
+                        WorkflowManager._collect_unknown_spec_keys(group, prefix, unknown)
+                        continue
+                    for mode, spec in group.items():
+                        if isinstance(spec, dict):
+                            WorkflowManager._collect_unknown_spec_keys(
+                                spec, f"{prefix}.{mode}", unknown
+                            )
+        return unknown
+
+    @staticmethod
+    def _collect_unknown_spec_keys(
+        spec: dict[str, Any], prefix: str, unknown: list[str]
+    ) -> None:
+        unknown.extend(
+            f"{prefix}.{key}" for key in spec if key not in _WORKFLOW_SPEC_KEYS
+        )
+
+    @staticmethod
+    def _warn_unknown_config_keys(
+        config: dict[str, Any], path: Path, source: str
+    ) -> None:
+        unknown = WorkflowManager._unknown_config_paths(config)
+        regular = [item for item in unknown if not item.startswith("workflows.")]
+        workflow = [item for item in unknown if item.startswith("workflows.")]
+        if regular:
+            logger.warning(
+                "%s %s 存在未知配置键：%s。请检查拼写或确认该键是否仍受支持；"
+                "本次仍按原规则读取和合并，日志不输出配置值。",
+                source,
+                path,
+                ", ".join(regular),
+            )
+        if workflow:
+            logger.warning(
+                "%s %s 的工作流绑定存在未知配置键：%s。请检查拼写或确认该键是否仍受支持；"
+                "本次仍按原规则读取和合并，日志不输出配置值。",
+                source,
+                path,
+                ", ".join(workflow),
+            )
 
     @staticmethod
     def _merge_config(

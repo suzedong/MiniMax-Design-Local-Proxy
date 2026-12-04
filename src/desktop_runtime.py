@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ctypes
 import json
 import os
 import queue
@@ -11,13 +10,27 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 from collections.abc import Callable
-from ctypes import wintypes
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+import desktop_probes
+from design_gateway import CONSOLE_LAUNCH_TIMEOUT
+from desktop_probes import (
+    CREATE_NO_WINDOW,
+    PROBE_TIMEOUT_SECONDS,
+    PROXY_ENDPOINT,
+    PROXY_URL,
+    ProbePool,
+    _design_launch_record,
+    _design_processes,
+    _design_record_matches,
+    _health,
+    _proxy_listener_pid,
+    _recent_tasks,
+    _run_probe,
+)
 from desktop_services import (
     DesktopError,
     DesktopSettings,
@@ -27,8 +40,12 @@ from desktop_services import (
     load_desktop_settings,
     redact_diagnostic_value,
 )
-from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from process_identity import process_start_token as _operating_process_start_token
+from proxy_logging import (
+    PROXY_MANAGED_LOGS_ENV,
+    PROXY_STDERR_LOG_NAME,
+    PROXY_STDOUT_LOG_NAME,
+)
 from runtime_paths import PROJECT_ID, runtime_configuration
 from tasks import load_clear_journal, save_clear_journal
 from workflows import WorkflowManager
@@ -37,168 +54,21 @@ RUNTIME = runtime_configuration()
 USER_CONFIG_PATH = RUNTIME.user_config_path or RUNTIME.paths.user_config
 ROOT = RUNTIME.paths.resource_dir
 MODULE_DIR = Path(__file__).resolve().parent
-PROXY_ENDPOINT = "127.0.0.1:8787"
-PROXY_URL = f"http://{PROXY_ENDPOINT}"
+DESIGN_LAUNCH_RECORD = desktop_probes.DESIGN_LAUNCH_RECORD
+DESIGN_MAC_EXECUTABLES = desktop_probes.DESIGN_MAC_EXECUTABLES
+WINDOWS_EPOCH_OFFSET_100NS = desktop_probes.WINDOWS_EPOCH_OFFSET_100NS
+_darwin_design_processes = desktop_probes._darwin_design_processes
 LOG_DIR = RUNTIME.paths.logs_dir
-STDOUT_LOG = LOG_DIR / "minimax_h3_proxy.stdout.log"
-STDERR_LOG = LOG_DIR / "minimax_h3_proxy.stderr.log"
+STDOUT_LOG = LOG_DIR / PROXY_STDOUT_LOG_NAME
+STDERR_LOG = LOG_DIR / PROXY_STDERR_LOG_NAME
 CLIENT_LOG = LOG_DIR / "minimax_h3_proxy.client.log"
 CLIENT_LOG_BACKUP = Path(f"{CLIENT_LOG}.1")
 LOG_TEXT_MAX_LINES = 2000
 CLIENT_LOG_MAX_BYTES = 1024 * 1024
 CLIENT_LOG_LOCK = threading.Lock()
 EVENT_BATCH_SIZE = 100
-PROBE_TIMEOUT_SECONDS = 4.0
-DESIGN_LAUNCH_RECORD = RUNTIME.paths.design_launch_record
-DESIGN_EXE = "MiniMax Design.exe"
-DESIGN_MAC_EXECUTABLES = tuple(
-    root / "MiniMax Design.app" / "Contents" / "MacOS" / "MiniMax Design"
-    for root in (Path("/Applications"), Path.home() / "Applications")
-)
-CREATE_NO_WINDOW = 0x08000000
-TH32CS_SNAPPROCESS = 0x00000002
-WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000
 START_TIMEOUT = 15.0
 STOP_TIMEOUT = 10.0
-
-class PROCESSENTRY32W(ctypes.Structure):
-    _fields_ = [
-        ("dwSize", wintypes.DWORD),
-        ("cntUsage", wintypes.DWORD),
-        ("th32ProcessID", wintypes.DWORD),
-        ("th32DefaultHeapID", ctypes.c_size_t),
-        ("th32ModuleID", wintypes.DWORD),
-        ("cntThreads", wintypes.DWORD),
-        ("th32ParentProcessID", wintypes.DWORD),
-        ("pcPriClassBase", wintypes.LONG),
-        ("dwFlags", wintypes.DWORD),
-        ("szExeFile", ctypes.c_wchar * 260),
-    ]
-
-
-if sys.platform == "win32":
-    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _CreateToolhelp32Snapshot = _kernel32.CreateToolhelp32Snapshot
-    _CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    _CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    _Process32FirstW = _kernel32.Process32FirstW
-    _Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
-    _Process32FirstW.restype = wintypes.BOOL
-    _Process32NextW = _kernel32.Process32NextW
-    _Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
-    _Process32NextW.restype = wintypes.BOOL
-    _CloseHandle = _kernel32.CloseHandle
-    _CloseHandle.argtypes = [wintypes.HANDLE]
-    _CloseHandle.restype = wintypes.BOOL
-
-
-
-def _darwin_design_processes() -> dict[int, str]:
-    result = subprocess.run(
-        ["/bin/ps", "-axo", "pid=,lstart=,command="],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=10,
-        env={**os.environ, "LC_ALL": "C"},
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"检查 MiniMax Design 进程失败：{result.stderr.strip()}")
-    executables = {str(path) for path in DESIGN_MAC_EXECUTABLES}
-    processes: dict[int, str] = {}
-    for line in result.stdout.splitlines():
-        columns = line.strip().split(None, 6)
-        if len(columns) != 7:
-            continue
-        pid_text, command = columns[0], columns[6].strip()
-        if "--type=" in command or not any(
-            command == executable or command.startswith(executable + " ")
-            for executable in executables
-        ):
-            continue
-        try:
-            pid = int(pid_text)
-        except ValueError:
-            continue
-        processes[pid] = " ".join(columns[1:6])
-    return processes
-
-
-def _design_processes() -> dict[int, int | str | None]:
-    if sys.platform == "darwin":
-        return _darwin_design_processes()
-    if sys.platform != "win32":
-        return {}
-    snapshot = _CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
-        return {}
-    entry = PROCESSENTRY32W()
-    entry.dwSize = ctypes.sizeof(entry)
-    processes: dict[int, int | None] = {}
-    try:
-        if not _Process32FirstW(snapshot, ctypes.byref(entry)):
-            return {}
-        while True:
-            if entry.szExeFile.casefold() == DESIGN_EXE.casefold():
-                pid = int(entry.th32ProcessID)
-                processes[pid] = _process_start_filetime(pid)
-            if not _Process32NextW(snapshot, ctypes.byref(entry)):
-                break
-        return processes
-    finally:
-        _CloseHandle(snapshot)
-
-
-def _design_launch_record() -> dict:
-    try:
-        with DESIGN_LAUNCH_RECORD.open("r", encoding="utf-8-sig") as stream:
-            data = json.load(stream)
-    except FileNotFoundError:
-        return {}
-    except ValueError as exc:
-        raise RuntimeError(f"Design 启动记录不是有效 JSON：{exc}") from exc
-    if not isinstance(data, dict):
-        raise RuntimeError("Design 启动记录顶层必须是对象")
-    return data
-
-
-def _design_record_matches(record: dict, processes: dict[int, int | str | None]) -> bool:
-    if record.get("proxy_url") != PROXY_URL:
-        return False
-    try:
-        pid = int(record.get("pid", 0))
-    except (TypeError, ValueError):
-        return False
-    if pid not in processes:
-        return False
-    actual = processes[pid]
-    if record.get("platform") == "darwin":
-        expected_token = record.get("process_start_token")
-        return (
-            isinstance(record.get("started_at"), str)
-            and isinstance(expected_token, str)
-            and bool(expected_token)
-            and actual == expected_token
-        )
-    expected = _started_at_filetime(record.get("started_at"))
-    if expected is None:
-        return False
-    if isinstance(actual, str):
-        actual = _started_at_filetime(actual)
-    return actual is not None and actual == expected
-
-
-
-
-def _process_start_filetime(pid: int) -> int | None:
-    if sys.platform != "win32":
-        return None
-    try:
-        token = _operating_process_start_token(pid)
-    except (OSError, RuntimeError):
-        return None
-    return token if isinstance(token, int) else None
 
 
 def _design_failure_message(message: str) -> str:
@@ -212,8 +82,6 @@ def _design_failure_message(message: str) -> str:
     if RUNTIME.paths.packaged:
         return guidance + "请重新打开桌面应用，再重试补丁或恢复。"
     return guidance + "请从已授权终端运行 ./scripts/start_console.command 重新启动控制台，再重试。"
-
-
 
 
 @dataclass(frozen=True)
@@ -328,14 +196,6 @@ def _starts_log_record(line: str) -> bool:
     )
 
 
-def _health() -> dict:
-    with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=1.5) as response:
-        data = json.load(response)
-    if not isinstance(data, dict):
-        raise ValueError("健康接口返回值不是对象")
-    return data
-
-
 def _diagnostic_hosts(health: object) -> tuple[str, ...]:
     """收集健康状态中配置的内网主机，供诊断导出统一替换为别名。"""
     hosts: set[str] = set()
@@ -352,63 +212,6 @@ def _diagnostic_hosts(health: object) -> tuple[str, ...]:
     return tuple(hosts)
 
 
-def _recent_tasks(limit: int = 8) -> list[dict]:
-    with urllib.request.urlopen(
-        f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5
-    ) as response:
-        data = json.load(response)
-    tasks = data.get("tasks") if isinstance(data, dict) else None
-    if not isinstance(tasks, list):
-        raise ValueError("最近任务响应缺少 tasks 数组")
-    return [item for item in tasks if isinstance(item, dict)]
-
-
-def _proxy_listener_pid() -> int | None:
-    if sys.platform == "darwin":
-        port = PROXY_ENDPOINT.rsplit(":", 1)[1]
-        result = subprocess.run(
-            ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-        )
-        if result.returncode == 1 and not result.stdout.strip():
-            return None
-        if result.returncode != 0:
-            raise RuntimeError(f"检查代理监听端口失败：{result.stderr.strip()}")
-        try:
-            pids = {int(line.strip()) for line in result.stdout.splitlines() if line.strip()}
-        except ValueError as exc:
-            raise RuntimeError("lsof 返回了无法识别的代理进程号。") from exc
-        if len(pids) > 1:
-            raise RuntimeError(f"8787 端口存在多个监听进程：{sorted(pids)}")
-        return next(iter(pids), None)
-
-    result = subprocess.run(
-        ["netstat", "-ano", "-p", "tcp"],
-        capture_output=True,
-        text=True,
-        encoding="gbk",
-        errors="replace",
-        timeout=10,
-        creationflags=CREATE_NO_WINDOW,
-    )
-    if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        columns = line.split()
-        if (
-            len(columns) >= 5
-            and columns[0] == "TCP"
-            and columns[1] == PROXY_ENDPOINT
-            and columns[3] == "LISTENING"
-        ):
-            return int(columns[4])
-    return None
-
-
 @dataclass(frozen=True)
 class ProxyIdentity:
     pid: int
@@ -416,8 +219,6 @@ class ProxyIdentity:
     process_start_token: int | str
     started_at: float
     health: dict = field(compare=False)
-
-
 
 
 def _proxy_process_identity(expected_pid: int | None = None) -> ProxyIdentity | None:
@@ -469,30 +270,6 @@ class WorkerEvent:
     payload: dict
 
 
-def _run_probe(
-    name: str,
-    probe: Callable[[], object],
-    timeout: float = PROBE_TIMEOUT_SECONDS,
-) -> object:
-    result: queue.Queue[tuple[str, object]] = queue.Queue(maxsize=1)
-
-    def run() -> None:
-        try:
-            result.put(("value", probe()))
-        except Exception as exc:
-            result.put(("error", exc))
-
-    threading.Thread(target=run, name=f"desktop-probe-{name}", daemon=True).start()
-    try:
-        kind, value = result.get(timeout=timeout)
-    except queue.Empty as exc:
-        raise TimeoutError(f"{name} 探测超过 {timeout:g} 秒") from exc
-    if kind == "error":
-        assert isinstance(value, Exception)
-        raise value
-    return value
-
-
 class ProxyWorker:
     def __init__(
         self,
@@ -507,11 +284,13 @@ class ProxyWorker:
         self.stopping_generations: set[int] = set()
         self.offsets = {STDOUT_LOG: 0, STDERR_LOG: 0}
         self.tracebacks = {STDOUT_LOG: False, STDERR_LOG: False}
+        self.probe_pool = ProbePool()
 
     def run(self) -> None:
         while True:
             kind, sequence, action_sequence, payload = self.commands.get()
             if kind == "close":
+                self.probe_pool.shutdown()
                 return
             try:
                 if kind == "refresh":
@@ -643,7 +422,11 @@ class ProxyWorker:
             stdout = STDOUT_LOG.open("wb")
             stderr = STDERR_LOG.open("wb")
             try:
-                environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+                environment = {
+                    **os.environ,
+                    "PYTHONIOENCODING": "utf-8",
+                    PROXY_MANAGED_LOGS_ENV: "1",
+                }
                 if RUNTIME.paths.packaged:
                     environment["H3_PROXY_DATA_DIR"] = str(RUNTIME.paths.data_dir)
                     command = [sys.executable, "--proxy-child"]
@@ -1117,7 +900,14 @@ class ProxyWorker:
             # 下次代理启动也只重试清单中的文件，不重新扫描扩大范围。
             save_clear_journal(state_db, output_targets)
 
-            targets = [STDOUT_LOG, STDERR_LOG, CLIENT_LOG, CLIENT_LOG_BACKUP]
+            targets = [
+                STDOUT_LOG,
+                STDERR_LOG,
+                Path(f"{STDOUT_LOG}.1"),
+                Path(f"{STDERR_LOG}.1"),
+                CLIENT_LOG,
+                CLIENT_LOG_BACKUP,
+            ]
             targets.extend(
                 path for path in LOG_DIR.glob("diagnostic-*.json") if path.is_file()
             )
@@ -1264,7 +1054,9 @@ class ProxyWorker:
 
         def probe(key: str, callback: Callable[[], object]) -> object:
             try:
-                return _run_probe(key, callback, PROBE_TIMEOUT_SECONDS)
+                return _run_probe(
+                    key, callback, PROBE_TIMEOUT_SECONDS, pool=self.probe_pool
+                )
             except Exception as exc:
                 probe_errors[key] = str(exc) or exc.__class__.__name__
                 return None
@@ -1348,29 +1140,6 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
         status,
     )
 
-
-_STARTED_AT_PATTERN = re.compile(
-    r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
-    r"(?:\.(?P<fraction>\d{1,7}))?(?P<zone>Z|z|[+-]\d{2}:\d{2})$"
-)
-
-
-def _started_at_filetime(value: object) -> int | None:
-    if not isinstance(value, str):
-        return None
-    match = _STARTED_AT_PATTERN.fullmatch(value.strip())
-    if match is None:
-        return None
-    zone = "+00:00" if match.group("zone").casefold() == "z" else match.group("zone")
-    try:
-        parsed = datetime.fromisoformat(match.group("base") + zone).astimezone(timezone.utc)
-    except ValueError:
-        return None
-    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    delta = parsed - epoch
-    whole_seconds = delta.days * 86400 + delta.seconds
-    fraction = int((match.group("fraction") or "").ljust(7, "0") or 0)
-    return WINDOWS_EPOCH_OFFSET_100NS + whole_seconds * 10_000_000 + fraction
 
 def _is_current_result(sequence: int, latest_sequence: int) -> bool:
     return sequence == latest_sequence

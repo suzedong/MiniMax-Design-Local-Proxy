@@ -7,13 +7,13 @@ import urllib.request
 
 import PySide6
 from PySide6.QtCore import (
+    Property,
     QAbstractListModel,
     QCoreApplication,
     QModelIndex,
     QObject,
-    Property,
-    QTimer,
     Qt,
+    QTimer,
     QUrl,
     Signal,
     Slot,

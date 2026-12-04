@@ -22,6 +22,7 @@ logger = logging.getLogger("h3-comfy-proxy.comfy")
 
 INPUT_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 MAX_INPUT_REDIRECTS = 5
+OUTPUT_WRITE_BUFFER_BYTES = 1024 * 1024
 
 
 class ComfyUIError(RuntimeError):
@@ -929,6 +930,15 @@ class ComfyUIClient:
                             f"输出上限 {self.max_total_output_bytes} 字节"
                         )
                     written = 0
+                    write_buffer = bytearray()
+
+                    async def flush_buffer() -> None:
+                        if not write_buffer:
+                            return
+                        data = bytes(write_buffer)
+                        write_buffer.clear()
+                        await asyncio.to_thread(output.write, data)
+
                     with temporary_path.open("xb") as output:
                         async for chunk in response.aiter_bytes():
                             written += len(chunk)
@@ -945,7 +955,17 @@ class ComfyUIClient:
                                     f"ComfyUI 输出 {source_name} 实际写入量使任务累计输出"
                                     f"超过上限 {self.max_total_output_bytes} 字节"
                                 )
-                            await asyncio.to_thread(output.write, chunk)
+                            remaining = memoryview(chunk)
+                            while remaining:
+                                take = min(
+                                    len(remaining),
+                                    OUTPUT_WRITE_BUFFER_BYTES - len(write_buffer),
+                                )
+                                write_buffer.extend(remaining[:take])
+                                remaining = remaining[take:]
+                                if len(write_buffer) >= OUTPUT_WRITE_BUFFER_BYTES:
+                                    await flush_buffer()
+                        await flush_buffer()
                     media_type = response.headers.get("content-type", "").split(
                         ";", 1
                     )[0]

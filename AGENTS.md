@@ -1,10 +1,11 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-03。
+> **核对日期**：2026-12-04。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
+> **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
 ## 一、文件职责
 
@@ -16,27 +17,38 @@
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
+| `docs/system-architecture.html` | 可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位 |
+| `docs/system-architecture.svg` | README 引用的静态系统架构图 |
+| `docs/system-architecture.json` | Archify 可编辑源文件，固定已核验的源码 revision、组件、连接和说明卡片 |
 | `docs/h3-console-visual-design.svg` | 主控制台当前 QML 界面的静态设计对照 |
 | `docs/h3-console-settings-design.svg` | 设置窗口当前 QML 界面的静态设计对照 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
+| `src/proxy_guards.py` | 回环 Host/Origin 校验中间件和来源规范化，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
-| `src/workflows.py` | 读取及深度合并配置、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
+| `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量；不负责桌面日志读取、诊断脱敏或清除 |
+| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；一键清除的独立 JSON 路径清单 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
+| `requirements-dev.txt` | 引用桌面测试依赖并增加 Ruff，供开发质量门禁使用 |
+| `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
+| `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
+| `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
 | `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版） |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
-| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程与平台操作；不导入 Qt |
+| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、代理日志增量读取/清除与代理身份校验；不导入 Qt |
+| `src/desktop_probes.py` | 平台进程探测、健康/最近任务 HTTP 探测、Design 启动记录匹配和有界探测线程池；不导入桌面运行时 |
 | `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、窗口与原生目录对话框桥接 |
 | `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：选择开发环境 Python，向 Windows Python 网关适配器转发启动或恢复参数；桌面发行包不调用此脚本 |
-| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：精确版本/哈希校验、外部备份、原子补丁与恢复、进程识别和启动记录；打包后由主程序内部子进程调用 |
-| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本/哈希核验、外部备份、原子补丁与恢复、进程识别和启动记录 |
+| `src/gateway_common.py` | Windows/macOS 网关共享实现：网关哈希与代码特征校验、外部备份和元数据校验、原子写入、补丁/恢复流程、启动记录格式和代理健康请求；不含平台安装识别、进程探测与启动方式 |
+| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：安装识别、进程识别、`open -n` 启动、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
+| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本资源读取、进程快照识别、`Popen` 启动、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
 | `src/desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |
 | `src/process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
 | `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、应用 QML、图标、平台 FFmpeg 和 macOS Bundle 配置 |
@@ -47,6 +59,8 @@
 | `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录 |
 | `logs/` | 源码模式控制台/代理日志；打包模式日志位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
 | `data/` | 源码模式任务数据库目录，默认 `proxy_state.sqlite3`，WAL/SHM 同目录；打包模式数据库位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
+
+更新系统架构图时，编辑 `docs/system-architecture.json` 并重新生成同名 HTML 与 SVG；`meta.repository.revision` 必须对应实际核验的源码版本。架构图展示已核验版本的组成与连接关系，不替代 README 中的当前行为说明。
 
 当前程序不使用 `resources/comfyui/workflows/manifest.json`，也没有 Electron 主进程工作流 loader；`config.yaml` 是工作流选择依据。
 

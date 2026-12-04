@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import queue
+import subprocess
 import sys
+import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,8 +16,10 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import desktop_runtime
+import proxy_logging
 from desktop_runtime import (
     HealthState,
+    ProbePool,
     ProxyWorker,
     _reduce_health_state,
     _run_probe,
@@ -88,6 +93,91 @@ class WorkerProtocolTests(unittest.TestCase):
         self.assertTrue(commands.empty())
 
 
+class ProxyLogRotationTests(unittest.TestCase):
+    def test_stream_rotates_with_one_bounded_backup(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-log-stream-") as temp:
+            path = Path(temp) / "stdout.log"
+            stream = proxy_logging.RotatingLogStream(path, max_bytes=128)
+            try:
+                for index in range(20):
+                    stream.write(f"ERROR: line {index:02d}\n")
+                    stream.flush()
+            finally:
+                stream.close()
+            backup = Path(f"{path}.1")
+            self.assertTrue(backup.is_file())
+            self.assertLessEqual(path.stat().st_size, 128)
+            self.assertLessEqual(backup.stat().st_size, 128)
+            current = path.read_bytes()
+            self.assertIn(b"line 19", current)
+            self.assertNotIn(b"\0", current)
+            self.assertNotIn(b"\0", backup.read_bytes())
+
+    def test_log_read_resets_offset_after_in_place_rotation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-log-read-") as temp:
+            root = Path(temp)
+            stdout = root / "stdout.log"
+            stderr = root / "stderr.log"
+            stdout.write_bytes(b"ERROR: old\n" * 40)
+            worker = ProxyWorker(queue.Queue(), queue.Queue())
+            worker.offsets = {stdout: 0, stderr: 0}
+            worker.tracebacks = {stdout: False, stderr: False}
+            with (
+                patch.object(desktop_runtime, "STDOUT_LOG", stdout),
+                patch.object(desktop_runtime, "STDERR_LOG", stderr),
+            ):
+                first, errors = worker._read_proxy_logs()
+                self.assertIn("ERROR: old", first)
+                self.assertEqual(errors, [])
+                old_offset = worker.offsets[stdout]
+
+                stream = proxy_logging.RotatingLogStream(stdout, max_bytes=128)
+                try:
+                    stream.write("ERROR: new\n")
+                    stream.flush()
+
+                    self.assertLess(stdout.stat().st_size, old_offset)
+                    output, errors = worker._read_proxy_logs()
+                    self.assertIn("ERROR: new", output)
+                    self.assertNotIn("ERROR: old", output)
+                    self.assertEqual(errors, [])
+                    self.assertEqual(worker.offsets[stdout], stdout.stat().st_size)
+                    self.assertIn(b"ERROR: old", Path(f"{stdout}.1").read_bytes())
+
+                    second, errors = worker._read_proxy_logs()
+                    self.assertEqual(second, "")
+                    self.assertEqual(errors, [])
+                finally:
+                    stream.close()
+
+    def test_child_process_rotates_standard_output_without_sparse_prefix(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-log-process-") as temp:
+            root = Path(temp)
+            stdout = root / proxy_logging.PROXY_STDOUT_LOG_NAME
+            stderr = root / proxy_logging.PROXY_STDERR_LOG_NAME
+            code = (
+                "import sys; sys.path.insert(0, sys.argv[1]); "
+                "from pathlib import Path; "
+                "from proxy_logging import configure_proxy_logs; "
+                "configure_proxy_logs(Path(sys.argv[2]), max_bytes=128); "
+                "[(print(f'ERROR: child {i:02d}', flush=True)) for i in range(30)]"
+            )
+            with stdout.open("wb") as out, stderr.open("wb") as err:
+                child = subprocess.Popen(
+                    [sys.executable, "-c", code, str(SRC), str(root)],
+                    stdout=out,
+                    stderr=err,
+                )
+            child.wait(timeout=10)
+            self.assertEqual(child.returncode, 0, stderr.read_text(encoding="utf-8"))
+            backup = Path(f"{stdout}.1")
+            current = stdout.read_bytes()
+            self.assertTrue(backup.is_file(), f"current={current!r}, files={list(root.iterdir())}")
+            self.assertIn(b"child 29", current)
+            self.assertNotIn(b"\0", current)
+            self.assertNotIn(b"\0", backup.read_bytes())
+
+
 class ProbeIsolationTests(unittest.TestCase):
     def test_run_probe_returns_value_and_propagates_exception(self) -> None:
         self.assertEqual(_run_probe("ok", lambda: 42, timeout=0.1), 42)
@@ -146,6 +236,71 @@ class ProbeIsolationTests(unittest.TestCase):
         self.assertNotIn("health", event.payload["probe_errors"])
         self.assertNotIn("design_processes", event.payload["probe_errors"])
         self.assertNotIn("logs", event.payload["probe_errors"])
+
+
+class ProbePoolTests(unittest.TestCase):
+    @staticmethod
+    def _probe_threads() -> int:
+        return sum(
+            1
+            for thread in threading.enumerate()
+            if thread.name.startswith("desktop-probe-")
+        )
+
+    def test_pool_reuses_bounded_threads_across_submissions(self) -> None:
+        baseline = self._probe_threads()
+        pool = ProbePool(max_workers=2)
+        try:
+            results = [
+                _run_probe(f"probe-{index}", lambda index=index: index, timeout=1, pool=pool)
+                for index in range(12)
+            ]
+            self.assertLessEqual(self._probe_threads() - baseline, 2)
+        finally:
+            pool.shutdown()
+        self.assertEqual(results, list(range(12)))
+
+    def test_pool_thread_count_stays_bounded_when_probes_hang(self) -> None:
+        baseline = self._probe_threads()
+        pool = ProbePool(max_workers=2)
+        release = threading.Event()
+
+        def blocked() -> None:
+            release.wait(timeout=5)
+
+        try:
+            for index in range(4):
+                with self.assertRaises(TimeoutError):
+                    _run_probe(f"hung-{index}", blocked, timeout=0.01, pool=pool)
+            self.assertLessEqual(self._probe_threads() - baseline, 2)
+        finally:
+            release.set()
+            pool.shutdown()
+
+    def test_shutdown_does_not_wait_for_hung_probe(self) -> None:
+        pool = ProbePool(max_workers=1)
+        release = threading.Event()
+
+        def blocked() -> None:
+            release.wait(timeout=5)
+
+        try:
+            with self.assertRaises(TimeoutError):
+                _run_probe("hung", blocked, timeout=0.01, pool=pool)
+            started = time.monotonic()
+            pool.shutdown()
+            self.assertLess(time.monotonic() - started, 0.5)
+        finally:
+            release.set()
+        with self.assertRaises(RuntimeError):
+            pool.submit(lambda: None)
+
+    def test_worker_close_shuts_down_probe_pool(self) -> None:
+        worker = ProxyWorker(queue.Queue(), queue.Queue())
+        worker.commands.put(("close", 0, 0, {}))
+        worker.run()
+        with self.assertRaises(RuntimeError):
+            worker.probe_pool.submit(lambda: None)
 
 
 class TaskPresentationTests(unittest.TestCase):

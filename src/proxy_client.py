@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
+
+from proxy_logging import PROXY_MANAGED_LOGS_ENV
 
 
 def _run_proxy_child() -> None:
+    os.environ[PROXY_MANAGED_LOGS_ENV] = "1"
+
     import uvicorn
 
     from proxy import app, manager

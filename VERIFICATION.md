@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-03。
+> **核对日期**：2026-12-04。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
@@ -316,11 +316,75 @@
 - 2026-11-29 至 2026-11-30 的生产部署均在活动任务为 0、三个 ComfyUI 队列为空时通过真实 Tk 控制台接管或重启，复核健康接口、`console_owned`、实例负载、限额/指标及模板预检；部署后的真实短任务归入 H3 主题。收尾复核 SQLite 完整性、WAL、活动和实例计数及 `.part` 清理；重启期间的健康探测超时不写成生成失败。
 - **启动清理曾造成不可恢复删除**：2026-11-30 首次部署默认删除 5 个未被 SQLite 索引的历史产物（4 张参考 PNG、1 个源 MP4），包括 `comfy_file_a0a39745b9e944d7bedbd9cd2b6d3ea6.png`，这些启用 SQLite 前的文件确认不可恢复。孤儿删除随后改为默认关闭，仅 `storage.cleanup_orphan_files=true` 时删除；真实重启确认 `.part` 和未登记 `comfy_file_*` 各清理 1 个，修复版不再删除已索引文件。生产 `retention_days=0` 未启用定时保留清理，后者只有单元测试覆盖。
 
+#### 回环请求防护、下载合并写盘与开发质量门禁（2026-12-03）
+
+- `design-gateway-backup/` 已加入 `.gitignore`，仅取消跟踪两个已有文件并保留本地原件；未重写历史、删除备份或改变网关备份、补丁和恢复路径。`git ls-files design-gateway-backup` 无输出，忽略规则和原件存在性检查通过。
+- 回环 Host/Origin 防护新增中间件单元及路由前集成回归，覆盖无 Origin、本机和显式信任来源，缺失、重复、畸形及越权 Host，跨站、`null`、后缀混淆、畸形和重复 Origin，以及健康检查、任务、文件下载和云端透传路径。另以真实 Uvicorn、隔离配置和端口 `18787` 复核：原生无 Origin、localhost 和 `https://design.minimax.cn` 来源健康检查均为 200，非法 Host 为 400，跨站 Origin 为 403。当前规则见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)；这些结果不等于真实浏览器攻击链或 Design GUI 已验收。
+- `/view` 下载新增有界缓冲合并写入的内容一致性和写盘分片回归；测试将缓冲阈值缩小为 8 字节，输入分片最终写为 `[8, 2]` 字节、内容为 `abcdefghij`，且无残留 `.part`。既有下载限额、重试、取消和清理相关测试随全量套件通过，本轮未提交真实 ComfyUI 生成。
+- 桌面控制台的五项状态探测改由单个有界 daemon 线程池（最多 5 个线程）复用执行，替代每次探测新建线程；单项 4 秒等待上限、异常传播到对应探测项、其余探测不受阻断及刷新事件内容保持不变。新增用例覆盖连续提交只复用不超过上限的线程、多项探测挂起时线程数不增长、线程池关闭不等待挂起探测，以及 Worker 收到 `close` 后拒绝再提交。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 将回环请求来源校验与来源规范化从 `src/proxy.py` 拆到 `src/proxy_guards.py`，中间件顺序、400/403 响应结构和 `app.add_middleware` 注册保持不变；Ruff 通过，全量测试仍为 **282 项通过**。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **282 项全部通过**，进程退出码为 0。检查范围和未覆盖项见 [开发质量检查](README.md#开发质量检查)。本轮未重建 Windows/macOS 包，未执行真实云端任务、Design GUI 或 macOS 验收，也未清理真实用户数据。
+
+#### 桌面运行时探测模块拆分（2026-12-04）
+
+- 将平台进程探测、健康/最近任务 HTTP 探测、代理监听进程识别、Design 启动记录匹配和有界探测线程池从 `src/desktop_runtime.py` 拆到 `src/desktop_probes.py`；`ProxyWorker`、`ConsoleSession`、健康状态归约、指标与任务行格式化仍保留在 `desktop_runtime`。探测符号继续按原名称导出，测试对 `desktop_runtime` 的 `patch.object` 语义不变。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **282 项全部通过**，进程退出码为 0。本轮未重建 Windows/macOS 包，未执行打包启动与健康检查、真实生成、Design GUI 或 macOS 验收。
+
+#### 测试模块拆分（2026-12-04）
+
+- 将 `tests/test_proxy_state.py` 的共享临时配置、`H3_PROXY_CONFIG` 设置、模块导入、`compatible_object_info`、`make_comfy_file`、`AsyncChunks`、`FakeComfyUIClient` 和 `ProxyStateTestCase` 迁到不参与测试发现的 `tests/proxy_state_support.py`；共享 `proxy.store` 改由 `atexit` 在进程退出时关闭，避免多个测试模块重复关闭。
+- 原文件保留 `RequestGuardTests`、`ProxyStateTests`、`ReferenceAudioWorkflowTests`、`ProxyLimitTests`、`ProxyP2Tests`、`ProxyP1Tests`；`ConsoleStateTests`、`DesktopRuntimePathTests`、`DarwinCompatibilityTests` 移到 `tests/test_desktop_state.py`，`DesignGatewayTests` 移到 `tests/test_design_gateway.py`。类名、测试方法和断言未改动。
+- 两个新测试模块先导入共享支持模块，再由其完成 `src` 路径与临时配置初始化，因此可独立发现运行：`test_proxy_state.py` 138 项、`test_desktop_state.py` 64 项、`test_design_gateway.py` 9 项，均通过。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **282 项全部通过**，进程退出码为 0。本轮未重建 Windows/macOS 包，未执行打包启动与健康检查、真实生成、Design GUI 或 macOS 验收。
+
+#### Windows 打包重建与启动健康检查（2026-12-04）
+
+- 使用 Python 3.12.10、PyInstaller 6.22.3 和 `packaging/MiniMaxDesignLocalProxy.spec` 实际执行 `--noconfirm --clean` 构建，`dist/MiniMaxDesignLocalProxy` 为 `onedir` 主程序。产物包含 `config.yaml`、生产配置引用的 9 个模板、QML 主窗口资源和 `imageio-ffmpeg` 的 Windows FFmpeg 9.0.2；包内 FFmpeg 实际执行 `-version` 返回 `9.0.2`。
+- 在临时目录 `C:\Users\SZD\AppData\Local\Temp\h3-onedir-smoke-20261204-4b287b29` 写入独立用户配置，将 ComfyUI 指向 `http://127.0.0.1:9`，仅设置 `H3_PROXY_DATA_DIR` 启动打包 EXE 的 `--proxy-child`。健康检查通过：`status=ok`、`project_id` 匹配、PID 与启动进程一致、实例 ID 为外层 EXE 目录、资源根为包内 `_internal`、数据目录匹配、任务及活动任务均为 0、进程启动令牌存在，临时 SQLite `PRAGMA integrity_check=ok`；停止后 8787 已释放。
+- 另在 `C:\Users\SZD\AppData\Local\Temp\h3-onedir-gui-20261204-7fe4f21c` 以 `desktop.auto_start=true` 实际启动完整桌面 EXE，GUI 拉起了另一 PID 的打包子代理；健康身份、资源根、数据目录和临时 SQLite 再次通过。测试结束终止本次 GUI 与子代理，8787 已释放；未点击设置、诊断、恢复或关闭确认按钮，进程清理不写成这些 GUI 操作的验收。
+- 本轮未访问真实 ComfyUI 或真实 MiniMax Design，未执行真实生成、续片、Design 补丁/恢复、macOS 构建、签名、公证或净机启动；上述链路仍未验证。
+
+#### 网关公共逻辑收敛（2026-12-04）
+
+- 新增 `src/gateway_common.py`，统一 `GatewayError`、`sha256`、原子写入、网关哈希/代码特征校验、外部备份与 manifest 校验、补丁/恢复流程、启动记录格式和代理健康请求；`src/design_gateway.py` 与 `src/windows_gateway.py` 改为调用共享实现，保留安装识别、进程识别、启动方式、平台健康身份字段和 manifest 身份键差异。macOS 的 `patch.multiple` 哈希注入与 `_backup_paths` 测试入口继续可用；测试补丁目标同步改为 `gateway_common.atomic_write` 和 `gateway_common.read_gateway`。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **282 项全部通过**，进程退出码为 0。
+- 使用 PyInstaller 6.22.3 重新构建 Windows `onedir` 包；`--proxy-child` 隔离冒烟健康检查通过：`status=ok`、PID 匹配、实例 ID 与资源根匹配、数据目录匹配、任务与活动任务为 0、启动令牌存在、临时 SQLite `PRAGMA integrity_check=ok`，停止后 8787 已释放。另以 `desktop.auto_start=true` 启动完整桌面 EXE，GUI 拉起独立子代理，健康身份和临时 SQLite 再次通过。
+- 本轮未在 macOS 上运行测试，也未使用真实 MiniMax Design 执行补丁、启动或恢复；共享实现不替代第一节保留的 macOS 实机验收。
+
+#### 代理日志大小治理（2026-12-04）
+
+- 评估并放弃 Windows 下外部 copy-truncate 和文件 rename 方案：继承句柄的旧偏移会使 copy-truncate 后出现 NUL 空洞，rename 则受进程长期打开文件限制。最终由代理进程内部在下次写入超过 4 MiB 时复制当前 stdout/stderr 到同名 `.1`、覆盖旧备份并原地截断，每次写入前定位到文件末尾；单条超长记录不拆分。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- `ProxyLogRotationTests` 3 项聚焦回归通过：以 128 字节测试阈值连续写入并多次轮转，当前文件和备份均无 NUL；桌面在日志流仍打开时读取，文件缩短后偏移复位且第二次读取不重复；真实 Windows 子进程配置标准输出后连续输出 30 行，退出码为 0，最后一行位于当前文件，当前文件和 `.1` 均无 NUL。启动环境、源码/打包路径以及一键清除删除当前日志和 `.1` 的既有测试同步更新。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **285 项全部通过**，退出码为 0。
+- 使用 PyInstaller 重新完成隔离 Windows `onedir` 构建。先以源码 `pythonw.exe src/proxy_client.py --proxy-child`、再以打包 `MiniMaxDesignLocalProxy.exe --proxy-child` 和独立数据目录、配置及端口 `18787` 启动；两者 `/__proxy/health` 均返回 `status=ok`，打包健康 PID 与启动 EXE 一致、数据目录匹配。打包 stdout 记录健康请求 200，stderr 记录 Uvicorn 启动完成；停止测试进程后端口释放。
+- 本轮未通过真实代理写满生产 4 MiB 日志，也未在打包 GUI 中点击诊断导出或一键清除；这些边界由上述阈值测试和自动化状态回归覆盖，不记为原生 GUI 操作或长期高写入验收。未访问真实 ComfyUI、MiniMax Design 或云端，未执行真实生成，也未做 macOS 日志轮转实机验证。
+
+#### `/object_info` 重复拉取评估（2026-12-04）
+
+- 使用本机实际合并配置中的 3 个 ComfyUI 实例，各执行一次只读 `GET /object_info`。响应约 2.25–2.67 MB、包含 1064 或 1311 个节点；单次 HTTP 获取约 0.958–1.140 秒，同一份响应重复解析 5 次的 JSON 耗时中位数为 13.08–16.84 ms，对全部 9 个生产模板执行 `compatibility_errors()` 3 次的总耗时中位数为 3.12–3.38 ms，当次响应下均未报告模板兼容性错误。该结果只是真实实例的只读信息与兼容性函数测量，不是真实生成验收。
+- 在隔离 fake ComfyUI 上以 2 个实例、9 个模板和 54 个并发 `ensure` 请求计数：冷启动每实例仅 1 次 `/object_info`，并发请求无额外拉取；缓存有效期内再次执行相同请求仍为 0 次新增；将已有状态标记为正常 TTL 到期后，首轮 9 个模板只刷新 1 次，其余模板复用本轮结果，每实例总计 2 次。`test_preflight_single_flight_cache_and_health`、`test_preflight_partial_template_failure_does_not_block_other_specs` 和 `test_preflight_failure_backoff_limits_rechecks` 3 项聚焦回归通过。
+- 结论：当前实例级单飞、模板结果缓存和一次检查内多模板复用已消除可复现的额外请求，**不实施**原始响应缓存，不改变模板键、缓存有效期、失败退避或重新预检语义；本轮无生产代码、配置和 README 行为变更。实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，**285 项 unittest 全部通过**，退出码为 0。临时测量脚本未纳入仓库，未执行真实生成、Design GUI、macOS 或打包验收。
+
+#### 未知配置键提醒（2026-12-04）
+
+- `WorkflowManager` 在深度合并前分别检查基础配置与用户覆盖，对固定配置段和工作流 spec 保留键中的未知项输出 WARNING；日志包含来源、文件和点分路径，不包含配置值。提醒不拒绝启动，未知键仍按原合并规则保留，已知键默认值、覆盖优先级和动态绑定语义未改。当前行为见 [README 第 5.4 节](README.md#54-运行路径与桌面改造状态)。
+- `ConfigKeyWarningTests` 4 项聚焦回归通过，覆盖基础配置顶层/嵌套未知键、用户覆盖未知键及来源定位、凭据值不进入日志、深度合并结果不变，以及自定义 provider/mode、绑定、可选输入/节点、值映射和分辨率选项不误报；另核验生产 `config.yaml` 无未知键警告。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，**289 项 unittest 全部通过**，退出码为 0。本轮只做自动化配置读取与合并回归，未访问真实 ComfyUI 或执行真实生成，未做 macOS、打包或原生 GUI 验证。
+
+#### 同步 SQLite 调用的事件循环阻塞评估（2026-12-03）
+
+- 评估对象为 `TaskStore` 的单连接与 `RLock`：async 路由和事件循环上的 `process_task` 直接调用同步方法；写入事务只包含短 SQL，`complete()` 持锁期间仅逐个本地输出文件改名，文件删除在锁外执行。生产并发受 `server.max_active_tasks=3` 限制。
+- 使用临时基准脚本（未纳入仓库）在 Windows Python 3.12 下测得：300 条任务库、3 个持续写入线程、健康检查 1 次/秒、任务提交 1 次/0.5 秒、状态查询每 0.25 秒 ×4，运行 5 秒；健康处理耗时中位数 `0.31 ms`、p99 `5.29 ms`（n=6），任务提交中位数 `0.10 ms`、p99 `0.26 ms`（n=11），状态查询中位数 `0.016 ms`、p99 `3.62 ms`（n=83）。事件循环 5 ms 定时器偏差中位数 `10.7 ms`，由 Windows 定时器粒度（约 15.6 ms）主导，不能作为亚毫秒阻塞证据。
+- 额外压力场景（3 个无间隔写入线程加 12 个紧循环客户端，超过生产并发上限）下，状态查询 p99 `37 ms`、最大 `147 ms`，健康处理最大 `14.6 ms`。说明 GIL 饱和时会出现数十至百毫秒延迟，但该负载不可由当前配置的生产流量产生。
+- 结论：未发现可由当前生产路径复现的事件循环阻塞，**不实施**将查询和状态更新整体下沉线程，保持现有同步调用、单连接和短事务，不增加异步包装或额外抽象。证据边界为合成基准、Windows 本机且未采集真实 Design 流量；若后续在慢速存储或高并发实测中出现阻塞，再针对具体持锁段评估。
+
 ## 未验证
 
-截至 2026-12-03，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-04，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - macOS 全量测试尚未在当前 Windows 本轮变更后重新执行；Windows 全量通过不能替代 macOS 平台门禁，路径和进程相关行为仍需在 macOS 实测。
 - macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
+- 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
+- 本轮改动已完成 Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟；macOS 包未重建，真实 Design 客户端链路、真实生成、签名/公证与净机启动仍未核验。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

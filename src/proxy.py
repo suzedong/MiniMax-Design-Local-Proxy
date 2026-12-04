@@ -8,6 +8,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, Request
@@ -20,11 +21,15 @@ from comfy import (
     ComfyUISubmissionUnknown,
 )
 from process_identity import process_start_token
+from proxy_guards import LoopbackRequestGuardMiddleware, normalize_origin
+from proxy_logging import PROXY_MANAGED_LOGS_ENV, configure_proxy_logs
 from runtime_paths import PROJECT_ID, runtime_configuration
 from tasks import TaskStore, request_fingerprint, retry_clear_journal
 from workflows import WorkflowError, WorkflowManager
 
 RUNTIME = runtime_configuration()
+if os.environ.get(PROXY_MANAGED_LOGS_ENV) == "1":
+    configure_proxy_logs(RUNTIME.paths.logs_dir)
 BASE_DIR = RUNTIME.paths.resource_dir
 CONFIG_PATH = RUNTIME.config_path
 manager = WorkflowManager(
@@ -431,6 +436,44 @@ app.add_middleware(
     max_bytes=int(
         manager.config.get("server", {}).get("max_request_body_bytes", 268435456)
     ),
+)
+
+server_config = manager.config.get("server", {})
+server_port = int(server_config.get("port", 8787))
+listen_host = str(server_config.get("host", "127.0.0.1")).strip("[]").lower()
+loopback_guard_enabled = listen_host in {"127.0.0.1", "::1", "localhost"}
+allowed_hosts = {
+    f"127.0.0.1:{server_port}",
+    f"localhost:{server_port}",
+    f"[::1]:{server_port}",
+}
+allowed_origins = {
+    f"http://127.0.0.1:{server_port}",
+    f"http://localhost:{server_port}",
+    f"http://[::1]:{server_port}",
+}
+public_base_url = str(
+    server_config.get("public_base_url", "http://127.0.0.1:8787")
+)
+public_origin = normalize_origin(public_base_url)
+if public_origin:
+    allowed_origins.add(public_origin)
+    allowed_hosts.add(urlsplit(public_base_url).netloc.lower())
+for host in server_config.get("allowed_hosts", []):
+    allowed_hosts.add(str(host).lower())
+for origin in server_config.get("allowed_origins", []):
+    normalized = normalize_origin(str(origin))
+    if normalized is None:
+        raise ValueError("server.allowed_origins 包含无效的完整来源")
+    allowed_origins.add(normalized)
+cloud_origin = normalize_origin(str(manager.config.get("cloud", {}).get("base_url", "")))
+if cloud_origin:
+    allowed_origins.add(cloud_origin)
+app.add_middleware(
+    LoopbackRequestGuardMiddleware,
+    enabled=loopback_guard_enabled,
+    allowed_hosts=allowed_hosts,
+    allowed_origins=allowed_origins,
 )
 
 
