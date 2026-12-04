@@ -20,6 +20,7 @@
 | `docs/system-architecture.html` | 可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位 |
 | `docs/system-architecture.svg` | README 引用的静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定已核验的源码 revision、组件、连接和说明卡片 |
+| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（HEAD `41962e5`，2026-12-04）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该 revision 的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 主控制台当前 QML 界面的静态设计对照 |
 | `docs/h3-console-settings-design.svg` | 设置窗口当前 QML 界面的静态设计对照 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
