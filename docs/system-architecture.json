@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/suzedong/MiniMax-Design-Local-Proxy.git",
-      "revision": "962515efc5fe0f367e77c39c41aa383cb185f986",
+      "revision": "07ec959e05df736bfc56690ba868e596bd0d742f",
       "provider": "github"
     }
   },
@@ -22,9 +22,9 @@
       "pos": [60, 280],
       "size": [170, 76],
       "sources": [
-        { "path": "README.md", "line": 12, "end_line": 14 },
-        { "path": "src/windows_gateway.py", "line": 152, "end_line": 159 },
-        { "path": "src/windows_gateway.py", "line": 571, "end_line": 580 }
+        { "path": "src/windows_gateway.py", "line": 149, "end_line": 181 },
+        { "path": "src/windows_gateway.py", "line": 442, "end_line": 485 },
+        { "path": "src/design_gateway.py", "line": 197, "end_line": 262 }
       ]
     },
     {
@@ -35,8 +35,8 @@
       "pos": [330, 90],
       "size": [190, 76],
       "sources": [
-        { "path": "src/proxy_client.py", "line": 31, "end_line": 76 },
-        { "path": "src/desktop_runtime.py", "line": 649, "end_line": 663 },
+        { "path": "src/proxy_client.py", "line": 36, "end_line": 94 },
+        { "path": "src/desktop_runtime.py", "line": 1327, "end_line": 1379 },
         { "path": "src/qml/Main.qml", "line": 10, "end_line": 47 }
       ]
     },
@@ -48,23 +48,23 @@
       "pos": [60, 90],
       "size": [170, 76],
       "sources": [
-        { "path": "src/windows_gateway.py", "line": 274, "end_line": 332 },
-        { "path": "src/windows_gateway.py", "line": 556, "end_line": 599 },
-        { "path": "src/design_gateway.py", "line": 321, "end_line": 346 }
+        { "path": "src/gateway_common.py", "line": 138, "end_line": 196 },
+        { "path": "src/windows_gateway.py", "line": 442, "end_line": 485 },
+        { "path": "src/design_gateway.py", "line": 197, "end_line": 262 }
       ]
     },
     {
       "id": "proxy",
       "type": "backend",
       "label": "FastAPI 本地代理",
-      "sublabel": "路由 · 指纹复用 · 调度与恢复",
+      "sublabel": "回环校验 · 路由 · 调度恢复",
       "tag": "127.0.0.1:8787",
       "pos": [380, 280],
       "size": [190, 84],
       "sources": [
-        { "path": "src/proxy.py", "line": 305, "end_line": 313 },
-        { "path": "src/proxy.py", "line": 1005, "end_line": 1027 },
-        { "path": "src/proxy.py", "line": 1120, "end_line": 1262 }
+        { "path": "src/proxy_guards.py", "line": 33, "end_line": 88 },
+        { "path": "src/proxy.py", "line": 441, "end_line": 477 },
+        { "path": "src/proxy.py", "line": 1119, "end_line": 1354 }
       ]
     },
     {
@@ -77,8 +77,8 @@
       "size": [180, 84],
       "sources": [
         { "path": "config.yaml", "line": 1, "end_line": 6 },
-        { "path": "src/comfy.py", "line": 478, "end_line": 625 },
-        { "path": "src/comfy.py", "line": 893, "end_line": 959 }
+        { "path": "src/comfy.py", "line": 518, "end_line": 697 },
+        { "path": "src/comfy.py", "line": 805, "end_line": 1009 }
       ]
     },
     {
@@ -89,9 +89,9 @@
       "pos": [760, 90],
       "size": [180, 76],
       "sources": [
-        { "path": "config.yaml", "line": 38, "end_line": 43 },
-        { "path": "config.yaml", "line": 45, "end_line": 54 },
-        { "path": "src/proxy.py", "line": 455, "end_line": 506 }
+        { "path": "config.yaml", "line": 38, "end_line": 54 },
+        { "path": "src/proxy.py", "line": 490, "end_line": 552 },
+        { "path": "src/proxy.py", "line": 1348, "end_line": 1354 }
       ]
     },
     {
@@ -102,9 +102,9 @@
       "pos": [60, 490],
       "size": [200, 76],
       "sources": [
-        { "path": "src/workflows.py", "line": 65, "end_line": 89 },
-        { "path": "src/workflows.py", "line": 180, "end_line": 209 },
-        { "path": "src/workflows.py", "line": 348, "end_line": 378 }
+        { "path": "src/workflows.py", "line": 92, "end_line": 113 },
+        { "path": "src/workflows.py", "line": 320, "end_line": 362 },
+        { "path": "src/workflows.py", "line": 392, "end_line": 518 }
       ]
     },
     {
@@ -115,9 +115,9 @@
       "pos": [365, 490],
       "size": [220, 84],
       "sources": [
-        { "path": "src/tasks.py", "line": 138, "end_line": 187 },
-        { "path": "src/tasks.py", "line": 382, "end_line": 414 },
-        { "path": "src/proxy.py", "line": 1297, "end_line": 1302 }
+        { "path": "src/tasks.py", "line": 138, "end_line": 196 },
+        { "path": "src/tasks.py", "line": 364, "end_line": 421 },
+        { "path": "src/proxy.py", "line": 1340, "end_line": 1345 }
       ]
     }
   ],
@@ -204,7 +204,7 @@
       "items": [
         "网关只负责启动前校验、备份、补丁、启动与恢复，不在每次 HTTP 请求链路中",
         "桌面控制台同时展示代理任务与最近运行状态，但不执行 GPU 工作流",
-        "源码引用固定于 HEAD 962515e；工作区未提交的模块拆分未展开为独立节点"
+        "源码引用核对至 07ec959；运行代码与诊断基线 41962e5 相同，内部模块未展开为独立节点"
       ]
     }
   ]
