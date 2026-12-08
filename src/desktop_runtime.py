@@ -764,7 +764,10 @@ class ProxyWorker:
             if sys.platform == "win32":
                 import windows_gateway
 
-                windows_gateway.restore(windows_gateway.find_installation())
+                installation = windows_gateway.find_installation()
+                if windows_gateway.design_processes(installation.executable):
+                    raise RuntimeError("请先完全退出 MiniMax Design，再执行恢复。")
+                windows_gateway.restore(installation)
             elif sys.platform == "darwin":
                 result = subprocess.run(
                     _design_gateway_command("--restore"),

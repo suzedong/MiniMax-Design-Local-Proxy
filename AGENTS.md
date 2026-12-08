@@ -21,7 +21,7 @@
 | `docs/system-architecture.html` | 可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位 |
 | `docs/system-architecture.svg` | README 引用的静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定已核验的源码 revision、组件、连接和说明卡片 |
-| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（HEAD `41962e5`，2026-12-04）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该 revision 的静态维护参考，不替代当前行为说明 |
+| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `41962e5`，2026-12-04 对照 HEAD `07ec959` 复核，运行代码无变化）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 主控制台当前 QML 界面的静态设计对照 |
 | `docs/h3-console-settings-design.svg` | 设置窗口当前 QML 界面的静态设计对照 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
@@ -32,6 +32,7 @@
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；一键清除的独立 JSON 路径清单 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
+| `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `requirements-dev.txt` | 引用桌面测试依赖并增加 Ruff，供开发质量门禁使用 |
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |

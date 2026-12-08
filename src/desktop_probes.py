@@ -20,6 +20,8 @@ from runtime_paths import runtime_configuration
 
 PROXY_ENDPOINT = "127.0.0.1:8787"
 PROXY_URL = f"http://{PROXY_ENDPOINT}"
+# 回环控制请求不能继承会失效的系统或环境代理；全局 urlopen 会缓存首次代理配置。
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PROBE_TIMEOUT_SECONDS = 4.0
 PROBE_WORKER_COUNT = 5
 DESIGN_LAUNCH_RECORD = runtime_configuration().paths.design_launch_record
@@ -171,7 +173,9 @@ def _process_start_filetime(pid: int) -> int | None:
 
 
 def _health() -> dict:
-    with urllib.request.urlopen(f"{PROXY_URL}/__proxy/health", timeout=1.5) as response:
+    with _LOOPBACK_OPENER.open(
+        f"{PROXY_URL}/__proxy/health", timeout=1.5
+    ) as response:
         data = json.load(response)
     if not isinstance(data, dict):
         raise ValueError("健康接口返回值不是对象")
@@ -179,7 +183,7 @@ def _health() -> dict:
 
 
 def _recent_tasks(limit: int = 8) -> list[dict]:
-    with urllib.request.urlopen(
+    with _LOOPBACK_OPENER.open(
         f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5
     ) as response:
         data = json.load(response)

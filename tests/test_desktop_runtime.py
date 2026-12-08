@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import http.server
+import json
 import queue
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
@@ -176,6 +180,59 @@ class ProxyLogRotationTests(unittest.TestCase):
             self.assertIn(b"child 29", current)
             self.assertNotIn(b"\0", current)
             self.assertNotIn(b"\0", backup.read_bytes())
+
+
+class LoopbackProbeTransportTests(unittest.TestCase):
+    def test_health_and_tasks_ignore_stale_global_proxy(self) -> None:
+        probes = desktop_runtime.desktop_probes
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path.startswith("/__proxy/health"):
+                    payload = {"status": "ok", "pid": 42}
+                elif self.path.startswith("/__proxy/tasks"):
+                    payload = {"tasks": []}
+                else:
+                    self.send_error(404)
+                    return
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        with socket.socket() as dead_probe:
+            dead_probe.bind(("127.0.0.1", 0))
+            dead_proxy_port = dead_probe.getsockname()[1]
+        previous_opener = urllib.request._opener
+        urllib.request._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler(
+                {"http": f"http://127.0.0.1:{dead_proxy_port}"}
+            )
+        )
+        self.addCleanup(setattr, urllib.request, "_opener", previous_opener)
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with (
+                patch.object(probes, "PROXY_URL", base_url),
+                patch.object(urllib.request, "proxy_bypass", return_value=False),
+            ):
+                health = probes._health()
+                tasks = probes._recent_tasks()
+            self.assertEqual(health["pid"], 42)
+            self.assertEqual(tasks, [])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+        self.assertFalse(thread.is_alive())
 
 
 class ProbeIsolationTests(unittest.TestCase):

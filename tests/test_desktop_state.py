@@ -191,6 +191,38 @@ class ConsoleStateTests(TestCase):
         self.assertTrue(event.payload["ok"])
         self.assertIn("2468", event.payload["messages"][0])
 
+    def test_windows_restore_requires_design_closed(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        installation = SimpleNamespace(executable=Path("MiniMax Design.exe"))
+        with (
+            patch.object(desktop_runtime.sys, "platform", "win32"),
+            patch.object(windows_gateway, "find_installation", return_value=installation),
+            patch.object(windows_gateway, "design_processes", return_value={42: "token"}),
+            patch.object(windows_gateway, "restore") as restore,
+        ):
+            worker._restore_design(1, 1)
+
+        restore.assert_not_called()
+        event = worker.events.get_nowait()
+        self.assertFalse(event.payload["ok"])
+        self.assertIn("请先完全退出 MiniMax Design", event.payload["messages"][0])
+
+    def test_windows_restore_checks_processes_before_restore(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        installation = SimpleNamespace(executable=Path("MiniMax Design.exe"))
+        with (
+            patch.object(desktop_runtime.sys, "platform", "win32"),
+            patch.object(windows_gateway, "find_installation", return_value=installation),
+            patch.object(windows_gateway, "design_processes", return_value={}) as processes,
+            patch.object(windows_gateway, "restore") as restore,
+        ):
+            worker._restore_design(1, 1)
+
+        processes.assert_called_once_with(installation.executable)
+        restore.assert_called_once_with(installation)
+        event = worker.events.get_nowait()
+        self.assertTrue(event.payload["ok"])
+
     def test_design_status_distinguishes_console_and_external_sources(self) -> None:
         console = self.console()
         console.last_design_status = None

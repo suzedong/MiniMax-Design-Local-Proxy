@@ -242,8 +242,8 @@ macOS 目前通过子进程调用网关适配器，建议增加 `--inspect-gatew
 
 ## 8. 旧备份与数据迁移
 
-- 保留现有 `design-gateway-backup/<version-build>/` 根目录和 manifest schema 1。旧版平铺的 `main.js.original` 与 `manifest.json` 继续只读兼容，不批量迁移。
-- 为支持同一 Build 的多个原始哈希变体，新备份写入 `design-gateway-backup/<version-build>/<original_sha256>/`，目录内仍使用 `main.js.original` 和 `manifest.json`。如果旧版平铺备份已与当前档案完全匹配，可继续原位使用；旧位置属于其他哈希变体时不得覆盖，应为当前变体使用哈希子目录。
+- 保留各平台现有备份根目录及 `<version-build>/` 布局和 manifest schema 1：Windows 为 `RUNTIME.paths.data_dir / "design-gateway-backup"`，macOS 为 `~/Library/Application Support/MiniMaxDesignLocalProxy`。旧版平铺的 `main.js.original` 与 `manifest.json` 继续只读兼容，不批量迁移。
+- 为支持同一 Build 的多个原始哈希变体，新备份写入对应备份根目录下的 `<version-build>/<original_sha256>/`，目录内仍使用 `main.js.original` 和 `manifest.json`。如果旧版平铺备份已与当前档案完全匹配，可继续原位使用；旧位置属于其他哈希变体时不得覆盖，应为当前变体使用哈希子目录。
 - 新档案如需在 manifest 中记录 `transform_id` 等附加信息，只能作为可选字段；旧 manifest 缺少这些字段时仍可由现有平台、Build、双哈希和备份文件校验。
 - 不批量删除或迁移旧备份。新版本安装后，旧备份继续留在原目录供排查；恢复时只能选择与当前档案完整身份匹配的备份。
 - 一键清除生成文件或任务记录时，不默认删除网关备份；如未来提供“清理网关备份”，必须单独列出范围并二次确认。

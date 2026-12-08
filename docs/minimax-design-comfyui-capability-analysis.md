@@ -1,7 +1,7 @@
 # MiniMax Design 与 ComfyUI 能力调研及代理对照
 
 > **适用范围**：MiniMax Design 端与 ComfyUI 端的带日期调研，以及四类模型能力与本地代理的对照关系。
-> **核对日期**：2026-12-01。
+> **核对日期**：2026-12-04；以下带日期的调研记录保留当时证据。
 > **文档边界**：当前路由、工作流和运行行为以 [README](../README.md) 为准；真实生成、部署记录和未验证项以 [VERIFICATION](../VERIFICATION.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。本文不把界面展示、模板收录或静态调研写成真实生成验收。
 
 ## 一、四类能力与代理对照
@@ -127,15 +127,12 @@ Design 静态代码显示的提交链路：
 2. 本地音频会先解码/探测；需要转换的格式经 FFmpeg 转为 MP3，再以 `file_prefix=audio` 上传。已有远程 URL 可直接复用。通用上传实现使用 `POST /api/v1/files/upload`，取得音频 URL；本轮未验证 `asset://` 的完整解析和上传路径。
 3. 最终提交给 `POST /api/v1/video/minimax-v3/generate` 的 `payload.reference_audios` 是音频 URL 字符串数组，与 `provider`、`model`、提示词及其他生成参数一起提交。即“音频生产/上传”和“R2V 消费”是两个环节，不应在视频代理中隐式增加一次 TTS。
 
-调研后的当前实现与证据：
+与当前代理实现的关系：本节只保留节点、模板和协议调研证据；路由选择、输入来源、数量与顺序、资产限额及 Music-3.0 边界统一以 [README](../README.md#二请求接管规则)、[输入与节点绑定](../README.md#四输入与节点绑定)和[请求体与输入资产限制](../README.md#53-请求体与输入资产限制)为准，真实生成与验收范围以 [VERIFICATION](../VERIFICATION.md) 为准。
 
-- `POST /api/v1/files/upload` 仍未命中专用路由，继续透传官方云端；本地 H3 R2V 消费该上传链路返回的音频 URL，也接受 HTTP(S) URL、data URL 或包含 `url` / `download_url` 的对象。`asset://` 仍明确不支持。具体输入、数量和顺序规则见 [README 输入与节点绑定](../README.md#四输入与节点绑定)。
-- `ComfyUIClient` 已实现 `reference_audios → 下载与音频 MIME/限额校验 → /upload/image → LoadAudio → MiniMaxH3ReferenceToVideo.ref_audios.ref_audio_N`，音频与图片、控制视频共用累计资产限额，另有独立单音频上限；代理不做音频转码。限额和重试规则见 [README 请求体与输入资产限制](../README.md#53-请求体与输入资产限制)。
-- 当前生产使用独立派生模板 `workflows/api_video_minimax_h3_r2v_audio.json`：`137/139/150–156` 的 `LoadImage` 分别连接 `136.inputs.ref_images.ref_image_0..8`，`147/148/149` 的 `LoadAudio` 分别连接 `136.inputs.ref_audios.ref_audio_0..2`。R2V 支持 1–9 图和 0–3 个音频，未使用的尾部节点和连接会删除；请求、上传和槽位保持顺序，调用方按同一顺序使用 `<Picture 1..9>`、`<Audio 1..3>`，代理不改写提示词。
-- 官方 [R2V UI 参考件](../_ref_官方模板/H3/UI/05_参考生视频/video_minimax_h3_r2v.json)的说明文字明确列出 **最多 9 张参考图、3 个参考视频（每个可带配对音轨）和 3 段独立参考音频**。UI/API 默认序列化的槽位数量不能用于推断能力上限；`8000/object_info` 已直接确认 `ref_images`、`ref_audios` 均为 `COMFY_AUTOGROW_V3`，上限分别为 9 和 3，三实例启动预检另行确认了节点与模型兼容性。官方 [R2V API Format 参考件](../_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json)仍未修改。
-- **路由兼容规则**：默认 `reference_mode=auto` 时，4 图且无独立音频仍进入固定 4 图多时间点模板，其余参考图请求进入 R2V；4 图带独立音频也进入 R2V。普通 4 图 R2V 可显式传 `reference_mode=reference_to_video`，固定多时间点可传 `reference_mode=multiframe_reference`，后者必须恰好 4 图且不支持独立音频。
-- **后续扩展边界**：参考视频及其配对音轨仍未实现或验收，不能把现有运动控制视频或独立音频当作此能力。0–3 路独立音频及 9 图 + 3 独立音频的直接代理 API 真实生成、文件校验和既有任务 history 逐槽绑定已通过。代理保持请求中的资产顺序和提示词，不评价参考音色或 `<Picture N>` / `<Audio N>` 的模型语义效果，这些不作为代理补验项。证据与限制见 [VERIFICATION](../VERIFICATION.md#已核验)。
-- 音频生产边界不变：本地 R2V 不隐式执行 TTS、声音克隆、声音设计或音乐生成；Music-3.0 的 `audio_url` / `reference_audios` 继续云端透传。
+- `ComfyUIClient` 的音频消费链路为 `reference_audios → 下载与音频 MIME/限额校验 → /upload/image → LoadAudio → MiniMaxH3ReferenceToVideo.ref_audios.ref_audio_N`；代理不做音频转码。
+- 生产派生模板 `workflows/api_video_minimax_h3_r2v_audio.json` 中，`137/139/150–156` 的 `LoadImage` 分别连接 `136.inputs.ref_images.ref_image_0..8`，`147/148/149` 的 `LoadAudio` 分别连接 `136.inputs.ref_audios.ref_audio_0..2`。
+- 官方 [R2V UI 参考件](../_ref_官方模板/H3/UI/05_参考生视频/video_minimax_h3_r2v.json)的说明文字明确列出 **最多 9 张参考图、3 个参考视频（每个可带配对音轨）和 3 段独立参考音频**。UI/API 默认序列化的槽位数量不能用于推断能力上限；`8000/object_info` 已直接确认 `ref_images`、`ref_audios` 均为 `COMFY_AUTOGROW_V3`，上限分别为 9 和 3。官方 [R2V API Format 参考件](../_ref_官方模板/H3/API/api_video_minimax_h3_r2v.json)未修改。
+- **后续扩展边界**：参考视频及其配对音轨不同于现有运动控制视频和独立音频，仍需单独接入与验收，不能计入当前 R2V 能力。真实生成、文件校验和既有任务 history 逐槽绑定证据见 [VERIFICATION](../VERIFICATION.md#已核验)；参考音色及 `<Picture N>` / `<Audio N>` 的模型语义效果不属于代理验收范围。
 
 ## 三、ComfyUI 端调研
 
