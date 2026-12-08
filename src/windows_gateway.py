@@ -14,8 +14,8 @@ from pathlib import Path
 import gateway_common
 from runtime_paths import PROJECT_ID, runtime_configuration
 
-SUPPORTED_VERSION = "4.0.19"
-SUPPORTED_BUILD = "4.0.19.176"
+SUPPORTED_VERSION = "4.0.20"
+SUPPORTED_BUILD = "4.0.20.178"
 
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir
@@ -33,8 +33,8 @@ LAUNCH_POLL_INTERVAL = 0.2
 PROXY_URL = gateway_common.PROXY_URL
 ORIGINAL = gateway_common.ORIGINAL
 PATCHED = gateway_common.PATCHED
-ORIGINAL_SHA256 = gateway_common.ORIGINAL_SHA256
-PATCHED_SHA256 = gateway_common.PATCHED_SHA256
+ORIGINAL_SHA256 = "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d"
+PATCHED_SHA256 = "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1"
 GatewayError = gateway_common.GatewayError
 PatchSpec = gateway_common.PatchSpec
 sha256 = gateway_common.sha256

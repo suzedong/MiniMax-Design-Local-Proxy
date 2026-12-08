@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-04。
+> **核对日期**：2026-12-08。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及四类能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -174,7 +174,7 @@ R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_imag
 
 当 `server.host` 为 `127.0.0.1`、`localhost` 或 `::1` 时，代理对每个 HTTP 请求校验唯一的 `Host`：默认只允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 以及 `server.public_base_url` 的主机和端口（netloc），非法 Host 返回 400。存在 `Origin` 时，仅允许本机同源、`public_base_url`、`cloud.base_url` 的来源及 `server.allowed_origins` 精确列出的完整来源，其他来源返回 403；无 `Origin` 的 Design 网关、桌面和其他原生请求不因此被拦截。`server.allowed_hosts` 可按 `主机:端口` 精确追加 Host，`server.allowed_origins` 可按 `scheme://主机[:端口]` 追加网页来源；非回环 `server.host` 不启用这组限制。该检查用于减少 DNS rebinding 和恶意网页跨站请求，不替代云端鉴权，也不代表所有浏览器攻击链已经过实机验收。
 
-Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；当前包已重建并包含窗口图标及 MiniMax Design 4.0.19 适配。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面及真实客户端启动、一次本地 H3 生成、退出与网关恢复已在本机核验，未通过项与完整发行边界见 [VERIFICATION.md](VERIFICATION.md)。
+Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；当前包已于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [VERIFICATION.md](VERIFICATION.md)。
 
 桌面应用与代理使用以下方式运行：
 
@@ -213,7 +213,7 @@ macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集
 .\scripts\start_design.ps1 -Restore
 ```
 
-Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；当前仅支持 4.0.19（4.0.19.176），与下述 macOS 4.0.19 支持范围按平台分别核验。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，实际 Python 必须满足 `>=3.10,<3.15`。
+Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；当前仅支持 4.0.20（4.0.20.178），与下述 macOS 4.0.19 支持范围按平台分别核验。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，实际 Python 必须满足 `>=3.10,<3.15`。
 
 ```zsh
 # macOS：分别在不同终端运行
@@ -236,7 +236,7 @@ macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 
 
 由控制台启动的代理会将 stdout/stderr 写入 `minimax_h3_proxy.stdout.log` 和 `minimax_h3_proxy.stderr.log`，控制台事件写入 `minimax_h3_proxy.client.log`。源码模式的三个文件位于项目内 `logs/`，打包模式位于第 5.1 节平台用户数据目录下的 `logs/`；目录不存在时自动创建，运行日志已加入 `.gitignore`。控制台启动代理时设置 `PYTHONIOENCODING=utf-8`，并按 UTF-8 完整行增量读取 stdout/stderr，避免 Windows 默认 GBK 输出或读取边界切断中文字符而产生乱码；修复前已经显示的乱码不会自动恢复。客户端事件日志在下次写入预计超过 `1 MiB` 时先滚动为唯一的 `minimax_h3_proxy.client.log.1`，旧备份被覆盖，然后继续写入新文件；控制台托管的代理在当前 stdout/stderr 文件已有内容且下一次写入预计超过 `4 MiB` 时，先把现有内容复制为同名 `.1` 并覆盖旧备份，再原地截断当前文件继续写入；每类仅保留一份 `.1`，单条超长记录不拆分，可能使当前文件超过阈值。桌面仍增量读取当前文件并在文件缩短时重置偏移，诊断导出只读取当前 stdout/stderr 的末尾内容、不包含 `.1`。直接使用无界面启动脚本时代理仍输出到当前终端，不启用这组文件轮转。接管外部启动的代理时，不保证能读取该进程的实时日志。关闭窗口会按第 5.1 节策略询问保留或停止代理；活动任务会阻止停止，不会静默中断。Windows 与 macOS 接管和停止前都会复核项目 ID、安装实例 ID、监听 PID 与进程启动令牌，身份不符或进程已替换时拒绝操作，不会对整个未知进程树强杀。
 
-Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错；随后设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。Windows 运行时由 `src/windows_gateway.py` 处理，`scripts\start_design.ps1` 仅保留为开发诊断/恢复入口；macOS 使用 `src/design_gateway.py`。两端都要求 MiniMax Design 已退出，核验目标版本、原始文件哈希和代码特征，首次修改前在应用目录外备份，写入后回读校验；版本或特征不符时停止，不猜测替换位置。命令行可分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`，控制台也可二次确认后恢复；恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。备份目录位于平台用户数据目录下，不写入客户端应用目录。
+Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错；随后设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。Windows 运行时由 `src/windows_gateway.py` 处理，`scripts\start_design.ps1` 仅保留为开发诊断/恢复入口；macOS 使用 `src/design_gateway.py`。两端都要求 MiniMax Design 已退出，核验目标版本、原始文件哈希和代码特征，首次修改前在应用目录外备份，写入后回读校验；版本或特征不符时停止，不猜测替换位置。命令行可分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`，控制台也可二次确认后恢复；恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。打包模式备份位于第 5.1 节所述平台用户数据目录下，源码模式位于项目根目录 `design-gateway-backup/`；两者均不写入客户端应用目录。
 
 Windows 和 macOS 的启动记录均包含 PID、高精度 UTC `started_at`、`proxy_url`、`launch_source`（`console` 或 `command_line`）、平台与进程启动令牌；Windows 还记录进程启动 FILETIME。控制台只有同时匹配 PID 与进程启动身份才确认记录归属，缺少启动身份或 PID 被复用时均不会误判；归属匹配且 `launch_source=console` 时才在状态卡显示“控制台接管”，匹配命令行记录时显示“外部启动（命令行）”，旧记录、缺失记录或身份不匹配时显示“来源未确认”，完整描述仍写入运行日志。非控制台接管状态均提示“请完全退出 MiniMax Design 后再通过控制台启动”。
 

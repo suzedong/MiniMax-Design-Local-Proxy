@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-04。
+> **核对日期**：2026-12-08。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -14,6 +14,7 @@
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
 | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 尚未完成的开发任务、优先级、实施要求和验收标准 |
+| [docs/gateway-version-compatibility-design.md](docs/gateway-version-compatibility-design.md) | 尚未实施的 Design 网关多版本档案、安全状态机、控制台导入和升级恢复设计；不代表当前行为 |
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |

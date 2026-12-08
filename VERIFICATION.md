@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-04。
+> **核对日期**：2026-12-08。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
@@ -351,6 +351,12 @@
 - 使用 PyInstaller 6.22.3 重新构建 Windows `onedir` 包；`--proxy-child` 隔离冒烟健康检查通过：`status=ok`、PID 匹配、实例 ID 与资源根匹配、数据目录匹配、任务与活动任务为 0、启动令牌存在、临时 SQLite `PRAGMA integrity_check=ok`，停止后 8787 已释放。另以 `desktop.auto_start=true` 启动完整桌面 EXE，GUI 拉起独立子代理，健康身份和临时 SQLite 再次通过。
 - 本轮未在 macOS 上运行测试，也未使用真实 MiniMax Design 执行补丁、启动或恢复；共享实现不替代第一节保留的 macOS 实机验收。
 
+#### Windows MiniMax Design 4.0.20 适配（2026-12-08）
+
+- 本机 `MiniMax Design.exe` 版本资源为 **4.0.20.178**，`resources/gateway/dist/main.js` 原始 SHA-256 为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`；原有云端网关代码特征仍唯一匹配，无需改变替换内容。Windows 支持版本及原始/补丁哈希已更新，macOS 4.0.19 的哈希常量保留在 `design_gateway.py`，不再与 Windows 共用版本哈希。
+- 先在真实文件临时副本完成补丁、重复补丁幂等和恢复；随后在客户端完全未运行时对真实安装目录执行补丁写入、补丁 SHA-256 回读及恢复，并逐字节确认回到原始文件。源码模式备份写入 `design-gateway-backup/4.0.20-4.0.20.178/`。本轮未启动 4.0.20 客户端。
+- 网关聚焦测试 33 项通过；实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **289 项 unittest 全部通过**，退出码为 0。使用 PyInstaller 6.22.3 重建 Windows `onedir` 包成功；本轮未重新执行打包子代理/GUI 冒烟、真实 Design 请求、生成或客户端退出恢复，也未在 macOS 上执行变更后测试。
+
 #### 代理日志大小治理（2026-12-04）
 
 - 评估并放弃 Windows 下外部 copy-truncate 和文件 rename 方案：继承句柄的旧偏移会使 copy-truncate 后出现 NUL 空洞，rename 则受进程长期打开文件限制。最终由代理进程内部在下次写入超过 4 MiB 时复制当前 stdout/stderr 到同名 `.1`、覆盖旧备份并原地截断，每次写入前定位到文件末尾；单条超长记录不拆分。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
@@ -380,11 +386,12 @@
 
 ## 未验证
 
-截至 2026-12-04，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-08，当前清单只记录本机使用仍未通过的功能；安装包、正式发布签名/公证和干净机器部署不属于本轮验收范围。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - macOS 全量测试尚未在当前 Windows 本轮变更后重新执行；Windows 全量通过不能替代 macOS 平台门禁，路径和进程相关行为仍需在 macOS 实测。
 - macOS 打包适配器已通过 4.0.19 识别和代理离线拒绝修改检查，但 App 管理授权仍未验证；未使用打包应用对真实 MiniMax Design 执行补丁、启动或恢复。
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
-- 本轮改动已完成 Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟；macOS 包未重建，真实 Design 客户端链路、真实生成、签名/公证与净机启动仍未核验。
+- Windows 4.0.20 尚未通过打包 GUI 启动、真实 Design 请求/生成及客户端退出恢复；本轮只完成真实安装文件的临时补丁与恢复、自动化测试和包重建。
+- 2026-12-04 轮次已完成 Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟；macOS 包未重建，签名/公证与净机启动仍未核验。真实 Design 客户端链路与真实生成的历史通过记录仅对应各节标明的版本和环境。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

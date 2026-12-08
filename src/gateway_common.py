@@ -1,7 +1,7 @@
 """Windows 与 macOS Design 网关适配器共享的补丁、备份和启动记录逻辑。
 
-平台模块只保留安装识别、进程探测、启动方式和健康身份校验等差异，
-补丁哈希、原子写入、备份校验、恢复流程和启动记录格式在此统一实现。
+平台模块保留安装识别、受支持版本与对应哈希、进程探测、启动方式和健康身份校验等差异，
+原子写入、备份校验、恢复流程和启动记录格式在此统一实现。
 """
 
 from __future__ import annotations
@@ -19,8 +19,6 @@ from pathlib import Path
 PROXY_URL = "http://127.0.0.1:8787"
 ORIGINAL = "cloudGateway:{baseUrl:(process.env.CLOUD_GATEWAY_BASE_URL??"
 PATCHED = "cloudGateway:{baseUrl:(process.env.HILO_LOCAL_CLOUD_GATEWAY_BASE_URL??process.env.CLOUD_GATEWAY_BASE_URL??"
-ORIGINAL_SHA256 = "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900"
-PATCHED_SHA256 = "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008"
 
 
 class GatewayError(RuntimeError):
