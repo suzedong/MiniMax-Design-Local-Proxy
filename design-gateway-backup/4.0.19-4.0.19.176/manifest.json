@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "platform": "win32",
+  "version": "4.0.19",
+  "build": "4.0.19.176",
+  "original_sha256": "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900",
+  "patched_sha256": "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008",
+  "created_at": "2026-12-02T12:00:20.374477Z"
+}
