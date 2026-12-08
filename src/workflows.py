@@ -496,25 +496,33 @@ class WorkflowManager:
                     raise WorkflowError(
                         f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
                     )
-                for item, path in zip(values, destination):
-                    self._set_value(workflow, str(path), item)
+                if isinstance(value, list):
+                    for item, path in zip(value, destination):
+                        self._set_value(workflow, str(path), item)
+                else:
+                    for path in destination:
+                        self._set_value(workflow, str(path), value)
             else:
                 self._set_value(workflow, str(destination), value)
 
-        for key, paths in spec.get("optional_inputs", {}).items():
+        for key, path_groups in spec.get("optional_inputs", {}).items():
             values = context.get(key) or []
             if not isinstance(values, list):
                 values = [values]
-            for path in list(paths)[len(values):]:
-                self._remove_value(workflow, str(path))
+            for path_group in list(path_groups)[len(values):]:
+                paths = path_group if isinstance(path_group, list) else [path_group]
+                for path in paths:
+                    self._remove_value(workflow, str(path))
 
-        for key, node_ids in spec.get("optional_nodes", {}).items():
+        for key, node_groups in spec.get("optional_nodes", {}).items():
             values = context.get(key) or []
             if not isinstance(values, list):
                 values = [values]
-            for node_id in list(node_ids)[len(values):]:
-                if workflow.pop(str(node_id), None) is None:
-                    raise WorkflowError(f"可选节点路径不存在：{node_id}")
+            for node_group in list(node_groups)[len(values):]:
+                node_ids = node_group if isinstance(node_group, list) else [node_group]
+                for node_id in node_ids:
+                    if workflow.pop(str(node_id), None) is None:
+                        raise WorkflowError(f"可选节点路径不存在：{node_id}")
         return workflow
 
     @staticmethod

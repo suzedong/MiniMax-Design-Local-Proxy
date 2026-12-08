@@ -143,12 +143,12 @@
   <rect x="398" y="706" width="130" height="26" rx="13" fill="#20a37f"/>
   <text x="463" y="725" text-anchor="middle" class="label" style="fill:#ffffff">本地已接管</text>
   <text x="398" y="763" class="box-title green-text">H3 Image T2I / Image Edit</text>
-  <text x="398" y="793" class="body">文生图、重绘、擦除、单图编辑；4 个 provider 路由复用 2 个工作流</text>
+  <text x="398" y="793" class="body">文生图、重绘、擦除、单图与多图编辑；4 个 provider 路由复用 2 个工作流</text>
   <text x="398" y="842" class="box-title muted-text">其余专用工具仍走官方云端</text>
   <text x="398" y="877" class="body">图层拆分 / 全景 / 高清 / 扩图 / 去背景</text>
   <text x="398" y="908" class="body">多角度 / 重打光 / 多宫格等 Vibe DAG</text>
   <text x="398" y="946" class="small">本地裁剪、旋转等操作无需代理；图层拆分虽透传，但尚未真实云端验收</text>
-  <text x="398" y="970" class="tiny">Image Edit 当前仅支持恰好 1 张参考图，不能直接承载原图 + 参考图的双图输入</text>
+  <text x="398" y="970" class="tiny">Image Edit 支持 1–16 张独立参考图；多图真实生成及 Design 端到端尚未验收</text>
 
   <rect x="1170" y="687" width="566" height="300" rx="17" fill="#fff8e9" stroke="#e9bd72" stroke-width="1.5"/>
   <text x="1198" y="728" class="box-title amber-text">按缺口各选一个代表模板</text>

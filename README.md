@@ -3,7 +3,7 @@
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
 > **核对日期**：2026-12-08。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
-> **核验记录**：已核验能力、真实生成、部署记录和未验证项见 [VERIFICATION.md](VERIFICATION.md)，本文不复制核验明细。
+> **核验记录**：公共/跨平台证据见 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属记录见 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不复制核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及四类能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 > **官方模板索引**：见 [_ref_官方模板/官方模板基准库总览.md](_ref_官方模板/官方模板基准库总览.md)；本文不重复模板清单。
 
@@ -77,7 +77,7 @@ MiniMax Design
 
 接管边界：
 
-- 重绘的原图已占一个参考图输入；若再附加一张参考图，总计两张，会超过当前 H3 Image Edit 的恰好一张限制并失败。
+- 重绘的原图已占一个参考图输入；再附加一张参考图时总计两张，仍进入 H3 Image Edit，不会因多图而转走 T2I。数量上限见第 3.2 节。
 - 客户端包内还并存旧 `/api/edit/*-banana` 调用代码，但不属于本次截图对应的 V3 主链，不能与上述当前路由混为一谈。
 - MiniMax Design 文生图提供 `1K`、`2K`、`4K`，Image Edit 相关工具提供 `1K`、`2K`，均不区分大小写；具体节点映射见第四节。
 
@@ -101,10 +101,10 @@ MiniMax Design
 | `video.default.control_video` | `api_video_minimax_h3_fun_controlnet_union.json` | 单个控制视频 |
 | `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
 | `image.default.t2i` | `api_image_minimax_h3_image_t2i.json` | H3 Image 文生图 |
-| `image.default.edit` | `api_image_minimax_h3_image_edit.json` | H3 Image 单参考图编辑 |
+| `image.default.edit` | `workflows/api_image_minimax_h3_image_edit_16.json` | H3 Image 1–16 张参考图编辑；移除未使用的尾部图片链与输入 |
 | `audio.default.music` | `api_audio_minimax_music_3.json` | Music-3.0 普通音乐生成；绑定提示词、歌词和共享 SeedNode |
 
-其余 H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。R2V 使用 `workflows/` 下的代理派生模板，官方参考件不修改。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
+其余 H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。R2V 与 H3 Image Edit 使用 `workflows/` 下的代理派生模板，官方参考件不修改。三个实例优先选择活动任务最少的实例，负载相同时按 `8000 → 8001 → 8002 → 8000` 轮询；上传、提交、历史和结果下载始终使用同一实例。预检失败时会在任何上传和提交之前依次尝试其余实例，全部未通过才终止任务；提交后不做故障转移。
 
 启动时为三个实例并行执行全部生产模板的后台预检，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；预检失败时按轮询顺序尝试其余实例，全部未通过才终止当前任务，提交后不换实例。同一实例的并发检查共享一次 `/object_info` 请求，成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒），失败结果不作为成功缓存复用；失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）只作用于整实例预检失败（如 `/object_info` 不可达）或该模板自身失败，同实例其它已通过模板仍按成功缓存正常使用，缓存过期后会重新确认，不会被无关模板的失败连带拒绝。预检过程内部异常（如模板读取或兼容性计算失败）会统一记录为 `failed` 并返回明确错误，不会让实例状态停留在 `checking`。恢复任务不重新预检，也不会重新 POST。
 
@@ -128,7 +128,7 @@ kind=video，provider=continuation
   → continuation
 
 kind=image，provider=minimax / openai / qwen / seedream
-  ├─ 含参考图 → edit（恰好 1 张）
+  ├─ 含参考图 → edit（1–16 张）
   └─ 无参考图 → t2i
 
 kind=audio，provider=minimax
@@ -147,7 +147,7 @@ kind=audio，provider=minimax
 | `aspect_ratio` / `ratio` | 映射到 `ResolutionSelector` 的实际选项，如 `16:9 (Widescreen)` |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
 | `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
-| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张 |
+| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张，H3 Image Edit 支持 1–16 张 |
 | `reference_mode` | 可选 `auto`（默认）、`reference_to_video`、`multiframe_reference`；`auto` 下 4 图且无独立音频走多时间点，其余参考图请求走 R2V，4 图带独立音频也走 R2V |
 | `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
 | `lyrics` | Music3 写入 `37:13.inputs.lyrics`；器乐强制为空，人声必须为非空字符串才本地接管 |
@@ -158,9 +158,11 @@ kind=audio，provider=minimax
 
 R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_images.ref_image_N-1`、`ref_audios.ref_audio_N-1`；提示词需要由调用方按相同顺序使用 `<Picture N>`、`<Audio N>`，代理不改写提示词语义。未使用的尾部连接及 `LoadImage` / `LoadAudio` 节点会一并移除，不上传空图片、空音频或静音占位。第 10 张图片、第 4 段音频或节点绑定容量不足时会在任何资产上传前失败。
 
+H3 Image Edit 的每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，并分别连接节点 `32` 的 `images.image_N` 与节点 `34` 的 `images.imageN`，不能合并为单个 IMAGE batch。图片按请求顺序上传和绑定，调用方负责让 `<Picture N>` 与该顺序一致。渲染保留前 N 路并删除其余尾部连接和节点；首图继续连接 `50 GetImageSize` 和 `62.image_a`，所有保留图片链使用同一 `megapixels`。总计超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
+
 官方参考容量包括最多 9 张参考图、3 个参考视频及配对音轨、3 段独立参考音频；当前只接入 9 图与 3 段独立音频，参考视频及配对音轨仍未实现。官方依据见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-01-h3-r2v-参考音频来源与代理消费链路调研)。
 
-绑定路径格式为 `节点ID.inputs.字段`。字段名本身可以包含点号，例如 `136.inputs.ref_images.ref_image_0` 对应字面量输入键 `ref_images.ref_image_0`。节点不存在时会在渲染阶段报错；未配置绑定的请求字段不会自动写入节点。
+绑定路径格式为 `节点ID.inputs.字段`。字段名本身可以包含点号，例如 `136.inputs.ref_images.ref_image_0` 对应字面量输入键 `ref_images.ref_image_0`。节点不存在时会在渲染阶段报错；未配置绑定的请求字段不会自动写入节点。绑定目标为列表时，列表值按位置逐项写入，标量值广播到全部目标；值数量超过目标容量会报错。`optional_inputs` 和 `optional_nodes` 的每一项既可以是单个路径/节点 ID，也可以是同组路径/节点 ID 列表；存在 `reference_images` 等列表上下文时保留前 N 组，并删除其余组。
 
 执行模板必须为 ComfyUI **API Format**：节点 ID 位于顶层，节点包含 `class_type` 与 `inputs`。UI Format 不能直接作为执行模板。
 
@@ -174,7 +176,7 @@ R2V 参考图片和音频分别按请求顺序上传，第 N 项绑定 `ref_imag
 
 当 `server.host` 为 `127.0.0.1`、`localhost` 或 `::1` 时，代理对每个 HTTP 请求校验唯一的 `Host`：默认只允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 以及 `server.public_base_url` 的主机和端口（netloc），非法 Host 返回 400。存在 `Origin` 时，仅允许本机同源、`public_base_url`、`cloud.base_url` 的来源及 `server.allowed_origins` 精确列出的完整来源，其他来源返回 403；无 `Origin` 的 Design 网关、桌面和其他原生请求不因此被拦截。`server.allowed_hosts` 可按 `主机:端口` 精确追加 Host，`server.allowed_origins` 可按 `scheme://主机[:端口]` 追加网页来源；非回环 `server.host` 不启用这组限制。该检查用于减少 DNS rebinding 和恶意网页跨站请求，不替代云端鉴权，也不代表所有浏览器攻击链已经过实机验收。
 
-Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于本轮控制台网关状态与操作门禁改动，未包含这些新界面行为，本轮也未重新打包。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [VERIFICATION.md](VERIFICATION.md)。
+Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于本轮控制台网关状态与操作门禁改动，未包含这些新界面行为，本轮也未重新打包。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [Windows 核验记录](VERIFICATION-WINDOWS.md)；macOS 构建与真实客户端证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
 
 桌面应用与代理使用以下方式运行：
 
@@ -182,9 +184,9 @@ Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为
 - 打包应用首次启动显示设置页；保存 ComfyUI 地址、生成目录及“自动启动”选项后，按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例。源码开发控制台保留手动启动默认值。
 - `config.user.yaml` 无法解析、编码非法、顶层不是映射或桌面字段无效时，打开设置会载入可编辑的默认草稿并显示具体错误；非首次启动也会自动打开设置。普通读取或权限错误只报错，不提供覆盖草稿。保存时先验证新设置；若原覆盖层无效，先将原文件备份到同目录的 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入新配置。可解析配置中的其他高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。修复保存成功后清除错误；非首次启动此前未就绪时恢复就绪，并按“自动启动”选项启动或接管代理。取消非首次修复设置不会恢复自动启动，首次设置取消仍可进入主界面。
 - 打包默认可写数据位于 Windows `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`、macOS `~/Library/Application Support/MiniMaxDesignLocalProxy`；默认配置、生产模板、应用 QML 和 FFmpeg 位于只读应用资源目录。打包器嵌入平台应用图标，Qt 同时将随包 H3 PNG 设为默认窗口图标，供主窗口、设置窗口和 Windows 任务栏使用。首轮不自动迁移源码目录中的配置、SQLite、任务或生成结果。
-- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查状态；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理。“导出诊断”会执行结构化递归脱敏：隐藏运行时数据、用户配置和日志根目录、当前及常见平台用户目录（含 JSON 转义路径）、配置的内网主机、URL 凭据与查询参数和令牌字段；损坏 URL 按无效 URL 脱敏且不会中断导出，同时排除任务错误详情。源码导出路径已有回归覆盖，macOS 与 Windows 打包 GUI 导出的 JSON 报告均已完成递归全文扫描；具体证据和检查边界见 [VERIFICATION.md](VERIFICATION.md)。
+- “设置”保存后如代理在线，会询问是否安全重启；活动任务会阻止停止。“恢复客户端”要求 MiniMax Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查状态；如恢复后网关仍修改，客户端将无法联网。正常退出可由用户选择保留代理，或在没有活动任务时停止本实例代理。“导出诊断”会执行结构化递归脱敏：隐藏运行时数据、用户配置和日志根目录、当前及常见平台用户目录（含 JSON 转义路径）、配置的内网主机、URL 凭据与查询参数和令牌字段；损坏 URL 按无效 URL 脱敏且不会中断导出，同时排除任务错误详情。源码导出路径已有回归覆盖，macOS 与 Windows 打包 GUI 导出的 JSON 报告均已完成递归全文扫描；具体证据和检查边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md)与 [macOS 核验记录](VERIFICATION-MACOS.md)。
 - 管理栏“一键清除”需要二次确认；原代理运行中须在无活动任务时安全停止后才清理，完成后重新启动，原已停止则保持停止。清理范围、保留边界和部分失败语义见第 5.2 节。
-- 启动器本身不修改系统代理或 hosts；普通用户也无需手动修改全局代理设置。仅客户端适配操作按其版本、哈希、备份及权限规则执行。Windows QML 客户端启动按钮与独立适配器共用 `windows_gateway.launch`；启动后会有界确认进程持续存活并复核启动时间，提前退出会返回明确失败并触发安全恢复，不再仅凭 `Popen` 返回判定成功。启动 Design 前还会从传给客户端及其子进程的环境中移除 `ELECTRON_RUN_AS_NODE`，避免继承宿主 Electron/Node 运行变量；控制台自身环境不变。源码回归已覆盖存活、提前退出、身份复核失败、恢复失败及该环境清理；真实 Windows 打包 GUI 完整链路的验收范围与边界见 [VERIFICATION.md](VERIFICATION.md)。
+- 启动器本身不修改系统代理或 hosts；普通用户也无需手动修改全局代理设置。仅客户端适配操作按其版本、哈希、备份及权限规则执行。Windows QML 客户端启动按钮与独立适配器共用 `windows_gateway.launch`；启动后会有界确认进程持续存活并复核启动时间，提前退出会返回明确失败并触发安全恢复，不再仅凭 `Popen` 返回判定成功。启动 Design 前还会从传给客户端及其子进程的环境中移除 `ELECTRON_RUN_AS_NODE`，避免继承宿主 Electron/Node 运行变量；控制台自身环境不变。源码回归已覆盖存活、提前退出、身份复核失败、恢复失败及该环境清理；真实 Windows 打包 GUI 完整链路的验收范围与边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。
 
 打开控制台后，确认代理健康及 ComfyUI 预检状态，再完全退出 MiniMax Design（Windows 含托盘）并点击“启动 MiniMax Design”。macOS 补丁操作需要实际桌面宿主获得“App 管理”权限；权限不足会明确报错，不改变原始文件。桌面窗口只管理本机代理和客户端适配，是否登录及云端功能可用性仍取决于 MiniMax Design 与官方服务。
 
@@ -200,7 +202,7 @@ Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为
 .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec
 ```
 
-macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。实际构建和验收状态见 [VERIFICATION.md](VERIFICATION.md)，签名、公证及 Windows 安装包不能由源码配置视为已完成。
+macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。实际构建和验收状态见 [Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)及[公共核验记录](VERIFICATION.md)，签名、公证及 Windows 安装包不能由源码配置视为已完成。
 
 无界面运行或命令行诊断时，仍可绕过控制台使用 `scripts/` 中的开发脚本：
 
@@ -213,7 +215,7 @@ macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集
 .\scripts\start_design.ps1 -Restore
 ```
 
-Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；支持范围由下述 Windows 内置及本地档案共同决定，历史版本的真实验收仍按 [VERIFICATION.md](VERIFICATION.md) 区分。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`；网关适配器要求 Python 3.10+。
+Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；支持范围由下述 Windows 内置及本地档案共同决定，历史版本的真实验收仍按 [Windows 核验记录](VERIFICATION-WINDOWS.md) 与 [公共核验记录](VERIFICATION.md) 区分。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`；网关适配器要求 Python 3.10+。
 
 ```zsh
 # macOS：分别在不同终端运行
@@ -241,7 +243,7 @@ macOS 的“App 管理”隐私权限与文件属主权限不同。若已确认 
 
 Windows 和 macOS 启动适配都先请求 `{proxy}/__proxy/health`，代理未就绪时直接报错；随后设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。Windows 运行时由 `src/windows_gateway.py` 处理，`scripts\start_design.ps1` 仅保留为开发诊断/恢复入口；macOS 使用 `src/design_gateway.py`。两端都要求 MiniMax Design 已退出，执行补丁或恢复前重新发现安装并复核版本、Build 和安装路径，再按版本/Build 和当前文件 SHA-256 选择档案、核验代码特征；首次修改前在应用目录外备份，写入后回读校验。未知 Build、未知哈希、档案冲突、版本读取失败或安装结构变化均停止，不猜测替换位置。命令行可分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`，控制台仅在 `patched_ready + backup available` 时允许发起恢复并二次确认；恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。当前网关已经是原版时，恢复幂等返回且不要求备份存在；已补丁客户端直接启动不强制要求备份可用，但备份缺失、不匹配或损坏时不能恢复。Windows 打包模式备份位于第 5.1 节所述平台用户数据目录下的 `design-gateway-backup/`，源码模式位于项目根目录 `design-gateway-backup/`；macOS 无论源码还是打包运行，备份根目录均为 `~/Library/Application Support/MiniMaxDesignLocalProxy/`。两者均不写入客户端应用目录。
 
-内置档案以 `platform + build + original_sha256` 为自然键：Windows 保留 4.0.18.174、4.0.19.176、4.0.20.178，macOS 保留 4.0.18.174、4.0.19.176、4.0.20.178；每条记录同时保存补丁 SHA-256 和已注册的 `cloud_gateway_env_v1` 转换器。保留历史档案不等于每个版本都已在当前机器完成真实补丁、启动或恢复，实际验收范围以 [VERIFICATION.md](VERIFICATION.md) 为准。
+内置档案以 `platform + build + original_sha256` 为自然键：Windows 保留 4.0.18.174、4.0.19.176、4.0.20.178，macOS 保留 4.0.18.174、4.0.19.176、4.0.20.178；每条记录同时保存补丁 SHA-256 和已注册的 `cloud_gateway_env_v1` 转换器。保留历史档案不等于每个版本都已在当前机器完成真实补丁、启动或恢复，实际验收范围以 [Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)和[公共核验记录](VERIFICATION.md)为准。
 
 运行时数据目录可包含 `gateway-profiles.user.json`：源码模式位于项目根目录，打包模式位于第 5.1 节所述平台用户数据目录。该文件使用 `schema_version: 1`，只能声明平台、版本/Build、转换器、原始/补丁 SHA-256 和可选 `override_builtin`；未知字段、未知转换器、重复自然键、版本前缀不一致或其他 schema 错误会导致整份本地档案不生效，内置档案仍可独立使用。与内置同键但内容不同的记录必须显式声明 `override_builtin: true`，同一 Build 的不同原始哈希可作为新记录追加。设置页的“导入网关档案”可选择本地 JSON，先显示新增、更新、覆盖内置、移除本地覆盖、重复项及完整双哈希；预览不会写入目标文件，只有点击“确认写入”或损坏现有档案时的“确认替换并写入”后才原子提交。现有档案损坏时不会尝试合并或保留坏内容，预览会明确警告本次将以导入内容重建完整文件；提交前还会复核目标文件摘要，预览后发生外部修改则拒绝写入。成功导入后强制重新检测网关；存在未确认预览时不能直接保存设置，取消或关闭设置会丢弃待确认计划，导入忙碌时不能保存或关闭设置。
 
@@ -337,4 +339,4 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 启动读取配置时，会分别检查基础配置和用户覆盖中的顶层键、`comfyui` / `cloud` / `server` / `storage` / `desktop` 固定键，以及工作流 spec 的保留键。发现未知键时输出 WARNING，标明配置来源、文件和点分路径，但不打印配置值，也不会拒绝启动、删除键或改变深度合并与默认值。provider、mode 等选择名称，以及 `bindings`、`optional_inputs`、`optional_nodes`、`value_maps`、`resolution_megapixels` 内部的自定义名称不按键名白名单检查。
 
-上述路径、内部子进程和桌面生命周期均已进入当前源码；macOS 当前 QML `.app` 的构建与隔离验证，以及 Windows 当前 QML `onedir` 候选包的构建、隔离及本机真实 GUI 完整链路验收见 [VERIFICATION.md](VERIFICATION.md)，两者均不视为正式发行。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。
+上述路径、内部子进程和桌面生命周期均已进入当前源码；macOS 当前 QML `.app` 的构建与隔离验证，以及 Windows 当前 QML `onedir` 候选包的构建、隔离及本机真实 GUI 完整链路验收见 [Windows 核验记录](VERIFICATION-WINDOWS.md)，macOS 对应记录见 [macOS 核验记录](VERIFICATION-MACOS.md)，两者均不视为正式发行。首轮不自动迁移源码模式的配置、SQLite、任务或生成结果；桌面使用新数据目录，活动任务不得迁移或静默中断。

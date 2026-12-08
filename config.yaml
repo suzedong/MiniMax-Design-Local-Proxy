@@ -228,18 +228,85 @@ workflows:
           megapixels: "14.inputs.megapixels"
 
       edit:
-        template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_edit.json"
+        template: "workflows/api_image_minimax_h3_image_edit_16.json"
         resolution_megapixels:
           "1K": 1
           "2K": 4
         min_reference_images: 1
-        max_reference_images: 1
+        max_reference_images: 16
         bindings:
           prompt: "43.inputs.value"
           seed: "38.inputs.seed"
-          megapixels: "56.inputs.resize_type.megapixels"
+          megapixels:
+            - "56.inputs.resize_type.megapixels"
+            - "101.inputs.resize_type.megapixels"
+            - "104.inputs.resize_type.megapixels"
+            - "107.inputs.resize_type.megapixels"
+            - "110.inputs.resize_type.megapixels"
+            - "113.inputs.resize_type.megapixels"
+            - "116.inputs.resize_type.megapixels"
+            - "119.inputs.resize_type.megapixels"
+            - "122.inputs.resize_type.megapixels"
+            - "125.inputs.resize_type.megapixels"
+            - "128.inputs.resize_type.megapixels"
+            - "131.inputs.resize_type.megapixels"
+            - "134.inputs.resize_type.megapixels"
+            - "137.inputs.resize_type.megapixels"
+            - "140.inputs.resize_type.megapixels"
+            - "143.inputs.resize_type.megapixels"
           reference_images:
             - "45.inputs.image"
+            - "100.inputs.image"
+            - "103.inputs.image"
+            - "106.inputs.image"
+            - "109.inputs.image"
+            - "112.inputs.image"
+            - "115.inputs.image"
+            - "118.inputs.image"
+            - "121.inputs.image"
+            - "124.inputs.image"
+            - "127.inputs.image"
+            - "130.inputs.image"
+            - "133.inputs.image"
+            - "136.inputs.image"
+            - "139.inputs.image"
+            - "142.inputs.image"
+        optional_inputs:
+          reference_images:
+            - ["32.inputs.images.image_1", "34.inputs.images.image1"]
+            - ["32.inputs.images.image_2", "34.inputs.images.image2"]
+            - ["32.inputs.images.image_3", "34.inputs.images.image3"]
+            - ["32.inputs.images.image_4", "34.inputs.images.image4"]
+            - ["32.inputs.images.image_5", "34.inputs.images.image5"]
+            - ["32.inputs.images.image_6", "34.inputs.images.image6"]
+            - ["32.inputs.images.image_7", "34.inputs.images.image7"]
+            - ["32.inputs.images.image_8", "34.inputs.images.image8"]
+            - ["32.inputs.images.image_9", "34.inputs.images.image9"]
+            - ["32.inputs.images.image_10", "34.inputs.images.image10"]
+            - ["32.inputs.images.image_11", "34.inputs.images.image11"]
+            - ["32.inputs.images.image_12", "34.inputs.images.image12"]
+            - ["32.inputs.images.image_13", "34.inputs.images.image13"]
+            - ["32.inputs.images.image_14", "34.inputs.images.image14"]
+            - ["32.inputs.images.image_15", "34.inputs.images.image15"]
+            - ["32.inputs.images.image_16", "34.inputs.images.image16"]
+        optional_nodes:
+          reference_images:
+            - ["45", "56", "48"]
+            - ["100", "101", "102"]
+            - ["103", "104", "105"]
+            - ["106", "107", "108"]
+            - ["109", "110", "111"]
+            - ["112", "113", "114"]
+            - ["115", "116", "117"]
+            - ["118", "119", "120"]
+            - ["121", "122", "123"]
+            - ["124", "125", "126"]
+            - ["127", "128", "129"]
+            - ["130", "131", "132"]
+            - ["133", "134", "135"]
+            - ["136", "137", "138"]
+            - ["139", "140", "141"]
+            - ["142", "143", "144"]
 
   audio:
     default:

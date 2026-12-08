@@ -3,7 +3,7 @@
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
 > **核对日期**：2026-12-08。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
-> **核验记录**：已核验能力、真实生成、部署记录和未验证项统一维护在 [VERIFICATION.md](VERIFICATION.md)，本文不保存核验明细。
+> **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
@@ -13,9 +13,12 @@
 | --- | --- |
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 尚未完成的开发任务、优先级、实施要求和验收标准 |
-| [docs/gateway-version-compatibility-design.md](docs/gateway-version-compatibility-design.md) | 多版本档案、同步检测、执行前复核、启动记录升级阻断、备份隔离与目录入口的设计和实施对照；当前行为以 README 为准，剩余验收以 DEVELOPMENT_PLAN.md 为准 |
-| `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 双平台共同开发任务、共同验收标准、执行规则及平台计划索引 |
+| [DEVELOPMENT_PLAN-WINDOWS.md](DEVELOPMENT_PLAN-WINDOWS.md) | Windows 专属开发任务和验收状态 |
+| [DEVELOPMENT_PLAN-MACOS.md](DEVELOPMENT_PLAN-MACOS.md) | macOS 专属开发任务、日志流异常排查和验收状态 |
+| `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
+| [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) | Windows 专属真实客户端、桌面、打包和平台测试证据及未验证项 |
+| [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属真实客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
 | `docs/system-architecture.html` | 可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位 |
@@ -38,9 +41,9 @@
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
-| `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频使用独立派生模板，不修改参考件 |
+| `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
-| `workflows/` | 代理派生生产模板（当前为 H3 R2V 参考音频版） |
+| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版和 H3 Image 1–16 图编辑版 |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
@@ -92,10 +95,10 @@
 
 ### 3.2 单一来源与去重
 
-- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，两端调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，历史核验证据只写入 [VERIFICATION.md](VERIFICATION.md)。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
+- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，两端调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，公共/跨平台历史核验证据写入 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据分别写入对应平台分册。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
 - 新增内容前先搜索现有文档，优先更新原章节，不另建并行说明、重复摘要或一次性变更文档；确需新增长期文档时，必须明确其独立职责和权威范围。
 - 删除或替换过时内容，不让新旧规则并存。确需保留已失效的历史结论时，标注失效原因、日期及当前说明链接，不得继续将其作为当前行为引用。
-- [VERIFICATION.md](VERIFICATION.md) 是带日期的历史证据，不是当前行为说明书；新记录只写验证范围、结果和必要证据，并链接对应当前章节，不重复整套功能说明。
+- [VERIFICATION.md](VERIFICATION.md) 及其 Windows/macOS 分册是带日期的历史证据，不是当前行为说明书；公共/跨平台证据只写入索引文件，平台专属证据写入对应分册，同一事实只保留一份。新记录只写验证范围、结果和必要证据，并链接对应当前章节，不重复整套功能说明；平台分册可链接公共记录，不复制其全文。
 
 ### 3.3 完整性与关联性
 

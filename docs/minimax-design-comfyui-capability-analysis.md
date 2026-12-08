@@ -1,7 +1,7 @@
 # MiniMax Design 与 ComfyUI 能力调研及代理对照
 
 > **适用范围**：MiniMax Design 端与 ComfyUI 端的带日期调研，以及四类模型能力与本地代理的对照关系。
-> **核对日期**：2026-12-04；以下带日期的调研记录保留当时证据。
+> **核对日期**：2026-12-08；以下带日期的调研记录保留当时证据。
 > **文档边界**：当前路由、工作流和运行行为以 [README](../README.md) 为准；真实生成、部署记录和未验证项以 [VERIFICATION](../VERIFICATION.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。本文不把界面展示、模板收录或静态调研写成真实生成验收。
 
 ## 一、四类能力与代理对照
@@ -18,7 +18,7 @@
 | --- | --- | --- | --- |
 | 文本 | Agent、LLM，M3、K3 等 | **已接入 Ark**。使用 Design 原生第三方接入，不经过 FastAPI 和 ComfyUI | 无需新增；Qwen3.5 等 LLM 模板仅作备选 |
 | 图片 | 文生图 | **已本地接管**：4 个 provider 路由复用 H3 Image T2I；H3 的 `minimax` 路由已完成客户端端到端验收 | 保留现有实现 |
-| 图片 | 重绘、擦除、单图编辑 | **已本地接管**：H3 Image Edit；真实 ComfyUI 生成通过，Design 工具端到端仅完成静态验证；当前只接受恰好 1 张参考图 | 保留现有实现；双图编辑需另扩展输入协议 |
+| 图片 | 重绘、擦除、单图与多图编辑 | **已本地接管**：H3 Image Edit 支持 1–16 张参考图；单图真实 ComfyUI 生成通过，多图已完成协议与模拟任务管线回归；Design 工具端到端仅完成静态验证，多图真实生成尚未验收 | 保留现有实现；多图执行、质量及 Design 端到端链路待真实核验 |
 | 图片 | 图层拆分 | 当前为**官方云端透传**，未本地执行，也未提交真实云端任务验收 | **Qwen-Image-Layered**；需适配 RGBA 多图层输出协议 |
 | 图片 | 360° 全景 | 尚无专用全景语义；普通 generate 可能进入通用 T2I/Edit，其余走云端 | **Qwen Image 2512: 360 Panorama Image**；需独立模型映射和参数绑定 |
 | 图片 | 高清增强 | 当前走云端 | **SeedVR2 3B Int8 Image Upscale** |
@@ -118,7 +118,7 @@
 
 ### 2026-12-01 H3 R2V 参考音频来源与代理消费链路调研
 
-- 调研对象为本机 MiniMax Design `4.0.18.174` 的 `/Applications/MiniMax Design.app/Contents/Resources/gateway/dist/main.js`，其版本和 SHA-256 与 [VERIFICATION 已核验](../VERIFICATION.md#已核验)中的 macOS 实机记录一致；同时核对当时的 `proxy.py`、`workflows.py`、`comfy.py` 和官方 H3 R2V UI/API Format 参考件。本轮调研是静态代码与模板调研，未抓取或提交真实含参考音频的 R2V 请求，未修改代码、配置或官方参考件。
+- 调研对象为本机 MiniMax Design `4.0.18.174` 的 `/Applications/MiniMax Design.app/Contents/Resources/gateway/dist/main.js`，其版本和 SHA-256 与 [macOS 核验记录](../VERIFICATION-MACOS.md#已核验)中的 macOS 实机记录一致；同时核对当时的 `proxy.py`、`workflows.py`、`comfy.py` 和官方 H3 R2V UI/API Format 参考件。本轮调研是静态代码与模板调研，未抓取或提交真实含参考音频的 R2V 请求，未修改代码、配置或官方参考件。
 - **R2V 不隐式生产参考音频。**Design 的 R2V 调用链没有自动调用 TTS、声音克隆、声音设计或音乐生成；它消费用户已有音频或已有音频资产。客户端静态代码中另有独立的 `/api/v2/audio/tts`、`/api/v1/audio/voice_clone`、`/api/v1/audio/voice_design`、`/api/v1/music/generation` 等接口，可以先生成音频再作为后续任务素材，但不能据此声称 R2V 内部会自动完成这些前置任务。
 
 Design 静态代码显示的提交链路：
@@ -157,6 +157,6 @@ Design 静态代码显示的提交链路：
 | 应用 / 角色与时尚 | 12 | 角色一致性、换装、时尚编辑 |
 | 应用 / 品牌与设计 | 8 | 品牌视觉、海报及设计素材 |
 
-- MiniMax 相关条目覆盖 H3 文生视频、图生视频、参考图生视频、多关键帧、续片、Fun ControlNet Union，H3 Max/Turbo API、FastH3、Pika H3 等视频变体，H3/H3 Image 文生图与图像编辑，以及 MiniMax Music 3 文生音乐。[当前生产配置](../README.md#31-实际模板)使用的 6 个视频、2 个 H3 Image 和 1 个 Music3 模板名称均出现在该索引中。
+- MiniMax 相关条目覆盖 H3 文生视频、图生视频、参考图生视频、多关键帧、续片、Fun ControlNet Union，H3 Max/Turbo API、FastH3、Pika H3 等视频变体，H3/H3 Image 文生图与图像编辑，以及 MiniMax Music 3 文生音乐。[当前生产配置](../README.md#31-实际模板)所依据的官方 H3/Music3 基准名称均出现在该索引中；R2V 音频版和 H3 Image Edit 16 路版是代理派生文件，不计入官方索引原始条目。
 - `8000` 的 `/api/workflow_templates` 与 `/workflow_templates` 均只返回 `comfyui-kjnodes` 下的 `leapfusion_hunyuuanvideo_i2v_native_testing`；它属于自定义节点示例，不计入上述官方模板包的 678 项。
 - 本记录是带日期的在线索引快照，不替代[本地官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)中的 20 份参考件清单。模板被索引收录不等于对应模型、自定义节点或权重已经安装；本次未逐一下载和核验 678 份工作流，也不构成这些模板的真实生成验收。

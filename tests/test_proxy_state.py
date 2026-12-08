@@ -2766,6 +2766,188 @@ class ReferenceAudioWorkflowTests(ProxyStateTestCase):
         self.assertNotIn("149", submitted)
 
 
+class H3ImageMultiReferenceTests(ProxyStateTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.manager = WorkflowManager(ROOT / "config.yaml")
+
+    @staticmethod
+    def image_chain(index: int) -> tuple[str, str, str]:
+        if index == 0:
+            return "45", "56", "48"
+        first = 100 + 3 * (index - 1)
+        return str(first), str(first + 1), str(first + 2)
+
+    def assert_rendered_chains(
+        self, workflow: dict[str, Any], count: int, megapixels: int
+    ) -> None:
+        for index in range(16):
+            load_id, total_id, scaled_id = self.image_chain(index)
+            conditioning_key = f"images.image_{index + 1}"
+            text_key = f"images.image{index + 1}"
+            if index >= count:
+                for node_id in (load_id, total_id, scaled_id):
+                    self.assertNotIn(node_id, workflow)
+                self.assertNotIn(conditioning_key, workflow["32"]["inputs"])
+                self.assertNotIn(text_key, workflow["34"]["inputs"])
+                continue
+
+            self.assertEqual(
+                workflow[load_id]["inputs"]["image"], f"upload-{index}.png"
+            )
+            self.assertEqual(
+                workflow[total_id]["inputs"]["input"], [load_id, 0]
+            )
+            self.assertEqual(
+                workflow[total_id]["inputs"]["resize_type.megapixels"],
+                megapixels,
+            )
+            self.assertEqual(
+                workflow[scaled_id]["inputs"]["input"], [total_id, 0]
+            )
+            self.assertEqual(
+                workflow["32"]["inputs"][conditioning_key], [scaled_id, 0]
+            )
+            self.assertEqual(
+                workflow["34"]["inputs"][text_key], [scaled_id, 0]
+            )
+
+        self.assertEqual(workflow["50"]["inputs"]["image"], ["48", 0])
+        self.assertEqual(workflow["62"]["inputs"]["image_a"], ["48", 0])
+
+    async def render_count(
+        self, count: int, resolution: str = "1K"
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], AsyncMock]:
+        sources = [f"https://assets.test/ref-{index}.png" for index in range(count)]
+        payload = {
+            "prompt": "<Picture 1> 参考输入，保持顺序",
+            "image_paths": sources,
+            "resolution": resolution,
+            "seed": 1234,
+        }
+        spec = self.manager.spec_for("image", "minimax", payload)
+        self.assertIn("api_image_minimax_h3_image_edit_16.json", spec["template"])
+        upload_image = AsyncMock(
+            side_effect=[f"upload-{index}.png" for index in range(count)]
+        )
+        workflow = await self.manager.render(spec, payload, upload_image)
+        self.assertEqual(
+            [call.args[0] for call in upload_image.await_args_list], sources
+        )
+        self.assertEqual(workflow["43"]["inputs"]["value"], payload["prompt"])
+        self.assertEqual(workflow["38"]["inputs"]["seed"], 1234)
+        return workflow, payload, spec, upload_image
+
+    def test_image_reference_count_selection_and_limit(self) -> None:
+        for count in (1, 2, 16):
+            with self.subTest(count=count):
+                payload = {
+                    "image_paths": [
+                        f"https://assets.test/ref-{index}.png"
+                        for index in range(count)
+                    ]
+                }
+                spec = self.manager.spec_for("image", "minimax", payload)
+                self.assertIn("image_edit_16", spec["template"])
+
+        t2i = self.manager.spec_for("image", "minimax", {"prompt": "无参考图"})
+        self.assertIn("image_t2i", t2i["template"])
+
+        seventeen = {
+            "image_paths": [
+                f"https://assets.test/ref-{index}.png" for index in range(17)
+            ]
+        }
+        with self.assertRaisesRegex(WorkflowError, "最多支持 16 张参考图片"):
+            self.manager.spec_for("image", "minimax", seventeen)
+
+    async def test_single_and_double_image_chains_prune_unused_tail(self) -> None:
+        for count in (1, 2):
+            with self.subTest(count=count):
+                workflow, _, _, _ = await self.render_count(count)
+                self.assert_rendered_chains(workflow, count, 1)
+
+    async def test_sixteen_images_preserve_order_and_broadcast_resolution(self) -> None:
+        for resolution, megapixels in (("1K", 1), ("2K", 4)):
+            with self.subTest(resolution=resolution):
+                workflow, _, _, _ = await self.render_count(16, resolution)
+                self.assert_rendered_chains(workflow, 16, megapixels)
+                self.assertEqual(
+                    len(
+                        [
+                            key
+                            for key in workflow["32"]["inputs"]
+                            if key.startswith("images.image_")
+                        ]
+                    ),
+                    16,
+                )
+
+    async def test_seventeen_images_are_rejected_before_upload(self) -> None:
+        sixteen = {
+            "image_paths": [
+                f"https://assets.test/ref-{index}.png" for index in range(16)
+            ]
+        }
+        spec = self.manager.spec_for("image", "minimax", sixteen)
+        seventeen = {
+            "image_paths": [
+                f"https://assets.test/ref-{index}.png" for index in range(17)
+            ]
+        }
+        upload_image = AsyncMock()
+        with self.assertRaisesRegex(WorkflowError, "最多支持 16 张参考图片"):
+            await self.manager.render(spec, seventeen, upload_image)
+        upload_image.assert_not_awaited()
+
+    async def test_image_route_accepts_two_and_rejects_seventeen(self) -> None:
+        with patch.object(proxy, "manager", self.manager):
+            for count in (2, 17):
+                with self.subTest(count=count):
+                    payload = {
+                        "prompt": "多参考图路由回归",
+                        "image_paths": [
+                            f"https://assets.test/ref-{index}.png"
+                            for index in range(count)
+                        ],
+                    }
+                    background = BackgroundTasks()
+                    before = proxy.store.count()
+                    response = await proxy.generate_image(
+                        "minimax", self.json_request(payload), background
+                    )
+                    if count == 2:
+                        self.assertEqual(response["base_resp"]["status_code"], 0)
+                        self.assertEqual(proxy.store.count(), before + 1)
+                        self.assertEqual(len(background.tasks), 1)
+                    else:
+                        self.assertEqual(response.status_code, 503)
+                        self.assertIn("最多支持 16 张参考图片", response.body.decode("utf-8"))
+                        self.assertEqual(proxy.store.count(), before)
+                        self.assertEqual(len(background.tasks), 0)
+
+    async def test_two_images_complete_through_existing_task_pipeline(self) -> None:
+        workflow, payload, spec, _ = await self.render_count(2)
+        self.assert_rendered_chains(workflow, 2, 1)
+        task = self.new_task("image", "minimax")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        client.upload_image = AsyncMock(
+            side_effect=["upload-0.png", "upload-1.png"]
+        )
+        with (
+            patch.object(proxy, "manager", self.manager),
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+        ):
+            await proxy.process_task(task.id, "image", "minimax", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        self.assertEqual(stored.status, "success")
+        self.assertEqual(proxy.store.active_count(), 0)
+        submitted = FakeComfyUIClient.submit_calls[0][2]
+        self.assert_rendered_chains(submitted, 2, 1)
+
+
 class ProxyLimitTests(ProxyStateTestCase):
     async def test_data_url_chunked_single_and_total_limits(self):
         uploads = []
