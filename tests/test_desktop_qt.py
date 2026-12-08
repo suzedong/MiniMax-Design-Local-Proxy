@@ -25,8 +25,32 @@ from PySide6.QtTest import QTest
 
 import desktop_controller
 import desktop_runtime
+import gateway_profiles
 from desktop_controller import DesktopController, LogModel, SettingsDraft, TaskModel
 from desktop_services import default_desktop_settings, load_desktop_settings
+
+
+def make_local_profile() -> gateway_profiles.GatewayProfile:
+    return gateway_profiles.GatewayProfile(
+        platform="darwin",
+        version="9.9.9",
+        build="9.9.9.1",
+        transform_id="cloud_gateway_env_v1",
+        original_sha256="a" * 64,
+        patched_sha256="b" * 64,
+    )
+
+
+def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImportPlan:
+    profile = make_local_profile()
+    return gateway_profiles.ProfileImportPlan(
+        path=Path("gateway-profiles.user.json"),
+        changes=(gateway_profiles.ProfileImportChange("add", profile),),
+        resulting_local=(profile,),
+        existing_digest=None,
+        existing_invalid_error="bad json" if invalid else None,
+        replace_invalid=invalid,
+    )
 
 
 class QtTestCase(unittest.TestCase):
@@ -118,7 +142,15 @@ class TaskModelTests(QtTestCase):
 
 class SettingsDraftTests(QtTestCase):
     def setUp(self) -> None:
-        self.session = SimpleNamespace(settings_finished=Mock())
+        self.session = SimpleNamespace(
+            settings_finished=Mock(),
+            busy_action=None,
+            gateway_profile_registry=Mock(
+                return_value=gateway_profiles.ProfileRegistry(
+                    profiles=gateway_profiles.BUILTIN_PROFILES
+                )
+            ),
+        )
         self.draft = SettingsDraft(self.session)
 
     def test_load_save_and_property_notifications(self) -> None:
@@ -146,6 +178,159 @@ class SettingsDraftTests(QtTestCase):
             self.assertEqual(saved.comfyui_urls, ("http://127.0.0.1:8188", "http://127.0.0.1:8189"))
             self.assertIsNone(self.draft._settings)
             self.assertIsNone(self.draft._first_run)
+
+    def test_gateway_import_preview_confirm_and_save_gate(self) -> None:
+        self.session.preview_gateway_import = Mock(return_value=True)
+        self.session.commit_gateway_import = Mock(return_value=True)
+        self.session.cancel_gateway_import = Mock(return_value=True)
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        messages: list[tuple[str, str, str]] = []
+        self.draft.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+        plan = make_import_plan(invalid=True)
+        self.session.gateway_import_source = "/tmp/incoming.json"
+
+        self.draft.gateway_import_previewed(True, plan, ["preview"])
+        self.assertTrue(self.draft.gatewayImportPending)
+        self.assertTrue(self.draft.gatewayImportReplaceInvalid)
+        self.draft.request_gateway_profile_remove(0)
+        self.assertFalse(self.draft.gatewayRemovePending)
+        self.assertIn("bad json", self.draft.gatewayImportPreviewText)
+        self.assertIn("a" * 64, self.draft.gatewayImportPreviewText)
+        self.assertIn("[新增]", self.draft.gatewayImportPreviewText)
+
+        self.draft.save()
+        self.session.settings_finished.assert_not_called()
+        self.assertEqual(messages[-1][0], "请先完成档案导入")
+
+        self.draft.confirm_gateway_import()
+        self.session.commit_gateway_import.assert_called_once_with()
+        self.assertTrue(self.draft.gatewayImportBusy)
+        self.draft.gateway_import_committed(True, ["written"])
+        self.assertFalse(self.draft.gatewayImportBusy)
+        self.assertFalse(self.draft.gatewayImportPending)
+        self.assertEqual(messages[-1][0], "网关档案导入完成")
+        self.assertEqual(self.session.gateway_profile_registry.call_count, 2)
+
+    def test_gateway_import_cancel_discards_plan_before_settings_close(self) -> None:
+        self.session.cancel_gateway_import = Mock(return_value=True)
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        self.draft.gateway_import_previewed(True, make_import_plan(), ["preview"])
+        self.draft.cancel()
+        self.session.cancel_gateway_import.assert_called_once_with()
+        self.session.settings_finished.assert_called_once_with(None, False)
+        self.assertFalse(self.draft.gatewayImportPending)
+
+    def test_gateway_profile_remove_confirmation_busy_and_catalog_refresh(self) -> None:
+        local = make_local_profile()
+        self.session.gateway_profile_registry.return_value = gateway_profiles.ProfileRegistry(
+            profiles=(*gateway_profiles.BUILTIN_PROFILES, local),
+            local_profiles=(local,),
+            local_digest="digest-a",
+        )
+        self.session.remove_gateway_profile = Mock(return_value=True)
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        catalog = self.draft.gatewayProfiles
+        entries = [catalog.entry_at(row) for row in range(catalog.rowCount())]
+        local_row = next(row for row, entry in enumerate(entries) if entry["key"] == local.key)
+        builtin_row = next(
+            row for row, entry in enumerate(entries) if entry["key"] not in {local.key}
+        )
+        self.assertTrue(entries[local_row]["removable"])
+        self.assertEqual(entries[local_row]["sourceLabel"], "本地导入")
+        self.assertFalse(entries[builtin_row]["removable"])
+        self.assertEqual(
+            self.draft.gatewayProfileSummary,
+            f"内置 {len(gateway_profiles.BUILTIN_PROFILES)} · 本地 1 · 生效 "
+            f"{len(gateway_profiles.BUILTIN_PROFILES) + 1}",
+        )
+
+        confirmations: list[tuple[str, str]] = []
+        self.draft.gatewayRemoveConfirmationRequested.connect(
+            lambda title, message: confirmations.append((title, message))
+        )
+        messages: list[tuple[str, str, str]] = []
+        self.draft.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+        self.draft.request_gateway_profile_remove(builtin_row)
+        self.assertEqual(confirmations, [])
+        self.assertFalse(self.draft.gatewayRemovePending)
+
+        self.draft.request_gateway_profile_remove(local_row)
+        self.assertEqual(len(confirmations), 1)
+        self.assertIn(local.transform_id, confirmations[0][1])
+        self.assertTrue(self.draft.gatewayRemovePending)
+        self.draft.save()
+        self.assertEqual(messages[-1][0], "请先确认档案移除")
+        self.session.preview_gateway_import = Mock(return_value=True)
+        self.draft.preview_gateway_import("/tmp/incoming.json")
+        self.session.preview_gateway_import.assert_not_called()
+
+        self.draft.cancel_gateway_profile_remove()
+        self.assertFalse(self.draft.gatewayRemovePending)
+        self.draft.request_gateway_profile_remove(local_row)
+        self.draft.confirm_gateway_profile_remove()
+        self.session.remove_gateway_profile.assert_called_once_with(local.key, "digest-a")
+        self.assertTrue(self.draft.gatewayRemoveBusy)
+        self.assertFalse(self.draft.gatewayRemovePending)
+
+        self.draft.save()
+        self.session.settings_finished.assert_not_called()
+        self.draft.cancel()
+        self.session.settings_finished.assert_not_called()
+
+        self.session.gateway_profile_registry.return_value = gateway_profiles.ProfileRegistry(
+            profiles=gateway_profiles.BUILTIN_PROFILES,
+            local_digest="digest-b",
+        )
+        self.draft.gateway_profile_removed(True, ["removed"])
+        self.assertFalse(self.draft.gatewayRemoveBusy)
+        self.assertEqual(self.draft.gatewayProfiles.rowCount(), len(gateway_profiles.BUILTIN_PROFILES))
+        self.assertEqual(self.session.gateway_profile_registry.call_count, 2)
+        self.assertEqual(messages[-1][0], "本地档案条目已移除")
+
+        self.draft.cancel()
+        self.session.settings_finished.assert_called_once_with(None, False)
+
+    def test_gateway_catalog_marks_unapplied_local_entry(self) -> None:
+        local = make_local_profile()
+        self.session.gateway_profile_registry.return_value = gateway_profiles.ProfileRegistry(
+            profiles=gateway_profiles.BUILTIN_PROFILES,
+            local_profiles=(local,),
+            local_error="local conflict",
+            local_digest="digest-a",
+        )
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        self.assertEqual(self.draft.gatewayProfileError, "local conflict")
+        entries = [
+            self.draft.gatewayProfiles.entry_at(row)
+            for row in range(self.draft.gatewayProfiles.rowCount())
+        ]
+        failed = next(entry for entry in entries if entry["key"] == local.key)
+        self.assertEqual(failed["sourceLabel"], "本地未生效")
+        self.assertEqual(failed["managementLabel"], "删除")
+        self.assertTrue(failed["removable"])
+
+    def test_cancel_with_pending_profile_remove_discards_confirmation(self) -> None:
+        local = make_local_profile()
+        self.session.gateway_profile_registry.return_value = gateway_profiles.ProfileRegistry(
+            profiles=(*gateway_profiles.BUILTIN_PROFILES, local),
+            local_profiles=(local,),
+            local_digest="digest-a",
+        )
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        row = next(
+            row
+            for row in range(self.draft.gatewayProfiles.rowCount())
+            if self.draft.gatewayProfiles.entry_at(row)["key"] == local.key
+        )
+        self.draft.request_gateway_profile_remove(row)
+        self.assertTrue(self.draft.gatewayRemovePending)
+        self.draft.cancel()
+        self.assertFalse(self.draft.gatewayRemovePending)
+        self.session.settings_finished.assert_called_once_with(None, False)
 
     def test_late_check_result_is_ignored(self) -> None:
         settings = default_desktop_settings(False)
@@ -221,13 +406,21 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         self.assertTrue(self.window.property("compact"))
 
-    def test_status_panel_keeps_two_text_lines_at_supported_sizes(self) -> None:
+    def test_status_panel_keeps_gateway_detail_lines_at_supported_sizes(self) -> None:
         session = self.controller.session
         session.status_text = "● 运行中 · 任务 6 · 活动 1"
         session.detail_text = "ComfyUI 8000、8001、8002 · 负载 0/1/0"
         session.detail_secondary_text = "预检 通过 3 · 检查中 0 · 失败 0 · 完成 2 / 失败 0 / 拒绝 0"
         session.design_status_text = "● 运行中 · 外部启动（命令行）"
         session.design_detail_text = "请完全退出 MiniMax Design 后再通过控制台启动"
+        session.design_gateway_status = {
+            "version": "4.0.19",
+            "build": "4.0.19.176",
+            "file_state": "patched_ready",
+            "profile_source": "builtin",
+            "transform_id": "h3-v1",
+            "backup_state": "available",
+        }
         self.controller.stateChanged.emit()
 
         panel = self.window.findChild(QQuickItem, "proxyStatusPanel")
@@ -242,7 +435,7 @@ class QmlIntegrationTests(QtTestCase):
                 self.window.setWidth(width)
                 self.window.setHeight(height)
                 self.app.processEvents()
-                self.assertEqual(panel.height(), 104)
+                self.assertEqual(panel.height(), 130)
                 for cell in cells:
                     primary = cell.findChild(QQuickItem, "primaryText")
                     secondary = cell.findChild(QQuickItem, "secondaryText")
@@ -252,6 +445,12 @@ class QmlIntegrationTests(QtTestCase):
                     self.assertEqual(secondary.property("lineCount"), 1)
                     self.assertLessEqual(primary.width(), cell.width())
                     self.assertLessEqual(secondary.width(), cell.width())
+                tertiary = cells[2].findChild(QQuickItem, "tertiaryText")
+                quaternary = cells[2].findChild(QQuickItem, "quaternaryText")
+                self.assertEqual(tertiary.property("lineCount"), 1)
+                self.assertEqual(quaternary.property("lineCount"), 1)
+                self.assertIn("4.0.19.176", tertiary.property("text"))
+                self.assertIn("备份 可用", quaternary.property("text"))
 
         design_secondary = cells[2].findChild(QQuickItem, "secondaryText")
         self.assertTrue(design_secondary.property("truncated"))
@@ -263,6 +462,45 @@ class QmlIntegrationTests(QtTestCase):
         self.controller.stateChanged.emit()
         self.app.processEvents()
         self.assertEqual(design_secondary.property("text"), "BUSY / start_design")
+
+    def test_backup_directory_button_forwards_action_and_warning_is_exposed(self) -> None:
+        session = self.controller.session
+        button = self.window.findChild(QQuickItem, "openDesignBackupsButton")
+        self.assertIsNotNone(button)
+        self.assertTrue(button.property("enabled"))
+        with patch.object(session, "open_design_backups") as open_backups:
+            button.clicked.emit()
+            open_backups.assert_called_once_with()
+
+        session.busy_action = "start_design"
+        self.controller.stateChanged.emit()
+        self.app.processEvents()
+        self.assertFalse(button.property("enabled"))
+        session.busy_action = None
+
+        warning = "已阻断旧版本自动恢复，启动记录和旧备份均已保留。"
+        session.design_restore_warning = warning
+        session.design_gateway_status = {
+            "version": "4.0.20",
+            "build": "4.0.20.178",
+            "file_state": "original_ready",
+            "backup_state": "not_needed",
+            "errors": [],
+        }
+        self.controller.stateChanged.emit()
+        self.assertEqual(self.controller.designRestoreWarning, warning)
+        self.assertIn("旧版自动恢复已阻断", self.controller.designGatewayProfileText)
+
+        messages: list[tuple[str, str, str]] = []
+        self.controller.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+        self.controller.showDesignGatewayDetails()
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0][0], "Design 网关检测详情")
+        self.assertEqual(messages[0][2], "warning")
+        self.assertIn(warning, messages[0][1])
+        self.assertEqual(self.qml_warnings, [])
 
     def test_settings_reopen_binds_the_new_draft(self) -> None:
         self.controller.openSettings()
@@ -305,6 +543,116 @@ class QmlIntegrationTests(QtTestCase):
         settings_window.setHeight(600)
         self.app.processEvents()
         self.assertGreater(scroll.property("contentHeight"), scroll.height())
+
+    def test_settings_gateway_import_preview_and_cancel(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        select = settings_window.findChild(QObject, "selectGatewayProfileButton")
+        dialog = settings_window.findChild(QObject, "gatewayProfileDialog")
+        panel = settings_window.findChild(QQuickItem, "gatewayImportPanel")
+        preview = settings_window.findChild(QObject, "gatewayImportPreviewText")
+        cancel = settings_window.findChild(QObject, "cancelGatewayImportButton")
+        self.assertTrue(all((select, dialog, panel, preview, cancel)))
+        self.assertFalse(panel.isVisible())
+
+        draft = self.controller.settingsDraft
+        draft.gateway_import_previewed(
+            True, make_import_plan(invalid=True), ["preview"]
+        )
+        self.app.processEvents()
+        self.assertTrue(panel.isVisible())
+        self.assertIn("确认后整体替换", panel.property("titleText"))
+        self.assertIn("bad json", preview.property("text"))
+        self.assertEqual(
+            settings_window.findChild(QObject, "confirmGatewayImportButton")
+            .property("text"),
+            "确认替换并写入",
+        )
+
+        cancel.clicked.emit()
+        self.app.processEvents()
+        self.assertFalse(panel.isVisible())
+        self.assertFalse(draft.gatewayImportPending)
+
+    def test_settings_gateway_profile_catalog_refresh_and_remove_dialog(self) -> None:
+        local = make_local_profile()
+        registry = gateway_profiles.ProfileRegistry(
+            profiles=(*gateway_profiles.BUILTIN_PROFILES, local),
+            local_profiles=(local,),
+            local_digest="digest-a",
+        )
+        session = self.controller.session
+        session.gateway_profile_registry = Mock(return_value=registry)
+        session.remove_gateway_profile = Mock(return_value=True)
+
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        self.app.processEvents()
+
+        panel = settings_window.findChild(QQuickItem, "gatewayProfileCatalogPanel")
+        toggle = settings_window.findChild(QObject, "toggleGatewayProfileCatalogButton")
+        refresh = settings_window.findChild(QObject, "refreshGatewayProfilesButton")
+        profile_list = settings_window.findChild(QQuickItem, "gatewayProfileList")
+        self.assertTrue(all((panel, toggle, refresh, profile_list)))
+        self.assertFalse(panel.isVisible())
+
+        toggle.clicked.emit()
+        QTest.qWait(50)
+        self.assertTrue(panel.isVisible())
+        self.assertEqual(profile_list.property("count"), len(registry.profiles))
+        transforms: list[QQuickItem] = []
+        pending_items = list(profile_list.childItems())
+        while pending_items:
+            item = pending_items.pop()
+            if item.objectName() == "gatewayProfileTransformText":
+                transforms.append(item)
+            pending_items.extend(item.childItems())
+        self.assertTrue(transforms)
+        self.assertTrue(all(item.property("text") for item in transforms))
+        flickable = settings_window.findChild(QQuickItem, "settingsScroll").property("contentItem")
+        self.assertGreater(flickable.property("contentY"), 0)
+
+        before_refresh = session.gateway_profile_registry.call_count
+        refresh.clicked.emit()
+        self.assertEqual(session.gateway_profile_registry.call_count, before_refresh + 1)
+
+        draft = self.controller.settingsDraft
+        row = next(
+            row
+            for row in range(draft.gatewayProfiles.rowCount())
+            if draft.gatewayProfiles.entry_at(row)["key"] == local.key
+        )
+        draft.request_gateway_profile_remove(row)
+        self.app.processEvents()
+        dialog = settings_window.findChild(QObject, "gatewayRemoveDialog")
+        self.assertTrue(dialog.property("visible"))
+        self.assertIn("删除？", dialog.property("title"))
+        self.assertIn(local.transform_id, dialog.property("message"))
+
+        primary = next(
+            button
+            for button in settings_window.findChildren(QQuickItem, "dialogPrimaryButton")
+            if button.isVisible()
+        )
+        primary.clicked.emit()
+        self.app.processEvents()
+        session.remove_gateway_profile.assert_called_once_with(local.key, "digest-a")
+        self.assertFalse(dialog.property("visible"))
+
+        session.gateway_profile_registry.return_value = gateway_profiles.ProfileRegistry(
+            profiles=gateway_profiles.BUILTIN_PROFILES,
+            local_digest="digest-b",
+        )
+        self.controller.gateway_profile_removed(True, ["removed"])
+        self.app.processEvents()
+        self.assertEqual(
+            profile_list.property("count"), len(gateway_profiles.BUILTIN_PROFILES)
+        )
+        self.assertEqual(self.qml_warnings, [])
 
     def test_task_table_shows_prompt_and_prefers_error(self) -> None:
         self.controller.taskModel.replace_tasks([
@@ -404,6 +752,11 @@ class QmlIntegrationTests(QtTestCase):
         session.tasks_error = None
         session.design_process_error = None
         session.design_processes = {}
+        session.design_gateway_status = {
+            "file_state": "original_ready",
+            "backup_state": "not_needed",
+            "errors": [],
+        }
         self.controller.stateChanged.emit()
         self.app.processEvents()
         self.assertEqual(table.property("noticeText"), "")

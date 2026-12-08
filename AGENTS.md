@@ -14,7 +14,7 @@
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
 | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 尚未完成的开发任务、优先级、实施要求和验收标准 |
-| [docs/gateway-version-compatibility-design.md](docs/gateway-version-compatibility-design.md) | 尚未实施的 Design 网关多版本档案、安全状态机、控制台导入和升级恢复设计；不代表当前行为 |
+| [docs/gateway-version-compatibility-design.md](docs/gateway-version-compatibility-design.md) | 多版本档案、同步检测、执行前复核、启动记录升级阻断、备份隔离与目录入口的设计和实施对照；当前行为以 README 为准，剩余验收以 DEVELOPMENT_PLAN.md 为准 |
 | `VERIFICATION.md` | 已核验能力、真实生成、部署记录和未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
@@ -44,24 +44,26 @@
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
-| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、代理日志增量读取/清除与代理身份校验；不导入 Qt |
+| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、Design 网关检测缓存与启动/恢复门禁、档案目录读取、预览/确认导入及本地条目移除、代理日志增量读取/清除及代理身份校验；不导入 Qt |
 | `src/desktop_probes.py` | 平台进程探测、健康/最近任务 HTTP 探测、Design 启动记录匹配和有界探测线程池；不导入桌面运行时 |
-| `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、窗口与原生目录对话框桥接 |
+| `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、档案目录模型、导入预览与确认、移除确认及忙碌/互斥状态、窗口及原生文件/目录对话框桥接 |
 | `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：选择开发环境 Python，向 Windows Python 网关适配器转发启动或恢复参数；桌面发行包不调用此脚本 |
-| `src/gateway_common.py` | Windows/macOS 网关共享实现：网关哈希与代码特征校验、外部备份和元数据校验、原子写入、补丁/恢复流程、启动记录格式和代理健康请求；不含平台安装识别、进程探测与启动方式 |
-| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：安装识别、进程识别、`open -n` 启动、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
-| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本资源读取、进程快照识别、`Popen` 启动、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
+| `src/gateway_common.py` | Windows/macOS 网关共享实现：统一文件/备份状态与检测结果、网关哈希和代码特征校验、按原始哈希隔离备份及旧平铺兼容、元数据校验、原子写入、补丁/恢复流程、启动记录格式和代理健康请求；不含平台安装识别、进程探测与启动方式 |
+| `src/gateway_profiles.py` | 内置多版本网关档案、严格 schema v1 校验、本地合并/哈希匹配、文件摘要、导入差异计划及本地条目删除计划、确认后的原子提交；不含安装探测、备份状态解析与执行或 QML 交互 |
+| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：安装发现、版本支持判断、同步状态检测、进程识别、`open -n` 启动、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
+| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本资源读取、安装发现与支持判断、同步状态检测、进程快照识别、`Popen` 启动、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
 | `src/desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |
 | `src/process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
 | `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、应用 QML、图标、平台 FFmpeg 和 macOS Bundle 配置 |
 | `packaging/hooks/hook-PySide6.QtQml.py` | 定向收集控制台使用的 Qt QML 模块，避免引入无关 Qt/WebEngine 组件 |
 | `scripts/start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
 | `scripts/start_console.command` | macOS 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
-| `scripts/start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，支持 `--restore` |
+| `scripts/start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，转发 `--restore`、`--inspect-gateway` 等参数 |
 | `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录 |
 | `logs/` | 源码模式控制台/代理日志；打包模式日志位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
 | `data/` | 源码模式任务数据库目录，默认 `proxy_state.sqlite3`，WAL/SHM 同目录；打包模式数据库位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
+| `gateway-profiles.user.json` | 可选的本地网关档案；源码模式位于项目根目录，打包模式位于平台用户数据目录。包含用户导入或手工维护的精确哈希，不纳入版本控制 |
 
 更新系统架构图时，编辑 `docs/system-architecture.json` 并重新生成同名 HTML 与 SVG；`meta.repository.revision` 必须对应实际核验的源码版本。架构图展示已核验版本的组成与连接关系，不替代 README 中的当前行为说明。
 

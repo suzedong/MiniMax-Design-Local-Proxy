@@ -87,11 +87,17 @@ ApplicationWindow {
             dataDir: controller.dataDir
             canOpenSettings: controller.canOpenSettings
             canRestoreDesign: controller.canRestoreDesign
+            canRecheckDesign: controller.canRecheckDesign
+            canShowDesignDetails: controller.canShowDesignGatewayDetails
+            canOpenDesignBackups: controller.canOpenDesignBackups
             canExportDiagnostics: controller.canExportDiagnostics
             canClearArtifacts: controller.canClearArtifacts
             busyAction: controller.busyAction
             onSettingsRequested: controller.openSettings()
             onRestoreRequested: controller.restoreDesign()
+            onRecheckDesignRequested: controller.recheckDesignGateway()
+            onDesignDetailsRequested: controller.showDesignGatewayDetails()
+            onOpenDesignBackupsRequested: controller.openDesignBackups()
             onDiagnosticsRequested: controller.exportDiagnostics()
             onClearArtifactsRequested: controller.clearArtifacts()
         }
@@ -99,12 +105,14 @@ ApplicationWindow {
         ProxyStatusPanel {
             objectName: "proxyStatusPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 104
+            Layout.preferredHeight: 130
             statusText: controller.statusText
             detailText: controller.detailText
             detailSecondaryText: controller.detailSecondaryText
             designStatusText: controller.designStatusText
             designDetailText: controller.designDetailText
+            designGatewayFileText: controller.designGatewayFileText
+            designGatewayProfileText: controller.designGatewayProfileText
             proxyUrl: controller.proxyUrl
             busyAction: controller.busyAction
         }

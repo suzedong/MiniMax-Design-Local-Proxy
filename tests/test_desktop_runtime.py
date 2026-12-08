@@ -20,6 +20,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import desktop_runtime
+import gateway_profiles
 import proxy_logging
 from desktop_runtime import (
     HealthState,
@@ -93,8 +94,175 @@ class WorkerProtocolTests(unittest.TestCase):
         commands.put(("close", 0, 0, {}))
         with patch.object(worker, "_refresh") as refresh:
             worker.run()
-        refresh.assert_called_once_with(12, 5)
+        refresh.assert_called_once_with(12, 5, force_gateway=False)
         self.assertTrue(commands.empty())
+
+    def test_open_design_backups_dispatches_and_opens_existing_root(self) -> None:
+        import design_gateway
+
+        commands: queue.Queue = queue.Queue()
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(commands, events)
+        commands.put(("open_design_backups", 12, 5, {}))
+        commands.put(("close", 0, 0, {}))
+        with patch.object(worker, "_open_design_backups") as open_backups:
+            worker.run()
+        open_backups.assert_called_once_with(12, 5)
+
+        with tempfile.TemporaryDirectory(prefix="h3-design-backups-") as directory:
+            backup_root = Path(directory)
+            with (
+                patch.object(desktop_runtime.sys, "platform", "darwin"),
+                patch.object(design_gateway, "BACKUP_ROOT", backup_root),
+                patch.object(desktop_runtime.subprocess, "run") as run,
+                patch.object(worker, "_process_info", return_value={}),
+            ):
+                worker._open_design_backups(13, 6)
+            result = events.get_nowait()
+            self.assertTrue(result.payload["ok"])
+            run.assert_called_once_with(
+                ["/usr/bin/open", str(backup_root)], check=True, timeout=10
+            )
+
+            missing = backup_root / "missing"
+            with (
+                patch.object(desktop_runtime.sys, "platform", "darwin"),
+                patch.object(design_gateway, "BACKUP_ROOT", missing),
+                patch.object(desktop_runtime.subprocess, "run") as run_missing,
+                patch.object(worker, "_process_info", return_value={}),
+            ):
+                worker._open_design_backups(14, 7)
+            failed = events.get_nowait()
+            self.assertFalse(failed.payload["ok"])
+            self.assertIn("尚不存在", failed.payload["messages"][0])
+            run_missing.assert_not_called()
+
+    def test_gateway_import_preview_then_commit_replaces_invalid_store(self) -> None:
+        commands: queue.Queue = queue.Queue()
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(commands, events)
+        with tempfile.TemporaryDirectory(prefix="h3-gateway-import-worker-") as directory:
+            root = Path(directory)
+            target = root / "gateway-profiles.user.json"
+            source = root / "incoming.json"
+            target.write_text("{broken", encoding="utf-8")
+            source.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "profiles": [{
+                        "platform": "darwin",
+                        "version": "9.9.9",
+                        "build": "9.9.9.1",
+                        "transform_id": "cloud_gateway_env_v1",
+                        "original_sha256": "a" * 64,
+                        "patched_sha256": "b" * 64,
+                    }],
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(desktop_runtime, "USER_PROFILE_PATH", target):
+                worker._preview_gateway_import(1, 1, {"path": str(source)})
+                preview = events.get_nowait()
+                self.assertEqual(preview.kind, "action")
+                self.assertTrue(preview.payload["ok"])
+                plan = preview.payload["import_plan"]
+                self.assertIsInstance(plan, gateway_profiles.ProfileImportPlan)
+                self.assertTrue(plan.replace_invalid)
+                self.assertEqual(preview.payload["source_path"], str(source))
+                self.assertEqual(target.read_text(encoding="utf-8"), "{broken")
+
+                worker._commit_gateway_import(
+                    2, 2, {"import_plan": plan}
+                )
+                committed = events.get_nowait()
+                self.assertTrue(committed.payload["ok"])
+                document = json.loads(target.read_text(encoding="utf-8"))
+                self.assertEqual(len(document["profiles"]), 1)
+                self.assertEqual(document["profiles"][0]["build"], "9.9.9.1")
+
+    def test_gateway_import_commit_rejects_changed_target_after_preview(self) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        with tempfile.TemporaryDirectory(prefix="h3-gateway-import-conflict-") as directory:
+            root = Path(directory)
+            target = root / "gateway-profiles.user.json"
+            source = root / "incoming.json"
+            source.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "profiles": [{
+                        "platform": "darwin",
+                        "version": "9.9.9",
+                        "build": "9.9.9.1",
+                        "transform_id": "cloud_gateway_env_v1",
+                        "original_sha256": "a" * 64,
+                        "patched_sha256": "b" * 64,
+                    }],
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(desktop_runtime, "USER_PROFILE_PATH", target):
+                worker._preview_gateway_import(1, 1, {"path": str(source)})
+                plan = events.get_nowait().payload["import_plan"]
+                target.write_text(
+                    json.dumps({"schema_version": 1, "profiles": []}),
+                    encoding="utf-8",
+                )
+                worker._commit_gateway_import(2, 2, {"import_plan": plan})
+                result = events.get_nowait()
+                self.assertFalse(result.payload["ok"])
+                self.assertIn("变化", result.payload["messages"][0])
+                self.assertEqual(
+                    json.loads(target.read_text(encoding="utf-8"))["profiles"], []
+                )
+
+    def test_remove_gateway_profile_rechecks_digest_and_reports_result(self) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        entry = {
+            "platform": "darwin",
+            "version": "9.9.9",
+            "build": "9.9.9.1",
+            "transform_id": "cloud_gateway_env_v1",
+            "original_sha256": "a" * 64,
+            "patched_sha256": "b" * 64,
+        }
+        with tempfile.TemporaryDirectory(prefix="h3-gateway-remove-") as directory:
+            target = Path(directory) / "gateway-profiles.user.json"
+            target.write_text(
+                json.dumps({"schema_version": 1, "profiles": [entry]}),
+                encoding="utf-8",
+            )
+            with patch.object(desktop_runtime, "USER_PROFILE_PATH", target):
+                registry = gateway_profiles.load_registry(target)
+                key = entry["platform"], entry["build"], entry["original_sha256"]
+                worker._remove_gateway_profile(
+                    1,
+                    1,
+                    {"key": key, "expected_digest": registry.local_digest},
+                )
+                result = events.get_nowait()
+                self.assertEqual(result.payload["action"], "remove_gateway_profile")
+                self.assertTrue(result.payload["ok"])
+                self.assertEqual(
+                    json.loads(target.read_text(encoding="utf-8"))["profiles"], []
+                )
+
+                target.write_text(
+                    json.dumps({"schema_version": 1, "profiles": [entry]}),
+                    encoding="utf-8",
+                )
+                worker._remove_gateway_profile(
+                    2,
+                    2,
+                    {"key": key, "expected_digest": "0" * 64},
+                )
+                failure = events.get_nowait()
+                self.assertFalse(failure.payload["ok"])
+                self.assertIn("刷新", failure.payload["messages"][0])
+                self.assertEqual(
+                    len(json.loads(target.read_text(encoding="utf-8"))["profiles"]), 1
+                )
 
 
 class ProxyLogRotationTests(unittest.TestCase):

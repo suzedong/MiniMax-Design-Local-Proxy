@@ -21,6 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QGuiApplication
 
+import gateway_profiles
 from desktop_runtime import (
     CLIENT_LOG_MAX_BYTES,
     EVENT_BATCH_SIZE,
@@ -32,6 +33,8 @@ from desktop_runtime import (
     DesktopError,
     DesktopSettings,
     SingleInstance,
+    design_gateway_allows_launch,
+    design_gateway_allows_restore,
 )
 from desktop_services import (
     InvalidUserConfig,
@@ -43,6 +46,77 @@ from desktop_services import (
 DANGER = "#FF6B81"
 SUCCESS = "#45D6B5"
 CODE = "#C8D6E8"
+
+DESIGN_FILE_STATE_LABELS = {
+    "not_installed": "未安装",
+    "unsupported_build": "版本不受支持",
+    "unknown_file": "文件未识别",
+    "check_failed": "检测失败",
+    "original_ready": "原版就绪",
+    "patched_ready": "已补丁",
+    "checking": "正在检测",
+}
+DESIGN_BACKUP_STATE_LABELS = {
+    "not_needed": "无需备份",
+    "available": "可用",
+    "missing": "缺失",
+    "mismatch": "不匹配",
+    "invalid": "无效",
+    "unknown": "未知",
+}
+DESIGN_PROFILE_SOURCE_LABELS = {
+    "builtin": "内置",
+    "local": "本地导入",
+    "local_override": "本地覆盖",
+}
+DESIGN_PLATFORM_LABELS = {
+    "darwin": "macOS",
+    "win32": "Windows",
+}
+GATEWAY_IMPORT_ACTION_LABELS = {
+    "unchanged": "一致/重复",
+    "add": "新增",
+    "update": "更新",
+    "override_builtin": "覆盖内置",
+    "remove_override": "移除本地覆盖",
+}
+
+
+def _format_gateway_import_plan(
+    plan: gateway_profiles.ProfileImportPlan, source: str
+) -> str:
+    counts = {action: 0 for action in GATEWAY_IMPORT_ACTION_LABELS}
+    lines = [
+        f"来源文件：{source}",
+        f"写入后本地档案：{len(plan.resulting_local)} 项",
+    ]
+    if plan.existing_invalid_error:
+        lines.extend([
+            "",
+            "警告：现有本地档案无法解析或合并。确认后不会尝试保留其中条目，"
+            "而会以本次导入内容重建完整文件。",
+            f"原因：{plan.existing_invalid_error}",
+        ])
+    for change in plan.changes:
+        counts[change.action] = counts.get(change.action, 0) + 1
+        profile = change.incoming
+        lines.extend([
+            "",
+            f"[{GATEWAY_IMPORT_ACTION_LABELS.get(change.action, change.action)}] "
+            f"{profile.platform} / {profile.version} / build {profile.build}",
+            f"transform_id：{profile.transform_id}",
+            f"original_sha256：{profile.original_sha256}",
+            f"patched_sha256：{profile.patched_sha256}",
+        ])
+    summary = "；".join(
+        f"{label} {counts.get(action, 0)}"
+        for action, label in GATEWAY_IMPORT_ACTION_LABELS.items()
+    )
+    lines[1:1] = [f"差异统计：{summary}"]
+    if not plan.changes:
+        lines.append("")
+        lines.append("档案内容一致，无需写入。")
+    return "\n".join(lines)
 
 
 def _log_color(line: str) -> str:
@@ -147,6 +221,109 @@ class TaskModel(QAbstractListModel):
         self.endResetModel()
 
 
+class GatewayProfileListModel(QAbstractListModel):
+    PlatformLabelRole = Qt.ItemDataRole.UserRole + 1
+    VersionRole = Qt.ItemDataRole.UserRole + 2
+    BuildRole = Qt.ItemDataRole.UserRole + 3
+    TransformRole = Qt.ItemDataRole.UserRole + 4
+    OriginalRole = Qt.ItemDataRole.UserRole + 5
+    PatchedRole = Qt.ItemDataRole.UserRole + 6
+    SourceLabelRole = Qt.ItemDataRole.UserRole + 7
+    ManagementLabelRole = Qt.ItemDataRole.UserRole + 8
+    RemovableRole = Qt.ItemDataRole.UserRole + 9
+    _ROLE_NAMES = (
+        b"platformLabel",
+        b"version",
+        b"build",
+        b"transformId",
+        b"originalSha256",
+        b"patchedSha256",
+        b"sourceLabel",
+        b"managementLabel",
+        b"removable",
+    )
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._entries: list[dict[str, object]] = []
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._entries)
+
+    def roleNames(self) -> dict[int, bytes]:
+        return {
+            self.PlatformLabelRole + index: name
+            for index, name in enumerate(self._ROLE_NAMES)
+        }
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not 0 <= index.row() < len(self._entries):
+            return None
+        offset = role - self.PlatformLabelRole
+        if 0 <= offset < len(self._ROLE_NAMES):
+            name = self._ROLE_NAMES[offset].decode("ascii")
+            return self._entries[index.row()].get(name)
+        return None
+
+    def entry_at(self, row: int) -> dict[str, object] | None:
+        if not 0 <= row < len(self._entries):
+            return None
+        return dict(self._entries[row])
+
+    def set_registry(self, registry: gateway_profiles.ProfileRegistry) -> None:
+        effective = {profile.key: profile for profile in registry.profiles}
+        local = {profile.key: profile for profile in registry.local_profiles}
+        builtin_keys = {profile.key for profile in gateway_profiles.BUILTIN_PROFILES}
+        entries: list[dict[str, object]] = []
+        for key in sorted(set(effective) | set(local)):
+            effective_profile = effective.get(key)
+            local_profile = local.get(key)
+            profile = (
+                local_profile
+                if local_profile is not None and registry.local_error
+                else effective_profile or local_profile
+            )
+            if profile is None:
+                continue
+            if local_profile is not None and registry.local_error:
+                source_label = "本地未生效"
+            elif effective_profile is not None:
+                source_label = DESIGN_PROFILE_SOURCE_LABELS.get(
+                    effective_profile.source, effective_profile.source
+                )
+                if effective_profile.source == "builtin" and local_profile is not None:
+                    source_label = "内置 · 本地副本"
+            elif local_profile is not None:
+                source_label = "本地未生效"
+            else:
+                source_label = "未知"
+            if local_profile is None:
+                management_label = ""
+            elif effective_profile is not None and effective_profile.source == "local_override":
+                management_label = "恢复内置"
+            elif key in builtin_keys:
+                management_label = "移除覆盖" if local_profile.override_builtin else "移除副本"
+            else:
+                management_label = "删除"
+            entries.append({
+                "platformLabel": DESIGN_PLATFORM_LABELS.get(
+                    profile.platform, profile.platform
+                ),
+                "version": profile.version,
+                "build": profile.build,
+                "transformId": profile.transform_id,
+                "originalSha256": profile.original_sha256,
+                "patchedSha256": profile.patched_sha256,
+                "sourceLabel": source_label,
+                "managementLabel": management_label,
+                "removable": local_profile is not None,
+                "key": profile.key,
+            })
+        self.beginResetModel()
+        self._entries = entries
+        self.endResetModel()
+
+
 class SettingsDraft(QObject):
     urlsTextChanged = Signal()
     outputDirChanged = Signal()
@@ -156,6 +333,10 @@ class SettingsDraft(QObject):
     checkingChanged = Signal()
     checkStateChanged = Signal()
     checkTextChanged = Signal()
+    gatewayImportChanged = Signal()
+    gatewayCatalogChanged = Signal()
+    gatewayRemoveStateChanged = Signal()
+    gatewayRemoveConfirmationRequested = Signal(str, str)
     finished = Signal(bool)
     messageRequested = Signal(str, str, str)
 
@@ -174,11 +355,24 @@ class SettingsDraft(QObject):
         self._check_queue: queue.Queue = queue.Queue()
         self._check_generation: int | None = None
         self._generation_counter = 0
+        self._gateway_import_busy = False
+        self._gateway_import_preview = ""
+        self._gateway_import_replace_invalid = False
+        self._gateway_profiles = GatewayProfileListModel(self)
+        self._gateway_profile_summary = ""
+        self._gateway_profile_error = ""
+        self._gateway_profile_digest: str | None = None
+        self._gateway_remove_busy = False
+        self._pending_profile_removal: tuple[tuple[str, str, str], str] | None = None
 
     def load(
         self, settings: DesktopSettings, first_run: bool, load_warning: str = ""
     ) -> None:
         self.cancel_check()
+        self._set_gateway_import_busy(False)
+        self._clear_gateway_import_preview()
+        self._set_gateway_remove_busy(False)
+        self._clear_pending_profile_removal()
         self._settings = settings
         self._first_run = first_run
         self._set_load_warning(load_warning)
@@ -188,6 +382,7 @@ class SettingsDraft(QObject):
         self._set_first_run(first_run)
         self._set_check_state("idle")
         self._set_check_text("尚未检查；检查不会提交生成任务。")
+        self.refresh_gateway_profiles()
 
     def _get_urls_text(self) -> str:
         return self._urls_text
@@ -268,6 +463,242 @@ class SettingsDraft(QObject):
     checking = Property(bool, _get_checking, notify=checkingChanged)
     checkState = Property(str, _get_check_state, notify=checkStateChanged)
     checkText = Property(str, _get_check_text, notify=checkTextChanged)
+    gatewayImportBusy = Property(
+        bool, lambda self: self._gateway_import_busy, notify=gatewayImportChanged
+    )
+    gatewayImportPending = Property(
+        bool,
+        lambda self: bool(self._gateway_import_preview),
+        notify=gatewayImportChanged,
+    )
+    gatewayImportPreviewText = Property(
+        str, lambda self: self._gateway_import_preview, notify=gatewayImportChanged
+    )
+    gatewayImportReplaceInvalid = Property(
+        bool,
+        lambda self: self._gateway_import_replace_invalid,
+        notify=gatewayImportChanged,
+    )
+    gatewayProfiles = Property(
+        QObject, lambda self: self._gateway_profiles, constant=True
+    )
+    gatewayProfileSummary = Property(
+        str,
+        lambda self: self._gateway_profile_summary,
+        notify=gatewayCatalogChanged,
+    )
+    gatewayProfileError = Property(
+        str,
+        lambda self: self._gateway_profile_error,
+        notify=gatewayCatalogChanged,
+    )
+    gatewayRemoveBusy = Property(
+        bool,
+        lambda self: self._gateway_remove_busy,
+        notify=gatewayRemoveStateChanged,
+    )
+    gatewayRemovePending = Property(
+        bool,
+        lambda self: self._pending_profile_removal is not None,
+        notify=gatewayRemoveStateChanged,
+    )
+
+    @Slot()
+    def refresh_gateway_profiles(self) -> None:
+        registry = self._session.gateway_profile_registry()
+        self._gateway_profile_digest = registry.local_digest
+        self._gateway_profile_error = registry.local_error or ""
+        self._gateway_profile_summary = (
+            f"内置 {len(gateway_profiles.BUILTIN_PROFILES)} · "
+            f"本地 {len(registry.local_profiles)} · 生效 {len(registry.profiles)}"
+        )
+        self._gateway_profiles.set_registry(registry)
+        self.gatewayCatalogChanged.emit()
+
+    def _set_gateway_remove_busy(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._gateway_remove_busy:
+            self._gateway_remove_busy = value
+            self.gatewayRemoveStateChanged.emit()
+
+    def _clear_pending_profile_removal(self) -> None:
+        if self._pending_profile_removal is None:
+            return
+        self._pending_profile_removal = None
+        self.gatewayRemoveStateChanged.emit()
+
+    @Slot(int)
+    def request_gateway_profile_remove(self, row: int) -> None:
+        if (
+            self._settings is None
+            or self._gateway_import_busy
+            or self._gateway_remove_busy
+            or self._gateway_import_preview
+        ):
+            return
+        entry = self._gateway_profiles.entry_at(row)
+        if entry is None or not entry.get("removable"):
+            return
+        key = entry["key"]
+        if not isinstance(key, tuple) or self._gateway_profile_digest is None:
+            return
+        self._pending_profile_removal = (key, self._gateway_profile_digest)
+        self.gatewayRemoveStateChanged.emit()
+        action = str(entry.get("managementLabel") or "删除本地条目")
+        message = (
+            f"{entry.get('platformLabel')} / {entry.get('version')} / "
+            f"Build {entry.get('build')}\n"
+            f"转换器：{entry.get('transformId')}\n"
+            f"原始 SHA-256：{entry.get('originalSha256')}\n"
+            f"补丁 SHA-256：{entry.get('patchedSha256')}\n\n"
+            "此操作只修改本地档案文件，不会修改 Design 安装、现有备份或已补丁文件。"
+        )
+        if action == "恢复内置":
+            message += "\n移除覆盖后，将重新使用同自然键的内置档案。"
+        if self._gateway_profile_error:
+            message += "\n删除后会重新校验整张本地档案；若仍有冲突，本次不会写入。"
+        self.gatewayRemoveConfirmationRequested.emit(f"{action}？", message)
+
+    @Slot()
+    def cancel_gateway_profile_remove(self) -> None:
+        if not self._gateway_remove_busy:
+            self._clear_pending_profile_removal()
+
+    @Slot()
+    def confirm_gateway_profile_remove(self) -> None:
+        if (
+            self._settings is None
+            or self._gateway_remove_busy
+            or self._gateway_import_busy
+            or self._pending_profile_removal is None
+        ):
+            return
+        key, digest = self._pending_profile_removal
+        if self._session.remove_gateway_profile(key, digest):
+            self._pending_profile_removal = None
+            self._set_gateway_remove_busy(True)
+            self.gatewayRemoveStateChanged.emit()
+        else:
+            self._clear_pending_profile_removal()
+            self.refresh_import_state()
+
+    def gateway_profile_removed(self, ok: bool, messages: list[str]) -> None:
+        self._set_gateway_remove_busy(False)
+        self._clear_pending_profile_removal()
+        self.refresh_gateway_profiles()
+        message = "\n".join(str(item) for item in messages) or (
+            "本地档案条目已移除。" if ok else "本地档案条目未移除。"
+        )
+        self.messageRequested.emit(
+            "本地档案条目已移除" if ok else "无法移除本地档案条目",
+            message,
+            "info" if ok else "error",
+        )
+
+    def _set_gateway_import_busy(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._gateway_import_busy:
+            self._gateway_import_busy = value
+            self.gatewayImportChanged.emit()
+
+    def _clear_gateway_import_preview(self) -> None:
+        changed = bool(self._gateway_import_preview) or self._gateway_import_replace_invalid
+        self._gateway_import_preview = ""
+        self._gateway_import_replace_invalid = False
+        if changed:
+            self.gatewayImportChanged.emit()
+
+    def refresh_import_state(self) -> None:
+        busy = getattr(self._session, "busy_action", None) in {
+            "preview_gateway_import",
+            "commit_gateway_import",
+        }
+        self._set_gateway_import_busy(busy)
+        remove_busy = getattr(self._session, "busy_action", None) == "remove_gateway_profile"
+        self._set_gateway_remove_busy(remove_busy)
+
+    def gateway_import_previewed(
+        self,
+        ok: bool,
+        plan: gateway_profiles.ProfileImportPlan | None,
+        messages: list[str],
+    ) -> None:
+        self._set_gateway_import_busy(False)
+        self._clear_gateway_import_preview()
+        if not ok or plan is None:
+            message = "\n".join(str(item) for item in messages) or "无法生成导入预览。"
+            self.messageRequested.emit("无法预览网关档案", message, "error")
+            return
+        source = str(getattr(self._session, "gateway_import_source", ""))
+        self._gateway_import_preview = _format_gateway_import_plan(plan, source)
+        self._gateway_import_replace_invalid = plan.replace_invalid
+        self.gatewayImportChanged.emit()
+
+    def gateway_import_committed(self, ok: bool, messages: list[str]) -> None:
+        self._set_gateway_import_busy(False)
+        self._clear_gateway_import_preview()
+        self.refresh_gateway_profiles()
+        message = "\n".join(str(item) for item in messages) or (
+            "档案已写入。" if ok else "档案未写入。"
+        )
+        self.messageRequested.emit(
+            "网关档案导入完成" if ok else "网关档案导入失败",
+            message,
+            "info" if ok else "error",
+        )
+
+    @Slot(QUrl)
+    @Slot(str)
+    def preview_gateway_import(self, selected: QUrl | str) -> None:
+        if (
+            self._settings is None
+            or self._gateway_import_busy
+            or self._gateway_remove_busy
+            or self._pending_profile_removal is not None
+        ):
+            return
+        if isinstance(selected, QUrl):
+            path = selected.toLocalFile()
+        else:
+            path = str(selected)
+        if not path:
+            return
+        if self._session.preview_gateway_import(path):
+            self._clear_pending_profile_removal()
+            self._clear_gateway_import_preview()
+            self._set_gateway_import_busy(True)
+
+    @Slot()
+    def confirm_gateway_import(self) -> None:
+        if (
+            self._settings is None
+            or self._gateway_import_busy
+            or self._gateway_remove_busy
+            or self._pending_profile_removal is not None
+            or not self._gateway_import_preview
+        ):
+            return
+        if self._session.commit_gateway_import():
+            self._set_gateway_import_busy(True)
+
+    @Slot()
+    def cancel_gateway_import(self) -> None:
+        if self._gateway_import_busy:
+            return
+        cancel = getattr(self._session, "cancel_gateway_import", None)
+        if callable(cancel):
+            cancel()
+        self._clear_gateway_import_preview()
+
+    def _discard_gateway_changes_for_close(self) -> bool:
+        if self._gateway_import_busy or self._gateway_remove_busy:
+            return False
+        cancel = getattr(self._session, "cancel_gateway_import", None)
+        if callable(cancel) and cancel() is False:
+            return False
+        self._clear_gateway_import_preview()
+        self._clear_pending_profile_removal()
+        return True
 
     @Slot()
     def check(self) -> None:
@@ -344,6 +775,22 @@ class SettingsDraft(QObject):
     def save(self) -> None:
         if self._settings is None:
             return
+        if self._gateway_import_busy or self._gateway_remove_busy:
+            return
+        if self._pending_profile_removal is not None:
+            self.messageRequested.emit(
+                "请先确认档案移除",
+                "请先确认或取消当前本地档案条目移除，再保存运行设置。",
+                "warning",
+            )
+            return
+        if self._gateway_import_preview:
+            self.messageRequested.emit(
+                "请先完成档案导入",
+                "请先确认写入或取消当前网关档案预览，再保存运行设置。",
+                "warning",
+            )
+            return
         try:
             settings = DesktopSettings(
                 validate_comfyui_urls(self._urls_text.splitlines()),
@@ -359,12 +806,15 @@ class SettingsDraft(QObject):
         self._first_run = None
         self._set_load_warning("")
         self.cancel_check()
+        self.cancel_gateway_import()
         self._session.settings_finished(settings, first_run)
         self.finished.emit(True)
 
     @Slot()
     def cancel(self) -> None:
         if self._settings is None:
+            return
+        if not self._discard_gateway_changes_for_close():
             return
         first_run = bool(self._first_run)
         self._settings = None
@@ -433,7 +883,19 @@ class DesktopController(QObject):
         self.taskModel.replace_tasks(rows)
 
     def state_changed(self) -> None:
+        self._settings_draft.refresh_import_state()
         self.stateChanged.emit()
+
+    def gateway_import_previewed(
+        self, ok: bool, plan: object, messages: list[str]
+    ) -> None:
+        self._settings_draft.gateway_import_previewed(ok, plan, messages)
+
+    def gateway_import_committed(self, ok: bool, messages: list[str]) -> None:
+        self._settings_draft.gateway_import_committed(ok, messages)
+
+    def gateway_profile_removed(self, ok: bool, messages: list[str]) -> None:
+        self._settings_draft.gateway_profile_removed(ok, messages)
 
     def message_requested(self, title: str, message: str, severity: str) -> None:
         self.messageRequested.emit(title, message, severity)
@@ -538,6 +1000,49 @@ class DesktopController(QObject):
         self.session.enqueue_refresh()
 
     @Slot()
+    def recheckDesignGateway(self) -> None:
+        self.session.recheck_design_gateway()
+
+    @Slot()
+    def openDesignBackups(self) -> None:
+        self.session.open_design_backups()
+
+    @Slot()
+    def showDesignGatewayDetails(self) -> None:
+        status = self._design_gateway_status()
+        if not status:
+            self.messageRequested.emit(
+                "Design 网关检测详情", "尚未收到检测结果，请点击“重新检测”。", "info"
+            )
+            return
+        errors = status.get("errors", [])
+        error_lines = "\n".join(str(error) for error in errors) if isinstance(errors, list) else str(errors)
+        lines = [
+            f"平台：{status.get('platform') or '未知'}",
+            f"版本：{status.get('version') or '未知'}",
+            f"Build：{status.get('build') or '未知'}",
+            f"文件状态：{status.get('file_state') or '未知'}",
+            f"档案来源：{status.get('profile_source') or '无匹配'}",
+            f"转换 ID：{status.get('transform_id') or '无'}",
+            f"备份状态：{status.get('backup_state') or '未知'}",
+            "",
+            "错误与提示：" if error_lines else "错误与提示：无",
+        ]
+        if error_lines:
+            lines.append(error_lines)
+        if self.session.design_restore_warning:
+            lines.extend(["", self.session.design_restore_warning])
+        if self.session.design_process_error:
+            lines.extend(["", f"进程探测：{self.session.design_process_error}"])
+        if self.session.design_record_error:
+            lines.extend(["", f"启动记录：{self.session.design_record_error}"])
+        self.messageRequested.emit(
+            "Design 网关检测详情",
+            "\n".join(lines),
+            "warning" if error_lines or self.session.design_restore_warning else "info",
+        )
+
+    @Slot()
     def requestClose(self) -> None:
         self.session.request_close()
 
@@ -577,7 +1082,41 @@ class DesktopController(QObject):
             self._can_manage()
             and not self.session.design_processes
             and not self.session.design_process_error
+            and design_gateway_allows_launch(self.session.design_gateway_status)
         )
+
+    def _get_can_restore_design(self) -> bool:
+        return self._can_manage() and design_gateway_allows_restore(
+            self.session.design_gateway_status
+        )
+
+    def _design_gateway_status(self) -> dict:
+        status = self.session.design_gateway_status
+        return status if isinstance(status, dict) else {}
+
+    def _get_design_gateway_file_text(self) -> str:
+        status = self._design_gateway_status()
+        state = str(status.get("file_state") or "")
+        state_text = DESIGN_FILE_STATE_LABELS.get(state, state or "等待首次检测")
+        return (
+            f"版本 {status.get('version') or '—'} · "
+            f"Build {status.get('build') or '—'} · {state_text}"
+        )
+
+    def _get_design_gateway_profile_text(self) -> str:
+        status = self._design_gateway_status()
+        source = str(status.get("profile_source") or "")
+        source_text = DESIGN_PROFILE_SOURCE_LABELS.get(source, source or "无匹配")
+        transform = status.get("transform_id") or "—"
+        backup = str(status.get("backup_state") or "unknown")
+        backup_text = DESIGN_BACKUP_STATE_LABELS.get(backup, backup)
+        text = f"档案 {source_text} · 转换 {transform} · 备份 {backup_text}"
+        if self.session.design_restore_warning:
+            text += " · 旧版自动恢复已阻断"
+        return text
+
+    def _get_can_recheck_design(self) -> bool:
+        return self._can_manage() and self._design_gateway_status().get("file_state") != "checking"
 
     def _get_task_notice_text(self) -> str:
         if not self.session.tasks_error:
@@ -622,6 +1161,15 @@ class DesktopController(QObject):
     designDetailText = Property(
         str, lambda self: self.session.design_detail_text, notify=stateChanged
     )
+    designGatewayFileText = Property(
+        str, _get_design_gateway_file_text, notify=stateChanged
+    )
+    designGatewayProfileText = Property(
+        str, _get_design_gateway_profile_text, notify=stateChanged
+    )
+    designRestoreWarning = Property(
+        str, lambda self: self.session.design_restore_warning or "", notify=stateChanged
+    )
     busyAction = Property(str, lambda self: self.session.busy_action or "", notify=stateChanged)
     proxyUrl = Property(str, lambda self: PROXY_URL, constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
@@ -631,11 +1179,16 @@ class DesktopController(QObject):
     canStartProxy = Property(bool, _get_can_start_proxy, notify=stateChanged)
     canStopProxy = Property(bool, _get_can_stop_proxy, notify=stateChanged)
     canStartDesign = Property(bool, _get_can_start_design, notify=stateChanged)
-    canRestoreDesign = Property(bool, _can_manage, notify=stateChanged)
+    canRestoreDesign = Property(bool, _get_can_restore_design, notify=stateChanged)
+    canRecheckDesign = Property(bool, _get_can_recheck_design, notify=stateChanged)
+    canShowDesignGatewayDetails = Property(
+        bool, lambda self: bool(self._design_gateway_status()), notify=stateChanged
+    )
     canOpenSettings = Property(bool, _can_manage, notify=stateChanged)
     canExportDiagnostics = Property(bool, _can_manage, notify=stateChanged)
     canClearArtifacts = Property(bool, _get_can_clear_artifacts, notify=stateChanged)
     canOpenGenerated = Property(bool, _can_manage, notify=stateChanged)
+    canOpenDesignBackups = Property(bool, _can_manage, notify=stateChanged)
 
 
 __all__ = [

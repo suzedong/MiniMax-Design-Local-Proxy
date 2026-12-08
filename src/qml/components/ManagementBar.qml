@@ -9,12 +9,18 @@ HudPanel {
     property string dataDir: ""
     property bool canOpenSettings: false
     property bool canRestoreDesign: false
+    property bool canRecheckDesign: false
+    property bool canShowDesignDetails: false
+    property bool canOpenDesignBackups: false
     property bool canExportDiagnostics: false
     property bool canClearArtifacts: false
     property string busyAction: ""
 
     signal settingsRequested()
     signal restoreRequested()
+    signal recheckDesignRequested()
+    signal designDetailsRequested()
+    signal openDesignBackupsRequested()
     signal diagnosticsRequested()
     signal clearArtifactsRequested()
 
@@ -40,6 +46,33 @@ HudPanel {
             Layout.preferredWidth: 104
             Layout.fillHeight: true
             onClicked: root.restoreRequested()
+        }
+        HudButton {
+            objectName: "recheckDesignButton"
+            text: "重新检测"
+            dense: true
+            enabled: root.canRecheckDesign
+            Layout.preferredWidth: 88
+            Layout.fillHeight: true
+            onClicked: root.recheckDesignRequested()
+        }
+        HudButton {
+            objectName: "designDetailsButton"
+            text: "检测详情"
+            dense: true
+            enabled: root.canShowDesignDetails
+            Layout.preferredWidth: 88
+            Layout.fillHeight: true
+            onClicked: root.designDetailsRequested()
+        }
+        HudButton {
+            objectName: "openDesignBackupsButton"
+            text: "备份目录"
+            dense: true
+            enabled: root.canOpenDesignBackups
+            Layout.preferredWidth: 88
+            Layout.fillHeight: true
+            onClicked: root.openDesignBackupsRequested()
         }
         HudButton {
             text: "导出诊断"

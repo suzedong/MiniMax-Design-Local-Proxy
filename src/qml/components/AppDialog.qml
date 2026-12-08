@@ -47,7 +47,9 @@ Dialog {
             text: root.kind === "close" ? "SESSION / SHUTDOWN"
                 : (root.kind === "restart" ? "PROXY / RESTART"
                    : (root.kind === "restore" ? "DESIGN / RESTORE"
-                      : (root.kind === "clear" ? "LOCAL DATA / CLEAR" : "SYSTEM / MESSAGE")))
+                      : (root.kind === "clear" ? "LOCAL DATA / CLEAR"
+                         : (root.kind === "remove_profile" ? "GATEWAY / PROFILE"
+                            : "SYSTEM / MESSAGE"))))
             color: Theme.severityColor(root.severity)
             font.family: Theme.monoFamily
             font.pixelSize: Theme.fontMicro
@@ -105,7 +107,8 @@ Dialog {
                 text: root.kind === "close" ? "停止并退出"
                     : (root.kind === "restart" ? "确认重启"
                        : (root.kind === "restore" ? "确认恢复"
-                          : (root.kind === "clear" ? "永久清除" : "知道了")))
+                          : (root.kind === "clear" ? "永久清除"
+                             : (root.kind === "remove_profile" ? "移除条目" : "知道了"))))
                 variant: "primary"
                 dense: true
                 Layout.preferredWidth: root.kind === "message" ? 96 : 120

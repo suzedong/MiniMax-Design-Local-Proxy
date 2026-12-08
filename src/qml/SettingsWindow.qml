@@ -11,6 +11,7 @@ ApplicationWindow {
 
     property var draft
     property bool syncing: false
+    property bool catalogExpanded: false
 
     width: 1120
     height: 820
@@ -88,6 +89,17 @@ ApplicationWindow {
         onAccepted: {
             if (root.draft)
                 root.draft.select_output_directory(selectedFolder)
+        }
+    }
+
+    FileDialog {
+        id: gatewayProfileDialog
+        objectName: "gatewayProfileDialog"
+        title: "选择 Design 网关版本档案"
+        nameFilters: ["JSON 档案 (*.json)", "所有文件 (*)"]
+        onAccepted: {
+            if (root.draft)
+                root.draft.preview_gateway_import(selectedFile)
         }
     }
 
@@ -493,6 +505,287 @@ ApplicationWindow {
                                 }
                             }
                         }
+
+                        HudPanel {
+                            id: gatewayProfileCatalogPanel
+                            objectName: "gatewayProfileCatalogPanel"
+                            visible: root.catalogExpanded
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 322
+                            Layout.bottomMargin: 2
+                            titleText: "03 / DESIGN 网关版本档案"
+                            subtitle: "AUTOMATIC BUILD + HASH MATCHING"
+                            headerHeight: 36
+                            padding: 12
+                            surface: Theme.background
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 28
+                                    spacing: 10
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.draft ? root.draft.gatewayProfileSummary : ""
+                                        color: Theme.body
+                                        font.family: Theme.monoFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        elide: Text.ElideRight
+                                    }
+                                    HudButton {
+                                        objectName: "refreshGatewayProfilesButton"
+                                        text: "刷新目录"
+                                        enabled: root.draft && !root.draft.gatewayImportBusy
+                                                 && !root.draft.gatewayRemoveBusy
+                                        Layout.preferredWidth: 92
+                                        Layout.preferredHeight: 28
+                                        onClicked: root.draft.refresh_gateway_profiles()
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: root.draft && root.draft.gatewayProfileError.length > 0
+                                    text: root.draft ? root.draft.gatewayProfileError : ""
+                                    color: Theme.warning
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontMicro
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.minimumHeight: 132
+                                    color: Theme.inset
+                                    border.color: Theme.inputBorder
+                                    border.width: 1
+                                    radius: 5
+                                    clip: true
+
+                                    ListView {
+                                        id: gatewayProfileList
+                                        objectName: "gatewayProfileList"
+                                        anchors.fill: parent
+                                        anchors.margins: 1
+                                        clip: true
+                                        model: root.draft ? root.draft.gatewayProfiles : null
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                                        delegate: Rectangle {
+                                            id: profileRow
+                                            required property int index
+                                            required property string platformLabel
+                                            required property string version
+                                            required property string build
+                                            required property string transformId
+                                            required property string originalSha256
+                                            required property string patchedSha256
+                                            required property string sourceLabel
+                                            required property string managementLabel
+                                            required property bool removable
+                                            width: ListView.view.width
+                                            height: 72
+                                            color: profileRow.index % 2 === 0 ? "transparent" : Theme.background
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 8
+                                                anchors.topMargin: 7
+                                                anchors.bottomMargin: 7
+                                                spacing: 10
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+                                                    spacing: 2
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 8
+
+                                                        Text {
+                                                            text: profileRow.platformLabel + " / " + profileRow.version
+                                                            color: Theme.text
+                                                            font.family: Theme.sansFamily
+                                                            font.pixelSize: Theme.fontCaption
+                                                            font.weight: Font.Medium
+                                                        }
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: "Build " + profileRow.build
+                                                            color: Theme.muted
+                                                            font.family: Theme.monoFamily
+                                                            font.pixelSize: Theme.fontMicro
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Text {
+                                                            objectName: "gatewayProfileTransformText"
+                                                            text: profileRow.transformId
+                                                            color: Theme.muted
+                                                            font.family: Theme.monoFamily
+                                                            font.pixelSize: Theme.fontMicro
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Text {
+                                                            text: profileRow.sourceLabel
+                                                            color: profileRow.removable ? Theme.brand : Theme.muted
+                                                            font.family: Theme.sansFamily
+                                                            font.pixelSize: Theme.fontMicro
+                                                        }
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: "原版 " + profileRow.originalSha256
+                                                        color: Theme.muted
+                                                        font.family: Theme.monoFamily
+                                                        font.pixelSize: Theme.fontMicro
+                                                        elide: Text.ElideMiddle
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: "补丁 " + profileRow.patchedSha256
+                                                        color: Theme.muted
+                                                        font.family: Theme.monoFamily
+                                                        font.pixelSize: Theme.fontMicro
+                                                        elide: Text.ElideMiddle
+                                                    }
+                                                }
+
+                                                HudButton {
+                                                    objectName: "removeGatewayProfileButton"
+                                                    text: profileRow.managementLabel
+                                                    visible: profileRow.removable
+                                                    enabled: root.draft && !root.draft.gatewayImportBusy
+                                                             && !root.draft.gatewayRemoveBusy
+                                                             && !root.draft.gatewayImportPending
+                                                    Layout.preferredWidth: 92
+                                                    Layout.preferredHeight: 28
+                                                    onClicked: root.draft.request_gateway_profile_remove(profileRow.index)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !gatewayProfileList.count
+                                        text: "没有可显示的档案"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontCaption
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "按当前安装 Build 与文件哈希自动匹配；移除本地条目不会修改 Design 或现有备份。"
+                                    color: Theme.muted
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontMicro
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                }
+                            }
+                        }
+
+                        HudPanel {
+                            id: gatewayImportPanel
+                            objectName: "gatewayImportPanel"
+                            visible: root.draft && root.draft.gatewayImportPending
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 236
+                            Layout.bottomMargin: 2
+                            titleText: root.draft && root.draft.gatewayImportReplaceInvalid
+                                       ? "04 / 现有档案损坏 · 确认后整体替换"
+                                       : "04 / DESIGN 网关档案预览"
+                            subtitle: "REVIEW HASHES BEFORE ATOMIC WRITE"
+                            headerHeight: 36
+                            padding: 12
+                            surface: Theme.background
+                            accent: root.draft && root.draft.gatewayImportReplaceInvalid
+                                    ? Theme.warning : Theme.brand
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                ScrollView {
+                                    id: gatewayImportScroll
+                                    objectName: "gatewayImportScroll"
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
+                                    ScrollBar.horizontal.policy: ScrollBar.AsNeeded
+                                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                                    TextArea {
+                                        id: gatewayImportPreviewText
+                                        objectName: "gatewayImportPreviewText"
+                                        width: Math.max(0, gatewayImportScroll.availableWidth)
+                                        readOnly: true
+                                        selectByMouse: true
+                                        text: root.draft ? root.draft.gatewayImportPreviewText : ""
+                                        color: root.draft && root.draft.gatewayImportReplaceInvalid
+                                               ? Theme.warning : Theme.code
+                                        font.family: Theme.monoFamily
+                                        font.pixelSize: Theme.fontCodeSmall
+                                        wrapMode: TextArea.Wrap
+                                        background: Rectangle {
+                                            color: Theme.inset
+                                            border.color: root.draft && root.draft.gatewayImportReplaceInvalid
+                                                          ? Theme.warning : Theme.border
+                                            border.width: 1
+                                            radius: 4
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 32
+                                    spacing: 10
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.draft && root.draft.gatewayImportBusy
+                                              ? "正在等待后台操作…"
+                                              : "确认后才会写入用户档案；写入后强制重新检测网关。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        elide: Text.ElideRight
+                                    }
+                                    HudButton {
+                                        objectName: "cancelGatewayImportButton"
+                                        text: "取消预览"
+                                        enabled: root.draft && !root.draft.gatewayImportBusy
+                                        Layout.preferredWidth: 104
+                                        Layout.preferredHeight: 32
+                                        onClicked: root.draft.cancel_gateway_import()
+                                    }
+                                    HudButton {
+                                        objectName: "confirmGatewayImportButton"
+                                        text: root.draft && root.draft.gatewayImportReplaceInvalid
+                                              ? "确认替换并写入" : "确认写入"
+                                        variant: "primary"
+                                        busy: root.draft && root.draft.gatewayImportBusy
+                                        enabled: root.draft && !root.draft.gatewayImportBusy
+                                        Layout.preferredWidth: 148
+                                        Layout.preferredHeight: 32
+                                        onClicked: root.draft.confirm_gateway_import()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -524,7 +817,45 @@ ApplicationWindow {
                             elide: Text.ElideRight
                         }
                         HudButton {
+                            objectName: "toggleGatewayProfileCatalogButton"
+                            text: root.catalogExpanded ? "收起档案目录" : "档案目录"
+                            enabled: root.draft && !root.draft.gatewayRemoveBusy
+                            Layout.preferredWidth: 112
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: {
+                                root.catalogExpanded = !root.catalogExpanded
+                                if (root.catalogExpanded && root.draft) {
+                                    root.draft.refresh_gateway_profiles()
+                                    Qt.callLater(function() {
+                                        Qt.callLater(function() {
+                                            if (root.catalogExpanded) {
+                                                settingsScroll.contentItem.contentY = Math.max(
+                                                    0, gatewayProfileCatalogPanel.y - 12)
+                                            }
+                                        })
+                                    })
+                                }
+                            }
+                        }
+                        HudButton {
+                            objectName: "selectGatewayProfileButton"
+                            text: root.draft && root.draft.gatewayImportBusy
+                                  ? "正在导入…" : "导入网关档案…"
+                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                     && !root.draft.gatewayRemoveBusy
+                                     && !root.draft.gatewayRemovePending
+                            Layout.preferredWidth: 144
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: gatewayProfileDialog.open()
+                        }
+                        HudButton {
                             text: "取消"
+                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                     && !root.draft.gatewayRemoveBusy
                             Layout.preferredWidth: 104
                             Layout.preferredHeight: 32
                             Layout.maximumHeight: 32
@@ -536,6 +867,8 @@ ApplicationWindow {
                             objectName: "saveSettingsButton"
                             text: "保存设置"
                             variant: "primary"
+                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                     && !root.draft.gatewayRemoveBusy
                             Layout.preferredWidth: 112
                             Layout.preferredHeight: 32
                             Layout.maximumHeight: 32
@@ -553,6 +886,21 @@ ApplicationWindow {
         kind: "message"
     }
 
+    AppDialog {
+        id: gatewayRemoveDialog
+        objectName: "gatewayRemoveDialog"
+        kind: "remove_profile"
+        severity: "warning"
+        onDecision: function(result) {
+            if (!root.draft)
+                return
+            if (result === "confirm")
+                root.draft.confirm_gateway_profile_remove()
+            else
+                root.draft.cancel_gateway_profile_remove()
+        }
+    }
+
     Connections {
         target: root.draft
 
@@ -564,6 +912,11 @@ ApplicationWindow {
             settingsMessage.message = message
             settingsMessage.severity = severity
             settingsMessage.open()
+        }
+        function onGatewayRemoveConfirmationRequested(title, message) {
+            gatewayRemoveDialog.title = title
+            gatewayRemoveDialog.message = message
+            gatewayRemoveDialog.open()
         }
         function onUrlsTextChanged() {
             if (!root.syncing && root.draft && urlsField.text !== root.draft.urlsText)

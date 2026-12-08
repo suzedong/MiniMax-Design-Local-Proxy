@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import desktop_probes
+import gateway_profiles
 from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from desktop_probes import (
     CREATE_NO_WINDOW,
@@ -40,6 +41,15 @@ from desktop_services import (
     load_desktop_settings,
     redact_diagnostic_value,
 )
+from gateway_common import (
+    BACKUP_AVAILABLE,
+    FILE_PATCHED_READY,
+    FILE_READY_STATES,
+    TRANSFORM_IDS,
+    launch_record_restore_warning,
+    reconcile_launch_record_restore,
+    write_launch_record,
+)
 from process_identity import process_start_token as _operating_process_start_token
 from proxy_logging import (
     PROXY_MANAGED_LOGS_ENV,
@@ -52,6 +62,7 @@ from workflows import WorkflowManager
 
 RUNTIME = runtime_configuration()
 USER_CONFIG_PATH = RUNTIME.user_config_path or RUNTIME.paths.user_config
+USER_PROFILE_PATH = RUNTIME.paths.data_dir / gateway_profiles.USER_PROFILE_FILENAME
 ROOT = RUNTIME.paths.resource_dir
 MODULE_DIR = Path(__file__).resolve().parent
 DESIGN_LAUNCH_RECORD = desktop_probes.DESIGN_LAUNCH_RECORD
@@ -285,6 +296,7 @@ class ProxyWorker:
         self.offsets = {STDOUT_LOG: 0, STDERR_LOG: 0}
         self.tracebacks = {STDOUT_LOG: False, STDERR_LOG: False}
         self.probe_pool = ProbePool()
+        self.design_gateway_cache = None
 
     def run(self) -> None:
         while True:
@@ -294,14 +306,20 @@ class ProxyWorker:
                 return
             try:
                 if kind == "refresh":
-                    self._refresh(sequence, action_sequence)
+                    self._refresh(
+                        sequence,
+                        action_sequence,
+                        force_gateway=payload.get("force_gateway") is True,
+                    )
                 elif kind == "start_proxy":
                     self._start_proxy(sequence, action_sequence, payload["generation"])
                 elif kind == "stop_proxy":
                     self._stop_proxy(sequence, action_sequence, payload["generation"])
                 elif kind == "start_design":
+                    self.design_gateway_cache = None
                     self._start_design(sequence, action_sequence)
                 elif kind == "restore_design":
+                    self.design_gateway_cache = None
                     self._restore_design(sequence, action_sequence)
                 elif kind == "export_diagnostics":
                     self._export_diagnostics(sequence, action_sequence)
@@ -309,6 +327,14 @@ class ProxyWorker:
                     self._clear_artifacts(sequence, action_sequence)
                 elif kind == "open_generated":
                     self._open_generated_files(sequence, action_sequence)
+                elif kind == "open_design_backups":
+                    self._open_design_backups(sequence, action_sequence)
+                elif kind == "preview_gateway_import":
+                    self._preview_gateway_import(sequence, action_sequence, payload)
+                elif kind == "commit_gateway_import":
+                    self._commit_gateway_import(sequence, action_sequence, payload)
+                elif kind == "remove_gateway_profile":
+                    self._remove_gateway_profile(sequence, action_sequence, payload)
             except Exception as exc:
                 if kind == "refresh":
                     self.events.put(
@@ -343,21 +369,18 @@ class ProxyWorker:
         messages: list[str],
         process: dict | None,
         health: dict | None = None,
+        extra: dict | None = None,
     ) -> None:
-        self.events.put(
-            WorkerEvent(
-                "action",
-                sequence,
-                action_sequence,
-                {
-                    "action": action,
-                    "ok": ok,
-                    "messages": messages,
-                    "process": process,
-                    "health": health,
-                },
-            )
-        )
+        payload = {
+            "action": action,
+            "ok": ok,
+            "messages": messages,
+            "process": process,
+            "health": health,
+        }
+        if extra:
+            payload.update(extra)
+        self.events.put(WorkerEvent("action", sequence, action_sequence, payload))
 
     def _start_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
         try:
@@ -727,6 +750,114 @@ class ProxyWorker:
             "start_design", sequence, action_sequence, True, messages, self._process_info()
         )
 
+    def _preview_gateway_import(
+        self, sequence: int, action_sequence: int, payload: dict
+    ) -> None:
+        try:
+            source = Path(str(payload.get("path", "")))
+            plan = gateway_profiles.plan_import_file(
+                USER_PROFILE_PATH,
+                source,
+                replace_invalid=True,
+                known_transform_ids=TRANSFORM_IDS,
+            )
+        except (OSError, gateway_profiles.GatewayProfileError) as exc:
+            self._action_result(
+                "preview_gateway_import",
+                sequence,
+                action_sequence,
+                False,
+                [f"无法读取或校验网关档案：{exc}"],
+                self._process_info(),
+            )
+            return
+        changed = sum(change.action != "unchanged" for change in plan.changes)
+        messages = [f"网关档案预览完成：{len(plan.changes)} 项输入，{changed} 项存在差异。"]
+        if plan.existing_invalid_error:
+            messages.append(f"现有本地档案无法解析，确认后将整体替换：{plan.existing_invalid_error}")
+        self._action_result(
+            "preview_gateway_import",
+            sequence,
+            action_sequence,
+            True,
+            messages,
+            self._process_info(),
+            extra={"import_plan": plan, "source_path": str(source)},
+        )
+
+    def _commit_gateway_import(
+        self, sequence: int, action_sequence: int, payload: dict
+    ) -> None:
+        plan = payload.get("import_plan")
+        if not isinstance(plan, gateway_profiles.ProfileImportPlan):
+            self._action_result(
+                "commit_gateway_import",
+                sequence,
+                action_sequence,
+                False,
+                ["导入计划已失效，请重新选择 JSON 文件并预览。"],
+                self._process_info(),
+            )
+            return
+        try:
+            written = gateway_profiles.commit_import_plan(plan, confirmed=True)
+        except (OSError, gateway_profiles.GatewayProfileError) as exc:
+            self._action_result(
+                "commit_gateway_import",
+                sequence,
+                action_sequence,
+                False,
+                [f"网关档案未写入：{exc}"],
+                self._process_info(),
+            )
+            return
+        message = (
+            f"网关档案已写入：{USER_PROFILE_PATH}"
+            if written
+            else "档案没有变化，无需写入。"
+        )
+        self._action_result(
+            "commit_gateway_import",
+            sequence,
+            action_sequence,
+            True,
+            [message],
+            self._process_info(),
+        )
+
+    def _remove_gateway_profile(
+        self, sequence: int, action_sequence: int, payload: dict
+    ) -> None:
+        try:
+            plan = gateway_profiles.plan_remove_local_profile(
+                USER_PROFILE_PATH,
+                payload.get("key"),
+                expected_digest=payload.get("expected_digest"),
+            )
+            gateway_profiles.commit_removal_plan(plan, confirmed=True)
+        except (OSError, gateway_profiles.GatewayProfileError) as exc:
+            self._action_result(
+                "remove_gateway_profile",
+                sequence,
+                action_sequence,
+                False,
+                [f"本地档案条目未移除：{exc}"],
+                self._process_info(),
+            )
+            return
+        profile = plan.removed
+        self._action_result(
+            "remove_gateway_profile",
+            sequence,
+            action_sequence,
+            True,
+            [
+                f"已移除 {profile.platform} / {profile.version} / Build "
+                f"{profile.build} 的本地档案条目：{USER_PROFILE_PATH}"
+            ],
+            self._process_info(),
+        )
+
     def _open_generated_files(self, sequence: int, action_sequence: int) -> None:
         try:
             manager = WorkflowManager(
@@ -756,6 +887,45 @@ class ProxyWorker:
             action_sequence,
             True,
             [f"已打开生成文件目录：{output_dir}"],
+            self._process_info(),
+        )
+
+    def _open_design_backups(self, sequence: int, action_sequence: int) -> None:
+        try:
+            if sys.platform == "win32":
+                import windows_gateway
+
+                backup_root = windows_gateway.BACKUP_ROOT
+            elif sys.platform == "darwin":
+                import design_gateway
+
+                backup_root = design_gateway.BACKUP_ROOT
+            else:
+                raise RuntimeError("当前平台不支持打开 Design 备份目录。")
+            if not backup_root.is_dir():
+                raise RuntimeError(
+                    f"备份目录尚不存在：{backup_root}；成功补丁并创建备份后会自动生成。"
+                )
+            if sys.platform == "darwin":
+                subprocess.run(["/usr/bin/open", str(backup_root)], check=True, timeout=10)
+            else:
+                os.startfile(backup_root)
+        except Exception as exc:
+            self._action_result(
+                "open_design_backups",
+                sequence,
+                action_sequence,
+                False,
+                [f"打开 Design 备份目录失败：{exc}"],
+                self._process_info(),
+            )
+            return
+        self._action_result(
+            "open_design_backups",
+            sequence,
+            action_sequence,
+            True,
+            [f"已打开 Design 备份目录：{backup_root}"],
             self._process_info(),
         )
 
@@ -1041,7 +1211,11 @@ class ProxyWorker:
                 errors.append(f"读取代理日志失败（{path}）：{exc}")
         return "".join(output_parts), errors
 
-    def _refresh(self, sequence: int, action_sequence: int) -> None:
+    def _refresh(
+        self, sequence: int, action_sequence: int, *, force_gateway: bool = False
+    ) -> None:
+        if force_gateway:
+            self.design_gateway_cache = None
         process_exit = None
         if self.process is not None:
             returncode = self.process.poll()
@@ -1068,6 +1242,32 @@ class ProxyWorker:
         tasks = probe("tasks", _recent_tasks)
         design_processes = probe("design_processes", _design_processes)
         design_record = probe("design_record", _design_launch_record)
+        gateway = probe(
+            "design_gateway",
+            lambda: _detect_design_gateway(self.design_gateway_cache),
+        )
+        if gateway is not None:
+            self.design_gateway_cache = gateway
+        design_restore_warning = None
+        if isinstance(design_record, dict):
+            record_write_error = None
+            if gateway is not None:
+                design_record, changed = reconcile_launch_record_restore(
+                    design_record,
+                    current_version=gateway.version,
+                    current_build=gateway.build,
+                )
+                if changed:
+                    try:
+                        write_launch_record(DESIGN_LAUNCH_RECORD, design_record)
+                    except Exception as exc:
+                        record_write_error = str(exc) or exc.__class__.__name__
+            design_restore_warning = launch_record_restore_warning(design_record)
+            if design_restore_warning and record_write_error:
+                design_restore_warning += (
+                    f"\n阻断标记写入启动记录失败：{record_write_error}；"
+                    "本次检测仍禁止依据旧记录恢复，原记录和备份未删除。"
+                )
         logs_result = probe("logs", self._read_proxy_logs)
         if isinstance(logs_result, tuple) and len(logs_result) == 2:
             logs, log_errors = logs_result
@@ -1087,6 +1287,8 @@ class ProxyWorker:
                     "process_exit": process_exit,
                     "design_processes": design_processes,
                     "design_record": design_record,
+                    "design_restore_warning": design_restore_warning,
+                    "design_gateway": gateway.to_dict() if gateway is not None else None,
                     "logs": logs,
                     "log_errors": log_errors,
                 },
@@ -1170,6 +1372,28 @@ def _design_gateway_command(*arguments: str) -> list[str]:
     return [*entry, *arguments]
 
 
+def _detect_design_gateway(cached=None):
+    if sys.platform == "darwin":
+        from design_gateway import detect_gateway_state
+    elif sys.platform == "win32":
+        from windows_gateway import detect_gateway_state
+    else:
+        raise RuntimeError("当前平台不支持 MiniMax Design 网关检测。")
+    return detect_gateway_state(cached=cached)
+
+
+def design_gateway_allows_launch(status: object) -> bool:
+    return isinstance(status, dict) and status.get("file_state") in FILE_READY_STATES
+
+
+def design_gateway_allows_restore(status: object) -> bool:
+    return (
+        isinstance(status, dict)
+        and status.get("file_state") == FILE_PATCHED_READY
+        and status.get("backup_state") == BACKUP_AVAILABLE
+    )
+
+
 class ConsoleSession:
     """GUI 无关的桌面会话；listener 方法由 GUI 在事件队列排水时调用。"""
 
@@ -1190,6 +1414,12 @@ class ConsoleSession:
         self.tasks_error: str | None = None
         self.design_process_error: str | None = None
         self.design_record_error: str | None = None
+        self.design_restore_warning: str | None = None
+        self._notified_restore_warning: str | None = None
+        self.design_gateway_status: dict | None = None
+        self.last_design_gateway_snapshot: tuple | None = None
+        self.gateway_import_plan: gateway_profiles.ProfileImportPlan | None = None
+        self.gateway_import_source = ""
         self.probe_error_messages: dict[str, str] = {}
         self.closed = False
         self.closing = False
@@ -1305,6 +1535,83 @@ class ConsoleSession:
     def _refresh_tasks(self) -> None:
         self.enqueue_refresh()
 
+    def recheck_design_gateway(self) -> None:
+        if self.closed or self.busy_action is not None:
+            return
+        previous = self.design_gateway_status
+        checking = dict(previous) if isinstance(previous, dict) else {}
+        checking.update(file_state="checking", errors=[])
+        self.design_gateway_status = checking
+        self.log_event("正在重新检测 Design 网关…")
+        self._emit_state()
+        self._enqueue_refresh(force_gateway=True)
+
+    def preview_gateway_import(self, path: str) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        self.gateway_import_plan = None
+        self.gateway_import_source = ""
+        sequence = self._begin_action("preview_gateway_import")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "preview_gateway_import",
+                sequence,
+                self.action_sequence,
+                {"path": str(path)},
+            )
+        )
+        return True
+
+    def commit_gateway_import(self) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        plan = self.gateway_import_plan
+        if plan is None:
+            return False
+        sequence = self._begin_action("commit_gateway_import")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "commit_gateway_import",
+                sequence,
+                self.action_sequence,
+                {"import_plan": plan},
+            )
+        )
+        return True
+
+    def cancel_gateway_import(self) -> bool:
+        if self.busy_action is not None:
+            return False
+        self.gateway_import_plan = None
+        self.gateway_import_source = ""
+        return True
+
+    def gateway_profile_registry(self) -> gateway_profiles.ProfileRegistry:
+        """读取设置页档案目录；实际补丁匹配仍由平台检测重新加载。"""
+        return gateway_profiles.load_registry(USER_PROFILE_PATH)
+
+    def remove_gateway_profile(
+        self, key: tuple[str, str, str], expected_digest: str
+    ) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        sequence = self._begin_action("remove_gateway_profile")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "remove_gateway_profile",
+                sequence,
+                self.action_sequence,
+                {"key": key, "expected_digest": expected_digest},
+            )
+        )
+        return True
+
     def _next_sequence(self) -> int:
         self.sequence += 1
         return self.sequence
@@ -1368,11 +1675,34 @@ class ConsoleSession:
             )
         )
 
+    def _design_gateway_block_reason(self, restore: bool) -> str:
+        status = self.design_gateway_status
+        if not isinstance(status, dict) or status.get("file_state") == "checking":
+            return "网关尚未完成检测或正在重新检测，请等待检测完成后再试。"
+        errors = status.get("errors")
+        detail = "\n".join(str(error) for error in errors) if isinstance(errors, list) else ""
+        if restore and status.get("file_state") != FILE_PATCHED_READY:
+            reason = "只有已补丁的客户端需要恢复；当前可能已是原版或状态不受支持。"
+        elif restore:
+            reason = "原始备份缺失、不匹配或无效，拒绝使用不可信备份恢复。"
+        else:
+            reason = "当前客户端版本、网关文件或备份状态不允许启动。"
+        if detail:
+            reason += f"\n\n{detail}"
+        return reason
+
     def start_design(self) -> None:
         if self.design_process_error:
             self._message(
                 "无法确认 Design 进程状态",
                 "进程探测失败，为避免重复启动或误接管，请等待探测恢复后再试。",
+                "warning",
+            )
+            return
+        if not design_gateway_allows_launch(self.design_gateway_status):
+            self._message(
+                "暂不能启动 Design",
+                self._design_gateway_block_reason(restore=False),
                 "warning",
             )
             return
@@ -1384,6 +1714,13 @@ class ConsoleSession:
     def restore_design(self) -> None:
         if self.restore_pending or self.closed:
             return
+        if not design_gateway_allows_restore(self.design_gateway_status):
+            self._message(
+                "暂不能恢复 Design 网关",
+                self._design_gateway_block_reason(restore=True),
+                "warning",
+            )
+            return
         self.restore_pending = True
         self._notify("restore_requested")
 
@@ -1391,6 +1728,14 @@ class ConsoleSession:
         if not self.restore_pending:
             return
         self.restore_pending = False
+        if accepted and not design_gateway_allows_restore(self.design_gateway_status):
+            self._message(
+                "暂不能恢复 Design 网关",
+                self._design_gateway_block_reason(restore=True),
+                "warning",
+            )
+            self._emit_state()
+            return
         if accepted:
             sequence = self._begin_action("restore_design")
             if sequence is not None:
@@ -1402,6 +1747,12 @@ class ConsoleSession:
         if sequence is None:
             return
         self.commands.put(("open_generated", sequence, self.action_sequence, {}))
+
+    def open_design_backups(self) -> None:
+        sequence = self._begin_action("open_design_backups")
+        if sequence is None:
+            return
+        self.commands.put(("open_design_backups", sequence, self.action_sequence, {}))
 
     def export_diagnostics(self) -> None:
         sequence = self._begin_action("export_diagnostics")
@@ -1546,7 +1897,46 @@ class ConsoleSession:
             previous = self.health_state
             self.health_state = _reduce_health_state(previous, health=action_health)
             self._show_health(action_health, previous)
+        import_plan: gateway_profiles.ProfileImportPlan | None = None
+        if action == "preview_gateway_import":
+            candidate = payload.get("import_plan") if ok else None
+            if isinstance(candidate, gateway_profiles.ProfileImportPlan):
+                import_plan = candidate
+            elif ok:
+                ok = False
+                payload = dict(payload)
+                payload["messages"] = ["导入计划格式无效，请重新选择 JSON 文件。"]
+            self.gateway_import_plan = import_plan
+            self.gateway_import_source = (
+                str(payload.get("source_path", "")) if import_plan is not None else ""
+            )
+        elif action == "commit_gateway_import":
+            if not ok:
+                self.gateway_import_plan = None
+                self.gateway_import_source = ""
         self.busy_action = None
+        if action == "preview_gateway_import":
+            self._notify(
+                "gateway_import_previewed",
+                ok,
+                import_plan,
+                payload.get("messages", []),
+            )
+        elif action == "commit_gateway_import":
+            if ok:
+                self.gateway_import_plan = None
+                self.gateway_import_source = ""
+            self._notify(
+                "gateway_import_committed",
+                ok,
+                payload.get("messages", []),
+            )
+        elif action == "remove_gateway_profile":
+            self._notify(
+                "gateway_profile_removed",
+                ok,
+                payload.get("messages", []),
+            )
         if action == "stop_proxy" and self.clear_after_stop:
             self.clear_after_stop = False
             if ok:
@@ -1578,8 +1968,18 @@ class ConsoleSession:
                 self.restart_after_clear = False
                 self.log_event("按清理前状态重新启动代理。")
                 self.start_proxy()
+        if action == "open_design_backups" and not ok:
+            messages = payload.get("messages", [])
+            self._message(
+                "无法打开 Design 备份目录",
+                str(messages[0]) if messages else "请查看运行日志。",
+                "warning",
+            )
         self._emit_state()
-        self._enqueue_refresh()
+        self._enqueue_refresh(
+            force_gateway=action in {"start_design", "restore_design"}
+            or (action in {"commit_gateway_import", "remove_gateway_profile"} and ok)
+        )
 
     def _handle_refresh(self, event: WorkerEvent) -> None:
         if event.sequence == self.pending_refresh:
@@ -1652,7 +2052,62 @@ class ConsoleSession:
                 self._note_probe_error(
                     "design_record", "Design 启动记录读取", self.design_record_error
                 )
-        self._refresh_design_status(record if isinstance(record, dict) else {})
+        if "design_restore_warning" in payload:
+            warning = payload.get("design_restore_warning")
+            warning = warning if isinstance(warning, str) and warning else None
+            if warning:
+                self.design_restore_warning = warning
+                if warning != self._notified_restore_warning:
+                    self.log_event(warning)
+                    self._message("Design 旧版本恢复已阻断", warning, "warning")
+                    self._notified_restore_warning = warning
+            elif isinstance(record, dict) or not probe_errors.get("design_record"):
+                self.design_restore_warning = None
+                self._notified_restore_warning = None
+        if "design_gateway" in payload:
+            gateway = payload.get("design_gateway")
+            if isinstance(gateway, dict):
+                self.design_gateway_status = gateway
+                self._clear_probe_error("design_gateway")
+            else:
+                error = str(
+                    probe_errors.get("design_gateway") or "未返回有效网关检测结果"
+                )
+                self.design_gateway_status = {
+                    "file_state": "check_failed",
+                    "backup_state": "unknown",
+                    "errors": [error],
+                }
+                self._note_probe_error("design_gateway", "Design 网关检测", error)
+            status = self.design_gateway_status
+            errors = status.get("errors", [])
+            error_text = "；".join(str(error) for error in errors) if isinstance(errors, list) else ""
+            snapshot = (
+                status.get("version"),
+                status.get("build"),
+                status.get("file_state"),
+                status.get("profile_source"),
+                status.get("transform_id"),
+                status.get("backup_state"),
+                error_text,
+            )
+            if snapshot != self.last_design_gateway_snapshot:
+                self.last_design_gateway_snapshot = snapshot
+                summary = (
+                    "Design 网关检测："
+                    f"版本={status.get('version') or '未知'}，"
+                    f"build={status.get('build') or '未知'}，"
+                    f"文件={status.get('file_state')}，"
+                    f"档案={status.get('profile_source') or '无匹配'}，"
+                    f"备份={status.get('backup_state')}"
+                )
+                if error_text:
+                    summary += f"；{error_text}"
+                self.log_event(summary)
+        self._refresh_design_status(
+            record if isinstance(record, dict) else {},
+            gateway_checked="design_gateway" in payload,
+        )
 
         if "tasks" in payload:
             tasks = payload.get("tasks")
@@ -1758,7 +2213,7 @@ class ConsoleSession:
                 )
             self.last_metrics = snapshot
 
-    def _refresh_design_status(self, record: dict) -> None:
+    def _refresh_design_status(self, record: dict, *, gateway_checked: bool = False) -> None:
         if self.design_process_error:
             primary = "○ 状态未知"
             detail = "进程探测失败，已暂停启动与来源判断"
@@ -1791,6 +2246,13 @@ class ConsoleSession:
                 detail = "请完全退出 MiniMax Design 后再通过控制台启动"
                 source = "检测到外部启动（命令行）" if command_line else "启动来源未确认"
                 status = f"MiniMax Design：● 运行中 · {source}；{detail}"
+        if (
+            gateway_checked
+            and not self.design_process_error
+            and not self.design_processes
+            and not design_gateway_allows_launch(self.design_gateway_status)
+        ):
+            detail = "网关暂不允许启动，请查看下方检测信息"
         self._set_design_status(primary, detail)
         if status != self.last_design_status:
             self.log_event(status)
@@ -1848,13 +2310,18 @@ class ConsoleSession:
         )
         self._notify("close_finished")
 
-    def _enqueue_refresh(self) -> None:
-        if self.closed or self.pending_refresh is not None:
+    def _enqueue_refresh(self, *, force_gateway: bool = False) -> None:
+        if self.closed or (self.pending_refresh is not None and not force_gateway):
             return
         self.refresh_sequence += 1
         self.pending_refresh = self.refresh_sequence
         self.commands.put(
-            ("refresh", self.refresh_sequence, self.action_sequence, {})
+            (
+                "refresh",
+                self.refresh_sequence,
+                self.action_sequence,
+                {"force_gateway": force_gateway},
+            )
         )
 
     @staticmethod

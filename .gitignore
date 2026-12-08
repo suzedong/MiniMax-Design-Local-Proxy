@@ -8,6 +8,7 @@ logs/
 __pycache__/
 data/
 config.user.yaml
+gateway-profiles.user.json
 desktop-instance.json
 desktop-instance.lock
 build/

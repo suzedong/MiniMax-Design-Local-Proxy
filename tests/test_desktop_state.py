@@ -27,6 +27,27 @@ from proxy_state_support import (
     windows_gateway,
 )
 
+import gateway_profiles
+
+
+def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImportPlan:
+    profile = gateway_profiles.GatewayProfile(
+        platform="darwin",
+        version="9.9.9",
+        build="9.9.9.1",
+        transform_id="cloud_gateway_env_v1",
+        original_sha256="a" * 64,
+        patched_sha256="b" * 64,
+    )
+    return gateway_profiles.ProfileImportPlan(
+        path=Path("gateway-profiles.user.json"),
+        changes=(gateway_profiles.ProfileImportChange("add", profile),),
+        resulting_local=(profile,),
+        existing_digest=None,
+        existing_invalid_error="bad json" if invalid else None,
+        replace_invalid=invalid,
+    )
+
 
 class ConsoleStateTests(TestCase):
     @staticmethod
@@ -101,12 +122,240 @@ class ConsoleStateTests(TestCase):
 
     def test_start_design_action_and_busy_gate(self) -> None:
         console = self.console()
+        with patch.object(console, "_message") as message:
+            console.start_design()
+        message.assert_called_once()
+        self.assertTrue(console.commands.empty())
+
+        console.design_gateway_status = {
+            "file_state": "original_ready",
+            "backup_state": "not_needed",
+            "errors": [],
+        }
         desktop_runtime.ConsoleSession.start_design(console)
         self.assertEqual(console.commands.get_nowait(), ("start_design", 1, 1, {}))
         self.assertEqual(console.busy_action, "start_design")
 
         desktop_runtime.ConsoleSession.start_design(console)
         self.assertTrue(console.commands.empty())
+
+    def test_design_gateway_gates_restore_and_recheck_forces_refresh(self) -> None:
+        console = self.console()
+        console.design_gateway_status = {
+            "file_state": "patched_ready",
+            "backup_state": "missing",
+            "errors": ["backup missing"],
+        }
+        with patch.object(console, "_message") as message:
+            console.restore_design()
+        message.assert_called_once()
+        self.assertFalse(console.restore_pending)
+
+        console.design_gateway_status["backup_state"] = "available"
+        console.restore_design()
+        self.assertTrue(console.restore_pending)
+        console.design_gateway_status["backup_state"] = "invalid"
+        with patch.object(console, "_message") as message:
+            console.respond_restore(True)
+        message.assert_called_once()
+        self.assertFalse(console.restore_pending)
+        self.assertTrue(console.commands.empty())
+
+        console.recheck_design_gateway()
+        self.assertEqual(console.design_gateway_status["file_state"], "checking")
+        self.assertEqual(
+            console.commands.get_nowait(),
+            ("refresh", 1, 0, {"force_gateway": True}),
+        )
+
+    def test_design_upgrade_warning_notifies_once_and_clears_with_new_record(self) -> None:
+        console = self.console()
+        warning = "已阻断旧版本自动恢复，启动记录和旧备份均已保留。"
+        with patch.object(console, "_message") as message:
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_processes={},
+                design_record={"pid": 4321, "restore_state": "restore_blocked_upgrade"},
+                design_restore_warning=warning,
+                probe_errors={},
+            )
+            self.assertEqual(console.design_restore_warning, warning)
+            self.assertEqual(message.call_count, 1)
+
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_processes={},
+                design_record={"pid": 4321, "restore_state": "restore_blocked_upgrade"},
+                design_restore_warning=warning,
+                probe_errors={},
+            )
+            self.assertEqual(message.call_count, 1)
+
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_processes={},
+                design_record={"pid": 5555},
+                design_restore_warning=None,
+                probe_errors={},
+            )
+            self.assertIsNone(console.design_restore_warning)
+            self.assertIsNone(console._notified_restore_warning)
+
+    def test_open_design_backups_command_and_failure_message(self) -> None:
+        console = self.console()
+        console.open_design_backups()
+        command = console.commands.get_nowait()
+        self.assertEqual(command, ("open_design_backups", 1, 1, {}))
+        console.open_design_backups()
+        self.assertTrue(console.commands.empty())
+
+        with patch.object(console, "_message") as message:
+            console._handle_action(
+                desktop_runtime.WorkerEvent(
+                    "action",
+                    command[1],
+                    command[2],
+                    {
+                        "action": "open_design_backups",
+                        "ok": False,
+                        "messages": ["备份目录尚不存在"],
+                        "process": None,
+                        "health": None,
+                    },
+                )
+            )
+            message.assert_called_once_with(
+                "无法打开 Design 备份目录", "备份目录尚不存在", "warning"
+            )
+
+    def test_gateway_import_confirm_forces_gateway_refresh(self) -> None:
+        session = self.console()
+        plan = make_import_plan()
+        with patch.object(session, "_enqueue_refresh") as refresh:
+            self.assertTrue(session.preview_gateway_import("/tmp/incoming.json"))
+            preview_command = session.commands.get_nowait()
+            self.assertEqual(preview_command[0], "preview_gateway_import")
+            self.assertEqual(preview_command[3], {"path": "/tmp/incoming.json"})
+            self.assertFalse(session.preview_gateway_import("/tmp/other.json"))
+            self.assertFalse(session.cancel_gateway_import())
+
+            session._handle_action(desktop_runtime.WorkerEvent(
+                "action",
+                preview_command[1],
+                preview_command[2],
+                {
+                    "action": "preview_gateway_import",
+                    "ok": True,
+                    "messages": ["preview"],
+                    "process": None,
+                    "health": None,
+                    "import_plan": plan,
+                    "source_path": "/tmp/incoming.json",
+                },
+            ))
+            self.assertEqual(session.gateway_import_plan, plan)
+            self.assertEqual(session.gateway_import_source, "/tmp/incoming.json")
+            self.assertIsNone(session.busy_action)
+            refresh.assert_called_once_with(force_gateway=False)
+
+            self.assertTrue(session.commit_gateway_import())
+            commit_command = session.commands.get_nowait()
+            self.assertEqual(commit_command[0], "commit_gateway_import")
+            self.assertIs(commit_command[3]["import_plan"], plan)
+            session._handle_action(desktop_runtime.WorkerEvent(
+                "action",
+                commit_command[1],
+                commit_command[2],
+                {
+                    "action": "commit_gateway_import",
+                    "ok": True,
+                    "messages": ["written"],
+                    "process": None,
+                    "health": None,
+                },
+            ))
+            self.assertIsNone(session.gateway_import_plan)
+            self.assertEqual(refresh.call_count, 2)
+            refresh.assert_called_with(force_gateway=True)
+
+    def test_gateway_import_cancel_and_failed_commit_clear_pending_plan(self) -> None:
+        session = self.console()
+        plan = make_import_plan()
+        session.gateway_import_plan = plan
+        self.assertTrue(session.cancel_gateway_import())
+        self.assertIsNone(session.gateway_import_plan)
+        self.assertFalse(session.commit_gateway_import())
+
+        session.gateway_import_plan = plan
+        self.assertTrue(session.commit_gateway_import())
+        command = session.commands.get_nowait()
+        with patch.object(session, "_enqueue_refresh") as refresh:
+            session._handle_action(desktop_runtime.WorkerEvent(
+                "action",
+                command[1],
+                command[2],
+                {
+                    "action": "commit_gateway_import",
+                    "ok": False,
+                    "messages": ["changed"],
+                    "process": None,
+                    "health": None,
+                },
+            ))
+            self.assertIsNone(session.gateway_import_plan)
+            refresh.assert_called_once_with(force_gateway=False)
+
+    def test_gateway_profile_remove_command_and_result_refresh(self) -> None:
+        session = self.console()
+        session.listener = MagicMock()
+        key = ("darwin", "9.9.9.1", "a" * 64)
+        with patch.object(session, "_enqueue_refresh") as refresh:
+            self.assertTrue(session.remove_gateway_profile(key, "digest-a"))
+            command = session.commands.get_nowait()
+            self.assertEqual(command[0], "remove_gateway_profile")
+            self.assertEqual(
+                command[3], {"key": key, "expected_digest": "digest-a"}
+            )
+            self.assertFalse(session.remove_gateway_profile(key, "digest-a"))
+            session._handle_action(desktop_runtime.WorkerEvent(
+                "action",
+                command[1],
+                command[2],
+                {
+                    "action": "remove_gateway_profile",
+                    "ok": True,
+                    "messages": ["removed"],
+                    "process": None,
+                    "health": None,
+                },
+            ))
+            session.listener.gateway_profile_removed.assert_called_once_with(
+                True, ["removed"]
+            )
+            refresh.assert_called_once_with(force_gateway=True)
+
+            refresh.reset_mock()
+            self.assertTrue(session.remove_gateway_profile(key, "digest-a"))
+            failed_command = session.commands.get_nowait()
+            session._handle_action(desktop_runtime.WorkerEvent(
+                "action",
+                failed_command[1],
+                failed_command[2],
+                {
+                    "action": "remove_gateway_profile",
+                    "ok": False,
+                    "messages": ["changed"],
+                    "process": None,
+                    "health": None,
+                },
+            ))
+            session.listener.gateway_profile_removed.assert_called_with(
+                False, ["changed"]
+            )
+            refresh.assert_called_once_with(force_gateway=False)
 
     def test_failed_task_probe_keeps_last_rows_and_recovery_clears_notice(self) -> None:
         console = self.console()

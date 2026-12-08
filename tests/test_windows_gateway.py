@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +18,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import gateway_common  # noqa: E402
+import gateway_profiles  # noqa: E402
 import windows_gateway as gateway  # noqa: E402
 
 
@@ -33,19 +37,59 @@ class WindowsGatewayTests(unittest.TestCase):
             gateway.ORIGINAL.encode("utf-8"), gateway.PATCHED.encode("utf-8"), 1
         )
         self.assertNotEqual(self.original, self.patched)
+        self.original_sha256 = gateway.sha256(self.original)
+        self.patched_sha256 = gateway.sha256(self.patched)
         self.real_read_exe_version = gateway._read_exe_version
+        self.profile_path = self.root / "user-data" / "gateway-profiles.user.json"
         for patcher in (
-            patch.multiple(
-                gateway,
-                ORIGINAL_SHA256=gateway.sha256(self.original),
-                PATCHED_SHA256=gateway.sha256(self.patched),
-            ),
-            patch.object(gateway, "_read_exe_version", return_value=gateway.SUPPORTED_BUILD),
+            patch.object(gateway, "USER_PROFILE_PATH", self.profile_path),
+            patch.object(gateway, "_read_exe_version", return_value="4.0.20.178"),
             patch.object(gateway.sys, "platform", "win32"),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.write_test_profile()
         self.installation = self.make_installation(self.original)
+
+    def write_test_profile(
+        self,
+        *,
+        original_content: bytes | None = None,
+        patched_content: bytes | None = None,
+    ) -> None:
+        original = self.original if original_content is None else original_content
+        patched = self.patched if patched_content is None else patched_content
+        profile = gateway_profiles.GatewayProfile(
+            platform=gateway.PLATFORM,
+            version="4.0.20",
+            build="4.0.20.178",
+            transform_id=gateway_common.TRANSFORM_CLOUD_GATEWAY_ENV_V1,
+            original_sha256=gateway.sha256(original),
+            patched_sha256=gateway.sha256(patched),
+        )
+        self.profile_path.parent.mkdir(parents=True, exist_ok=True)
+        self.profile_path.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "profiles": [profile.to_document_entry()],
+            }),
+            encoding="utf-8",
+        )
+
+    def _current_backup_paths(
+        self, original_sha256: str | None = None
+    ) -> tuple[Path, Path]:
+        return gateway_common.backup_paths(
+            self.installation.version,
+            self.installation.build,
+            self.backup_root,
+            self.original_sha256 if original_sha256 is None else original_sha256,
+        )
+
+    def _legacy_backup_paths(self) -> tuple[Path, Path]:
+        return gateway_common.backup_paths(
+            self.installation.version, self.installation.build, self.backup_root
+        )
 
     def make_installation(self, content: bytes) -> gateway.Installation:
         executable = (
@@ -70,8 +114,14 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(found.version, "4.0.20")
         self.assertEqual(found.build, "4.0.20.178")
 
-    def test_inspection_rejects_unsupported_version(self) -> None:
-        with patch.object(gateway, "_read_exe_version", return_value="4.0.19.176"):
+    def test_inspection_accepts_migrated_versions_and_rejects_unknown(self) -> None:
+        for build in ("4.0.18.174", "4.0.19.176"):
+            with self.subTest(build=build):
+                with patch.object(gateway, "_read_exe_version", return_value=build):
+                    inspected = gateway.inspect_installation(self.installation.executable)
+                self.assertEqual(inspected.build, build)
+
+        with patch.object(gateway, "_read_exe_version", return_value="4.0.17.170"):
             with self.assertRaisesRegex(gateway.GatewayError, "不支持的.*版本"):
                 gateway.inspect_installation(self.installation.executable)
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
@@ -84,6 +134,88 @@ class WindowsGatewayTests(unittest.TestCase):
         with self.assertRaisesRegex(gateway.GatewayError, "安装结构"):
             gateway.inspect_installation(executable)
 
+    def test_detect_reports_unified_states_and_backup_mismatch(self) -> None:
+        status = gateway.detect_gateway_state(
+            self.installation.executable, self.backup_root
+        )
+        self.assertEqual(status.file_state, "original_ready")
+        self.assertEqual(status.backup_state, "not_needed")
+        self.assertEqual(status.platform, "win32")
+        self.assertTrue(status.can_launch)
+
+        gateway.apply_patch(self.installation, self.backup_root)
+        status = gateway.detect_gateway_state(
+            self.installation.executable, self.backup_root
+        )
+        self.assertEqual(status.file_state, "patched_ready")
+        self.assertEqual(status.backup_state, "available")
+        self.assertTrue(status.can_restore)
+
+        _, manifest_path = self._current_backup_paths()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["build"] = "4.0.19.176"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        status = gateway.detect_gateway_state(
+            self.installation.executable, self.backup_root
+        )
+        self.assertEqual(status.backup_state, "mismatch")
+        self.assertFalse(status.can_restore)
+        self.assertTrue(
+            any("不匹配" in error for error in status.to_dict()["errors"])
+        )
+
+    def test_detect_unknown_build_hash_and_rechecks_execution_version(self) -> None:
+        missing = gateway.detect_gateway_state(
+            self.root / "missing" / gateway.EXECUTABLE_NAME, self.backup_root
+        )
+        self.assertEqual(missing.file_state, "not_installed")
+
+        self.installation.gateway.write_bytes(b"unknown gateway")
+        status = gateway.detect_gateway_state(
+            self.installation.executable, self.backup_root
+        )
+        self.assertEqual(status.file_state, "unknown_file")
+        with self.assertRaisesRegex(gateway.GatewayError, "哈希不受支持"):
+            gateway.apply_patch(self.installation, self.backup_root)
+        self.assertFalse(self.backup_root.exists())
+
+        self.installation.gateway.write_bytes(self.original)
+        with patch.object(gateway, "_read_exe_version", return_value="9.9.9.999"):
+            status = gateway.detect_gateway_state(
+                self.installation.executable, self.backup_root
+            )
+        self.assertEqual(status.file_state, "unsupported_build")
+
+        with patch.object(
+            gateway, "_read_exe_version", side_effect=gateway.GatewayError("版本读取失败")
+        ):
+            status = gateway.detect_gateway_state(
+                self.installation.executable, self.backup_root
+            )
+        self.assertEqual(status.file_state, "check_failed")
+
+        self.assertFalse(gateway.restore(self.installation, self.backup_root))
+        self.assertFalse(self.backup_root.exists())
+        with patch.object(gateway, "_read_exe_version", return_value="4.0.19.176"):
+            with self.assertRaisesRegex(gateway.GatewayError, "操作前发生变化"):
+                gateway.apply_patch(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertFalse(self.backup_root.exists())
+
+    def test_inspect_cli_prints_stable_json(self) -> None:
+        status = gateway.detect_gateway_state(
+            self.installation.executable, self.backup_root
+        )
+        output = io.StringIO()
+        with (
+            patch.object(gateway, "detect_gateway_state", return_value=status) as detect,
+            redirect_stdout(output),
+        ):
+            result = gateway.main(["--inspect-gateway"])
+        self.assertEqual(result, 0)
+        detect.assert_called_once_with()
+        self.assertEqual(json.loads(output.getvalue()), status.to_dict())
+
     def test_patch_rejects_unknown_hash_without_creating_backup(self) -> None:
         self.installation.gateway.write_bytes(b"unknown gateway")
         with self.assertRaisesRegex(gateway.GatewayError, "哈希不受支持"):
@@ -94,28 +226,24 @@ class WindowsGatewayTests(unittest.TestCase):
     def test_patch_rejects_duplicate_code_signature(self) -> None:
         duplicate = self.original + self.original
         self.installation.gateway.write_bytes(duplicate)
-        with patch.multiple(
-            gateway,
-            ORIGINAL_SHA256=gateway.sha256(duplicate),
-            PATCHED_SHA256="unused",
-        ):
-            with self.assertRaisesRegex(gateway.GatewayError, "特征不唯一"):
-                gateway.apply_patch(self.installation, self.backup_root)
+        self.write_test_profile(original_content=duplicate)
+        with self.assertRaisesRegex(gateway.GatewayError, "特征不唯一"):
+            gateway.apply_patch(self.installation, self.backup_root)
         self.assertEqual(self.installation.gateway.read_bytes(), duplicate)
         self.assertFalse(self.backup_root.exists())
 
     def test_patch_is_idempotent_and_preserves_original_backup(self) -> None:
         self.assertTrue(gateway.apply_patch(self.installation, self.backup_root))
         self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
-        backup, manifest_path = gateway._backup_paths(self.installation, self.backup_root)
+        backup, manifest_path = self._current_backup_paths()
         backup_mtime = backup.stat().st_mtime_ns
         manifest_bytes = manifest_path.read_bytes()
         manifest = json.loads(manifest_bytes)
         self.assertEqual(backup.read_bytes(), self.original)
-        self.assertEqual(manifest["version"], gateway.SUPPORTED_VERSION)
-        self.assertEqual(manifest["build"], gateway.SUPPORTED_BUILD)
-        self.assertEqual(manifest["original_sha256"], gateway.ORIGINAL_SHA256)
-        self.assertEqual(manifest["patched_sha256"], gateway.PATCHED_SHA256)
+        self.assertEqual(manifest["version"], "4.0.20")
+        self.assertEqual(manifest["build"], "4.0.20.178")
+        self.assertEqual(manifest["original_sha256"], self.original_sha256)
+        self.assertEqual(manifest["patched_sha256"], self.patched_sha256)
         self.assertNotEqual(backup.parent, self.installation.gateway.parent)
 
         self.assertFalse(gateway.apply_patch(self.installation, self.backup_root))
@@ -125,7 +253,7 @@ class WindowsGatewayTests(unittest.TestCase):
 
     def test_corrupted_backup_blocks_idempotent_patch_and_restore(self) -> None:
         gateway.apply_patch(self.installation, self.backup_root)
-        backup, _ = gateway._backup_paths(self.installation, self.backup_root)
+        backup, _ = self._current_backup_paths()
         backup.write_bytes(b"corrupted")
         with self.assertRaisesRegex(gateway.GatewayError, "备份哈希校验失败"):
             gateway.apply_patch(self.installation, self.backup_root)
@@ -136,13 +264,28 @@ class WindowsGatewayTests(unittest.TestCase):
 
     def test_restore_rejects_manifest_bound_to_another_build(self) -> None:
         gateway.apply_patch(self.installation, self.backup_root)
-        _, manifest_path = gateway._backup_paths(self.installation, self.backup_root)
+        _, manifest_path = self._current_backup_paths()
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["build"] = "4.0.19.176"
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaisesRegex(gateway.GatewayError, "元数据与当前客户端不匹配"):
             gateway.restore(self.installation, self.backup_root)
         self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
+
+    def test_legacy_flat_backup_restores_without_hash_directory(self) -> None:
+        gateway.apply_patch(self.installation, self.backup_root)
+        hashed_backup, hashed_manifest = self._current_backup_paths()
+        legacy_backup, legacy_manifest = self._legacy_backup_paths()
+        legacy_backup.parent.mkdir(parents=True, exist_ok=True)
+        hashed_backup.replace(legacy_backup)
+        hashed_manifest.replace(legacy_manifest)
+
+        self.assertTrue(gateway.restore(self.installation, self.backup_root))
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+        self.assertTrue(legacy_backup.exists())
+        self.assertTrue(legacy_manifest.exists())
+        self.assertFalse(hashed_backup.exists())
+        self.assertFalse(hashed_manifest.exists())
 
     def test_patch_write_failure_after_replace_rolls_back(self) -> None:
         real_write = gateway_common.atomic_write
@@ -160,7 +303,7 @@ class WindowsGatewayTests(unittest.TestCase):
                 gateway.apply_patch(self.installation, self.backup_root)
         self.assertTrue(failed)
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
-        backup, _ = gateway._backup_paths(self.installation, self.backup_root)
+        backup, _ = self._current_backup_paths()
         self.assertEqual(backup.read_bytes(), self.original)
 
     def test_patch_write_denied_leaves_original_unchanged(self) -> None:
@@ -182,10 +325,10 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
         self.assertEqual(
             gateway.sha256(self.installation.gateway.read_bytes()),
-            gateway.ORIGINAL_SHA256,
+            self.original_sha256,
         )
         self.assertFalse(gateway.restore(self.installation, self.backup_root))
-        backup, _ = gateway._backup_paths(self.installation, self.backup_root)
+        backup, _ = self._current_backup_paths()
         self.assertEqual(backup.read_bytes(), self.original)
 
     def test_restore_reports_post_write_readback_failure(self) -> None:
@@ -235,7 +378,14 @@ class WindowsGatewayTests(unittest.TestCase):
             processes = gateway.design_processes(self.installation.executable)
         self.assertEqual(processes, {10: 1010})
 
-    def test_launch_uses_popen_environment_and_real_filetime_record(self) -> None:
+    def test_launch_allows_missing_backup_and_writes_record(self) -> None:
+        self.assertTrue(gateway.apply_patch(self.installation, self.backup_root))
+        backup, manifest_path = self._current_backup_paths()
+        backup.unlink()
+        manifest_path.unlink()
+        with self.assertRaisesRegex(gateway.GatewayError, "备份不存在"):
+            gateway.apply_patch(self.installation, self.backup_root)
+
         token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000 + 1_234_567
         process = MagicMock(pid=2468, _handle=777)
         process.poll.return_value = None
@@ -279,6 +429,16 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertEqual(record["started_at"], gateway._filetime_iso(token))
         self.assertEqual(record["platform"], "win32")
         self.assertEqual(record["launch_source"], "console")
+        self.assertEqual(
+            record["pending_restore"],
+            {"version": self.installation.version, "build": self.installation.build},
+        )
+
+    def test_restore_revalidates_build_before_writing(self) -> None:
+        current = SimpleNamespace(version="4.0.21", build="4.0.21.200")
+        with patch.object(gateway, "discover_installation", return_value=current):
+            with self.assertRaisesRegex(gateway.GatewayError, "restore_blocked_upgrade"):
+                gateway.restore(self.installation, self.backup_root)
 
     def test_early_exit_reports_code_and_restores_gateway(self) -> None:
         token = gateway.WINDOWS_EPOCH_OFFSET_100NS + 1_700_000_000 * 10_000_000

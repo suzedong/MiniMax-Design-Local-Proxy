@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -12,13 +13,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import gateway_common
+import gateway_profiles
 from runtime_paths import PROJECT_ID, runtime_configuration
 
-SUPPORTED_VERSION = "4.0.20"
-SUPPORTED_BUILD = "4.0.20.178"
+PLATFORM = "win32"
 
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir
+USER_PROFILE_PATH = RUNTIME.paths.data_dir / gateway_profiles.USER_PROFILE_FILENAME
 BACKUP_ROOT = RUNTIME.paths.data_dir / "design-gateway-backup"
 LAUNCH_RECORD = RUNTIME.paths.design_launch_record
 EXECUTABLE_NAME = "MiniMax Design.exe"
@@ -33,8 +35,6 @@ LAUNCH_POLL_INTERVAL = 0.2
 PROXY_URL = gateway_common.PROXY_URL
 ORIGINAL = gateway_common.ORIGINAL
 PATCHED = gateway_common.PATCHED
-ORIGINAL_SHA256 = "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d"
-PATCHED_SHA256 = "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1"
 GatewayError = gateway_common.GatewayError
 PatchSpec = gateway_common.PatchSpec
 sha256 = gateway_common.sha256
@@ -146,18 +146,33 @@ def _read_exe_version(executable: Path) -> str:
     return ".".join(str(part) for part in parts)
 
 
+def _profile_registry() -> gateway_profiles.ProfileRegistry:
+    return gateway_profiles.load_registry(
+        USER_PROFILE_PATH,
+        known_transform_ids=gateway_common.TRANSFORM_IDS,
+    )
+
+
+def _default_executable() -> Path:
+    local_app_data = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    return local_app_data / "Programs" / "MiniMax Design" / "current" / EXECUTABLE_NAME
+
+
 def find_installation() -> Installation:
     _require_windows()
-    local_app_data = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    executable = local_app_data / "Programs" / "MiniMax Design" / "current" / EXECUTABLE_NAME
+    executable = _default_executable()
     if not executable.is_file():
-        raise GatewayError(
-            f"未找到 MiniMax Design：{executable}；仅支持 {SUPPORTED_VERSION}（{SUPPORTED_BUILD}）。"
+        registry = _profile_registry()
+        raise gateway_common.InstallationNotFound(
+            f"未找到 MiniMax Design：{executable}；当前可用档案："
+            f"{registry.supported_versions_text(PLATFORM)}。"
         )
     return inspect_installation(executable)
 
 
-def inspect_installation(executable: Path) -> Installation:
+def discover_installation(executable: Path) -> Installation:
+    """只识别安装结构和版本，不用档案支持范围截断状态检测。"""
+
     executable = executable.absolute()
     app = executable.parent
     gateway = app / "resources" / "gateway" / "dist" / "main.js"
@@ -167,48 +182,127 @@ def inspect_installation(executable: Path) -> Installation:
         or app.parent.name != "MiniMax Design"
         or not executable.is_file()
     ):
-        raise GatewayError(f"不支持的 MiniMax Design Windows 安装结构：{executable}")
+        raise gateway_common.InstallationNotFound(
+            f"不支持的 MiniMax Design Windows 安装结构：{executable}"
+        )
     if not gateway.is_file():
         raise GatewayError(f"未找到客户端网关文件：{gateway}")
     build = _read_exe_version(executable)
     parts = build.split(".")
     version = ".".join(parts[:3]) if len(parts) == 4 else ""
-    if version != SUPPORTED_VERSION or build != SUPPORTED_BUILD:
-        raise GatewayError(
-            "不支持的 MiniMax Design 版本："
-            f"version={version!r}, build={build!r}；仅支持 {SUPPORTED_VERSION}（{SUPPORTED_BUILD}）。"
-        )
+    if not version:
+        raise GatewayError(f"无法解析客户端版本：{build!r}")
     return Installation(app, executable, gateway, version, build)
 
 
-def _manifest(installation: Installation) -> dict[str, object]:
-    return {
-        "schema": 1,
-        "platform": "win32",
-        "version": installation.version,
-        "build": installation.build,
-        "original_sha256": ORIGINAL_SHA256,
-        "patched_sha256": PATCHED_SHA256,
-        "created_at": gateway_common.timestamp(),
-    }
+def inspect_installation(executable: Path) -> Installation:
+    installation = discover_installation(executable)
+    registry = _profile_registry()
+    if not registry.supports(PLATFORM, installation.version, installation.build):
+        detail = ""
+        if registry.local_error:
+            detail = f"；本地档案未生效：{registry.local_error}"
+        raise GatewayError(
+            "不支持的 MiniMax Design 版本："
+            f"version={installation.version!r}, build={installation.build!r}；"
+            f"当前可用档案：{registry.supported_versions_text(PLATFORM)}。{detail}"
+        )
+    return installation
 
 
-def _patch_spec(installation: Installation) -> PatchSpec:
-    return PatchSpec(
-        gateway=installation.gateway,
-        version=installation.version,
-        build=installation.build,
-        original_sha256=ORIGINAL_SHA256,
-        patched_sha256=PATCHED_SHA256,
-        manifest=_manifest(installation),
-        identity_keys=(
-            "schema",
-            "platform",
-            "version",
-            "build",
-            "original_sha256",
-            "patched_sha256",
-        ),
+IDENTITY_KEYS = (
+    "schema",
+    "platform",
+    "version",
+    "build",
+    "original_sha256",
+    "patched_sha256",
+)
+
+
+def _status_resolver(
+    installation: Installation, backup_root: Path
+) -> gateway_common.GatewayStatusResolver:
+    return gateway_common.GatewayStatusResolver(
+        platform=PLATFORM,
+        registry=_profile_registry(),
+        backup_root=backup_root,
+        identity_keys=IDENTITY_KEYS,
+        manifest_base={"schema": 1, "platform": PLATFORM},
+    )
+
+
+def _revalidate_installation(installation: Installation) -> Installation:
+    current = discover_installation(installation.executable)
+    if current.version != installation.version or current.build != installation.build:
+        raise GatewayError(
+            "客户端版本或 Build 在操作前发生变化（restore_blocked_upgrade）；"
+            "拒绝跨 Build 恢复或写入，旧启动记录与备份均保留；请重新检测。"
+        )
+    if current.app != installation.app or current.gateway != installation.gateway:
+        raise GatewayError("客户端版本或安装结构在操作前发生变化，拒绝修改；请重新检测。")
+    return current
+
+
+def _patch_spec(installation: Installation, backup_root: Path) -> PatchSpec:
+    current = _revalidate_installation(installation)
+    resolver = _status_resolver(current, backup_root)
+    status = resolver.resolve_file(current.gateway, current.version, current.build)
+    status.require_file_ready("补丁或恢复")
+    assert status.profile is not None
+    return resolver.patch_spec(
+        current.gateway, current.version, current.build, status.profile
+    )
+
+
+def detect_gateway_state(
+    executable: Path | None = None,
+    backup_root: Path = BACKUP_ROOT,
+    *,
+    cached: gateway_common.GatewayStatus | None = None,
+) -> gateway_common.GatewayStatus:
+    if executable is None:
+        if sys.platform != "win32":
+            return gateway_common.GatewayStatus(
+                PLATFORM,
+                None,
+                None,
+                gateway_common.FILE_CHECK_FAILED,
+                errors=("Windows 网关检测仅支持 Windows。",),
+            )
+        executable = _default_executable()
+        if not executable.is_file():
+            return gateway_common.GatewayStatus(
+                PLATFORM,
+                None,
+                None,
+                gateway_common.FILE_NOT_INSTALLED,
+                errors=(f"未找到 MiniMax Design：{executable}",),
+            )
+    try:
+        installation = discover_installation(executable)
+    except gateway_common.InstallationNotFound as exc:
+        return gateway_common.GatewayStatus(
+            PLATFORM,
+            None,
+            None,
+            gateway_common.FILE_NOT_INSTALLED,
+            errors=(str(exc),),
+        )
+    except GatewayError as exc:
+        return gateway_common.GatewayStatus(
+            PLATFORM,
+            None,
+            None,
+            gateway_common.FILE_CHECK_FAILED,
+            errors=(str(exc),),
+        )
+    resolver = _status_resolver(installation, backup_root)
+    return resolver.resolve(
+        installation.gateway,
+        installation.version,
+        installation.build,
+        cached=cached,
     )
 
 
@@ -216,12 +310,22 @@ def _backup_paths(installation: Installation, backup_root: Path) -> tuple[Path, 
     return gateway_common.backup_paths(installation.version, installation.build, backup_root)
 
 
-def apply_patch(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool:
-    return gateway_common.apply_patch(_patch_spec(installation), backup_root)
+def apply_patch(
+    installation: Installation,
+    backup_root: Path = BACKUP_ROOT,
+    *,
+    require_backup_for_patched: bool = True,
+) -> bool:
+    spec = _patch_spec(installation, backup_root)
+    return gateway_common.apply_patch(
+        spec,
+        backup_root,
+        require_backup_for_patched=require_backup_for_patched,
+    )
 
 
 def restore(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool:
-    return gateway_common.restore(_patch_spec(installation), backup_root)
+    return gateway_common.restore(_patch_spec(installation, backup_root), backup_root)
 
 
 def check_proxy_health(timeout: float = 3.0) -> dict:
@@ -396,7 +500,11 @@ def _filetime_iso(token: int) -> str:
 
 
 def _write_launch_record(
-    record_path: Path, pid: int, token: int, launch_source: str
+    record_path: Path,
+    pid: int,
+    token: int,
+    launch_source: str,
+    installation: Installation,
 ) -> None:
     record = gateway_common.launch_record(
         pid=pid,
@@ -404,7 +512,13 @@ def _write_launch_record(
         platform="win32",
         launch_source=launch_source,
         started_at=_filetime_iso(token),
-        extra={"process_start_filetime": token},
+        extra={
+            "process_start_filetime": token,
+            "pending_restore": {
+                "version": installation.version,
+                "build": installation.build,
+            },
+        },
     )
     gateway_common.write_launch_record(record_path, record)
 
@@ -451,7 +565,9 @@ def launch(
     if design_processes(installation.executable):
         raise GatewayError("MiniMax Design 已在运行。请先完全退出（包括托盘），再重新启动。")
 
-    apply_patch(installation, backup_root)
+    apply_patch(
+        installation, backup_root, require_backup_for_patched=False
+    )
     if design_processes(installation.executable):
         raise GatewayError("检测到 MiniMax Design 同时被启动，本次不再重复启动。")
     environment = {
@@ -467,7 +583,7 @@ def launch(
             env=environment,
         )
         pid, token = _await_launch(process, installation, deadline)
-        _write_launch_record(record_path, pid, token, launch_source)
+        _write_launch_record(record_path, pid, token, launch_source, installation)
         return pid
     except Exception as exc:
         try:
@@ -487,7 +603,13 @@ def launch(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="MiniMax Design Windows 本地网关适配器")
-    parser.add_argument("--restore", action="store_true", help="恢复原始网关文件，不启动客户端")
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument(
+        "--restore", action="store_true", help="恢复原始网关文件，不启动客户端"
+    )
+    operation.add_argument(
+        "--inspect-gateway", action="store_true", help="输出统一网关状态 JSON 并退出"
+    )
     parser.add_argument(
         "--launch-source",
         choices=("command_line", "console"),
@@ -498,6 +620,9 @@ def main(argv: list[str] | None = None) -> int:
     if sys.platform != "win32":
         parser.error("此适配器仅支持 Windows。")
     try:
+        if args.inspect_gateway:
+            print(json.dumps(detect_gateway_state().to_dict(), ensure_ascii=False, sort_keys=True))
+            return 0
         installation = find_installation()
         if args.restore:
             if design_processes(installation.executable):
