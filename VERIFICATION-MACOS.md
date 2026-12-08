@@ -81,14 +81,14 @@
 - 用户将本机 Design 升级至 **4.0.20 / Build 4.0.20.178**。真实 `main.js` 的 SHA-256 为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`；适配前的只读 `--inspect-gateway` 返回 `file_state=unsupported_build`、`backup_state=missing`、`profile_source=null`、`transform_id=null`，错误说明当前 Build 没有档案，当时可用 macOS 档案仅为 4.0.18.174 和 4.0.19.176。Windows 已有 4.0.20.178 档案，但当时不据此宣称 macOS 已完成适配或验证。
 - 使用源码 revision `02572ca`、Python 3.12 临时环境和原生 Qt/QML 控制台复核：主界面显示同一版本、Build、`unsupported_build`、无匹配档案和 `backup=missing`，“启动 MiniMax Design”和“恢复客户端”均禁用；“检测详情”对话框完整展示上述字段及错误。未点击补丁、恢复、启动 Design 或备份写入，Design 未运行；收尾重新计算的网关哈希仍为 `d4ae9c66…5dae2d`，控制台已退出，8787 无监听，临时应用包装已删除。
 - 本次没有取得可信的“4.0.19 `pending_restore` 经真实升级变为 4.0.20”启动记录：源码模式记录不存在，打包模式旧记录属于 2026-12-04 的历史进程，不能作为本次升级证据。因此，真实跨 Build 启动记录调和、升级提示和执行前写入阻断仍未核验。离线阶段未对真实 4.0.20 安装执行补丁、启动或恢复；同日经用户另行授权后已完成这些操作，见下条。该授权不包含 Design GUI 请求或真实生成。
-- 用户选择仅继续离线适配后，核验真实文件中 `CLOUD_GATEWAY_ENV` 目标特征唯一，`cloud_gateway_env_v1` 替换结果的 SHA-256 为 `49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1`，与 Windows 4.0.20 已登记值一致。当前未提交工作区已加入 macOS 4.0.20.178 精确档案及识别/哈希断言；使用真实 `Info.plist`、`main.js` 和可执行文件占位构造临时 App 副本，完整通过 `original_ready → 补丁写入与备份 → patched_ready → 恢复 → original_ready`，未触碰真实安装或真实备份目录。随后真实安装的只读检测为 `original_ready`、`profile_source=builtin`、`transform_id=cloud_gateway_env_v1`、`backup_state=missing`。65 个网关相关测试通过，Ruff 和全量 342 个 `unittest` 测试通过；这些离线结果与下条真实客户端生命周期分别计算，均不替代 Design GUI 请求或生成验收。
+- 用户选择仅继续离线适配后，核验真实文件中 `CLOUD_GATEWAY_ENV` 目标特征唯一，`cloud_gateway_env_v1` 替换结果的 SHA-256 为 `49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1`，与 Windows 4.0.20 已登记值一致。当时尚未提交的工作区已加入 macOS 4.0.20.178 精确档案及识别/哈希断言；使用真实 `Info.plist`、`main.js` 和可执行文件占位构造临时 App 副本，完整通过 `original_ready → 补丁写入与备份 → patched_ready → 恢复 → original_ready`，未触碰真实安装或真实备份目录。随后真实安装的只读检测为 `original_ready`、`profile_source=builtin`、`transform_id=cloud_gateway_env_v1`、`backup_state=missing`。65 个网关相关测试通过，Ruff 和全量 342 个 `unittest` 测试通过；这些离线结果与下条真实客户端生命周期分别计算，均不替代 Design GUI 请求或生成验收。
 - 同日 19:59，在用户明确授权后通过当前源码临时控制台执行真实回归。启动前再次核对版本、原始哈希、无 Design 进程和 8787 空闲；点击“启动 MiniMax Design”后，在按原始哈希隔离的真实备份目录 `4.0.20-4.0.20.178/d4ae9c66…dae2d/` 创建 manifest 和原版 `main.js.original`，随后写入补丁并得到 `49e0e14c…d9b1`。Design 主进程 PID 为 **66883**，19:59:37 的源码启动记录包含该 PID、`process_start_token`、`proxy_url=http://127.0.0.1:8787`、`launch_source=console` 和 `pending_restore=4.0.20 / 4.0.20.178`；控制台显示“运行中 · 已由控制台接管”。代理 PID 66458 的启动健康与项目身份检查通过，独立健康请求返回 `status=ok`、`active_tasks=0`，ComfyUI `8000/8001/8002` 预检正常。Design 窗口完整加载已有项目，未见权限错误或升级阻断弹窗；未点击生成或提交任务，因此没有取得 4.0.20 真实 Design 业务请求经代理或生成成功的证据。
 - 20:01 通过 Cmd+Q 和原生“退出”确认框退出 Design；20:02:51 控制台从上述备份恢复成功。最终真实 `main.js` 与备份 `main.js.original` 的 SHA-256 均为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`，manifest 保留版本、Build、Bundle ID 和双哈希，dist 目录无 `.main.js.*` 临时文件。恢复后检测为 `original_ready / builtin / backup=not_needed`；`not_needed` 表示原版状态下不选择恢复候选，备份目录和文件仍保留，并非备份已删除。启动记录按现有手动恢复语义保留，未据此声称已验证跨 Build 调和。
 - 收尾通过“停止代理”停止 PID 66458，并确认 8787 无监听；临时控制台的 Cmd+Q 未使其退出，随后仅对明确的 PID 66414 发送 SIGTERM，确认进程退出并删除 `/tmp` 应用包装。未重建或验证桌面包，未执行真实 Design GUI 请求/生成、真实跨 Build 升级记录调和、Windows 新功能回归或正式签名/公证/净机验收。
 
 #### macOS 4.0.20 真实 GUI 图片链路与受控跨 Build 复核（2026-12-08）
 
-- 环境仍为真实 4.0.20.178 和上述未提交工作区，使用独立临时 Qt 控制台及隔离 `TMPDIR=/tmp/minimax-gui-cross-tmp`；代理监听 `127.0.0.1:8787`，任务写入源码模式 `data/proxy_state.sqlite3`。经用户另行授权，只在 Design GUI 提交一次本地 H3 Image 1K、1:1 文生图，没有视频、批量或云端付费生成。测试项目 `H3-4.0.20-GUI-20261208-A` 和输出图片保留，未通过 GUI 删除项目。
+- 环境仍为真实 4.0.20.178 和上述当时尚未提交的工作区，使用独立临时 Qt 控制台及隔离 `TMPDIR=/tmp/minimax-gui-cross-tmp`；代理监听 `127.0.0.1:8787`，任务写入源码模式 `data/proxy_state.sqlite3`。经用户另行授权，只在 Design GUI 提交一次本地 H3 Image 1K、1:1 文生图，没有视频、批量或云端付费生成。测试项目 `H3-4.0.20-GUI-20261208-A` 和输出图片保留，未通过 GUI 删除项目。
 - GUI Agent 改写了提示词。最终任务 `comfy_5d23397233474d57adaa0db4a2e38ec7` 在数据库中为 `kind=image`、`provider=minimax`、`status=success`，ComfyUI prompt ID 为 `b6aca974-6714-4edb-bd72-8104bb0a0b1e`，实例为 `http://10.203.3.52:8000`。运行日志记录 `prepare`、`submit`、`queue_execute`、`output_download` 成功及图片任务查询 200；控制台显示接收 1、完成 1，Design 显示“生成 1 张图片（已完成）”和作品图片。未取得带 HTTP 状态码的 POST access log，因此不把该访问日志作为独立证据；任务创建、ComfyUI 提交和后续查询由持久记录、prompt ID 及执行日志交叉证实。
 - ComfyUI `/history/{prompt_id}` 返回成功和一张输出图。输出文件 ID 为 `comfy_file_6f0ead43fd7c46739c3bc5919b26c88e`，库内 PNG 为 626,946 字节、1024×1024；文件下载返回 HTTP 200、`image/png`，下载内容与库内文件 SHA-256 一致。GUI 还显示查看模型能力、作品类型、读取文件和思考等规划阶段；未审计这些阶段的云端请求，因此结论只覆盖最终本地图片任务，不代表整个 GUI 会话没有云端调用。
 - **受控旧 Build 记录**：先以当前 4.0.20.178 参数调用调和函数，返回 `changed=False`、无警告，真实控制台等待后也未改写同 Build 记录。随后仅把隔离启动记录的 `pending_restore` 改为 `4.0.19 / 4.0.19.176`，模拟旧版本身份；这不是真实旧版本运行后自然升级。20:39:23 真实控制台写入 `restore_state=restore_blocked_upgrade`、`restore_block.reason=client_upgraded` 和期望/当前版本字段，并显示“Design 旧版本恢复已阻断”弹窗及日志。关闭弹窗并手动“重新检测”后，记录逐字节不变，未重复弹窗或新增重复警告。
@@ -120,7 +120,7 @@
 
 #### macOS 发布候选构建与隔离启动冒烟（2026-12-04）
 
-- 使用 Python 3.14.10、PyInstaller 6.22.3 和当前工作区（HEAD `07ec959`，含未提交修改）成功构建临时 `onedir` / `.app`，产物位于 `/tmp/h3-release-20261204.2A29qL/`，仅作本机候选。构建日志有 1 条 PySide6 `Qt/labs/assetdownloader` 插件二进制不存在的 WARNING；当前 QML 未引用该模块，未将构建描述为零警告。
+- 使用 Python 3.14.10、PyInstaller 6.22.3 和当时工作区（HEAD `07ec959`，含当时的未提交修改）成功构建临时 `onedir` / `.app`，产物位于 `/tmp/h3-release-20261204.2A29qL/`，仅作本机候选。构建日志有 1 条 PySide6 `Qt/labs/assetdownloader` 插件二进制不存在的 WARNING；当前 QML 未引用该模块，未将构建描述为零警告。
 - `codesign --verify --deep --strict` 通过，但签名为 `Signature=adhoc`、`TeamIdentifier=not set`，`spctl -a -vvv -t exec` 返回 rejected（退出码 3）。本机代码签名身份数量为 0，且未取得已确认可用的 notarytool 凭据，因此未提交公证或 stapler；按用户决定暂不继续正式签名、公证，本包不是正式发行包。
 - 冒烟由系统 `/usr/bin/python3` 驱动，App 与工作目录均在项目仓库外，使用独立 HOME、`H3_PROXY_DATA_DIR` 和仅含 `HOME`、`PATH`、`LANG`、`H3_PROXY_DATA_DIR` 的最小环境，不传入 `VIRTUAL_ENV`、`PYTHONPATH` 或 `PYTHONHOME`。ComfyUI 指向未使用的 `127.0.0.1:9`，未执行真实生成。
 - `--proxy-child` 和正常启动的原生 QML 控制台均通过健康及最近任务请求；校验非法 Host 返回 400、9 个生产模板存在、`project_root` 位于 App 内、数据目录已隔离，`lsof` 未发现代理或控制台打开项目仓库文件。SQLite `PRAGMA integrity_check` 为 `ok`，内置 FFmpeg 可执行并报告 9.0，`--design-gateway --help` 返回 0；控制台进程存活，其自动启动的代理父 PID 与控制台 PID 一致。
@@ -130,7 +130,7 @@
 
 以下为 macOS 专属待核验边界；真实跨 Build 升级、多图生成和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
-- macOS 隔离候选已重建并完成 4.0.19 真实 Design 补丁、启动、恢复及同机独立环境启动冒烟，但 macOS Developer ID 签名与公证及干净 macOS 机器或 VM 启动仍未核验。
+- macOS Developer ID 签名、公证/stapler 及干净 macOS 机器或 VM 启动尚未核验；开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 - macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图，其他生成类型、视频/音频、批量任务及打包控制台内的真实 GUI 链路未在本轮核验。
 - 2026-12-08 多版本档案与设置页自动化回归未重建包；尚未核验迁移后的 4.0.18/4.0.19 多哈希变体及设置页导入/删除的真实原生操作。
 - 托管代理日志流关闭后的 ASGI 异常根因尚未定位；现有业务成功证据不代表该日志稳定性问题已修复，排查与验收要求见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)。

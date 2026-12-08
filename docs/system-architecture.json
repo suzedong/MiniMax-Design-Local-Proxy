@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "MiniMax Design 本地代理系统架构",
+    "title": "MiniMax Design 本地代理系统架构（07ec959 历史快照）",
     "locale": "zh-CN",
     "output": "docs/system-architecture.html",
     "quality_profile": "showcase",
@@ -204,7 +204,7 @@
       "items": [
         "网关只负责启动前校验、备份、补丁、启动与恢复，不在每次 HTTP 请求链路中",
         "桌面控制台同时展示代理任务与最近运行状态，但不执行 GPU 工作流",
-        "源码引用核对至 07ec959；运行代码与诊断基线 41962e5 相同，内部模块未展开为独立节点"
+        "该图固定对应源码 revision 07ec959，是历史架构快照，不代表当前 HEAD；该基线运行代码与诊断基线 41962e5 相同，内部模块未展开为独立节点"
       ]
     }
   ]

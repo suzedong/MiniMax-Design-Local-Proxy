@@ -20,6 +20,7 @@ def _run_proxy_child() -> None:
         host=str(server.get("host", "127.0.0.1")),
         port=int(server.get("port", 8787)),
         reload=False,
+        access_log=False,
     )
 
 

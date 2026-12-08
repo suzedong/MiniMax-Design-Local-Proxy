@@ -22,7 +22,12 @@ from comfy import (
 )
 from process_identity import process_start_token
 from proxy_guards import LoopbackRequestGuardMiddleware, normalize_origin
-from proxy_logging import PROXY_MANAGED_LOGS_ENV, configure_proxy_logs
+from proxy_logging import (
+    PROXY_MANAGED_LOGS_ENV,
+    configure_proxy_logs,
+    safe_log_detail,
+    safe_log_path,
+)
 from runtime_paths import PROJECT_ID, runtime_configuration
 from tasks import TaskStore, request_fingerprint, retry_clear_journal
 from workflows import WorkflowError, WorkflowManager
@@ -79,6 +84,7 @@ timing_metrics: dict[str, dict[str, int | float]] = {
 }
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("h3-comfy-proxy")
 
 HOP_BY_HOP = {
@@ -369,8 +375,15 @@ class RequestBodyLimitMiddleware:
         self.app = app
         self.max_bytes = max_bytes
 
-    async def _reject(self, scope, receive, send) -> None:
+    async def _reject(self, scope, receive, send, reason: str) -> None:
         metrics["request_rejected"] += 1
+        logger.warning(
+            "Design 拒绝 method=%s path=%s status=413 reason=%s limit_bytes=%d",
+            scope.get("method", "-"),
+            safe_log_path(scope.get("path")),
+            reason,
+            self.max_bytes,
+        )
         response = JSONResponse(
             status_code=413,
             content={
@@ -393,7 +406,7 @@ class RequestBodyLimitMiddleware:
         except ValueError:
             declared = -1
         if declared > self.max_bytes:
-            await self._reject(scope, receive, send)
+            await self._reject(scope, receive, send, "Content-Length 超过请求体上限")
             return
 
         received = 0
@@ -428,7 +441,7 @@ class RequestBodyLimitMiddleware:
         except _RequestBodyTooLarge:
             if response_started:
                 raise
-            await self._reject(scope, receive, send)
+            await self._reject(scope, receive, send, "实际接收请求体超过上限")
 
 
 app.add_middleware(
@@ -487,7 +500,13 @@ async def read_payload(request: Request) -> dict[str, Any]:
     return payload
 
 
-async def forward(request: Request, path: str | None = None) -> Response:
+async def forward(
+    request: Request,
+    path: str | None = None,
+    *,
+    reason: str = "no_local_route",
+) -> Response:
+    started = time.monotonic()
     semaphore = getattr(request.app.state, "cloud_request_semaphore", None)
     acquired = False
     handed_off = False
@@ -499,6 +518,7 @@ async def forward(request: Request, path: str | None = None) -> Response:
             manager.config.get("cloud", {}).get("base_url", "https://design.minimax.cn")
         ).rstrip("/")
         route = request.url.path if path is None else "/" + path.lstrip("/")
+        log_path = safe_log_path(route)
         body = await request.body()
         headers = [
             (key, value)
@@ -517,10 +537,27 @@ async def forward(request: Request, path: str | None = None) -> Response:
             )
             upstream = await client.send(upstream_request, stream=True)
         except httpx.HTTPError as exc:
+            logger.warning(
+                "Design 云端转发 method=%s path=%s reason=%s status=502 "
+                "error=%s duration_ms=%d",
+                request.method,
+                log_path,
+                reason,
+                type(exc).__name__,
+                round((time.monotonic() - started) * 1000),
+            )
             return JSONResponse(
                 status_code=502,
                 content={"base_resp": base_resp(502, f"官方云端请求失败：{exc}")},
             )
+        logger.info(
+            "Design 云端转发 method=%s path=%s reason=%s status=%d duration_ms=%d",
+            request.method,
+            log_path,
+            reason,
+            upstream.status_code,
+            round((time.monotonic() - started) * 1000),
+        )
 
         excluded = HOP_BY_HOP | {"content-length", "content-encoding"}
         raw_headers = [
@@ -790,9 +827,9 @@ async def recover_task(task_id: str) -> None:
         if task.status == "running" and task.provider_task_id:
             if not task.instance_url:
                 raise ComfyUIError("恢复任务缺少固定 ComfyUI 实例地址")
-            async with ComfyUIClient(
-                _instance_settings(task.instance_url, task.kind)
-            ) as comfy:
+            comfy = ComfyUIClient(_instance_settings(task.instance_url, task.kind))
+            comfy.task_id = task_id
+            async with comfy:
                 probe_started = time.monotonic()
                 try:
                     prompt_exists = await _prompt_exists_with_grace(
@@ -848,9 +885,9 @@ async def recover_task(task_id: str) -> None:
         try:
             for base_url in base_urls:
                 if base_url:
-                    clients.append(
-                        ComfyUIClient(_instance_settings(base_url, task.kind))
-                    )
+                    client = ComfyUIClient(_instance_settings(base_url, task.kind))
+                    client.task_id = task_id
+                    clients.append(client)
             if not clients:
                 raise ComfyUIError("恢复任务没有可用于对账的 ComfyUI 实例")
             reconcile_started = time.monotonic()
@@ -922,6 +959,7 @@ async def _select_instance(
     errors: list[str] = []
     for settings in comfy_pool.candidates():
         comfy = ComfyUIClient(_instance_settings(settings["base_url"], kind))
+        comfy.task_id = task_id
         try:
             await preflight.ensure(comfy.base_url, kind, spec)
         except ComfyUIError as exc:
@@ -1050,11 +1088,24 @@ def schedule_generation(
     provider: str,
     payload: dict[str, Any],
     background_tasks: BackgroundTasks,
+    *,
+    request: Request | None = None,
 ):
+    request_path = safe_log_path(request.url.path) if request is not None else "-"
+    request_method = request.method if request is not None else "-"
     try:
         spec = manager.spec_for(kind, provider, payload)
     except WorkflowError as exc:
         metrics["rejected"] += 1
+        logger.warning(
+            "Design 拒绝 method=%s path=%s status=503 reason=workflow_spec "
+            "kind=%s provider=%s detail=%s",
+            request_method,
+            request_path,
+            kind,
+            provider,
+            safe_log_detail(exc),
+        )
         return JSONResponse(
             status_code=503, content={"base_resp": base_resp(503, str(exc))}
         )
@@ -1071,7 +1122,13 @@ def schedule_generation(
     if task is None:
         metrics["rejected"] += 1
         logger.warning(
-            "拒绝 %s/%s 生成任务：活动任务已达上限 %d", kind, provider, max_active
+            "Design 拒绝 method=%s path=%s status=503 reason=active_task_limit "
+            "kind=%s provider=%s limit=%d",
+            request_method,
+            request_path,
+            kind,
+            provider,
+            max_active,
         )
         return JSONResponse(
             status_code=503,
@@ -1084,11 +1141,38 @@ def schedule_generation(
     if created:
         metrics["accepted"] += 1
         background_tasks.add_task(process_task, task.id, kind, provider, payload, spec)
-        logger.info("接管 %s/%s 生成任务 %s", kind, provider, task.id)
+        logger.info(
+            "Design 接管 method=%s path=%s task_id=%s kind=%s provider=%s",
+            request_method,
+            request_path,
+            task.id,
+            kind,
+            provider,
+        )
     else:
         metrics["reused"] += 1
-        logger.info("复用进行中的 %s/%s 任务 %s", kind, provider, task.id)
+        logger.info(
+            "Design 复用 method=%s path=%s task_id=%s kind=%s provider=%s",
+            request_method,
+            request_path,
+            task.id,
+            kind,
+            provider,
+        )
     return {"task_id": task.id, "base_resp": base_resp()}
+
+
+def log_local_task_query(request: Request, kind: str, task: Any) -> None:
+    level = logging.INFO if task.status in {"success", "failed"} else logging.DEBUG
+    logger.log(
+        level,
+        "Design 本地查询 method=%s path=%s task_id=%s kind=%s status=%s",
+        getattr(request, "method", "-"),
+        safe_log_path(getattr(getattr(request, "url", None), "path", None)),
+        task.id,
+        kind,
+        task.status,
+    )
 
 
 @app.get("/__proxy/tasks")
@@ -1165,10 +1249,18 @@ async def generate_video(request: Request, background_tasks: BackgroundTasks):
     try:
         payload = await read_payload(request)
     except WorkflowError as exc:
+        logger.warning(
+            "Design 拒绝 method=%s path=%s status=400 reason=invalid_json detail=%s",
+            request.method,
+            safe_log_path(request.url.path),
+            safe_log_detail(exc),
+        )
         return JSONResponse(
             status_code=400, content={"base_resp": base_resp(400, str(exc))}
         )
-    return schedule_generation("video", "minimax_v3", payload, background_tasks)
+    return schedule_generation(
+        "video", "minimax_v3", payload, background_tasks, request=request
+    )
 
 
 @app.post("/api/v1/video/minimax-v3/continuation/generate")
@@ -1176,17 +1268,26 @@ async def continue_video(request: Request, background_tasks: BackgroundTasks):
     try:
         payload = await read_payload(request)
     except WorkflowError as exc:
+        logger.warning(
+            "Design 拒绝 method=%s path=%s status=400 reason=invalid_json detail=%s",
+            request.method,
+            safe_log_path(request.url.path),
+            safe_log_detail(exc),
+        )
         return JSONResponse(
             status_code=400, content={"base_resp": base_resp(400, str(exc))}
         )
-    return schedule_generation("video", "continuation", payload, background_tasks)
+    return schedule_generation(
+        "video", "continuation", payload, background_tasks, request=request
+    )
 
 
 @app.get("/api/v1/video/minimax-v3/tasks/{task_id}")
 async def query_video_task(task_id: str, request: Request):
     task = store.get(task_id)
     if not task or task.kind != "video":
-        return await forward(request)
+        return await forward(request, reason="unknown_or_nonvideo_task")
+    log_local_task_query(request, "video", task)
     if task.status == "failed":
         return {"status": "failed", "base_resp": base_resp(500, task.error or "生成失败")}
     if task.status != "success":
@@ -1206,7 +1307,13 @@ async def query_video_task(task_id: str, request: Request):
 async def retrieve_video_file(file_id: str, request: Request):
     stored = store.get_file(file_id)
     if not stored:
-        return await forward(request)
+        return await forward(request, reason="video_file_not_indexed")
+    logger.info(
+        "Design 本地文件信息 method=%s path=%s file_id=%s",
+        request.method,
+        safe_log_path(request.url.path),
+        file_id,
+    )
     public_base = str(
         manager.config.get("server", {}).get(
             "public_base_url", "http://127.0.0.1:8787"
@@ -1225,25 +1332,33 @@ async def retrieve_video_file(file_id: str, request: Request):
 @app.post("/api/v2/image/{provider}/generate")
 async def generate_image(provider: str, request: Request, background_tasks: BackgroundTasks):
     if provider not in {"minimax", "openai", "qwen", "seedream"}:
-        return await forward(request)
+        return await forward(request, reason="unsupported_image_provider")
     try:
         payload = await read_payload(request)
     except WorkflowError as exc:
+        logger.warning(
+            "Design 拒绝 method=%s path=%s status=400 reason=invalid_json detail=%s",
+            request.method,
+            safe_log_path(request.url.path),
+            safe_log_detail(exc),
+        )
         return JSONResponse(
             status_code=400, content={"base_resp": base_resp(400, str(exc))}
         )
     model = str(payload.get("model", "")).lower().replace("_", "-")
     if provider == "seedream" and "layer-decompose" in model:
-        logger.info("图层拆分请求透传官方云端，model=%s", model)
-        return await forward(request)
-    return schedule_generation("image", provider, payload, background_tasks)
+        return await forward(request, reason="seedream_layer_decompose")
+    return schedule_generation(
+        "image", provider, payload, background_tasks, request=request
+    )
 
 
 @app.get("/api/v2/image/{provider}/tasks/{task_id}")
 async def query_image_task(provider: str, task_id: str, request: Request):
     task = store.get(task_id)
     if not task or task.kind != "image" or task.provider != provider:
-        return await forward(request)
+        return await forward(request, reason="unknown_or_mismatched_image_task")
+    log_local_task_query(request, "image", task)
     public_base = str(
         manager.config.get("server", {}).get(
             "public_base_url", "http://127.0.0.1:8787"
@@ -1280,13 +1395,13 @@ async def generate_music(request: Request, background_tasks: BackgroundTasks):
     try:
         payload = await read_payload(request)
     except WorkflowError:
-        return await forward(request)
+        return await forward(request, reason="invalid_music_json")
 
     model = str(payload.get("model", "")).strip().lower().replace("_", "-")
     if model != "music-3.0":
-        return await forward(request)
+        return await forward(request, reason="unsupported_music_model")
     if "audio_url" in payload or "reference_audios" in payload:
-        return await forward(request)
+        return await forward(request, reason="reference_audio_not_local")
 
     local_payload = dict(payload)
     if payload.get("is_instrumental") is True:
@@ -1294,15 +1409,18 @@ async def generate_music(request: Request, background_tasks: BackgroundTasks):
     else:
         lyrics = payload.get("lyrics")
         if not isinstance(lyrics, str) or not lyrics.strip():
-            return await forward(request)
-    return schedule_generation("audio", "minimax", local_payload, background_tasks)
+            return await forward(request, reason="missing_lyrics")
+    return schedule_generation(
+        "audio", "minimax", local_payload, background_tasks, request=request
+    )
 
 
 @app.get("/api/v2/audio/music/minimax/tasks/{task_id}")
 async def query_music_task(task_id: str, request: Request):
     task = store.get(task_id)
     if task is None or task.kind != "audio" or task.provider != "minimax":
-        return await forward(request)
+        return await forward(request, reason="unknown_or_mismatched_music_task")
+    log_local_task_query(request, "audio", task)
     result = {
         "task_id": task.id,
         "status": task.status,
@@ -1339,9 +1457,15 @@ async def query_music_task(task_id: str, request: Request):
 
 @app.get("/__proxy/files/{file_id}")
 async def serve_generated_file(file_id: str):
+    log_path = safe_log_path(f"/__proxy/files/{file_id}")
     stored = store.get_file(file_id)
     if not stored or not stored.path.is_file():
+        logger.warning(
+            "Design 拒绝 method=GET path=%s status=404 reason=file_not_indexed_or_missing",
+            log_path,
+        )
         return JSONResponse(status_code=404, content={"detail": "文件不存在或记录不可用"})
+    logger.info("Design 本地文件下载 method=GET path=%s status=200", log_path)
     return FileResponse(stored.path, media_type=stored.media_type)
 
 
@@ -1363,4 +1487,5 @@ if __name__ == "__main__":
         host=str(server.get("host", "127.0.0.1")),
         port=int(server.get("port", 8787)),
         reload=False,
+        access_log=False,
     )

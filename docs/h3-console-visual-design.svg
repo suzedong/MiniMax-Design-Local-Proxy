@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="mockup-title mockup-desc">
-  <title id="mockup-title">MiniMax Design H3 本地代理控制台现行界面设计对照</title>
-  <desc id="mockup-desc">现行 PySide6 + Qt Quick/QML 主窗口静态设计对照，非未来计划。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、管理栏、三列状态区、约 1:2 的可调双日志和五列最近任务表；关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
+  <title id="mockup-title">MiniMax Design H3 本地代理控制台历史界面设计对照（截至 5db67f4）</title>
+  <desc id="mockup-desc">截至 5db67f4 的 PySide6 + Qt Quick/QML 主窗口历史界面快照，不包含后续网关档案管理入口，不代表当前界面。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、管理栏、三列状态区、约 1:2 的可调双日志和五列最近任务表；关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
   <style>
     :root {
       --bg: #05080F;

@@ -179,8 +179,14 @@
 #### H3 Image 多参考图协议回归（2026-12-08）
 
 - 生产 Edit 改用固定 16 路的代理派生模板，`max_reference_images=16`；`H3ImageMultiReferenceTests` 6 项聚焦测试通过，覆盖 1、2、16 图的顺序上传与独立槽位绑定、全部分辨率链的 `megapixels` 广播、未使用尾部连接和节点裁剪、17 图在上传前拒绝、图片路由任务创建边界，以及双图经既有任务调度和 fake ComfyUI 直至提交成功。R2V 旧扁平可选配置继续由既有回归覆盖。
-- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`；`unittest discover -s tests` 共运行 **348 项**，结果为 `FAILED (errors=1)`。唯一错误为 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时触发 `parser.error("此适配器仅支持 macOS；Windows 请使用 .\\scripts\\start_design.ps1。")` 并以 `SystemExit: 2` 退出。本次未修改 Design 网关；单独复跑该测试仍稳定出现同一错误，未做基线版本复跑，因此不将其归因于本次多图改动，亦不把本轮记为全量测试通过。
+- 该轮在 Windows 上执行 `scripts\check_quality.py` 的全量门禁未通过；命令、唯一失败用例、异常与复跑边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-全量门禁中的-h3-多参考图回归2026-12-08)。
 - 本轮未访问真实 ComfyUI 执行多图生成，未重建安装包。上述结果只证明配置、渲染、路由和模拟任务管线行为，不构成多图真实生成或 Design GUI 端到端验收；当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)。
+
+#### 请求决策与 ComfyUI API 日志回归（2026-12-08）
+
+- 新增及更新的单元测试覆盖安全 path/错误摘要、非法 Origin 与 Host 拒绝、两类 413、工作流规格拒绝、云端透传原因/状态/耗时、ComfyUI `/prompt`、`/history`、`/object_info` 的级别和 `task_id` 字段，以及桌面日志分类；云端 query 中的 `token`、`device_id` 和 ComfyUI query 中的 `token` 均不出现在日志中。
+- 实际执行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_proxy_state.py`：**153 项全部通过**；`test_desktop_state.py` 桌面状态测试 **73 项全部通过**。随后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，全量 **354 项**中仅 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时因平台不支持而 `SystemExit: 2`，无其他 failure/error；该既有平台限制与 [Windows 验证记录](VERIFICATION-WINDOWS.md)一致，本次未修改 Design 网关。
+- 本轮仅使用 ASGI 测试与 HTTPX MockTransport 验证日志和协议行为，未发起真实 Design 云端请求或真实 ComfyUI 生成，不构成云端透传、ComfyUI 实例连接或生成结果的真实环境验收。当前日志行为见 [README 第 5.2 节](README.md#52-任务与产物)。
 
 ## 未验证
 
@@ -192,6 +198,6 @@
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
 - H3 Image Edit 1–16 图目前只完成模板、路由、渲染和 fake ComfyUI 任务管线回归；尚未真实提交多图 ComfyUI 任务，未核验多图显存、耗时、输出质量、`<Picture N>` 语义及 Design 多图端到端顺序。既有单图真实生成记录只代表 1 图。
 
-历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision，4.0.19 源码证据对应 `02572ca`，4.0.20 适配及真实回归对应该 revision 之上的未提交工作区；真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
+历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
 
 模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

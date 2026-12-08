@@ -173,7 +173,9 @@ NOISY_PROXY_LOGS = (
 )
 KEY_PROXY_LOGS = (
     "接管 ",
+    "复用 ",
     "任务 ",
+    "Design 本地查询",
     '"POST /api/v1/video/minimax-v3/generate',
     '"POST /api/v1/video/minimax-v3/continuation/generate',
     '"POST /api/v2/image/',
@@ -1173,6 +1175,14 @@ class ProxyWorker:
             return None
 
         problem = any(marker in line for marker in PROBLEM_PROXY_LOGS)
+        if not problem and "Design 云端转发" in line:
+            return f"[透传] {line}\n"
+        if not problem and "Design 本地文件" in line:
+            return f"[下载] {line}\n"
+        if not problem and "ComfyUI API" in line:
+            return f"[ComfyUI] {line}\n"
+        if not problem and ("Design 接管" in line or "Design 复用" in line):
+            return f"[接收] {line}\n"
         if "Traceback (most recent call last)" in line:
             self.tracebacks[path] = True
         elif not problem:

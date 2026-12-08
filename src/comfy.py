@@ -18,6 +18,8 @@ from urllib.parse import unquote, urljoin, urlparse
 import httpx
 import imageio_ffmpeg
 
+from proxy_logging import safe_log_path
+
 logger = logging.getLogger("h3-comfy-proxy.comfy")
 
 INPUT_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
@@ -150,6 +152,7 @@ async def extract_last_frame(source_path: Path) -> str:
 
 class ComfyUIClient:
     def __init__(self, settings: dict[str, Any]):
+        self.task_id: str | None = None
         self.base_url = str(settings.get("base_url", "")).rstrip("/")
         if not self.base_url.startswith(("http://", "https://")):
             raise ComfyUIError("请先在 config.yaml 中填写有效的 ComfyUI 局域网地址")
@@ -226,6 +229,35 @@ class ComfyUIClient:
         await asyncio.sleep(min(delay, self._remaining(deadline)))
         self._remaining(deadline)
 
+    def _log_api_result(
+        self,
+        method: str,
+        url: str,
+        duration_ms: int,
+        *,
+        status: int | None = None,
+        error: str | None = None,
+    ) -> None:
+        path = safe_log_path(url)
+        is_poll = method.upper() == "GET" and (
+            path == "/queue" or path == "/history" or path.startswith("/history/")
+        )
+        level = logging.DEBUG if is_poll else logging.INFO
+        if not is_poll and (error is not None or (status is not None and status >= 400)):
+            level = logging.WARNING
+        logger.log(
+            level,
+            "ComfyUI API task_id=%s instance=%s method=%s path=%s status=%s "
+            "duration_ms=%d%s",
+            self.task_id or "-",
+            self.base_url,
+            method.upper(),
+            path,
+            status if status is not None else "-",
+            duration_ms,
+            f" error={error}" if error else "",
+        )
+
     async def _send_request(
         self,
         method: str,
@@ -242,9 +274,26 @@ class ComfyUIClient:
             kwargs["timeout"] = httpx.Timeout(
                 effective_timeout, connect=min(10, effective_timeout)
             )
-        return await self._with_deadline(
-            lambda: self._client.request(method, url, **kwargs), deadline
+        started = time.monotonic()
+        try:
+            response = await self._with_deadline(
+                lambda: self._client.request(method, url, **kwargs), deadline
+            )
+        except Exception as exc:
+            self._log_api_result(
+                method,
+                url,
+                round((time.monotonic() - started) * 1000),
+                error=type(exc).__name__,
+            )
+            raise
+        self._log_api_result(
+            method,
+            url,
+            round((time.monotonic() - started) * 1000),
+            status=response.status_code,
         )
+        return response
 
     async def _request(
         self,
@@ -896,9 +945,16 @@ class ComfyUIClient:
 
             async def download_attempt() -> ComfyFile | None:
                 nonlocal last_error, retryable
+                view_started = time.monotonic()
                 async with self._client.stream(
                     "GET", "/view", params=params, follow_redirects=True
                 ) as response:
+                    self._log_api_result(
+                        "GET",
+                        "/view",
+                        round((time.monotonic() - view_started) * 1000),
+                        status=response.status_code,
+                    )
                     if response.is_error:
                         detail = (await response.aread()).decode(
                             "utf-8", errors="replace"

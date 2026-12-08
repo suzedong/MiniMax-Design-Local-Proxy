@@ -17,7 +17,7 @@
 
 [交互式架构图](docs/system-architecture.html) · [Archify 源文件](docs/system-architecture.json)
 
-架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、官方云端、工作流渲染和持久化之间的关系。图中源码引用核对至 `07ec959`，运行代码与代码架构诊断基线 `41962e5` 相同；内部模块未展开为独立节点。当前路由与行为以本文为准。本地生成请求的主要执行顺序为：
+架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、官方云端、工作流渲染和持久化之间的关系。图中源码引用固定核对至 `07ec959`，是该 revision 的历史架构快照，不代表当前 HEAD；截至该基线，运行代码与代码架构诊断基线 `41962e5` 相同。内部模块未展开为独立节点，当前路由与行为以本文为准。本地生成请求的主要执行顺序为：
 
 ```text
 MiniMax Design
@@ -176,7 +176,7 @@ H3 Image Edit 的每张参考图使用独立的 `LoadImage → 缩放 → 缩放
 
 当 `server.host` 为 `127.0.0.1`、`localhost` 或 `::1` 时，代理对每个 HTTP 请求校验唯一的 `Host`：默认只允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 以及 `server.public_base_url` 的主机和端口（netloc），非法 Host 返回 400。存在 `Origin` 时，仅允许本机同源、`public_base_url`、`cloud.base_url` 的来源及 `server.allowed_origins` 精确列出的完整来源，其他来源返回 403；无 `Origin` 的 Design 网关、桌面和其他原生请求不因此被拦截。`server.allowed_hosts` 可按 `主机:端口` 精确追加 Host，`server.allowed_origins` 可按 `scheme://主机[:端口]` 追加网页来源；非回环 `server.host` 不启用这组限制。该检查用于减少 DNS rebinding 和恶意网页跨站请求，不替代云端鉴权，也不代表所有浏览器攻击链已经过实机验收。
 
-Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于本轮控制台网关状态与操作门禁改动，未包含这些新界面行为，本轮也未重新打包。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [Windows 核验记录](VERIFICATION-WINDOWS.md)；macOS 构建与真实客户端证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
+Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于后续控制台网关状态与操作门禁改动以及 H3 Image Edit 1–16 图模板改动，未包含这些新界面行为或多图模板，此后也未重新打包。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [Windows 核验记录](VERIFICATION-WINDOWS.md)；macOS 构建与真实客户端证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
 
 桌面应用与代理使用以下方式运行：
 
@@ -307,6 +307,8 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 - 任务标记为 `success` 但没有任何可用输出文件时按类型处理：`_wait_and_complete` 在下载结果为空时抛出明确错误，视频/图片查询接口遇到历史空文件记录返回 `status=failed`；音乐查询按第 2.2 节返回 `running`，不因索引缺失返回 500。
+- 请求决策和 ComfyUI 调用使用结构化文本日志。`Design 接管`、`Design 复用`、`Design 本地查询`、`Design 本地文件信息`、`Design 本地文件下载`、`Design 云端转发` 和 `Design 拒绝` 记录 method、path、适用的 `task_id`、决策原因、状态和耗时；`ComfyUI API` 记录 `task_id`、实例、method、path、HTTP 状态、耗时和异常类型，可通过 `task_id` 与已有 `prompt_id` 日志关联。`/queue`、`/history` 和 `/history/{prompt_id}` 轮询日志为 DEBUG，普通 API 成功为 INFO，非轮询 HTTP/网络失败为 WARNING；`/view` 在收到响应头时记录，不代表整个文件已下载完成。
+- Uvicorn access log 已关闭，HTTPX 自身日志保持 WARNING，避免重复记录每个请求及完整 URL。新增请求日志不记录 query、请求 payload、Authorization、资产内容或 data URL；Host/Origin 拒绝日志仅记录来源校验所需的 Host 和规范化 Origin，错误摘要会去除换行。桌面控制台将普通云端转发、文件下载、ComfyUI 调用和接管/复用分别显示为 `[透传]`、`[下载]`、`[ComfyUI]` 和 `[接收]`，拒绝与失败仍显示为 `[错误]`。
 
 ### 5.3 请求体与输入资产限制
 

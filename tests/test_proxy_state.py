@@ -4,6 +4,7 @@ import asyncio
 import copy
 import errno
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -137,6 +138,31 @@ class RequestGuardTests(IsolatedAsyncioTestCase):
             ),
             403,
         )
+
+    def test_safe_log_path_strips_query_and_newlines(self) -> None:
+        self.assertEqual(
+            proxy.safe_log_path(
+                "http://comfy.test:8188/history/task-1?token=secret\n"
+            ),
+            "/history/task-1",
+        )
+
+    async def test_rejection_logs_reason_host_and_normalized_origin(self) -> None:
+        with self.assertLogs("proxy.guards", level="WARNING") as captured:
+            status = await self.call_guard(
+                [
+                    (b"host", b"127.0.0.1:8787"),
+                    (b"origin", b"https://evil.test"),
+                ]
+            )
+        self.assertEqual(status, 403)
+        message = "\n".join(captured.output)
+        self.assertIn("Design 拒绝", message)
+        self.assertIn("path=/__proxy/health", message)
+        self.assertIn("status=403", message)
+        self.assertIn("reason=请求来源不在允许列表中", message)
+        self.assertIn("host=127.0.0.1:8787", message)
+        self.assertIn("origin=https://evil.test:443", message)
 
     async def test_explicit_origin_and_non_loopback_bypass(self) -> None:
         self.assertEqual(
@@ -438,6 +464,115 @@ class ProxyStateTests(ProxyStateTestCase):
             with self.assertRaises(ComfyUIError) as caught:
                 await client.submit({}, "comfy-node-error")
         self.assertNotIsInstance(caught.exception, ComfyUISubmissionUnknown)
+
+    async def test_workflow_rejection_logs_request_and_reason(self) -> None:
+        request = self.json_request({"prompt": "test"})
+        request.scope["path"] = "/api/v2/image/minimax/generate"
+        with (
+            patch.object(
+                proxy.manager,
+                "spec_for",
+                side_effect=WorkflowError("未知测试模板"),
+            ),
+            self.assertLogs("h3-comfy-proxy", level="WARNING") as captured,
+        ):
+            response = proxy.schedule_generation(
+                "image",
+                "minimax",
+                {"prompt": "test"},
+                BackgroundTasks(),
+                request=request,
+            )
+        self.assertEqual(response.status_code, 503)
+        message = "\n".join(captured.output)
+        self.assertIn("Design 拒绝", message)
+        self.assertIn("path=/api/v2/image/minimax/generate", message)
+        self.assertIn("reason=workflow_spec", message)
+        self.assertIn("kind=image provider=minimax", message)
+        self.assertIn("detail=未知测试模板", message)
+
+    async def test_cloud_forward_logs_reason_status_and_path_without_query(self) -> None:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"base_resp": {"status_code": 0}})
+
+        cloud = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        self.addAsyncCleanup(cloud.aclose)
+        proxy.app.state.cloud_client = cloud
+        request = self.json_request({})
+        request.scope["path"] = "/api/v1/credit/wallet"
+        request.scope["query_string"] = b"token=secret&device_id=private"
+        with self.assertLogs("h3-comfy-proxy", level="INFO") as captured:
+            response = await proxy.forward(request, reason="unit_test_passthrough")
+        self.assertEqual(response.status_code, 200)
+        async for _ in response.body_iterator:
+            pass
+        message = "\n".join(captured.output)
+        self.assertIn("Design 云端转发", message)
+        self.assertIn("method=POST path=/api/v1/credit/wallet", message)
+        self.assertIn("reason=unit_test_passthrough", message)
+        self.assertIn("status=200", message)
+        self.assertIn("duration_ms=", message)
+        self.assertNotIn("token=secret", message)
+        self.assertNotIn("device_id=private", message)
+
+    async def test_comfy_api_logs_task_path_status_and_poll_level(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                return httpx.Response(
+                    200, json={"prompt_id": "prompt-log", "node_errors": {}}
+                )
+            if request.url.path == "/history/prompt-log":
+                return httpx.Response(200, json={})
+            if request.url.path == "/object_info":
+                return httpx.Response(500, text="test failure")
+            return httpx.Response(404)
+
+        client = await self.download_client(handler)
+        client.task_id = "task-log"
+        async with client:
+            with self.assertLogs(
+                "h3-comfy-proxy.comfy", level="DEBUG"
+            ) as captured:
+                await client._request(
+                    "GET",
+                    "/history/prompt-log",
+                    params={"token": "secret"},
+                )
+                prompt_id = await client.submit({}, "client-log")
+                with self.assertRaises(ComfyUIError):
+                    await client._request("GET", "/object_info")
+        self.assertEqual(prompt_id, "prompt-log")
+        messages = [record.getMessage() for record in captured.records]
+        history = next(item for item in messages if "path=/history/prompt-log" in item)
+        prompt = next(item for item in messages if "path=/prompt" in item)
+        failure = next(item for item in messages if "path=/object_info" in item)
+        history_record = next(
+            record
+            for record in captured.records
+            if "path=/history/prompt-log" in record.getMessage()
+        )
+        prompt_record = next(
+            record
+            for record in captured.records
+            if "path=/prompt" in record.getMessage()
+        )
+        failure_record = next(
+            record
+            for record in captured.records
+            if "path=/object_info" in record.getMessage()
+        )
+        self.assertEqual(history_record.levelno, logging.DEBUG)
+        self.assertEqual(prompt_record.levelno, logging.INFO)
+        self.assertEqual(failure_record.levelno, logging.WARNING)
+        self.assertIn("task_id=task-log", history)
+        self.assertIn("method=GET", history)
+        self.assertIn("status=200", history)
+        self.assertIn("duration_ms=", history)
+        self.assertIn("task_id=task-log", prompt)
+        self.assertIn("method=POST", prompt)
+        self.assertIn("status=200", prompt)
+        self.assertIn("status=500", failure)
+        self.assertNotIn("token=secret", "\n".join(messages))
 
     async def test_recovery_with_prompt_id_never_resubmits(self) -> None:
         task = self.new_task()
@@ -3557,18 +3692,29 @@ class ProxyLimitTests(ProxyStateTestCase):
             ([body], str(len(body)).encode()),
             ([body[:100], body[100:]], b"1"),
         ]
-        for chunks, declared in cases:
+        for index, (chunks, declared) in enumerate(cases):
             with self.subTest(declared=declared):
-                status, response_body, messages = await self.asgi_call(
-                    proxy.app,
-                    chunks,
-                    path,
-                    [
-                        (b"content-type", b"application/json"),
-                        (b"content-length", declared),
-                    ],
-                )
+                with self.assertLogs("h3-comfy-proxy", level="WARNING") as captured:
+                    status, response_body, messages = await self.asgi_call(
+                        proxy.app,
+                        chunks,
+                        path,
+                        [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", declared),
+                        ],
+                    )
                 self.assertEqual(status, 413)
+                log_message = "\n".join(captured.output)
+                self.assertIn("Design 拒绝", log_message)
+                self.assertIn(f"path={path}", log_message)
+                self.assertIn("status=413", log_message)
+                expected_reason = (
+                    "Content-Length 超过请求体上限"
+                    if index == 0
+                    else "实际接收请求体超过上限"
+                )
+                self.assertIn(f"reason={expected_reason}", log_message)
                 start = next(
                     item for item in messages if item["type"] == "http.response.start"
                 )

@@ -794,6 +794,47 @@ class ConsoleStateTests(TestCase):
         )
         self.assertIsNone(worker._format_proxy_log(path, "运行", cloud_poll))
 
+    def test_structured_proxy_log_categories(self) -> None:
+        worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
+        path = Path("stderr.log")
+        worker.tracebacks = {path: False}
+        records = {
+            "cloud": (
+                "2026-12-08 22:00:00,000 INFO h3-comfy-proxy: "
+                "Design 云端转发 method=POST path=/api/v1/example "
+                "reason=no_local_route status=200 duration_ms=12"
+            ),
+            "file": (
+                "2026-12-08 22:00:01,000 INFO h3-comfy-proxy: "
+                "Design 本地文件下载 method=GET path=/__proxy/files/file-1 status=200"
+            ),
+            "comfy": (
+                "2026-12-08 22:00:02,000 INFO h3-comfy-proxy.comfy: "
+                "ComfyUI API task_id=task-1 instance=http://comfy.test "
+                "method=POST path=/prompt status=200 duration_ms=20"
+            ),
+            "accept": (
+                "2026-12-08 22:00:03,000 INFO h3-comfy-proxy: "
+                "Design 接管 method=POST path=/api/v2/video/generate task_id=task-1"
+            ),
+            "reject": (
+                "2026-12-08 22:00:04,000 WARNING proxy.guards: "
+                "Design 拒绝 method=POST path=/__proxy/health status=403 "
+                "reason=请求来源不在允许列表中"
+            ),
+        }
+        expectations = {
+            "cloud": "[透传] ",
+            "file": "[下载] ",
+            "comfy": "[ComfyUI] ",
+            "accept": "[接收] ",
+            "reject": "[错误] ",
+        }
+        for name, line in records.items():
+            with self.subTest(name=name):
+                formatted = worker._format_proxy_log(path, "运行", line)
+                self.assertEqual(formatted, expectations[name] + line + "\n")
+
     def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
         self.assertIsNone(desktop_runtime.metric_counts(None))
         self.assertIsNone(desktop_runtime.metric_counts([]))

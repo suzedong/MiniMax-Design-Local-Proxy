@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="820" viewBox="0 0 1120 820" role="img" aria-labelledby="settings-title settings-desc">
-  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口现行界面设计对照</title>
-  <desc id="settings-desc">现行 SettingsWindow.qml 静态设计对照，非未来计划。画面为 1120×820 的独立 ApplicationWindow 内容区，窗口使用 Qt.ApplicationModal，最小尺寸 860×600，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是可纵向滚动的 HUD 主面板，底部操作保持固定；设置网格以内容宽度 720 为双栏阈值。当前默认视图呈现 ComfyUI 服务地址、生成目录与启动双栏，以及只读资源与模板、应用数据目录、用户配置三类路径和连接检查；检查不会提交生成任务，主按钮为“保存设置”。所有路径和状态均为静态演示，实际值由 settings draft 提供。</desc>
+  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口历史界面设计对照（截至 5db67f4）</title>
+  <desc id="settings-desc">截至 5db67f4 的 SettingsWindow.qml 历史界面快照，不包含后续档案目录、导入和删除区域，不代表当前界面。画面为 1120×820 的独立 ApplicationWindow 内容区，窗口使用 Qt.ApplicationModal，最小尺寸 860×600，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是可纵向滚动的 HUD 主面板，底部操作保持固定；设置网格以内容宽度 720 为双栏阈值。当前默认视图呈现 ComfyUI 服务地址、生成目录与启动双栏，以及只读资源与模板、应用数据目录、用户配置三类路径和连接检查；检查不会提交生成任务，主按钮为“保存设置”。所有路径和状态均为静态演示，实际值由 settings draft 提供。</desc>
   <style>
     :root {
       --bg: #05080F;

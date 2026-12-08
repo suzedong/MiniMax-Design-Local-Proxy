@@ -21,16 +21,16 @@
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属真实客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| `docs/system-architecture.html` | 可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位 |
-| `docs/system-architecture.svg` | README 引用的静态系统架构图 |
-| `docs/system-architecture.json` | Archify 可编辑源文件，固定已核验的源码 revision、组件、连接和说明卡片 |
-| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `41962e5`，2026-12-04 对照 HEAD `07ec959` 复核，运行代码无变化）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该基线的静态维护参考，不替代当前行为说明 |
-| `docs/h3-console-visual-design.svg` | 主控制台当前 QML 界面的静态设计对照 |
-| `docs/h3-console-settings-design.svg` | 设置窗口当前 QML 界面的静态设计对照 |
+| `docs/system-architecture.html` | `07ec959` 历史基线的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位，不代表当前 HEAD |
+| `docs/system-architecture.svg` | README 引用的同一历史基线静态系统架构图 |
+| `docs/system-architecture.json` | Archify 可编辑源文件，固定该历史基线的源码 revision、组件、连接和说明卡片 |
+| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `41962e5`，2026-12-04 对照当时 HEAD `07ec959` 复核，截至该基线运行代码无变化）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该基线的静态维护参考，不替代当前行为说明 |
+| `docs/h3-console-visual-design.svg` | 截至 `5db67f4` 的主控制台 QML 历史界面快照，不包含后续备份目录等网关管理入口，不代表当前界面 |
+| `docs/h3-console-settings-design.svg` | 截至 `5db67f4` 的设置窗口 QML 历史界面快照，不包含后续档案目录、导入和删除区域，不代表当前界面 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
 | `src/proxy_guards.py` | 回环 Host/Origin 校验中间件和来源规范化，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
-| `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量；不负责桌面日志读取、诊断脱敏或清除 |
+| `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
 | `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；一键清除的独立 JSON 路径清单 |

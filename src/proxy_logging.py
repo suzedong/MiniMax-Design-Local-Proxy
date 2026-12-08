@@ -5,11 +5,33 @@ import os
 import sys
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PROXY_STDOUT_LOG_NAME = "minimax_h3_proxy.stdout.log"
 PROXY_STDERR_LOG_NAME = "minimax_h3_proxy.stderr.log"
 PROXY_LOG_MAX_BYTES = 4 * 1024 * 1024
 PROXY_MANAGED_LOGS_ENV = "H3_PROXY_MANAGED_LOGS"
+
+
+def safe_log_path(value: object) -> str:
+    """只保留 URL path，避免把 query 中的标识或签名写入日志。"""
+    if value is None:
+        return "<unknown>"
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    try:
+        path = urlsplit(text).path
+    except ValueError:
+        return "<invalid-path>"
+    if not path:
+        return "/" if text else "<unknown>"
+    return path[:300]
+
+
+def safe_log_detail(value: object, limit: int = 500) -> str:
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "..."
 
 
 class RotatingLogStream(io.TextIOBase):

@@ -193,6 +193,10 @@
 - 先在真实文件临时副本完成补丁、重复补丁幂等和恢复；随后在客户端完全未运行时对真实安装目录执行补丁写入、补丁 SHA-256 回读及恢复，并逐字节确认回到原始文件。源码模式备份写入 `design-gateway-backup/4.0.20-4.0.20.178/`。本轮未启动 4.0.20 客户端。
 - 网关聚焦测试 33 项通过；实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **289 项 unittest 全部通过**，退出码为 0。使用 PyInstaller 6.22.3 重建 Windows `onedir` 包成功；本轮未重新执行打包子代理/GUI 冒烟、真实 Design 请求、生成或客户端退出恢复，也未在 macOS 上执行变更后测试。
 
+#### Windows 全量门禁中的 H3 多参考图回归（2026-12-08）
+
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`；`unittest discover -s tests` 共运行 **348 项**，结果为 `FAILED (errors=1)`。唯一错误为 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时触发 `parser.error("此适配器仅支持 macOS；Windows 请使用 .\\scripts\\start_design.ps1。")` 并以 `SystemExit: 2` 退出。本次未修改 Design 网关；单独复跑该测试仍稳定出现同一错误，未做基线版本复跑，因此不将其归因于本次多图改动，亦不把本轮记为全量测试通过。
+
 #### 代理日志大小治理（2026-12-04）
 
 - 评估并放弃 Windows 下外部 copy-truncate 和文件 rename 方案：继承句柄的旧偏移会使 copy-truncate 后出现 NUL 空洞，rename 则受进程长期打开文件限制。最终由代理进程内部在下次写入超过 4 MiB 时复制当前 stdout/stderr 到同名 `.1`、覆盖旧备份并原地截断，每次写入前定位到文件末尾；单条超长记录不拆分。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
@@ -224,6 +228,5 @@
 
 以下为 Windows 专属待核验边界；真实跨 Build 升级、多图生成和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 
-- Windows 4.0.20 尚未通过打包 GUI 启动、真实 Design 请求/生成及客户端退出恢复；此前只完成真实安装文件的临时补丁与恢复、自动化测试和包重建。2026-12-08 的多版本档案、同步检测、启动记录升级阻断和备份目录变更尚未在真实 Windows 环境运行；Windows 适配器仅在 macOS 上通过临时目录和平台 mock 完成单元测试，未进行真实安装复核或原生目录打开验证。
+- Windows 4.0.20 尚未通过打包 GUI 启动、真实 Design 请求/生成及客户端退出恢复；此前已完成该版本真实安装目录的补丁与恢复、真实文件临时副本测试、自动化测试和包重建，但这些记录不等同于客户端全链路验收。2026-12-08 的多版本档案、同步检测、启动记录升级阻断、备份目录和原生目录打开尚未在真实 Windows 环境运行；既有 4.0.19/4.0.20 安装文件证据不覆盖这些新功能。
 - Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟已有历史证据，但 Windows 正式发布签名/安装包及干净 Windows 机器或 VM 启动仍未核验。
-- Windows 新功能的真实客户端回归尚未核验。
