@@ -71,6 +71,11 @@ class GatewayProfileTests(unittest.TestCase):
                     "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900",
                 ),
                 (
+                    "darwin",
+                    "4.0.20.178",
+                    "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d",
+                ),
+                (
                     "win32",
                     "4.0.18.174",
                     "39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c3118f8",
@@ -88,6 +93,15 @@ class GatewayProfileTests(unittest.TestCase):
             },
         )
         self.assertEqual(len(keys), len(profiles.BUILTIN_PROFILES))
+        macos_4020 = next(
+            item
+            for item in profiles.BUILTIN_PROFILES
+            if item.platform == "darwin" and item.build == "4.0.20.178"
+        )
+        self.assertEqual(
+            macos_4020.patched_sha256,
+            "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1",
+        )
         self.assertTrue(all(profile.source == "builtin" for profile in profiles.BUILTIN_PROFILES))
 
     def test_parse_normalizes_hashes_and_rejects_invalid_documents(self) -> None:

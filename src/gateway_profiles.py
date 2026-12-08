@@ -167,6 +167,13 @@ BUILTIN_PROFILES: tuple[GatewayProfile, ...] = (
         "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008",
     ),
     _builtin(
+        "darwin",
+        "4.0.20",
+        "4.0.20.178",
+        "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d",
+        "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1",
+    ),
+    _builtin(
         "win32",
         "4.0.18",
         "4.0.18.174",

@@ -145,6 +145,12 @@ class DesignGatewayTests(TestCase):
         accepted = design_gateway.inspect_installation(self.installation.app)
         self.assertEqual((accepted.version, accepted.build), ("4.0.18", "4.0.18.174"))
 
+        info["CFBundleShortVersionString"] = "4.0.20"
+        info["CFBundleVersion"] = "4.0.20.178"
+        info_path.write_bytes(plistlib.dumps(info))
+        accepted = design_gateway.inspect_installation(self.installation.app)
+        self.assertEqual((accepted.version, accepted.build), ("4.0.20", "4.0.20.178"))
+
         info["CFBundleShortVersionString"] = "4.0.17"
         info["CFBundleVersion"] = "4.0.17.170"
         info_path.write_bytes(plistlib.dumps(info))
