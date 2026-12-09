@@ -12,6 +12,7 @@ ApplicationWindow {
     property var draft
     property bool syncing: false
     property bool catalogExpanded: false
+    property bool catalogScrollPending: false
 
     width: 1120
     height: 820
@@ -34,6 +35,21 @@ ApplicationWindow {
         if (autoStartControl.checked !== draft.autoStart)
             autoStartControl.checked = draft.autoStart
         syncing = false
+    }
+
+    function revealCatalogAfterLayout() {
+        if (!catalogScrollPending || !catalogExpanded)
+            return
+        const flickable = settingsScroll.contentItem
+        if (gatewayProfileCatalogPanel.y <= 0
+                || gatewayProfileCatalogPanel.y + gatewayProfileCatalogPanel.height
+                   > flickable.contentHeight) {
+            return
+        }
+        const maximumY = Math.max(0, flickable.contentHeight - flickable.height)
+        flickable.contentY = Math.max(
+            0, Math.min(maximumY, gatewayProfileCatalogPanel.y - 12))
+        catalogScrollPending = false
     }
 
     component ReadOnlyPath: RowLayout {
@@ -145,6 +161,7 @@ ApplicationWindow {
                     Layout.minimumHeight: 100
                     clip: true
                     contentWidth: availableWidth
+                    onContentHeightChanged: root.revealCatalogAfterLayout()
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     ScrollBar.vertical.policy: ScrollBar.AsNeeded
                     ScrollBar.vertical.interactive: true
@@ -513,6 +530,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 322
                             Layout.bottomMargin: 2
+                            onYChanged: root.revealCatalogAfterLayout()
                             titleText: "03 / DESIGN 网关版本档案"
                             subtitle: "AUTOMATIC BUILD + HASH MATCHING"
                             headerHeight: 36
@@ -826,19 +844,11 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignVCenter
                             onClicked: {
                                 root.catalogExpanded = !root.catalogExpanded
-                                if (root.catalogExpanded && root.draft) {
-                                    root.draft.refresh_gateway_profiles()
-                                    Qt.callLater(function() {
-                                        console.warn("H3_SCROLL_DBG outer", gatewayProfileCatalogPanel.y, settingsScroll.contentItem.contentHeight, settingsScroll.contentItem.contentY)
-                                        Qt.callLater(function() {
-                                            if (root.catalogExpanded) {
-                                                console.warn("H3_SCROLL_DBG inner-before", gatewayProfileCatalogPanel.y, settingsScroll.contentItem.contentHeight, settingsScroll.contentItem.height, settingsScroll.contentItem.contentY)
-                                                settingsScroll.contentItem.contentY = Math.max(
-                                                    0, gatewayProfileCatalogPanel.y - 12)
-                                                console.warn("H3_SCROLL_DBG inner-after", settingsScroll.contentItem.contentY)
-                                            }
-                                        })
-                                    })
+                                root.catalogScrollPending = root.catalogExpanded
+                                if (root.catalogExpanded) {
+                                    if (root.draft)
+                                        root.draft.refresh_gateway_profiles()
+                                    root.revealCatalogAfterLayout()
                                 }
                             }
                         }
