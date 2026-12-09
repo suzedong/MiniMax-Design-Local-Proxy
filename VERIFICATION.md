@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-08。
+> **核对日期**：2026-12-09。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -180,23 +180,27 @@
 
 - 生产 Edit 改用固定 16 路的代理派生模板，`max_reference_images=16`；`H3ImageMultiReferenceTests` 6 项聚焦测试通过，覆盖 1、2、16 图的顺序上传与独立槽位绑定、全部分辨率链的 `megapixels` 广播、未使用尾部连接和节点裁剪、17 图在上传前拒绝、图片路由任务创建边界，以及双图经既有任务调度和 fake ComfyUI 直至提交成功。R2V 旧扁平可选配置继续由既有回归覆盖。
 - 该轮在 Windows 上执行 `scripts\check_quality.py` 的全量门禁未通过；命令、唯一失败用例、异常与复跑边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-全量门禁中的-h3-多参考图回归2026-12-08)。
-- 本轮未访问真实 ComfyUI 执行多图生成，未重建安装包。上述结果只证明配置、渲染、路由和模拟任务管线行为，不构成多图真实生成或 Design GUI 端到端验收；当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)。
+- 该轮（2026-12-08）未访问真实 ComfyUI 执行多图生成，未重建安装包。上述结果只证明配置、渲染、路由和模拟任务管线行为，不构成多图真实生成或 Design GUI 端到端验收；后续 3–16 图逐档真实生成和 Windows 打包验收见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)。
 
 #### 请求决策与 ComfyUI API 日志回归（2026-12-08）
 
 - 新增及更新的单元测试覆盖安全 path/错误摘要、非法 Origin 与 Host 拒绝、两类 413、工作流规格拒绝、云端透传原因/状态/耗时、ComfyUI `/prompt`、`/history`、`/object_info` 的级别和 `task_id` 字段，以及桌面日志分类；云端 query 中的 `token`、`device_id` 和 ComfyUI query 中的 `token` 均不出现在日志中。
-- 实际执行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_proxy_state.py`：**153 项全部通过**；`test_desktop_state.py` 桌面状态测试 **73 项全部通过**。随后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，全量 **354 项**中仅 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时因平台不支持而 `SystemExit: 2`，无其他 failure/error；该既有平台限制与 [Windows 验证记录](VERIFICATION-WINDOWS.md)一致，本次未修改 Design 网关。
-- 本轮仅使用 ASGI 测试与 HTTPX MockTransport 验证日志和协议行为，未发起真实 Design 云端请求或真实 ComfyUI 生成，不构成云端透传、ComfyUI 实例连接或生成结果的真实环境验收。当前日志行为见 [README 第 5.2 节](README.md#52-任务与产物)。
+- 实际执行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_proxy_state.py`：**153 项全部通过**；`test_desktop_state.py` 桌面状态测试 **73 项全部通过**。随后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，全量 **354 项**中仅 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时因平台不支持而 `SystemExit: 2`，无其他 failure/error；该既有平台限制与 [Windows 验证记录](VERIFICATION-WINDOWS.md)一致，本次未修改 Design 网关。该测试的平台前提已于 2026-12-09 修正，全量 354 项复跑通过，见 [后续 Windows 记录](VERIFICATION-WINDOWS.md#macos-网关-cli-测试的-windows-平台前提修复2026-12-09)。
+- 2026-12-08 该轮仅使用 ASGI 测试与 HTTPX MockTransport 验证日志和协议行为，未发起真实 Design 云端请求或真实 ComfyUI 生成，不构成云端透传、ComfyUI 实例连接或生成结果的真实环境验收。当前日志行为见 [README 第 5.2 节](README.md#52-任务与产物)。
+- 2026-12-09 在 Windows 源码模式启动当前代理，三个 ComfyUI 实例的真实 `/object_info` 均返回 200，各自 9 个生产工作流预检通过。直接 HTTP 检查确认非法 Origin 返回 403、无效 JSON 返回 400，`GET /api/v1/credit/wallet` 记录 `no_local_route` 云端转发并收到 HTTP 400；该响应未作为云端认证成功证据。
+- 同日通过直接代理 API 完成一次真实 H3 Image T2I：任务 `comfy_dba52914626a410cb791a9e70709aef9` 固定到 `http://10.203.3.52:8000`，ComfyUI prompt 为 `f756e737-5b59-4173-842f-7c25cfaa546f`。日志以同一 `task_id` 串联 Design 接管、`POST /prompt`、`GET /view`、任务查询和代理文件下载，并保留实例、状态及耗时；默认 INFO 级别未输出 `/queue`、`/history` 轮询，未记录本次提示词或 URL query。输出 `comfy_file_9d3095914f2943899a357de243cb6527.png` 为 1024×1024 PNG、758,706 字节，SHA-256 为 `ba214455e3af7241088357e98ec09341e207a43462e375017e01e88d5df1801f`，下载与 Pillow 完整性校验通过。该记录是直接 API、真实 ComfyUI 和日志文件验收，不是 Design GUI 或桌面控制台实时分类验收。
+- 同日完成一次双参考图 H3 Image Edit 真实生成：任务 `comfy_50bd93f51c11401683efab748430f898` 固定到 `http://10.203.3.52:8001`，ComfyUI prompt 为 `70f6ff57-78c0-416e-a27f-d984eec54153`。两张不同的数据 URL 参考图上传后，history 显示两个独立 `LoadImage` 节点分别接入节点 `32` 的 `images.image_1/2` 和节点 `34` 的 `images.image1/2`。输出 `comfy_file_9cc52519380f4e55bc167d3a8ed5ba77.png` 为 1024×1024 PNG、912,026 字节，SHA-256 为 `c61a9c600b85ead059e1160ca999ccb630702d169a874f261de8d42d70e03acd`；Pillow 完整性及人工查看通过，画面保留蓝色立方体和红色球体。本次只覆盖直接 API 的 2 图路径，不覆盖 3–16 图、真实 Design GUI 或打包桌面端多图链路。
 
 ## 未验证
 
-截至 2026-12-08，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-09，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
+- 结构化请求日志尚未在真实 MiniMax Design GUI 中核验；直接 HTTP、日志文件及 Windows 源码桌面控制台的实时增量显示证据不替代 Design 客户端入口，桌面控制台证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。
 
 - 多版本档案、导入/删除及 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代真实原生操作或真实客户端回归。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
-- H3 Image Edit 1–16 图目前只完成模板、路由、渲染和 fake ComfyUI 任务管线回归；尚未真实提交多图 ComfyUI 任务，未核验多图显存、耗时、输出质量、`<Picture N>` 语义及 Design 多图端到端顺序。既有单图真实生成记录只代表 1 图。
+- H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 
 历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
 

@@ -829,10 +829,13 @@ ApplicationWindow {
                                 if (root.catalogExpanded && root.draft) {
                                     root.draft.refresh_gateway_profiles()
                                     Qt.callLater(function() {
+                                        console.warn("H3_SCROLL_DBG outer", gatewayProfileCatalogPanel.y, settingsScroll.contentItem.contentHeight, settingsScroll.contentItem.contentY)
                                         Qt.callLater(function() {
                                             if (root.catalogExpanded) {
+                                                console.warn("H3_SCROLL_DBG inner-before", gatewayProfileCatalogPanel.y, settingsScroll.contentItem.contentHeight, settingsScroll.contentItem.height, settingsScroll.contentItem.contentY)
                                                 settingsScroll.contentItem.contentY = Math.max(
                                                     0, gatewayProfileCatalogPanel.y - 12)
+                                                console.warn("H3_SCROLL_DBG inner-after", settingsScroll.contentItem.contentY)
                                             }
                                         })
                                     })

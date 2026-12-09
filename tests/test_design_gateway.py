@@ -271,6 +271,7 @@ class DesignGatewayTests(TestCase):
         )
         output = io.StringIO()
         with (
+            patch.object(design_gateway.sys, "platform", "darwin"),
             patch.object(design_gateway, "detect_gateway_state", return_value=status) as detect,
             redirect_stdout(output),
         ):

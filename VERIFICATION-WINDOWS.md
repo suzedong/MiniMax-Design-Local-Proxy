@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-08。
+> **核对日期**：2026-12-09。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 Windows 安装或客户端验收。
 
@@ -195,7 +195,52 @@
 
 #### Windows 全量门禁中的 H3 多参考图回归（2026-12-08）
 
-- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`；`unittest discover -s tests` 共运行 **348 项**，结果为 `FAILED (errors=1)`。唯一错误为 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时触发 `parser.error("此适配器仅支持 macOS；Windows 请使用 .\\scripts\\start_design.ps1。")` 并以 `SystemExit: 2` 退出。本次未修改 Design 网关；单独复跑该测试仍稳定出现同一错误，未做基线版本复跑，因此不将其归因于本次多图改动，亦不把本轮记为全量测试通过。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`；`unittest discover -s tests` 共运行 **348 项**，结果为 `FAILED (errors=1)`。唯一错误为 `tests.test_design_gateway.DesignGatewayTests.test_inspect_cli_prints_stable_json` 在 Windows 调用 macOS 适配器时触发 `parser.error("此适配器仅支持 macOS；Windows 请使用 .\\scripts\\start_design.ps1。")` 并以 `SystemExit: 2` 退出。本次未修改 Design 网关；单独复跑该测试仍稳定出现同一错误，未做基线版本复跑，因此不将其归因于本次多图改动，亦不把本轮记为全量测试通过。后续修复与全量复跑见下节。
+
+#### macOS 网关 CLI 测试的 Windows 平台前提修复（2026-12-09）
+
+- 原因是 `test_inspect_cli_prints_stable_json` 直接调用 macOS 适配器 `main()`，但未像 Windows 网关测试一样固定 `sys.platform`；Windows 上因此先触发仅支持 macOS 的参数解析退出，并未执行待测 JSON 输出逻辑。修复仅在该测试的上下文管理器中模拟 `darwin`，未跳过测试、未修改生产代码或网关平台识别行为，macOS CLI 的稳定 JSON 契约继续由跨平台单元测试覆盖。
+- 实际执行 `python -m unittest discover -s tests -p test_design_gateway.py`：整个 macOS 网关测试模块通过。随后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，全量 **354 项** `unittest` 结果为 `OK`、进程退出码为 0。本次仅验证自动化协议与平台分支，未启动真实 Design 客户端或执行真实安装、补丁、恢复。
+
+#### Windows 多图真实生成、GUI 实时日志与打包链路（2026-12-09）
+
+- 同日先以直接 HTTP API 完成 2 图真实编辑，随后完成 3–16 图共 14 档真实生成。请求均发往 `127.0.0.1:8787` 的源码代理，使用对应编号的 320×320 合成参考 PNG、`1:1`、`1K` 和每档独立种子；每档提交前等待 `active_tasks=0` 及三实例队列空闲，严格串行且不自动重试。因此本节表格不是并发或长稳测试。
+- 每档任务查询均为 `success`，代理任务行保存本次 `<Picture 1>` 至 `<Picture N>` 提示词、prompt ID 和实际实例。每档 history 节点 `32`/`34` 均恰好保留 N 个图像槽位，尾部未用槽位和节点已删除；N 路独立 `LoadImage` 的实际上传图逐张下载并与原输入 SHA-256 匹配，conditioning 与文本来源一致。ComfyUI 输出与代理下载文件字节数和 SHA-256 一致，Pillow 完整验证及重新加载均通过，全部为 1024×1024。
+
+| 图数 | 本地任务 | ComfyUI prompt | 实例端口 | 耗时秒 | 输出字节 / SHA-256 |
+| ---: | --- | --- | ---: | ---: | --- |
+| 3 | `comfy_c3b393e198c642b6a7770f4740e35175` | `d9a34ecf-9fdb-45d8-bae5-b1043e6778d3` | 8000 | 90.615 | 950,252 / `3eaed6f8b174c0d68739ddbd3535b3e49965a2bfb68a4da2e201f7bcff61dbf9` |
+| 4 | `comfy_3e17094418c44d0dbb9793ee8edbe8e2` | `f8b1ccd4-af14-4750-82d3-34633316e736` | 8001 | 66.760 | 953,261 / `88edc2f2ccf068fdb8c2694cc1eee0efc97317b51fe94f619aaa8ec860867bc4` |
+| 5 | `comfy_ae087a87b72147948389b99937e01f66` | `97339eaf-0ffa-470e-8765-776003033143` | 8002 | 76.589 | 850,597 / `83e98aa7430fa0d305747a7c1e21fd45d0bbed444b8381d829ec71c34f674277` |
+| 6 | `comfy_5ae472fa91ca45338352c64df429ecbd` | `d7a08ea9-fcc2-4e32-9a82-3360ffff10c2` | 8000 | 81.734 | 1,008,849 / `5eeed84b691a7e8fb3640860d9dc284966422b6e33faca041b96656eb6c8dfcd` |
+| 7 | `comfy_9a1ccd9063174e008421aa684d0f970d` | `55041dc2-fbd2-4556-a8b6-bbd68e941569` | 8001 | 96.716 | 942,394 / `80eb670ecee3c021e08ead4c860bc0ac9ea5797743f0fb94626b67480e56a56e` |
+| 8 | `comfy_90333046fe8343249f5227876af42851` | `62c2db68-996f-4016-a57b-07fb72273be5` | 8002 | 91.793 | 986,947 / `8bf2824fcb1f851abb80c238201f668589160495161398c638865d241be0fd5d` |
+| 9 | `comfy_e41b63e27c244cb2b97cea1d75000954` | `34433ee3-2f33-4520-aa2e-9e9d6800459b` | 8000 | 91.912 | 1,010,776 / `0dbb33226da7727e51cbf71c9f2d95c8412f8f8de5036d7f76222860c86cbf43` |
+| 10 | `comfy_d625a0669d3245d5bf11194d3e5f6a14` | `e5026fe3-e7a9-47d6-a3ef-93e7e8fefb3f` | 8001 | 122.051 | 969,971 / `1489709f94b42799153f6444ddf04245172aa9a7f7616b3f8052356bf7ebb545` |
+| 11 | `comfy_e868c208e8d44ccaa20e09065a81197d` | `4c1394b4-ae25-404d-aa32-5520445e061f` | 8002 | 116.997 | 1,066,336 / `bd95f54304d8a681a0212dc15741efdc1ffc03f1ba2e567d179759525b599be8` |
+| 12 | `comfy_8422314d1e454c90b631dcb642fb07bc` | `70c3b00b-8e2c-4931-874d-c5a7e84fd11b` | 8000 | 135.312 | 1,046,643 / `7b1f2bd83571e4f5f71e81a51413739c5fd63a4c4531f1d1ef81aa0880cf30bf` |
+| 13 | `comfy_6221f80a3dcc4cd9961089271b966342` | `a67ceeca-184a-4011-b638-f3104e860403` | 8001 | 147.391 | 952,762 / `666743b8a841089ff22e2c17440699328a66226c17c00135536d881229f9b132` |
+| 14 | `comfy_9a8bec3552384afca536a59512bb6cdb` | `9214688e-5db4-475b-8b7a-85285837e10b` | 8002 | 133.264 | 1,065,247 / `811d8f7e83c433155a4d2f6c5b0710b7ee3ee8dbb6a42c7b41b51f6e4f8b4ae4` |
+| 15 | `comfy_861736b604984c08a3740782e1ba432b` | `48c13f18-5fc4-4e0c-be46-47cec5966fff` | 8000 | 162.491 | 1,065,883 / `28a48918139ac7cf9a8f15f9ab127e700a6a70fff305c737b6836af97985d1d2` |
+| 16 | `comfy_ebc33d0718f4423d8e75d7e3c6759e81` | `3a131eb5-bb05-43ab-875a-dc57d5220d32` | 8001 | 165.473 | 1,041,817 / `d118a5f071e3eab66f54462fd14e715723804d8d863213ed9fb11ea4f647d15a` |
+
+- 独立审计脚本再次检查 14 条记录的任务/prompt 唯一性、成功响应、提示词图位、输入逐槽哈希、双路来源、尾部清理、输出一致性及完整解码，退出码为 0；耗时最小 66.760 秒、最大 165.473 秒、总计 1,579.098 秒。结构化结果、审计脚本和联系表位于 `C:\Users\SZD\AppData\Local\Temp\h3-multiref-20261209\results.json`、`audit_tiers.py`、`contact-3-16.png`。
+- 人工查看上述联系表，只能确认主要颜色和部分数字大体可见；多档出现漏数字、数字变形或拼贴分区不完整，例如 7 图接近单一绿色、13 图接近单一橙色。因此这些记录只证明请求、节点绑定和输出文件完整，**不证明语义一致性、数字保留率、画质或模型质量通过**，也不覆盖多次生成的质量分布。
+
+- 源码控制台于 09:44:36 启动并安全接管已运行的源码代理。逐档真实生成期间，实际观察到请求接收、逐路上传、`POST /prompt`、提交成功、任务查询、`GET /view`、`output_download` 和任务完成日志按同一 `task_id` 增量出现；日志视图持续自动滚动到底部（滚动条 `range_value=100`），任务状态、活动数和实例负载同步更新。该证据覆盖真实 Windows 源码 QML 控制台，不覆盖 MiniMax Design GUI 发起请求。
+- 使用当前工作区源码实际完成干净 PyInstaller `onedir` 构建，退出码为 0。包内 `config.yaml`、`workflows/api_image_minimax_h3_image_edit_16.json` 和 `src/qml/Main.qml` 与当前源码的 SHA-256 均一致；随包 `imageio_ffmpeg` 可执行文件实际运行 `-version`，输出 9.0.2。构建产物位于本轮临时验收目录，未作为安装包或净机验收。
+- 打包完整 GUI 以 `H3_PROXY_DATA_DIR=C:\Users\SZD\AppData\Local\Temp\h3-multiref-20261209\package-data` 启动。首次设置中通过真实键盘输入保存三台 ComfyUI 和隔离输出目录，10:17:24 由 GUI 自动启动打包子代理 PID 11160（父进程为 GUI PID 1436），启动后健康与进程身份检查通过。最终 health 的 `project_id=com.minimax.design.localproxy`、`project_root` 为候选包 `_internal`、`instance_id` 为候选包根目录、`data_dir` 为上述隔离目录，PID 与启动令牌 `134412562428681275` 匹配；三实例预检通过，任务结束后 `active_tasks=0`、三实例活动数均为 0。
+- 外部验收脚本直接请求该打包代理的 `POST /api/v2/image/minimax/generate`，完成一次独立提示词和种子的 16 图任务 `comfy_0105e101b3a0403184ca4772fb929f8f`，ComfyUI prompt `1fd0c823-38b2-4926-ae98-0b92fe5fe417`，实例 `8000`，耗时 168.624 秒。任务查询 `success`，history 16 个槽位、16 路输入哈希、双路来源和尾部清理均通过独立审计；ComfyUI、代理隔离输出目录及 HTTP 下载文件均为 901,740 字节、SHA-256 `f3dd4b94526806c8c104555e9f0889ba34aae8bb7cbc613a9c3fec3eb9c54f5e`，图片为 1024×1024 且完整解码通过。隔离 SQLite `integrity_check=ok`，任务行的状态、prompt ID 和实例一致。证据为同目录 `package-results.json`、`package-outputs/n-16.png`、`package-contact-16.png` 和 `package-data/`。
+- 打包 GUI 在提交时显示接收任务、16 次上传、`POST /prompt` 和实例负载；完成时增量显示队列执行、`GET /view`、`output_download`、任务完成、成功查询及文件下载，运行日志滚动条保持 `range_value=100`，指标为接收 1、完成 1、失败 0，任务表显示成功。该证据覆盖打包 GUI/其子代理和直接 HTTP 请求，不覆盖真实 MiniMax Design GUI 经该包发起的多图操作。该张输出人工查看同样接近单一绿色且仅有少量白色笔画，不记为多图质量通过。
+
+#### 真实 Windows 4.0.20 控制台与客户端启动/恢复（2026-12-09）
+
+- 在源码控制台对真实安装的 MiniMax Design `4.0.20`、Build `4.0.20.178` 完成只读检测详情核验：初始为 `patched_ready`、`profile_source=builtin`、`transform_id=cloud_gateway_env_v1`、`backup_state=available`。通过控制台打开原生备份目录，实际看到 `4.0.19-4.0.19.176` 和 `4.0.20-4.0.20.178`；档案目录显示“内置 6 · 本地 0 · 生效 6”，未导入、刷新或删除档案。
+- 10:50:22 经控制台“启动 MiniMax Design”启动真实客户端 PID `20140`，状态为“已由控制台接管”。`%TEMP%\minimax_h3_proxy.design.json` 记录的 PID、`launch_source=console`、代理 URL 和待恢复版本与之匹配。代理日志记录 `/api/v1/skills/market`、`/api/v1/skills/market/whitelist` 等 GET 的 `no_local_route`、200 云端透传，控制台显示其中一次 GET 200、125 ms；这些证据不覆盖生成请求。
+- 为避免修改既有项目，新建独立 V3 项目 `H3代理验收-20261209`（`C:\Users\SZD\Movies\Hub\Projects\H3代理验收-20261209`），保持“加载用户记忆”关闭，并添加独立 H3 Image 节点。未输入提示词、未上传参考图、未点击生成；参数从 `1:1 · 4K` 改为 `1:1 · 1k` 时，界面数值由 35 变为 30，但其是否表示实际积分消耗未能确认。经用户选择“停止提交并恢复”，未提交任务，代理任务总数保持 `51`、活动任务为 `0`，新项目保留且未通过 GUI 删除。
+- 11:30:33 通过客户端关闭确认框的“退出”正常结束 Design；11:31:23 经控制台“恢复客户端”并确认恢复，日志显示已按外部备份恢复并复核，检测结果为 `original_ready`、`backup_state=not_needed`。独立执行 `.\.venv\Scripts\python.exe src\windows_gateway.py --inspect-gateway` 得到相同状态；实际 `main.js` 为 `C:\Users\SZD\AppData\Local\Programs\MiniMax Design\current\resources\gateway\dist\main.js`，SHA-256 为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`，与内置 4.0.20 原版档案一致。恢复后的顶部摘要在点击“重新检测”后显示“原版就绪 / 无需备份”；仅观察到恢复日志先更新、顶部摘要需重新检测刷新，未据此认定额外功能修复。
+- 截至记录时，源码控制台 PID `29484` 和已核验的代理 PID `29036` 保留运行，`/__proxy/health` 为 `status=ok`、`tasks=51`、`active_tasks=0`，Design 已退出。本次不构成真实 Design GUI 本地图片生成、生成端点/积分扣费结论、打包客户端网关验收或净机验收；剩余边界见[未验证](#未验证)。
+- 本轮收尾执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **354 项** unittest 中 **1 项失败**，结果为 `FAILED (failures=1)`。唯一失败是 `QmlIntegrationTests.test_settings_gateway_profile_catalog_refresh_and_remove_dialog` 的 `assertGreater(flickable.property("contentY"), 0)`，实际为 `-0.0`；单独复跑同一用例仍稳定失败。临时离屏几何诊断显示，档案目录展开后 `contentHeight` 从 493 增至 829、滚动视口高度为 544、`panel.y=505`，但 `contentY` 持续为 `-0.0`；布局稳定后由测试侧直接设置 `contentY=493` 可正常保持。当前只能确认该用例预期的展开自动滚动未发生，尚不能归因为偶发、平台语义或已证实的产品缺陷。本项诊断未修改 QML 或测试断言，本次不记为全量质量门禁通过；同日早些时候的 354 项全量通过记录保留在上节，作为不同轮次的历史结果。
 
 #### 代理日志大小治理（2026-12-04）
 
@@ -226,7 +271,7 @@
 
 ## 未验证
 
-以下为 Windows 专属待核验边界；真实跨 Build 升级、多图生成和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
+以下为 Windows 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 
-- Windows 4.0.20 尚未通过打包 GUI 启动、真实 Design 请求/生成及客户端退出恢复；此前已完成该版本真实安装目录的补丁与恢复、真实文件临时副本测试、自动化测试和包重建，但这些记录不等同于客户端全链路验收。2026-12-08 的多版本档案、同步检测、启动记录升级阻断、备份目录和原生目录打开尚未在真实 Windows 环境运行；既有 4.0.19/4.0.20 安装文件证据不覆盖这些新功能。
+- Windows 4.0.20 已于 2026-12-09 经桌面控制台完成真实客户端启动、GET 云端透传、正常退出和恢复，但尚未在该版本真实 Design GUI 提交本地生成，因而生成请求的实际端点、任务关联和界面积分行为仍未验证。检测详情、备份目录和档案目录的真实 Windows 操作已补充；多版本共存、恶意/错误档案、旧 manifest、备份隔离和升级并发等边界仍未覆盖。既有安装文件补丁/恢复、临时副本测试、自动化测试和包重建均不替代真实 GUI 生成或打包客户端网关链路。
 - Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟已有历史证据，但 Windows 正式发布签名/安装包及干净 Windows 机器或 VM 启动仍未核验。

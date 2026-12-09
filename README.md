@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-08。
+> **核对日期**：2026-12-09。
 > **开发与维护**：代码导航、模板调整规范和文档治理见 [AGENTS.md](AGENTS.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据见 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属记录见 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不复制核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及四类能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -176,7 +176,7 @@ H3 Image Edit 的每张参考图使用独立的 `LoadImage → 缩放 → 缩放
 
 当 `server.host` 为 `127.0.0.1`、`localhost` 或 `::1` 时，代理对每个 HTTP 请求校验唯一的 `Host`：默认只允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 以及 `server.public_base_url` 的主机和端口（netloc），非法 Host 返回 400。存在 `Origin` 时，仅允许本机同源、`public_base_url`、`cloud.base_url` 的来源及 `server.allowed_origins` 精确列出的完整来源，其他来源返回 403；无 `Origin` 的 Design 网关、桌面和其他原生请求不因此被拦截。`server.allowed_hosts` 可按 `主机:端口` 精确追加 Host，`server.allowed_origins` 可按 `scheme://主机[:端口]` 追加网页来源；非回环 `server.host` 不启用这组限制。该检查用于减少 DNS rebinding 和恶意网页跨站请求，不替代云端鉴权，也不代表所有浏览器攻击链已经过实机验收。
 
-Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于后续控制台网关状态与操作门禁改动以及 H3 Image Edit 1–16 图模板改动，未包含这些新界面行为或多图模板，此后也未重新打包。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [Windows 核验记录](VERIFICATION-WINDOWS.md)；macOS 构建与真实客户端证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
+Windows 当前 QML 版本已有 PyInstaller `onedir` 本机候选包，入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`；仓库 `dist` 中现有包于 2026-12-08 重建并包含窗口图标及 MiniMax Design 4.0.20 适配，但早于后续控制台网关状态与操作门禁改动以及 H3 Image Edit 1–16 图模板改动，尚未包含这些新界面行为或多图模板。2026-12-09 已在临时验收目录从当前工作区重新构建 `onedir` 候选包，核对上述 QML 和模板资源，并完成打包 GUI、子代理及直接 HTTP 16 图真实生成验证，但未覆盖更新上述 `dist` 目录；证据与边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)。必须保留并移动整个 `MiniMaxDesignLocalProxy` 目录，不能只复制主 EXE，也不使用 `onefile`。macOS `.app` 已使用当前 QML 源码完成临时目录构建及隔离冒烟。两者都不是已完成的安装包、签名发行版或全平台正式发行；Windows 原生界面、真实客户端启动、一次本地 H3 生成、退出与网关恢复已在之前的 4.0.19 链路中核验，4.0.20 的核验范围和未通过项见 [Windows 核验记录](VERIFICATION-WINDOWS.md)；macOS 构建与真实客户端证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
 
 桌面应用与代理使用以下方式运行：
 
