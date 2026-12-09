@@ -231,6 +231,59 @@ def restore(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool
     return gateway_common.restore(_patch_spec(installation, backup_root), backup_root)
 
 
+def _prepare_current_patch() -> tuple[Installation, gateway_common.PatchCandidate, bytes]:
+    app = _find_application()
+    if app is None:
+        raise gateway_common.InstallationNotFound("未找到 MiniMax Design.app。")
+    installation = discover_installation(app)
+    try:
+        data = installation.gateway.read_bytes()
+    except OSError as exc:
+        raise GatewayError(f"无法读取当前客户端网关：{installation.gateway}：{exc}") from exc
+    candidate, patched_data = gateway_common.make_patch_candidate(
+        platform=PLATFORM,
+        version=installation.version,
+        build=installation.build,
+        app=installation.app,
+        executable=installation.executable,
+        gateway=installation.gateway,
+        data=data,
+    )
+    return installation, candidate, patched_data
+
+
+def prepare_patch() -> gateway_common.PatchCandidate:
+    """用户显式生成补丁时，只校验代码特征，不经过已知 Build 白名单。"""
+    _, candidate, _ = _prepare_current_patch()
+    return candidate
+
+
+def export_patch(output_path: Path) -> tuple[gateway_common.PatchCandidate, Path]:
+    _, candidate, patched_data = _prepare_current_patch()
+    written = gateway_common.export_patch_file(output_path, patched_data, candidate)
+    return candidate, written
+
+
+def replace_candidate(
+    candidate: gateway_common.PatchCandidate,
+    backup_root: Path = BACKUP_ROOT,
+) -> bool:
+    """替换前重新发现安装并核对候选，不读取候选中的路径作为操作目标。"""
+    installation = find_installation()
+    gateway_common.ensure_candidate_current(
+        candidate,
+        platform=PLATFORM,
+        version=installation.version,
+        build=installation.build,
+        app=installation.app,
+        executable=installation.executable,
+        gateway=installation.gateway,
+    )
+    if design_processes(installation.executable):
+        raise GatewayError("请先完全退出 MiniMax Design（包括托盘），再替换网关。")
+    return apply_patch(installation, backup_root)
+
+
 def check_proxy_health(timeout: float = 3.0) -> dict:
     health = gateway_common.read_proxy_health(
         timeout,
@@ -384,6 +437,11 @@ def main(argv: list[str] | None = None) -> int:
     operation.add_argument(
         "--inspect-gateway", action="store_true", help="输出统一网关状态 JSON 并退出"
     )
+    operation.add_argument(
+        "--prepare-patch", action="store_true", help=argparse.SUPPRESS
+    )
+    operation.add_argument("--export-patch", metavar="PATH", help=argparse.SUPPRESS)
+    operation.add_argument("--replace-patch", metavar="JSON", help=argparse.SUPPRESS)
     parser.add_argument(
         "--launch-source",
         choices=("command_line", "console"),
@@ -396,6 +454,27 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.inspect_gateway:
             print(json.dumps(detect_gateway_state().to_dict(), ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.prepare_patch:
+            candidate = prepare_patch()
+            print(json.dumps(candidate.to_dict(), ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.export_patch is not None:
+            candidate, output_path = export_patch(Path(args.export_patch))
+            print(json.dumps({
+                "candidate": candidate.to_dict(),
+                "output_path": str(output_path),
+            }, ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.replace_patch is not None:
+            candidate = gateway_common.PatchCandidate.from_dict(
+                json.loads(args.replace_patch)
+            )
+            changed = replace_candidate(candidate)
+            print(json.dumps({
+                "changed": changed,
+                "candidate": candidate.to_dict(),
+            }, ensure_ascii=False, sort_keys=True))
             return 0
         installation = find_installation()
         if args.restore:

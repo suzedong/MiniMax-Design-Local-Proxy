@@ -25,6 +25,7 @@ from PySide6.QtTest import QTest
 
 import desktop_controller
 import desktop_runtime
+import gateway_common
 import gateway_profiles
 from desktop_controller import DesktopController, LogModel, SettingsDraft, TaskModel
 from desktop_services import default_desktop_settings, load_desktop_settings
@@ -41,8 +42,12 @@ def make_local_profile() -> gateway_profiles.GatewayProfile:
     )
 
 
-def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImportPlan:
-    profile = make_local_profile()
+def make_import_plan(
+    *,
+    invalid: bool = False,
+    profile: gateway_profiles.GatewayProfile | None = None,
+) -> gateway_profiles.ProfileImportPlan:
+    profile = profile or make_local_profile()
     return gateway_profiles.ProfileImportPlan(
         path=Path("gateway-profiles.user.json"),
         changes=(gateway_profiles.ProfileImportChange("add", profile),),
@@ -50,6 +55,20 @@ def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImport
         existing_digest=None,
         existing_invalid_error="bad json" if invalid else None,
         replace_invalid=invalid,
+    )
+
+
+def make_patch_candidate() -> gateway_common.PatchCandidate:
+    app = Path("/Applications/MiniMax Design.app")
+    return gateway_common.PatchCandidate(
+        platform="darwin",
+        version="4.0.19",
+        build="4.0.19.176",
+        app=app,
+        executable=app / "Contents/MacOS/MiniMax Design",
+        gateway=app / "Contents/Resources/main.js",
+        original_sha256="a" * 64,
+        patched_sha256="b" * 64,
     )
 
 
@@ -145,6 +164,8 @@ class SettingsDraftTests(QtTestCase):
         self.session = SimpleNamespace(
             settings_finished=Mock(),
             busy_action=None,
+            gateway_import_mode="file",
+            design_patch_candidate=None,
             gateway_profile_registry=Mock(
                 return_value=gateway_profiles.ProfileRegistry(
                     profiles=gateway_profiles.BUILTIN_PROFILES
@@ -331,6 +352,81 @@ class SettingsDraftTests(QtTestCase):
         self.draft.cancel()
         self.assertFalse(self.draft.gatewayRemovePending)
         self.session.settings_finished.assert_called_once_with(None, False)
+
+    def test_design_patch_export_default_url_and_replace_confirmation(self) -> None:
+        candidate = make_patch_candidate()
+        self.session.design_gateway_status = {
+            "version": candidate.version,
+            "build": candidate.build,
+            "file_state": "original_ready",
+        }
+        self.session.export_design_patch = Mock(return_value=True)
+        self.session.prepare_design_patch_replace = Mock(return_value=True)
+        self.session.replace_design_patch = Mock(return_value=True)
+        self.session.cancel_gateway_import = Mock(return_value=True)
+        self.draft.load(default_desktop_settings(False), first_run=False)
+        messages: list[tuple[str, str, str]] = []
+        self.draft.messageRequested.connect(
+            lambda title, message, severity: messages.append((title, message, severity))
+        )
+
+        url = self.draft.default_design_patch_url()
+        filename = Path(QUrl(url).toLocalFile()).name
+        self.assertTrue(filename.endswith(".js"))
+        self.assertIn(candidate.build, filename)
+        self.draft.export_design_patch("")
+        self.draft.export_design_patch(QUrl())
+        self.session.export_design_patch.assert_not_called()
+        self.draft.export_design_patch(QUrl.fromLocalFile("/tmp/full main.js"))
+        self.session.export_design_patch.assert_called_once_with("/tmp/full main.js")
+        self.assertTrue(self.draft.gatewayImportBusy)
+        self.draft.export_design_patch("/tmp/second.js")
+        self.session.export_design_patch.assert_called_once()
+        self.draft.design_patch_exported(True, ["saved"], "/tmp/full main.js")
+        self.assertFalse(self.draft.gatewayImportBusy)
+        self.assertEqual(messages[-1][0], "补丁文件已生成")
+
+        self.draft.prepare_design_patch_replace()
+        self.session.prepare_design_patch_replace.assert_called_once_with()
+        self.draft.prepare_design_patch_replace()
+        self.session.prepare_design_patch_replace.assert_called_once()
+        plan = make_import_plan(profile=candidate.profile())
+        self.session.gateway_import_mode = "replace"
+        self.session.design_patch_candidate = candidate
+        self.draft.gateway_import_previewed(True, plan, ["preview"])
+        self.assertTrue(self.draft.gatewayImportPending)
+        self.assertTrue(self.draft.gatewayReplacePending)
+        confirmation = self.draft.gatewayImportPreviewText
+        for text in (
+            candidate.version,
+            candidate.build,
+            str(candidate.app),
+            str(candidate.executable),
+            str(candidate.gateway),
+            f"original_sha256：{candidate.original_sha256}",
+            f"patched_sha256：{candidate.patched_sha256}",
+            "警告",
+            "先登记本地档案",
+            "备份并原子替换",
+        ):
+            self.assertIn(text, confirmation)
+
+        self.session.commit_gateway_import = Mock()
+        self.draft.confirm_gateway_import()
+        self.session.replace_design_patch.assert_called_once_with()
+        self.session.commit_gateway_import.assert_not_called()
+        self.assertTrue(self.draft.gatewayImportBusy)
+        self.session.busy_action = "replace_design_patch"
+        self.draft.refresh_import_state()
+        self.assertEqual(self.draft.gatewayBusyAction, "replace_design_patch")
+        self.draft.confirm_gateway_import()
+        self.session.replace_design_patch.assert_called_once()
+        self.session.busy_action = None
+        self.draft.design_patch_replaced(False, ["replace failed"], True)
+        self.assertFalse(self.draft.gatewayImportBusy)
+        self.assertFalse(self.draft.gatewayImportPending)
+        self.assertFalse(self.draft.gatewayReplacePending)
+        self.assertEqual(messages[-1][0], "Design 网关替换未完成")
 
     def test_late_check_result_is_ignored(self) -> None:
         settings = default_desktop_settings(False)
@@ -575,6 +671,84 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         self.assertFalse(panel.isVisible())
         self.assertFalse(draft.gatewayImportPending)
+
+    def test_settings_design_patch_dialog_click_and_busy_pending_states(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        export = settings_window.findChild(QQuickItem, "exportDesignPatchButton")
+        replace = settings_window.findChild(QQuickItem, "replaceDesignPatchButton")
+        dialog = settings_window.findChild(QObject, "designPatchSaveDialog")
+        panel = settings_window.findChild(QQuickItem, "gatewayImportPanel")
+        confirm = settings_window.findChild(QQuickItem, "confirmGatewayImportButton")
+        cancel = settings_window.findChild(QQuickItem, "cancelGatewayImportButton")
+        self.assertTrue(all((export, replace, dialog, panel, confirm, cancel)))
+        self.assertTrue(export.property("enabled"))
+        self.assertTrue(replace.property("enabled"))
+
+        settings_window.setProperty("width", 860)
+        self.app.processEvents()
+        action_row = cancel.parent()
+        for button in (export, replace, confirm, cancel):
+            self.assertGreaterEqual(button.x(), 0)
+            self.assertLessEqual(
+                button.x() + button.width(), action_row.width() + 0.5
+            )
+        settings_window.setProperty("width", 1120)
+        self.app.processEvents()
+
+        session = self.controller.session
+        session.design_gateway_status = {"build": "4.0.19.176"}
+        draft = self.controller.settingsDraft
+        with patch.object(session, "export_design_patch", return_value=True) as export_path:
+            export.clicked.emit()
+            self.app.processEvents()
+            self.assertEqual(dialog.property("currentFile"), QUrl(draft.default_design_patch_url()))
+            selected = QUrl.fromLocalFile("/tmp/qml full main.js")
+            dialog.setProperty("currentFile", selected)
+            dialog.accepted.emit()
+            self.app.processEvents()
+            export_path.assert_called_once_with("/tmp/qml full main.js")
+        self.assertFalse(export.property("enabled"))
+        self.assertFalse(replace.property("enabled"))
+        self.assertFalse(confirm.property("enabled"))
+        self.assertFalse(cancel.property("enabled"))
+        draft.design_patch_exported(True, ["saved"])
+        self.app.processEvents()
+
+        with patch.object(
+            session, "prepare_design_patch_replace", return_value=True
+        ) as prepare:
+            replace.clicked.emit()
+            prepare.assert_called_once_with()
+        self.app.processEvents()
+        self.assertFalse(replace.property("enabled"))
+        candidate = make_patch_candidate()
+        session.gateway_import_mode = "replace"
+        session.design_patch_candidate = candidate
+        draft.gateway_import_previewed(
+            True, make_import_plan(profile=candidate.profile()), ["preview"]
+        )
+        self.app.processEvents()
+        self.assertTrue(panel.isVisible())
+        self.assertEqual(confirm.property("text"), "登记并替换")
+        self.assertFalse(export.property("enabled"))
+        self.assertFalse(replace.property("enabled"))
+        self.assertTrue(confirm.property("enabled"))
+        self.assertTrue(cancel.property("enabled"))
+
+        session.busy_action = "replace_design_patch"
+        draft.refresh_import_state()
+        self.app.processEvents()
+        self.assertFalse(confirm.property("enabled"))
+        self.assertFalse(cancel.property("enabled"))
+        self.assertFalse(replace.property("enabled"))
+        self.assertTrue(replace.property("busy"))
+        session.busy_action = None
+        draft.design_patch_replaced(True, ["replaced"])
+        self.app.processEvents()
+        self.assertFalse(panel.isVisible())
 
     def test_settings_gateway_profile_catalog_refresh_and_remove_dialog(self) -> None:
         local = make_local_profile()

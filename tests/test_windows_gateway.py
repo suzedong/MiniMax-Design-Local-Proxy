@@ -590,6 +590,79 @@ class WindowsGatewayTests(unittest.TestCase):
             self.assertEqual(gateway.main(["--restore"]), 0)
         restore.assert_called_once_with(self.installation)
 
+    def test_explicit_patch_prepare_export_and_replace_unknown_build(self) -> None:
+        future_build = "4.0.22.999"
+        with patch.object(gateway, "_read_exe_version", return_value=future_build):
+            future = gateway.discover_installation(self.installation.executable)
+            with self.assertRaisesRegex(gateway.GatewayError, "不支持的.*版本"):
+                gateway.inspect_installation(future.executable)
+
+            output = self.root / "main-patched.js"
+            with patch.object(gateway, "_default_executable", return_value=future.executable):
+                candidate = gateway.prepare_patch()
+                exported_candidate, exported_path = gateway.export_patch(output)
+                self.assertEqual(candidate, exported_candidate)
+                self.assertEqual((candidate.version, candidate.build), ("4.0.22", future_build))
+                self.assertEqual(output.read_bytes(), self.patched)
+                self.assertEqual(exported_path, output)
+
+                plan = gateway_profiles.plan_automatic_profile(
+                    self.profile_path, candidate.profile()
+                )
+                gateway_profiles.commit_import_plan(plan, confirmed=True)
+
+                with patch.object(
+                    gateway, "design_processes", return_value={2468: 1010}
+                ):
+                    with self.assertRaisesRegex(gateway.GatewayError, "请先完全退出"):
+                        gateway.replace_candidate(candidate, self.backup_root)
+                self.assertEqual(future.gateway.read_bytes(), self.original)
+                self.assertFalse(self.backup_root.exists())
+
+                with patch.object(gateway, "design_processes", return_value={}):
+                    self.assertTrue(
+                        gateway.replace_candidate(candidate, self.backup_root)
+                    )
+
+        self.assertEqual(future.gateway.read_bytes(), self.patched)
+        backup, manifest_path = gateway_common.backup_paths(
+            future.version,
+            future.build,
+            self.backup_root,
+            candidate.original_sha256,
+        )
+        self.assertEqual(backup.read_bytes(), self.original)
+        self.assertEqual(
+            json.loads(manifest_path.read_text(encoding="utf-8"))["build"],
+            future_build,
+        )
+
+    def test_replace_candidate_rechecks_changed_gateway(self) -> None:
+        candidate = gateway_common.PatchCandidate(
+            platform=gateway.PLATFORM,
+            version="4.0.20",
+            build="4.0.20.178",
+            app=self.installation.app,
+            executable=self.installation.executable,
+            gateway=self.installation.gateway,
+            original_sha256=self.original_sha256,
+            patched_sha256=self.patched_sha256,
+        )
+        changed = self.root / "other-main.js"
+        changed.write_bytes(self.original)
+        document = candidate.to_dict()
+        document["executable"] = str(changed)
+        wrong_candidate = gateway_common.PatchCandidate.from_dict(document)
+        with patch.object(gateway, "_default_executable", return_value=self.installation.executable):
+            with self.assertRaisesRegex(gateway.GatewayError, "可执行文件路径与候选不一致"):
+                gateway.replace_candidate(wrong_candidate, self.backup_root)
+
+            self.installation.gateway.write_bytes(self.original + b"// changed\n")
+            with self.assertRaisesRegex(gateway.GatewayError, "内容或补丁结果已变化"):
+                gateway.replace_candidate(candidate, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original + b"// changed\n")
+        self.assertFalse(self.backup_root.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

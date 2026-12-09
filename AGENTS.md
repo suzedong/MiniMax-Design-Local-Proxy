@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-08。
+> **核对日期**：2026-12-09。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -47,15 +47,15 @@
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
-| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、Design 网关检测缓存与启动/恢复门禁、档案目录读取、预览/确认导入及本地条目移除、代理日志增量读取/清除及代理身份校验；不导入 Qt |
+| `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、Design 网关检测缓存与启动/恢复门禁、显式补丁准备/导出/替换、档案自动登记计划、导入预览/确认及本地条目移除、代理日志增量读取/清除及代理身份校验；不导入 Qt |
 | `src/desktop_probes.py` | 平台进程探测、健康/最近任务 HTTP 探测、Design 启动记录匹配和有界探测线程池；不导入桌面运行时 |
-| `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、档案目录模型、导入预览与确认、移除确认及忙碌/互斥状态、窗口及原生文件/目录对话框桥接 |
+| `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、档案目录模型、补丁导出与替换确认、导入预览与确认、移除确认及忙碌/互斥状态、窗口及原生文件/目录对话框桥接 |
 | `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：选择开发环境 Python，向 Windows Python 网关适配器转发启动或恢复参数；桌面发行包不调用此脚本 |
-| `src/gateway_common.py` | Windows/macOS 网关共享实现：统一文件/备份状态与检测结果、网关哈希和代码特征校验、按原始哈希隔离备份及旧平铺兼容、元数据校验、原子写入、补丁/恢复流程、启动记录格式和代理健康请求；不含平台安装识别、进程探测与启动方式 |
-| `src/gateway_profiles.py` | 内置多版本网关档案、严格 schema v1 校验、本地合并/哈希匹配、文件摘要、导入差异计划及本地条目删除计划、确认后的原子提交；不含安装探测、备份状态解析与执行或 QML 交互 |
-| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：安装发现、版本支持判断、同步状态检测、进程识别、`open -n` 启动、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
-| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本资源读取、安装发现与支持判断、同步状态检测、进程快照识别、`Popen` 启动、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
+| `src/gateway_common.py` | Windows/macOS 网关共享实现：统一文件/备份状态与检测结果、网关哈希和代码特征校验、显式补丁候选/导出/替换前身份复核、按原始哈希隔离备份及旧平铺兼容、元数据校验、原子写入、补丁/恢复流程、启动记录格式和代理健康请求；不含平台安装识别、进程探测与启动方式 |
+| `src/gateway_profiles.py` | 内置多版本网关档案、严格 schema v1 校验、本地合并/哈希匹配、文件摘要、导入差异计划、显式替换的仅新增/一致自动登记计划及本地条目删除计划、确认后的原子提交；不含安装探测、备份状态解析与执行或 QML 交互 |
+| `src/design_gateway.py` | macOS 标准库 Design 网关适配器：安装发现、版本支持判断、同步状态检测、进程识别、`open -n` 启动、显式补丁准备/导出/替换、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
+| `src/windows_gateway.py` | Windows Python Design 网关适配器：版本资源读取、安装发现与支持判断、同步状态检测、进程快照识别、`Popen` 启动、显式补丁准备/导出/替换、操作前复核、平台健康身份校验和命令行入口；补丁、备份、恢复与启动记录复用 `gateway_common` |
 | `src/desktop_services.py` | 桌面设置持久化、单实例通信和诊断脱敏 |
 | `src/process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
 | `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、应用 QML、图标、平台 FFmpeg 和 macOS Bundle 配置 |

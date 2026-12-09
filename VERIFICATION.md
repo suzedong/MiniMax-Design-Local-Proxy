@@ -191,6 +191,16 @@
 - 同日通过直接代理 API 完成一次真实 H3 Image T2I：任务 `comfy_dba52914626a410cb791a9e70709aef9` 固定到 `http://10.203.3.52:8000`，ComfyUI prompt 为 `f756e737-5b59-4173-842f-7c25cfaa546f`。日志以同一 `task_id` 串联 Design 接管、`POST /prompt`、`GET /view`、任务查询和代理文件下载，并保留实例、状态及耗时；默认 INFO 级别未输出 `/queue`、`/history` 轮询，未记录本次提示词或 URL query。输出 `comfy_file_9d3095914f2943899a357de243cb6527.png` 为 1024×1024 PNG、758,706 字节，SHA-256 为 `ba214455e3af7241088357e98ec09341e207a43462e375017e01e88d5df1801f`，下载与 Pillow 完整性校验通过。该记录是直接 API、真实 ComfyUI 和日志文件验收，不是 Design GUI 或桌面控制台实时分类验收。
 - 同日完成一次双参考图 H3 Image Edit 真实生成：任务 `comfy_50bd93f51c11401683efab748430f898` 固定到 `http://10.203.3.52:8001`，ComfyUI prompt 为 `70f6ff57-78c0-416e-a27f-d984eec54153`。两张不同的数据 URL 参考图上传后，history 显示两个独立 `LoadImage` 节点分别接入节点 `32` 的 `images.image_1/2` 和节点 `34` 的 `images.image1/2`。输出 `comfy_file_9cc52519380f4e55bc167d3a8ed5ba77.png` 为 1024×1024 PNG、912,026 字节，SHA-256 为 `c61a9c600b85ead059e1160ca999ccb630702d169a874f261de8d42d70e03acd`；Pillow 完整性及人工查看通过，画面保留蓝色立方体和红色球体。本次只覆盖直接 API 的 2 图路径，不覆盖 3–16 图、真实 Design GUI 或打包桌面端多图链路。
 
+#### 2026-12-09 显式补丁生成与替换桌面回归
+
+- 在 macOS 开发环境使用项目虚拟环境复跑 `test_desktop_runtime.py`（22 例）、`test_desktop_state.py`（76 例）和 `test_desktop_qt.py`（34 例），均通过；Qt 用例使用 offscreen/software 平台，并检查 860px 最小宽度下补丁操作按钮不超出操作行。
+- 新增覆盖准备成功/失败、自动档案计划与候选传递、先提交档案再替换、计划或候选不匹配及提交失败时不调用平台替换、替换失败保留已登记档案、确认/取消和忙碌互斥、过期动作结果丢弃、默认导出文件名与 QUrl 转换、保存对话框及确认面板分派。
+- 该轮结果只证明桌面状态机、控制器和 QML 自动化行为；平台文件操作使用临时目录或 mock，未操作真实 Design 安装，当时也未完成原生保存对话框和真实客户端点击验收。同日稍后的 macOS 4.0.22 真实验收见 [macOS 核验记录](VERIFICATION-MACOS.md)。
+- 网关层补充自动档案新增/幂等/拒绝更新与无效存储/哈希冲突，以及 macOS、Windows 未内置 Build 的显式准备、完整补丁导出、替换前进程拦截、路径与当前内容复核、先登记后替换、备份和 macOS CLI JSON 桥接回归。`test_gateway_profiles.py` **18 例**、`test_design_gateway.py` **24 例**、`test_windows_gateway.py` **31 例**均通过；Windows 分支仍在 macOS 上以临时安装和模拟版本/进程接口验证。
+- 在 macOS 项目虚拟环境实际执行 `.venv/bin/python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，全量 **371 例 unittest 全部通过**，退出码为 0；`git diff --check` 通过。该结果不构成真实 4.0.22、真实 Windows 安装或原生对话框验收。
+- 同日修复手动“重新检测”在网关快照未变时不写完成摘要，以及 macOS/Windows 显式准备错误经过已知 Build 门禁的问题：前者以临时 `checking` 状态识别手动重检并始终记录完整结果，后者改用平台安装发现加结构及唯一代码特征校验；普通检测、启动前补丁、实际替换和恢复的门禁不变。更新后桌面状态、macOS 和 Windows 网关定向测试 **132 项通过**，全量 **372 项测试通过**，Ruff 通过。真实 macOS 4.0.22.184 证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
+- 同日修复源码启动时 Uvicorn 以字符串再次导入 `proxy`、重复初始化并关闭托管日志流的问题，改为传递当前 `app` 对象；新增 `ProxyStartupTests`，断言 `__main__` 启动传给 Uvicorn 的就是已创建的应用对象。最终执行 `.venv/bin/python scripts/check_quality.py`：Ruff 通过，全量 **373 项测试通过**（8.660 秒），`git diff --check` 通过。真实 macOS 源码进程及 QML 控制台复验见 [macOS 核验记录](VERIFICATION-MACOS.md#源码启动日志流修复后的真实进程复验2026-12-09)；该结果不替代“一键清除”中的日志清理、阈值轮转、持续任务轮询或打包入口验收。
+
 ## 未验证
 
 截至 2026-12-09，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
@@ -198,7 +208,8 @@
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
 - 结构化请求日志尚未在真实 MiniMax Design GUI 中核验；直接 HTTP、日志文件及 Windows 源码桌面控制台的实时增量显示证据不替代 Design 客户端入口，桌面控制台证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。
 
-- 多版本档案、导入/删除及 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代真实原生操作或真实客户端回归。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
+- 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
+- “生成补丁文件”和“替换当前安装”已在真实 macOS 4.0.22.184 上完成原生保存、替换前确认、档案新增及幂等、授权替换、备份恢复和真实客户端点击验收，见 [macOS 核验记录](VERIFICATION-MACOS.md)。Windows 真实安装以及其他未内置、未核验 Build 的真实保存、替换、启动和恢复仍未执行；临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 

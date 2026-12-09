@@ -94,7 +94,24 @@
 - **受控旧 Build 记录**：先以当前 4.0.20.178 参数调用调和函数，返回 `changed=False`、无警告，真实控制台等待后也未改写同 Build 记录。随后仅把隔离启动记录的 `pending_restore` 改为 `4.0.19 / 4.0.19.176`，模拟旧版本身份；这不是真实旧版本运行后自然升级。20:39:23 真实控制台写入 `restore_state=restore_blocked_upgrade`、`restore_block.reason=client_upgraded` 和期望/当前版本字段，并显示“Design 旧版本恢复已阻断”弹窗及日志。关闭弹窗并手动“重新检测”后，记录逐字节不变，未重复弹窗或新增重复警告。
 - 为核验磁盘持久性而重启临时控制台后，20:50:51 新进程从同一记录再次显示阻断弹窗和警告，记录仍逐字节不变。另用真实当前安装对象执行同 Build `_revalidate_installation`，复核通过；以 `dataclasses.replace` 构造旧 `4.0.19 / 4.0.19.176` 期望身份，并传入空的临时备份根调用真实 `design_gateway.restore()`，在任何备份写入前得到 `restore_blocked_upgrade`，当前 `main.js` 保持补丁 SHA-256 `49e0e14c…d9b1`。空备份根确保即使复核失效也不会覆盖真实安装，异常被明确断言为升级阻断而非备份缺失。
 - Design 经 Cmd+Q 和原生“退出”确认框退出。当前命令行进程恢复 `/Applications` 文件时因权限返回 `Operation not permitted`，随后由具备宿主权限的同一临时控制台确认恢复成功；最终 `main.js` 恢复为原始 SHA-256 `d4ae9c66…dae2d`。本轮控制台、代理和 Design PID 均已退出，8787 无监听。验收后 Ruff 通过，全量 **342 项 unittest** 通过，`git diff --check` 通过。
-- 本轮另观察到代理日志流的 `ValueError: I/O operation on closed log stream` 及 ASGI 异常栈，涉及 `proxy_logging.py`、请求限流/来源校验和 Uvicorn 访问日志；健康检查、任务查询和生成均成功。根因尚未定位，也不能仅凭出现时间归因于日志轮转，已列入开发计划。上述结果不包括真实 4.0.19→4.0.20 升级及自然产生的旧启动记录。
+- 本轮另观察到代理日志流的 `ValueError: I/O operation on closed log stream` 及 ASGI 异常栈，涉及 `proxy_logging.py`、请求限流/来源校验和 Uvicorn 访问日志；健康检查、任务查询和生成均成功。当时不能仅凭出现时间归因于日志轮转；后续已确认源码入口重复导入的根因并修复，见下文 2026-12-09 复验。上述结果不包括真实 4.0.19→4.0.20 升级及自然产生的旧启动记录。
+
+#### macOS 4.0.22 未知 Build 显式补丁、原生保存/替换与真实客户端点击（2026-12-09）
+
+- 真实安装已升级至 **4.0.22 / Build 4.0.22.184**，Bundle ID 为 `com.minimax.hub`；App 为 `/Applications/MiniMax Design.app`，网关为 `Contents/Resources/gateway/dist/main.js`。原版 SHA-256 为 `0b568b7af3f09db0a09b6021e9798254337e14cde8cf493960e14b0b302b9452`，唯一特征转换后的补丁 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`。初始只读检测为 `unsupported_build`，没有匹配的内置档案；本轮新增的是本地用户档案，不记为内置版本支持。
+- 初次显式准备被已知 Build 门禁拒绝，随后已修复为经平台安装发现和结构校验后执行唯一代码特征检查；普通检测、启动前补丁、实际替换及恢复的已知档案门禁未放宽。手动“重新检测”原先因快照相同而不写完成摘要，修复后 16:50:19 实际出现“Design 网关重新检测：版本=4.0.22，build=4.0.22.184，文件=unsupported_build…”，按钮和状态均能结束本次重检。
+- 真实原生保存 sheet 标题为“保存完整已补丁 main.js”，默认文件名为 `main-4.0.22.184-patched.js`；点击“保存补丁”后导出 `/tmp/minimax-4.0.22-acceptance/main-4.0.22.184-patched.js`，大小 18,418,136 字节、权限 `0600`，SHA-256 与上述补丁值一致。替换前确认面板实际展示版本/Build、App、可执行文件、网关路径、档案计划及原版/补丁双哈希；首次计划为“新增 1”，后续准备显示“一致/重复 1、新增 0、更新 0”，覆盖本地档案幂等路径。
+- 前两次真实写入在 `/Applications` 同目录临时文件创建处返回 `Operation not permitted`，其中一次由关闭 Trae 命令沙箱的宿主启动，原版文件均未改变，已登记档案按设计保留。改由已获“App 管理”权限的 Terminal 宿主运行 `start_console.command` 后，17:01:35 替换及回读成功；该现象与权限归属实际 GUI 宿主一致，不能仅归因于 shell 沙箱。备份位于 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.22-4.0.22.184/0b568b7a…b9452/`，`manifest.json` 和 `main.js.original` 均存在，备份 SHA-256 为原版值，目录中无 `.main.js.*` 临时残留。
+- 17:02:53 代理启动，PID **39477**，监听 `127.0.0.1:8787`，健康及身份检查通过，ComfyUI `8000/8001/8002` 连接正常，每实例 9 个工作流预检均为 `passed`。17:03:17 真实 Design 启动，PID **39538**，控制台显示“运行中 · 已由控制台接管”；启动环境包含 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`，均指向本地代理。已有项目“安妮的夏天”成功加载，`/api/v1/config` 经本地代理转发并返回 HTTP 200；一次真实鼠标点击落在“技能·插件”，技能商店页面随后加载，因此只记为该导航点击通过，不声称点击了“项目库”。未提交生成任务，未核验生成端点、积分扣费、ComfyUI 生成或模型输出。
+- Design 经 Cmd+Q 和原生退出确认框点击“退出”，17:05:36 控制台显示未运行。17:06:29 在主窗口点击“恢复客户端”并在确认框点击“确认恢复”，随后显示备份恢复及复核成功；最终 `main.js` 回到上述原版 SHA-256，CLI 为 `file_state=original_ready`、`errors=[]`，备份目录和文件保留，`backup_state=not_needed` 不表示备份被删除。记录收尾时源码控制台 PID **39190** 和代理 PID **39477** 仍运行，8787 处于监听状态，Design 已退出。
+- 本轮代理 stderr 再次出现 `ValueError: I/O operation on closed log stream`、`proxy_logging.py:66` 和 ASGI 异常栈，即使健康检查、预检及 `/api/v1/config` 成功也不能认定结构化日志链路通过。当时根因尚未定位；同日已确认并修复源码入口重复导入，见下条。本轮未重建或验证桌面包，未做 Windows 4.0.22、其他未知 Build、真实跨 Build 升级、正式签名/公证、净机或干净 Mac 验收。
+
+#### 源码启动日志流修复后的真实进程复验（2026-12-09）
+
+- 根因是 `src/proxy.py` 以 `__main__` 运行后，`uvicorn.run("proxy:app", ...)` 再次导入 `proxy`，模块顶层第二次调用 `configure_proxy_logs()` 并关闭首个流，而 Uvicorn 和业务 logger 仍持有旧 handler。修复为 `uvicorn.run(app, ...)`，并新增启动参数回归；公共自动化结果见 [VERIFICATION.md](VERIFICATION.md#2026-12-09-显式补丁生成与替换桌面回归)。
+- 以 `H3_PROXY_MANAGED_LOGS=1 .venv/bin/python src/proxy.py` 按桌面托管方式启动修复后的真实源码进程，PID **51035**。`GET /__proxy/health` 返回 200 和 `status=ok`，`GET /__proxy/tasks` 返回 200；请求未索引的本地文件返回预期 404，并写入 `WARNING Design 拒绝 method=GET path=/__proxy/files/startup-log-regression-missing status=404 reason=file_not_indexed_or_missing`。当前 stderr 含格式化的 `Started server process [51035]`、`Application startup complete` 和 `Uvicorn running on http://127.0.0.1:8787`，未出现 `--- Logging error ---`、`Traceback (most recent call last)` 或 `I/O operation on closed log stream`。验证后已停止该进程，8787 无监听。
+- 同日通过 `scripts/start_console.command` 启动源码 QML 控制台，PID **51612**；在 8787 空闲后点击“启动代理”，代理 PID **52728** 的父进程为 51612，命令行为项目 `src/proxy.py`。健康接口返回 `status=ok`、同一 PID 和源码 `project_root`，任务接口返回 200。QML 运行日志区增量显示 `Started server process [52728]`、`Application startup complete`、`Uvicorn running on http://127.0.0.1:8787`，以及三个 ComfyUI 实例的 `/object_info` 和每实例 9 个工作流预检通过；17:53:57“重新检测”完成并显示 4.0.22 / 4.0.22.184 / `original_ready` / `local`。当前 stderr 仅含本次启动和预检日志，无 `--- Logging error ---`、`Traceback (most recent call last)` 或 `I/O operation on closed log stream`，观察期间未出现新的健康检查失败。
+- 本轮已覆盖源码 QML 启动、健康/身份检查、任务接口查询、网关重检和日志增量读取；未实际执行会同时删除现有任务记录及输出的“一键清除”，未制造 4 MiB 阈值轮转，未专门持续跟踪任务轮询，也未复测云端转发、Design GUI 或打包入口。因此只关闭“源码启动重复初始化”和 QML 增量读取项，[清除、轮转及持续轮询组合复验](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)仍保留。
 
 #### macOS 全量测试门禁（2026-12-04）
 
@@ -131,6 +148,6 @@
 以下为 macOS 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
 - macOS Developer ID 签名、公证/stapler 及干净 macOS 机器或 VM 启动尚未核验；开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
-- macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图，其他生成类型、视频/音频、批量任务及打包控制台内的真实 GUI 链路未在本轮核验；多图编辑的 macOS 真实生成及打包多图链路也未单独核验。
+- macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图；4.0.22.184 仅验证补丁管理、启动接管、配置请求和技能页导航，未提交真实生成。其他生成类型、视频/音频、批量任务及打包控制台内的真实 GUI 链路未逐一核验；多图编辑的 macOS 真实生成及打包多图链路也未单独核验。
 - 2026-12-08 多版本档案与设置页自动化回归未重建包；尚未核验迁移后的 4.0.18/4.0.19 多哈希变体及设置页导入/删除的真实原生操作。
-- 托管代理日志流关闭后的 ASGI 异常根因尚未定位；现有业务成功证据不代表该日志稳定性问题已修复，排查与验收要求见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)。
+- 修复后的真实源码桌面控制台已验证启动、健康/身份、任务接口查询、网关重检和日志增量读取；“一键清除”中的日志清理、4 MiB 阈值轮转与持续任务轮询组合尚未复验，见上文。剩余验收要求见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)。

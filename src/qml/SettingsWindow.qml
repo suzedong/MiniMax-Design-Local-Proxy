@@ -119,6 +119,19 @@ ApplicationWindow {
         }
     }
 
+    FileDialog {
+        id: designPatchSaveDialog
+        objectName: "designPatchSaveDialog"
+        title: "保存完整已补丁 main.js"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["JavaScript 文件 (*.js)", "所有文件 (*)"]
+        acceptLabel: "保存补丁"
+        onAccepted: {
+            if (root.draft)
+                root.draft.export_design_patch(selectedFile)
+        }
+    }
+
     SciFiBackdrop {
         anchors.fill: parent
     }
@@ -720,16 +733,19 @@ ApplicationWindow {
                             objectName: "gatewayImportPanel"
                             visible: root.draft && root.draft.gatewayImportPending
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 236
+                            Layout.preferredHeight: root.draft && root.draft.gatewayReplacePending ? 360 : 236
                             Layout.bottomMargin: 2
-                            titleText: root.draft && root.draft.gatewayImportReplaceInvalid
-                                       ? "04 / 现有档案损坏 · 确认后整体替换"
-                                       : "04 / DESIGN 网关档案预览"
-                            subtitle: "REVIEW HASHES BEFORE ATOMIC WRITE"
+                            titleText: root.draft && root.draft.gatewayReplacePending
+                                       ? "04 / 确认登记档案并替换当前安装"
+                                       : root.draft && root.draft.gatewayImportReplaceInvalid
+                                         ? "04 / 现有档案损坏 · 确认后整体替换"
+                                         : "04 / DESIGN 网关档案预览"
+                            subtitle: "REVIEW TARGET AND HASHES BEFORE ATOMIC WRITE"
                             headerHeight: 36
                             padding: 12
                             surface: Theme.background
-                            accent: root.draft && root.draft.gatewayImportReplaceInvalid
+                            accent: root.draft && (root.draft.gatewayImportReplaceInvalid
+                                    || root.draft.gatewayReplacePending)
                                     ? Theme.warning : Theme.brand
 
                             ColumnLayout {
@@ -776,7 +792,9 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         text: root.draft && root.draft.gatewayImportBusy
                                               ? "正在等待后台操作…"
-                                              : "确认后才会写入用户档案；写入后强制重新检测网关。"
+                                              : root.draft && root.draft.gatewayReplacePending
+                                                ? "确认后先登记档案，再备份、原子替换并回读校验。"
+                                                : "确认后才会写入用户档案；写入后强制重新检测网关。"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontMicro
@@ -792,8 +810,10 @@ ApplicationWindow {
                                     }
                                     HudButton {
                                         objectName: "confirmGatewayImportButton"
-                                        text: root.draft && root.draft.gatewayImportReplaceInvalid
-                                              ? "确认替换并写入" : "确认写入"
+                                        text: root.draft && root.draft.gatewayReplacePending
+                                              ? "登记并替换"
+                                              : root.draft && root.draft.gatewayImportReplaceInvalid
+                                                ? "确认替换并写入" : "确认写入"
                                         variant: "primary"
                                         busy: root.draft && root.draft.gatewayImportBusy
                                         enabled: root.draft && !root.draft.gatewayImportBusy
@@ -826,13 +846,50 @@ ApplicationWindow {
                         Text {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            text: "配置仅用于本机控制台与代理；连接检查不会提交生成任务。"
+                            visible: root.width >= 1000
+                            text: "配置仅用于本机控制台与代理；补丁工具只处理当前发现的官方原版网关。"
                             color: Theme.muted
                             font.family: Theme.sansFamily
                             font.pixelSize: Theme.fontCaption
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
+                        }
+                        HudButton {
+                            objectName: "exportDesignPatchButton"
+                            text: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
+                                  ? "生成中…" : "生成补丁文件"
+                            busy: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
+                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                     && !root.draft.gatewayRemoveBusy
+                                     && !root.draft.gatewayRemovePending
+                                     && !root.draft.gatewayImportPending
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: {
+                                designPatchSaveDialog.currentFile = root.draft.default_design_patch_url()
+                                designPatchSaveDialog.open()
+                            }
+                        }
+                        HudButton {
+                            objectName: "replaceDesignPatchButton"
+                            text: root.draft && root.draft.gatewayBusyAction === "prepare_design_patch"
+                                  ? "准备中…"
+                                  : root.draft && root.draft.gatewayBusyAction === "replace_design_patch"
+                                    ? "替换中…" : "替换当前安装"
+                            busy: root.draft && (root.draft.gatewayBusyAction === "prepare_design_patch"
+                                  || root.draft.gatewayBusyAction === "replace_design_patch")
+                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                     && !root.draft.gatewayRemoveBusy
+                                     && !root.draft.gatewayRemovePending
+                                     && !root.draft.gatewayImportPending
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 32
+                            Layout.maximumHeight: 32
+                            Layout.alignment: Qt.AlignVCenter
+                            onClicked: root.draft.prepare_design_patch_replace()
                         }
                         HudButton {
                             objectName: "toggleGatewayProfileCatalogButton"

@@ -639,3 +639,137 @@ class DesignGatewayTests(TestCase):
                 )
         self.assertEqual(self.installation.gateway.read_bytes(), self.original)
         self.assertFalse((self.root / "design.json").exists())
+
+    def make_future_installation(self) -> design_gateway.Installation:
+        info_path = self.installation.app / "Contents" / "Info.plist"
+        info = plistlib.loads(info_path.read_bytes())
+        info["CFBundleShortVersionString"] = "4.0.22"
+        info["CFBundleVersion"] = "4.0.22.999"
+        info_path.write_bytes(plistlib.dumps(info))
+        return design_gateway.discover_installation(self.installation.app)
+
+    def test_explicit_patch_prepare_and_export_allow_unknown_build(self) -> None:
+        future = self.make_future_installation()
+        with self.assertRaisesRegex(design_gateway.GatewayError, "不支持的.*版本"):
+            design_gateway.inspect_installation(future.app)
+
+        output = self.root / "main-patched.js"
+        with patch.object(design_gateway, "_find_application", return_value=future.app):
+            candidate = design_gateway.prepare_patch()
+            exported_candidate, exported_path = design_gateway.export_patch(output)
+
+        self.assertEqual(candidate, exported_candidate)
+        self.assertEqual(
+            (candidate.version, candidate.build), ("4.0.22", "4.0.22.999")
+        )
+        self.assertEqual(candidate.original_sha256, self.original_sha256)
+        self.assertEqual(candidate.patched_sha256, self.patched_sha256)
+        self.assertEqual(
+            gateway_common.PatchCandidate.from_dict(candidate.to_dict()), candidate
+        )
+        self.assertEqual(exported_path, output)
+        self.assertEqual(output.read_bytes(), self.patched)
+        self.assertEqual(
+            candidate.suggested_filename, "main-4.0.22.999-patched.js"
+        )
+        self.assertEqual(future.gateway.read_bytes(), self.original)
+
+    def test_replace_unknown_build_registers_profile_and_rechecks_identity(self) -> None:
+        future = self.make_future_installation()
+        with patch.object(design_gateway, "_find_application", return_value=future.app):
+            candidate = design_gateway.prepare_patch()
+            plan = gateway_profiles.plan_automatic_profile(
+                self.profile_path, candidate.profile()
+            )
+            self.assertEqual([change.action for change in plan.changes], ["add"])
+            gateway_profiles.commit_import_plan(plan, confirmed=True)
+
+            with patch.object(design_gateway, "design_processes", return_value={42: "running"}):
+                with self.assertRaisesRegex(design_gateway.GatewayError, "请先完全退出"):
+                    design_gateway.replace_candidate(candidate, self.backup_root)
+            self.assertEqual(future.gateway.read_bytes(), self.original)
+            self.assertFalse(self.backup_root.exists())
+
+            changed = self.root / "other-main.js"
+            changed.write_bytes(self.original)
+            wrong_document = candidate.to_dict()
+            wrong_document["gateway"] = str(changed)
+            wrong_candidate = gateway_common.PatchCandidate.from_dict(wrong_document)
+            with self.assertRaisesRegex(design_gateway.GatewayError, "网关路径与候选不一致"):
+                design_gateway.replace_candidate(wrong_candidate, self.backup_root)
+
+            future.gateway.write_bytes(self.original + b"// changed after preview\n")
+            with self.assertRaisesRegex(design_gateway.GatewayError, "内容或补丁结果已变化"):
+                design_gateway.replace_candidate(candidate, self.backup_root)
+            future.gateway.write_bytes(self.original)
+
+            with patch.object(design_gateway, "design_processes", return_value={}):
+                self.assertTrue(
+                    design_gateway.replace_candidate(candidate, self.backup_root)
+                )
+
+        self.assertEqual(future.gateway.read_bytes(), self.patched)
+        backup, manifest_path = gateway_common.backup_paths(
+            future.version,
+            future.build,
+            self.backup_root,
+            candidate.original_sha256,
+        )
+        self.assertEqual(backup.read_bytes(), self.original)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["build"], "4.0.22.999")
+        self.assertEqual(manifest["original_sha256"], candidate.original_sha256)
+
+    def test_patch_cli_json_bridge(self) -> None:
+        candidate = gateway_common.PatchCandidate(
+            platform=design_gateway.PLATFORM,
+            version="4.0.22",
+            build="4.0.22.999",
+            app=self.installation.app,
+            executable=self.installation.executable,
+            gateway=self.installation.gateway,
+            original_sha256=self.original_sha256,
+            patched_sha256=self.patched_sha256,
+        )
+        output = self.root / "main-patched.js"
+        with patch.object(design_gateway.sys, "platform", "darwin"):
+            stdout = io.StringIO()
+            with (
+                patch.object(design_gateway, "prepare_patch", return_value=candidate),
+                redirect_stdout(stdout),
+            ):
+                self.assertEqual(design_gateway.main(["--prepare-patch"]), 0)
+            self.assertEqual(
+                gateway_common.PatchCandidate.from_dict(json.loads(stdout.getvalue())),
+                candidate,
+            )
+
+            stdout = io.StringIO()
+            with (
+                patch.object(
+                    design_gateway, "export_patch", return_value=(candidate, output)
+                ) as export,
+                redirect_stdout(stdout),
+            ):
+                self.assertEqual(
+                    design_gateway.main(["--export-patch", str(output)]), 0
+                )
+            export.assert_called_once_with(output)
+            self.assertEqual(json.loads(stdout.getvalue())["output_path"], str(output))
+
+            stdout = io.StringIO()
+            with (
+                patch.object(
+                    design_gateway, "replace_candidate", return_value=True
+                ) as replace,
+                redirect_stdout(stdout),
+            ):
+                self.assertEqual(
+                    design_gateway.main([
+                        "--replace-patch",
+                        json.dumps(candidate.to_dict()),
+                    ]),
+                    0,
+                )
+            replace.assert_called_once_with(candidate)
+            self.assertTrue(json.loads(stdout.getvalue())["changed"])

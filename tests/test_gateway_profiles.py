@@ -286,6 +286,64 @@ class GatewayProfileTests(unittest.TestCase):
         self.assertFalse(profiles.commit_import_plan(plan, confirmed=True))
         self.assertFalse(self.path.exists())
 
+    def test_automatic_profile_add_then_unchanged(self) -> None:
+        candidate = make_profile(
+            version="4.0.22",
+            build="4.0.22.999",
+            original="future-original",
+            patched="future-patched",
+        )
+        plan = profiles.plan_automatic_profile(self.path, candidate)
+        self.assertEqual([change.action for change in plan.changes], ["add"])
+        self.assertFalse(plan.resulting_local[0].override_builtin)
+        self.assertTrue(profiles.commit_import_plan(plan, confirmed=True))
+
+        registry = profiles.load_registry(self.path)
+        self.assertEqual(
+            registry.match_digest(
+                candidate.platform,
+                candidate.build,
+                candidate.original_sha256,
+                version=candidate.version,
+            ),
+            candidate,
+        )
+        unchanged = profiles.plan_automatic_profile(self.path, candidate)
+        self.assertEqual([change.action for change in unchanged.changes], ["unchanged"])
+        self.assertFalse(profiles.commit_import_plan(unchanged, confirmed=True))
+
+    def test_automatic_profile_rejects_update_and_invalid_store(self) -> None:
+        candidate = make_profile(original="stable-original", patched="new-patched")
+        existing = make_profile(original="stable-original", patched="old-patched")
+        self.write_json(document(existing))
+        original_bytes = self.path.read_bytes()
+        with self.assertRaisesRegex(profiles.ProfileConflictError, "不会自动更新"):
+            profiles.plan_automatic_profile(self.path, candidate)
+        self.assertEqual(self.path.read_bytes(), original_bytes)
+
+        self.path.write_text("{broken json", encoding="utf-8")
+        invalid_bytes = self.path.read_bytes()
+        with self.assertRaisesRegex(profiles.ProfileStoreError, "未尝试自动合并"):
+            profiles.plan_automatic_profile(self.path, candidate)
+        self.assertEqual(self.path.read_bytes(), invalid_bytes)
+
+    def test_automatic_profile_rejects_patched_digest_conflict(self) -> None:
+        candidate = make_profile(
+            version="4.0.22",
+            build="4.0.22.999",
+            original="future-original",
+            patched="shared-patched",
+        )
+        other = make_profile(
+            version="4.0.22",
+            build="4.0.22.999",
+            original="other-original",
+            patched="shared-patched",
+        )
+        self.write_json(document(other))
+        with self.assertRaisesRegex(profiles.ProfileConflictError, "匹配多个档案"):
+            profiles.plan_automatic_profile(self.path, candidate)
+
     def test_invalid_existing_file_requires_explicit_replacement(self) -> None:
         self.path.write_text("{broken json", encoding="utf-8")
         incoming = make_profile(original="replacement")

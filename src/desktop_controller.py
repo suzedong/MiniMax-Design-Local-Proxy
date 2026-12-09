@@ -21,6 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QGuiApplication
 
+import gateway_common
 import gateway_profiles
 from desktop_runtime import (
     CLIENT_LOG_MAX_BYTES,
@@ -117,6 +118,27 @@ def _format_gateway_import_plan(
         lines.append("")
         lines.append("档案内容一致，无需写入。")
     return "\n".join(lines)
+
+
+def _format_design_patch_confirmation(
+    plan: gateway_profiles.ProfileImportPlan,
+    candidate: gateway_common.PatchCandidate,
+) -> str:
+    target = [
+        "替换目标（仅使用平台安装发现的位置）：",
+        f"version={candidate.version}, build={candidate.build}",
+        f"App：{candidate.app}",
+        f"可执行文件：{candidate.executable}",
+        f"网关：{candidate.gateway}",
+    ]
+    warning = (
+        "警告：唯一已知代码特征校验只用于确认可执行这项转换，"
+        "不代表官方 main.js 的其他部分已被审计或适用于当前 Build。"
+        "确认后会先登记本地档案，再备份并原子替换当前网关；取消不会写档案或修改客户端。"
+    )
+    return "\n".join(target) + "\n\n" + _format_gateway_import_plan(
+        plan, "当前安装的原版 main.js"
+    ) + "\n\n" + warning
 
 
 def _log_color(line: str) -> str:
@@ -479,6 +501,20 @@ class SettingsDraft(QObject):
         lambda self: self._gateway_import_replace_invalid,
         notify=gatewayImportChanged,
     )
+    gatewayReplacePending = Property(
+        bool,
+        lambda self: (
+            bool(self._gateway_import_preview)
+            and getattr(self._session, "gateway_import_mode", "file") == "replace"
+            and getattr(self._session, "design_patch_candidate", None) is not None
+        ),
+        notify=gatewayImportChanged,
+    )
+    gatewayBusyAction = Property(
+        str,
+        lambda self: str(getattr(self._session, "busy_action", "") or ""),
+        notify=gatewayImportChanged,
+    )
     gatewayProfiles = Property(
         QObject, lambda self: self._gateway_profiles, constant=True
     )
@@ -506,6 +542,11 @@ class SettingsDraft(QObject):
     @Slot()
     def refresh_gateway_profiles(self) -> None:
         registry = self._session.gateway_profile_registry()
+        if self.gatewayReplacePending and not self._gateway_import_busy:
+            plan = getattr(self._session, "gateway_import_plan", None)
+            if plan is None or plan.existing_digest != registry.local_digest:
+                self._session.cancel_gateway_import()
+                self._clear_gateway_import_preview()
         self._gateway_profile_digest = registry.local_digest
         self._gateway_profile_error = registry.local_error or ""
         self._gateway_profile_summary = (
@@ -609,13 +650,22 @@ class SettingsDraft(QObject):
             self.gatewayImportChanged.emit()
 
     def refresh_import_state(self) -> None:
-        busy = getattr(self._session, "busy_action", None) in {
+        action = getattr(self._session, "busy_action", None)
+        busy = action in {
             "preview_gateway_import",
             "commit_gateway_import",
+            "prepare_design_patch",
+            "export_design_patch",
+            "replace_design_patch",
         }
         self._set_gateway_import_busy(busy)
-        remove_busy = getattr(self._session, "busy_action", None) == "remove_gateway_profile"
+        remove_busy = action == "remove_gateway_profile"
         self._set_gateway_remove_busy(remove_busy)
+        if self.gatewayReplacePending and not busy:
+            status = getattr(self._session, "design_gateway_status", None)
+            if isinstance(status, dict) and status.get("file_state") == "checking":
+                self._session.cancel_gateway_import()
+                self._clear_gateway_import_preview()
 
     def gateway_import_previewed(
         self,
@@ -627,10 +677,23 @@ class SettingsDraft(QObject):
         self._clear_gateway_import_preview()
         if not ok or plan is None:
             message = "\n".join(str(item) for item in messages) or "无法生成导入预览。"
-            self.messageRequested.emit("无法预览网关档案", message, "error")
+            self.messageRequested.emit(
+                "无法预览网关档案或准备替换", message, "error"
+            )
             return
         source = str(getattr(self._session, "gateway_import_source", ""))
-        self._gateway_import_preview = _format_gateway_import_plan(plan, source)
+        if getattr(self._session, "gateway_import_mode", "file") == "replace":
+            candidate = getattr(self._session, "design_patch_candidate", None)
+            if not isinstance(candidate, gateway_common.PatchCandidate):
+                self.messageRequested.emit(
+                    "无法准备替换", "补丁候选信息无效，请重新准备。", "error"
+                )
+                return
+            self._gateway_import_preview = _format_design_patch_confirmation(
+                plan, candidate
+            )
+        else:
+            self._gateway_import_preview = _format_gateway_import_plan(plan, source)
         self._gateway_import_replace_invalid = plan.replace_invalid
         self.gatewayImportChanged.emit()
 
@@ -643,6 +706,72 @@ class SettingsDraft(QObject):
         )
         self.messageRequested.emit(
             "网关档案导入完成" if ok else "网关档案导入失败",
+            message,
+            "info" if ok else "error",
+        )
+
+    @Slot(result=str)
+    def default_design_patch_url(self) -> str:
+        status = getattr(self._session, "design_gateway_status", None)
+        build = status.get("build") if isinstance(status, dict) else None
+        filename = gateway_common.suggested_patch_filename(build)
+        return QUrl.fromLocalFile(str(RUNTIME.paths.data_dir / filename)).toString()
+
+    @Slot()
+    def prepare_design_patch_replace(self) -> None:
+        if (
+            self._settings is None
+            or self._gateway_import_busy
+            or self._gateway_remove_busy
+            or self._pending_profile_removal is not None
+        ):
+            return
+        if self._session.prepare_design_patch_replace():
+            self._clear_pending_profile_removal()
+            self._clear_gateway_import_preview()
+            self._set_gateway_import_busy(True)
+
+    @Slot(QUrl)
+    @Slot(str)
+    def export_design_patch(self, selected: QUrl | str) -> None:
+        if (
+            self._settings is None
+            or self._gateway_import_busy
+            or self._gateway_remove_busy
+            or self._pending_profile_removal is not None
+        ):
+            return
+        path = selected.toLocalFile() if isinstance(selected, QUrl) else str(selected)
+        if not path:
+            return
+        if self._session.export_design_patch(path):
+            self._clear_gateway_import_preview()
+            self._set_gateway_import_busy(True)
+
+    def design_patch_exported(
+        self, ok: bool, messages: list[str], output_path: str = ""
+    ) -> None:
+        self._set_gateway_import_busy(False)
+        message = "\n".join(str(item) for item in messages) or (
+            f"补丁文件已保存：{output_path}" if ok else "补丁文件未生成。"
+        )
+        self.messageRequested.emit(
+            "补丁文件已生成" if ok else "无法生成补丁文件",
+            message,
+            "info" if ok else "error",
+        )
+
+    def design_patch_replaced(
+        self, ok: bool, messages: list[str], profile_changed: bool = False
+    ) -> None:
+        self._set_gateway_import_busy(False)
+        self._clear_gateway_import_preview()
+        self.refresh_gateway_profiles()
+        message = "\n".join(str(item) for item in messages) or (
+            "当前安装已替换。" if ok else "当前安装未替换。"
+        )
+        self.messageRequested.emit(
+            "Design 网关已替换" if ok else "Design 网关替换未完成",
             message,
             "info" if ok else "error",
         )
@@ -678,7 +807,11 @@ class SettingsDraft(QObject):
             or not self._gateway_import_preview
         ):
             return
-        if self._session.commit_gateway_import():
+        if self.gatewayReplacePending:
+            started = self._session.replace_design_patch()
+        else:
+            started = self._session.commit_gateway_import()
+        if started:
             self._set_gateway_import_busy(True)
 
     @Slot()
@@ -893,6 +1026,16 @@ class DesktopController(QObject):
 
     def gateway_import_committed(self, ok: bool, messages: list[str]) -> None:
         self._settings_draft.gateway_import_committed(ok, messages)
+
+    def design_patch_exported(
+        self, ok: bool, messages: list[str], output_path: str = ""
+    ) -> None:
+        self._settings_draft.design_patch_exported(ok, messages, output_path)
+
+    def design_patch_replaced(
+        self, ok: bool, messages: list[str], profile_changed: bool = False
+    ) -> None:
+        self._settings_draft.design_patch_replaced(ok, messages, profile_changed)
 
     def gateway_profile_removed(self, ok: bool, messages: list[str]) -> None:
         self._settings_draft.gateway_profile_removed(ok, messages)

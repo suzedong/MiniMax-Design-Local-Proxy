@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import desktop_probes
+import gateway_common
 import gateway_profiles
 from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from desktop_probes import (
@@ -335,6 +336,13 @@ class ProxyWorker:
                     self._preview_gateway_import(sequence, action_sequence, payload)
                 elif kind == "commit_gateway_import":
                     self._commit_gateway_import(sequence, action_sequence, payload)
+                elif kind == "prepare_design_patch":
+                    self._prepare_design_patch(sequence, action_sequence)
+                elif kind == "export_design_patch":
+                    self._export_design_patch(sequence, action_sequence, payload)
+                elif kind == "replace_design_patch":
+                    self.design_gateway_cache = None
+                    self._replace_design_patch(sequence, action_sequence, payload)
                 elif kind == "remove_gateway_profile":
                     self._remove_gateway_profile(sequence, action_sequence, payload)
             except Exception as exc:
@@ -750,6 +758,230 @@ class ProxyWorker:
             messages.append(output)
         self._action_result(
             "start_design", sequence, action_sequence, True, messages, self._process_info()
+        )
+
+    def _prepare_patch_candidate(self) -> gateway_common.PatchCandidate:
+        if sys.platform == "win32":
+            import windows_gateway
+
+            return windows_gateway.prepare_patch()
+        if sys.platform != "darwin":
+            raise gateway_common.GatewayError("当前平台不支持 Design 网关补丁工具。")
+        result = subprocess.run(
+            _design_gateway_command("--prepare-patch"),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60.0,
+        )
+        output = _combined_process_output(result.stdout, result.stderr)
+        if result.returncode != 0:
+            raise gateway_common.GatewayError(output or "准备补丁失败。")
+        try:
+            document = json.loads(result.stdout)
+        except json.JSONDecodeError as exc:
+            raise gateway_common.GatewayError(f"补丁准备结果不是有效 JSON：{output}") from exc
+        return gateway_common.PatchCandidate.from_dict(document)
+
+    def _export_patch_file(self, output_path: Path) -> gateway_common.PatchCandidate:
+        if sys.platform == "win32":
+            import windows_gateway
+
+            candidate, _ = windows_gateway.export_patch(output_path)
+            return candidate
+        if sys.platform != "darwin":
+            raise gateway_common.GatewayError("当前平台不支持 Design 网关补丁工具。")
+        result = subprocess.run(
+            _design_gateway_command("--export-patch", str(output_path)),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60.0,
+        )
+        output = _combined_process_output(result.stdout, result.stderr)
+        if result.returncode != 0:
+            raise gateway_common.GatewayError(output or "导出补丁失败。")
+        try:
+            document = json.loads(result.stdout)
+            return gateway_common.PatchCandidate.from_dict(document["candidate"])
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise gateway_common.GatewayError(f"补丁导出结果无效：{output}") from exc
+
+    def _replace_patch_candidate(
+        self, candidate: gateway_common.PatchCandidate
+    ) -> None:
+        if sys.platform == "win32":
+            import windows_gateway
+
+            windows_gateway.replace_candidate(candidate)
+            return
+        if sys.platform != "darwin":
+            raise gateway_common.GatewayError("当前平台不支持 Design 网关补丁工具。")
+        result = subprocess.run(
+            _design_gateway_command(
+                "--replace-patch", json.dumps(candidate.to_dict(), ensure_ascii=False)
+            ),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60.0,
+        )
+        if result.returncode != 0:
+            output = _combined_process_output(result.stdout, result.stderr)
+            raise gateway_common.GatewayError(output or "替换当前安装失败。")
+
+    def _prepare_design_patch(self, sequence: int, action_sequence: int) -> None:
+        try:
+            candidate = self._prepare_patch_candidate()
+            plan = gateway_profiles.plan_automatic_profile(
+                USER_PROFILE_PATH,
+                candidate.profile(),
+                known_transform_ids=TRANSFORM_IDS,
+            )
+        except Exception as exc:
+            self._action_result(
+                "prepare_design_patch",
+                sequence,
+                action_sequence,
+                False,
+                [f"无法准备替换：{exc}"],
+                self._process_info(),
+            )
+            return
+        changed = plan.changes[0].action == "add"
+        messages = [
+            "已从当前安装的唯一已知代码特征生成补丁候选。",
+            "确认后将登记本地档案并替换当前安装；取消不会写入档案或修改客户端。",
+        ]
+        if not changed:
+            messages.append("现有档案与候选完全一致，无需重复写入。")
+        self._action_result(
+            "prepare_design_patch",
+            sequence,
+            action_sequence,
+            True,
+            messages,
+            self._process_info(),
+            extra={
+                "import_plan": plan,
+                "patch_candidate": candidate.to_dict(),
+                "patch_mode": "replace",
+            },
+        )
+
+    def _export_design_patch(
+        self, sequence: int, action_sequence: int, payload: dict
+    ) -> None:
+        try:
+            raw_path = str(payload.get("output_path", "")).strip()
+            if not raw_path:
+                raise gateway_common.GatewayError("未选择补丁保存路径。")
+            output_path = Path(raw_path).expanduser()
+            candidate = self._export_patch_file(output_path)
+        except Exception as exc:
+            self._action_result(
+                "export_design_patch",
+                sequence,
+                action_sequence,
+                False,
+                [f"生成补丁文件失败：{exc}"],
+                self._process_info(),
+            )
+            return
+        self._action_result(
+            "export_design_patch",
+            sequence,
+            action_sequence,
+            True,
+            [
+                f"完整已补丁 main.js 已保存并回读校验：{output_path}",
+                f"version={candidate.version}, build={candidate.build}",
+                f"original_sha256={candidate.original_sha256}",
+                f"patched_sha256={candidate.patched_sha256}",
+            ],
+            self._process_info(),
+            extra={"output_path": str(output_path), "patch_candidate": candidate.to_dict()},
+        )
+
+    def _replace_design_patch(
+        self, sequence: int, action_sequence: int, payload: dict
+    ) -> None:
+        try:
+            candidate = gateway_common.PatchCandidate.from_dict(
+                payload.get("patch_candidate")
+            )
+            plan = payload.get("import_plan")
+            if not isinstance(plan, gateway_profiles.ProfileImportPlan):
+                raise gateway_common.GatewayError("缺少已确认的档案计划，请重新准备。")
+            if plan.path != USER_PROFILE_PATH or len(plan.changes) != 1:
+                raise gateway_common.GatewayError("档案计划与当前替换操作不匹配。")
+            change = plan.changes[0]
+            if (
+                change.action not in {"add", "unchanged"}
+                or change.incoming is None
+                or not change.incoming.equivalent_content(candidate.profile())
+            ):
+                raise gateway_common.GatewayError("档案计划不是当前候选的新增或一致条目。")
+        except Exception as exc:
+            self._action_result(
+                "replace_design_patch",
+                sequence,
+                action_sequence,
+                False,
+                [f"替换前复核失败：{exc}"],
+                self._process_info(),
+            )
+            return
+        try:
+            profile_changed = gateway_profiles.commit_import_plan(plan, confirmed=True)
+        except Exception as exc:
+            self._action_result(
+                "replace_design_patch",
+                sequence,
+                action_sequence,
+                False,
+                [f"本地档案登记失败，未修改客户端：{exc}"],
+                self._process_info(),
+            )
+            return
+        profile_message = (
+            "新的本地档案已写入。" if profile_changed else "现有一致档案已生效，无需写入。"
+        )
+        try:
+            self._replace_patch_candidate(candidate)
+        except Exception as exc:
+            self._action_result(
+                "replace_design_patch",
+                sequence,
+                action_sequence,
+                False,
+                [
+                    f"{profile_message}客户端替换未完成：{exc}",
+                    "已登记的有效本地档案会保留，可在核对状态后重试或恢复。",
+                ],
+                self._process_info(),
+                extra={"profile_changed": profile_changed},
+            )
+            return
+        self._action_result(
+            "replace_design_patch",
+            sequence,
+            action_sequence,
+            True,
+            [
+                f"{profile_message}当前安装的 main.js 已补丁并完成回读校验。",
+                f"version={candidate.version}, build={candidate.build}",
+                f"original_sha256={candidate.original_sha256}",
+                f"patched_sha256={candidate.patched_sha256}",
+            ],
+            self._process_info(),
+            extra={"profile_changed": profile_changed},
         )
 
     def _preview_gateway_import(
@@ -1430,6 +1662,8 @@ class ConsoleSession:
         self.last_design_gateway_snapshot: tuple | None = None
         self.gateway_import_plan: gateway_profiles.ProfileImportPlan | None = None
         self.gateway_import_source = ""
+        self.gateway_import_mode = "file"
+        self.design_patch_candidate: gateway_common.PatchCandidate | None = None
         self.probe_error_messages: dict[str, str] = {}
         self.closed = False
         self.closing = False
@@ -1561,6 +1795,8 @@ class ConsoleSession:
             return False
         self.gateway_import_plan = None
         self.gateway_import_source = ""
+        self.gateway_import_mode = "file"
+        self.design_patch_candidate = None
         sequence = self._begin_action("preview_gateway_import")
         if sequence is None:
             return False
@@ -1574,11 +1810,41 @@ class ConsoleSession:
         )
         return True
 
+    def prepare_design_patch_replace(self) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        self.gateway_import_plan = None
+        self.gateway_import_source = "当前安装的原版 main.js"
+        self.gateway_import_mode = "replace"
+        self.design_patch_candidate = None
+        sequence = self._begin_action("prepare_design_patch")
+        if sequence is None:
+            return False
+        self.commands.put(("prepare_design_patch", sequence, self.action_sequence, {}))
+        return True
+
+    def export_design_patch(self, output_path: str) -> bool:
+        if self.closed or self.busy_action is not None or not output_path:
+            return False
+        self.cancel_gateway_import()
+        sequence = self._begin_action("export_design_patch")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "export_design_patch",
+                sequence,
+                self.action_sequence,
+                {"output_path": str(output_path)},
+            )
+        )
+        return True
+
     def commit_gateway_import(self) -> bool:
         if self.closed or self.busy_action is not None:
             return False
         plan = self.gateway_import_plan
-        if plan is None:
+        if plan is None or self.gateway_import_mode != "file":
             return False
         sequence = self._begin_action("commit_gateway_import")
         if sequence is None:
@@ -1593,11 +1859,33 @@ class ConsoleSession:
         )
         return True
 
+    def replace_design_patch(self) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        plan = self.gateway_import_plan
+        candidate = self.design_patch_candidate
+        if plan is None or candidate is None or self.gateway_import_mode != "replace":
+            return False
+        sequence = self._begin_action("replace_design_patch")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "replace_design_patch",
+                sequence,
+                self.action_sequence,
+                {"import_plan": plan, "patch_candidate": candidate.to_dict()},
+            )
+        )
+        return True
+
     def cancel_gateway_import(self) -> bool:
         if self.busy_action is not None:
             return False
         self.gateway_import_plan = None
         self.gateway_import_source = ""
+        self.gateway_import_mode = "file"
+        self.design_patch_candidate = None
         return True
 
     def gateway_profile_registry(self) -> gateway_profiles.ProfileRegistry:
@@ -1920,12 +2208,44 @@ class ConsoleSession:
             self.gateway_import_source = (
                 str(payload.get("source_path", "")) if import_plan is not None else ""
             )
+            self.gateway_import_mode = "file"
+            self.design_patch_candidate = None
+        elif action == "prepare_design_patch":
+            patch_candidate = None
+            candidate_data = payload.get("patch_candidate") if ok else None
+            try:
+                if ok:
+                    patch_candidate = gateway_common.PatchCandidate.from_dict(candidate_data)
+                candidate = payload.get("import_plan") if ok else None
+                if not isinstance(candidate, gateway_profiles.ProfileImportPlan):
+                    raise gateway_common.GatewayError("档案计划格式无效。")
+                import_plan = candidate
+            except Exception as exc:
+                if ok:
+                    ok = False
+                    payload = dict(payload)
+                    payload["messages"] = [f"替换准备结果无效：{exc}"]
+                import_plan = None
+                patch_candidate = None
+            self.gateway_import_plan = import_plan
+            self.design_patch_candidate = patch_candidate
+            self.gateway_import_mode = "replace" if import_plan is not None else "file"
+            self.gateway_import_source = (
+                "当前安装的原版 main.js" if import_plan is not None else ""
+            )
         elif action == "commit_gateway_import":
             if not ok:
                 self.gateway_import_plan = None
                 self.gateway_import_source = ""
+                self.gateway_import_mode = "file"
+                self.design_patch_candidate = None
+        elif action == "replace_design_patch":
+            self.gateway_import_plan = None
+            self.gateway_import_source = ""
+            self.gateway_import_mode = "file"
+            self.design_patch_candidate = None
         self.busy_action = None
-        if action == "preview_gateway_import":
+        if action in {"preview_gateway_import", "prepare_design_patch"}:
             self._notify(
                 "gateway_import_previewed",
                 ok,
@@ -1941,7 +2261,26 @@ class ConsoleSession:
                 ok,
                 payload.get("messages", []),
             )
+        elif action == "export_design_patch":
+            self._notify(
+                "design_patch_exported",
+                ok,
+                payload.get("messages", []),
+                str(payload.get("output_path", "")),
+            )
+        elif action == "replace_design_patch":
+            self._notify(
+                "design_patch_replaced",
+                ok,
+                payload.get("messages", []),
+                bool(payload.get("profile_changed")),
+            )
         elif action == "remove_gateway_profile":
+            if ok:
+                self.gateway_import_plan = None
+                self.gateway_import_source = ""
+                self.gateway_import_mode = "file"
+                self.design_patch_candidate = None
             self._notify(
                 "gateway_profile_removed",
                 ok,
@@ -1988,7 +2327,11 @@ class ConsoleSession:
         self._emit_state()
         self._enqueue_refresh(
             force_gateway=action in {"start_design", "restore_design"}
-            or (action in {"commit_gateway_import", "remove_gateway_profile"} and ok)
+            or (
+                action
+                in {"commit_gateway_import", "remove_gateway_profile", "replace_design_patch"}
+                and ok
+            )
         )
 
     def _handle_refresh(self, event: WorkerEvent) -> None:
@@ -2000,6 +2343,10 @@ class ConsoleSession:
             or not _is_current_result(event.sequence, self.refresh_sequence)
         ):
             return
+        gateway_recheck = (
+            isinstance(self.design_gateway_status, dict)
+            and self.design_gateway_status.get("file_state") == gateway_common.FILE_CHECKING
+        )
         payload = event.payload
         process_exit = payload.get("process_exit")
         if isinstance(process_exit, dict) and process_exit.get("generation") == self.generation:
@@ -2101,10 +2448,11 @@ class ConsoleSession:
                 status.get("backup_state"),
                 error_text,
             )
-            if snapshot != self.last_design_gateway_snapshot:
+            if gateway_recheck or snapshot != self.last_design_gateway_snapshot:
                 self.last_design_gateway_snapshot = snapshot
                 summary = (
-                    "Design 网关检测："
+                    "Design 网关重新检测：" if gateway_recheck else "Design 网关检测："
+                ) + (
                     f"版本={status.get('version') or '未知'}，"
                     f"build={status.get('build') or '未知'}，"
                     f"文件={status.get('file_state')}，"

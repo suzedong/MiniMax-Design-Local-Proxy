@@ -65,6 +65,208 @@ class PatchSpec:
 
 
 @dataclass(frozen=True)
+class PatchCandidate:
+    """从当前安装显式生成的补丁候选；路径仅用于与重新发现的安装比对。"""
+
+    platform: str
+    version: str
+    build: str
+    app: Path
+    executable: Path
+    gateway: Path
+    original_sha256: str
+    patched_sha256: str
+
+    def __post_init__(self) -> None:
+        for name in ("app", "executable", "gateway"):
+            object.__setattr__(self, name, Path(getattr(self, name)))
+        # 复用档案的版本、Build、平台和哈希严格校验。
+        self.profile()
+
+    def profile(self) -> gateway_profiles.GatewayProfile:
+        return gateway_profiles.GatewayProfile(
+            platform=self.platform,
+            version=self.version,
+            build=self.build,
+            transform_id=TRANSFORM_CLOUD_GATEWAY_ENV_V1,
+            original_sha256=self.original_sha256,
+            patched_sha256=self.patched_sha256,
+        )
+
+    @property
+    def suggested_filename(self) -> str:
+        return suggested_patch_filename(self.build)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "schema_version": 1,
+            "platform": self.platform,
+            "version": self.version,
+            "build": self.build,
+            "app": str(self.app),
+            "executable": str(self.executable),
+            "gateway": str(self.gateway),
+            "original_sha256": self.original_sha256,
+            "patched_sha256": self.patched_sha256,
+        }
+
+    @classmethod
+    def from_dict(cls, document: object) -> PatchCandidate:
+        fields = {
+            "schema_version", "platform", "version", "build", "app",
+            "executable", "gateway", "original_sha256", "patched_sha256",
+        }
+        if not isinstance(document, dict) or set(document) != fields:
+            raise GatewayError("补丁候选 JSON 格式无效或含未知字段。")
+        if document.get("schema_version") != 1:
+            raise GatewayError("补丁候选 schema_version 必须为 1。")
+        try:
+            return cls(
+                platform=document["platform"],
+                version=document["version"],
+                build=document["build"],
+                app=Path(str(document["app"])),
+                executable=Path(str(document["executable"])),
+                gateway=Path(str(document["gateway"])),
+                original_sha256=document["original_sha256"],
+                patched_sha256=document["patched_sha256"],
+            )
+        except (TypeError, ValueError, gateway_profiles.GatewayProfileError) as exc:
+            raise GatewayError(f"补丁候选内容无效：{exc}") from exc
+
+
+def suggested_patch_filename(build: object) -> str:
+    if (
+        isinstance(build, str)
+        and gateway_profiles.VERSION_FIELD_PATTERN.fullmatch(build)
+        and ".." not in build
+        and not build.endswith(".")
+    ):
+        return f"main-{build}-patched.js"
+    return "main-patched.js"
+
+
+def patch_original_bytes(data: bytes) -> tuple[bytes, str, str]:
+    """把唯一已知原版特征替换为补丁特征，并返回补丁数据与双哈希。"""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise GatewayError("客户端网关不是有效 UTF-8，拒绝生成补丁。") from exc
+    original_count = text.count(ORIGINAL)
+    patched_count = text.count(PATCHED)
+    if patched_count and original_count:
+        raise GatewayError("客户端网关同时包含原版和补丁特征，拒绝生成补丁。")
+    if patched_count:
+        raise GatewayError("客户端网关已经包含补丁特征；只能从官方原版生成补丁文件。")
+    if original_count != 1:
+        raise GatewayError(
+            f"客户端网关中的原版特征出现 {original_count} 次；要求恰好出现 1 次。"
+        )
+    patched_data = text.replace(ORIGINAL, PATCHED, 1).encode("utf-8")
+    original_digest = sha256(data)
+    patched_digest = sha256(patched_data)
+    if original_digest == patched_digest:
+        raise GatewayError("补丁前后哈希相同，拒绝继续。")
+    return patched_data, original_digest, patched_digest
+
+
+def make_patch_candidate(
+    *,
+    platform: str,
+    version: str,
+    build: str,
+    app: Path,
+    executable: Path,
+    gateway: Path,
+    data: bytes,
+) -> tuple[PatchCandidate, bytes]:
+    patched_data, original_digest, patched_digest = patch_original_bytes(data)
+    candidate = PatchCandidate(
+        platform=platform,
+        version=version,
+        build=build,
+        app=app,
+        executable=executable,
+        gateway=gateway,
+        original_sha256=original_digest,
+        patched_sha256=patched_digest,
+    )
+    return candidate, patched_data
+
+
+def same_path(left: Path, right: Path) -> bool:
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return os.path.normcase(os.path.realpath(left)) == os.path.normcase(
+            os.path.realpath(right)
+        )
+
+
+def export_patch_file(
+    output_path: Path,
+    data: bytes,
+    candidate: PatchCandidate,
+) -> Path:
+    output_path = output_path.expanduser()
+    if same_path(output_path, candidate.gateway):
+        raise GatewayError("导出路径不能是当前安装的网关文件。")
+    if output_path.exists() and output_path.is_dir():
+        raise GatewayError(f"导出路径是目录：{output_path}")
+    mode = file_mode(output_path) if output_path.exists() else 0o600
+    atomic_write(output_path, data, mode)
+    try:
+        written = output_path.read_bytes()
+    except OSError as exc:
+        raise GatewayError(f"补丁文件已写入但无法回读校验：{output_path}：{exc}") from exc
+    if sha256(written) != candidate.patched_sha256:
+        raise GatewayError(f"补丁文件回读哈希与候选不一致：{output_path}")
+    return output_path
+
+
+def ensure_candidate_current(
+    candidate: PatchCandidate,
+    *,
+    platform: str,
+    version: str,
+    build: str,
+    app: Path,
+    executable: Path,
+    gateway: Path,
+) -> None:
+    """替换前重新发现安装，并完整复核候选身份和当前原版内容。"""
+    actual_identity = {
+        "platform": platform,
+        "version": version,
+        "build": build,
+    }
+    expected_identity = {
+        "platform": candidate.platform,
+        "version": candidate.version,
+        "build": candidate.build,
+    }
+    if actual_identity != expected_identity:
+        raise GatewayError(
+            "当前客户端版本或 Build 已变化，请重新准备替换。"
+            f"候选={expected_identity}，当前={actual_identity}"
+        )
+    for name, actual in (("App", app), ("可执行文件", executable), ("网关", gateway)):
+        expected = getattr(candidate, {"App": "app", "可执行文件": "executable", "网关": "gateway"}[name])
+        if not same_path(expected, actual):
+            raise GatewayError(f"当前{name}路径与候选不一致，请重新准备替换。")
+    try:
+        data = gateway.read_bytes()
+    except OSError as exc:
+        raise GatewayError(f"无法重新读取当前网关：{gateway}：{exc}") from exc
+    _, original_digest, patched_digest = patch_original_bytes(data)
+    if (
+        original_digest != candidate.original_sha256
+        or patched_digest != candidate.patched_sha256
+    ):
+        raise GatewayError("当前网关内容或补丁结果已变化，请重新准备替换。")
+
+
+@dataclass(frozen=True)
 class BackupInspection:
     state: str
     error: str | None = None

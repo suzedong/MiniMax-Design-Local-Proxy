@@ -20,6 +20,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import desktop_runtime
+import gateway_common
 import gateway_profiles
 import proxy_logging
 from desktop_runtime import (
@@ -31,6 +32,32 @@ from desktop_runtime import (
     _summarize_preflight,
     task_row,
 )
+
+
+def make_patch_candidate(*, patched_sha256: str = "b" * 64) -> gateway_common.PatchCandidate:
+    app = Path("/Applications/MiniMax Design.app")
+    return gateway_common.PatchCandidate(
+        platform="darwin",
+        version="4.0.19",
+        build="4.0.19.176",
+        app=app,
+        executable=app / "Contents/MacOS/MiniMax Design",
+        gateway=app / "Contents/Resources/main.js",
+        original_sha256="a" * 64,
+        patched_sha256=patched_sha256,
+    )
+
+
+def make_replace_plan(
+    path: Path, candidate: gateway_common.PatchCandidate
+) -> gateway_profiles.ProfileImportPlan:
+    profile = candidate.profile()
+    return gateway_profiles.ProfileImportPlan(
+        path=path,
+        changes=(gateway_profiles.ProfileImportChange("add", profile),),
+        resulting_local=(profile,),
+        existing_digest=None,
+    )
 
 
 class HealthStateTests(unittest.TestCase):
@@ -263,6 +290,155 @@ class WorkerProtocolTests(unittest.TestCase):
                 self.assertEqual(
                     len(json.loads(target.read_text(encoding="utf-8"))["profiles"]), 1
                 )
+
+    def test_prepare_design_patch_returns_replace_plan_or_failure(self) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        candidate = make_patch_candidate()
+        with tempfile.TemporaryDirectory(prefix="h3-patch-prepare-") as directory:
+            profile_path = Path(directory) / "gateway-profiles.user.json"
+            with (
+                patch.object(desktop_runtime, "USER_PROFILE_PATH", profile_path),
+                patch.object(worker, "_prepare_patch_candidate", return_value=candidate),
+            ):
+                worker._prepare_design_patch(7, 3)
+                prepared = events.get_nowait().payload
+            self.assertTrue(prepared["ok"])
+            self.assertEqual(prepared["patch_mode"], "replace")
+            self.assertIsInstance(prepared["import_plan"], gateway_profiles.ProfileImportPlan)
+            self.assertEqual(prepared["import_plan"].path, profile_path)
+            self.assertEqual(prepared["patch_candidate"], candidate.to_dict())
+
+            with (
+                patch.object(worker, "_prepare_patch_candidate") as prepare,
+                patch.object(
+                    gateway_profiles,
+                    "plan_automatic_profile",
+                    side_effect=gateway_profiles.ProfileConflictError("conflict"),
+                ),
+            ):
+                prepare.return_value = candidate
+                worker._prepare_design_patch(8, 4)
+                failed = events.get_nowait().payload
+            self.assertFalse(failed["ok"])
+            self.assertNotIn("import_plan", failed)
+            self.assertNotIn("patch_candidate", failed)
+            self.assertNotIn("patch_mode", failed)
+
+    def test_replace_commits_before_platform_and_reports_profile_change(self) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        candidate = make_patch_candidate()
+        with tempfile.TemporaryDirectory(prefix="h3-patch-replace-") as directory:
+            profile_path = Path(directory) / "gateway-profiles.user.json"
+            plan = make_replace_plan(profile_path, candidate)
+            order: list[str] = []
+            with (
+                patch.object(desktop_runtime, "USER_PROFILE_PATH", profile_path),
+                patch.object(
+                    gateway_profiles,
+                    "commit_import_plan",
+                    side_effect=lambda *args, **kwargs: order.append("commit") or False,
+                ) as commit,
+                patch.object(
+                    worker,
+                    "_replace_patch_candidate",
+                    side_effect=lambda value: order.append("replace"),
+                ) as replace,
+            ):
+                worker._replace_design_patch(1, 1, {
+                    "import_plan": plan,
+                    "patch_candidate": candidate.to_dict(),
+                })
+                payload = events.get_nowait().payload
+            self.assertEqual(order, ["commit", "replace"])
+            commit.assert_called_once_with(plan, confirmed=True)
+            replace.assert_called_once_with(candidate)
+            self.assertTrue(payload["ok"])
+            self.assertFalse(payload["profile_changed"])
+
+    def test_replace_rejects_mismatched_plan_or_candidate_before_commit(self) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        candidate = make_patch_candidate()
+        with tempfile.TemporaryDirectory(prefix="h3-patch-validation-") as directory:
+            profile_path = Path(directory) / "gateway-profiles.user.json"
+            plan = make_replace_plan(profile_path, candidate)
+            other_path_plan = make_replace_plan(
+                profile_path.with_name("other.json"), candidate
+            )
+            other_candidate = make_patch_candidate(patched_sha256="c" * 64)
+            cases = (
+                ("plan-path", other_path_plan, candidate),
+                ("candidate", plan, other_candidate),
+            )
+            for label, selected_plan, selected_candidate in cases:
+                with self.subTest(label=label):
+                    with (
+                        patch.object(
+                            gateway_profiles, "commit_import_plan"
+                        ) as commit,
+                        patch.object(worker, "_replace_patch_candidate") as replace,
+                    ):
+                        worker._replace_design_patch(1, 1, {
+                            "import_plan": selected_plan,
+                            "patch_candidate": selected_candidate.to_dict(),
+                        })
+                        payload = events.get_nowait().payload
+                    self.assertFalse(payload["ok"])
+                    self.assertIn("替换前复核失败", payload["messages"][0])
+                    commit.assert_not_called()
+                    replace.assert_not_called()
+
+    def test_replace_commit_failure_skips_platform_and_keeps_profile_after_replace_failure(
+        self,
+    ) -> None:
+        events: queue.Queue = queue.Queue()
+        worker = ProxyWorker(queue.Queue(), events)
+        candidate = make_patch_candidate()
+        with tempfile.TemporaryDirectory(prefix="h3-patch-failures-") as directory:
+            profile_path = Path(directory) / "gateway-profiles.user.json"
+            plan = make_replace_plan(profile_path, candidate)
+            with (
+                patch.object(desktop_runtime, "USER_PROFILE_PATH", profile_path),
+                patch.object(
+                    gateway_profiles,
+                    "commit_import_plan",
+                    side_effect=gateway_profiles.ProfileStoreChanged("changed"),
+                ),
+                patch.object(worker, "_replace_patch_candidate") as replace,
+            ):
+                worker._replace_design_patch(1, 1, {
+                    "import_plan": plan,
+                    "patch_candidate": candidate.to_dict(),
+                })
+                commit_failed = events.get_nowait().payload
+            self.assertFalse(commit_failed["ok"])
+            self.assertIn("本地档案登记失败", commit_failed["messages"][0])
+            replace.assert_not_called()
+            self.assertFalse(profile_path.exists())
+
+            with (
+                patch.object(desktop_runtime, "USER_PROFILE_PATH", profile_path),
+                patch.object(
+                    worker,
+                    "_replace_patch_candidate",
+                    side_effect=gateway_common.GatewayError("read-only"),
+                ),
+            ):
+                worker._replace_design_patch(2, 2, {
+                    "import_plan": plan,
+                    "patch_candidate": candidate.to_dict(),
+                })
+                replace_failed = events.get_nowait().payload
+            self.assertFalse(replace_failed["ok"])
+            self.assertTrue(replace_failed["profile_changed"])
+            self.assertIn("会保留", replace_failed["messages"][1])
+            registry = gateway_profiles.load_registry(profile_path)
+            self.assertEqual(len(registry.local_profiles), 1)
+            self.assertEqual(
+                registry.local_profiles[0].original_sha256, candidate.original_sha256
+            )
 
 
 class ProxyLogRotationTests(unittest.TestCase):

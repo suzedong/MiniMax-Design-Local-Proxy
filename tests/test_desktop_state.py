@@ -49,6 +49,32 @@ def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImport
     )
 
 
+def make_patch_candidate() -> desktop_runtime.gateway_common.PatchCandidate:
+    app = Path("/Applications/MiniMax Design.app")
+    return desktop_runtime.gateway_common.PatchCandidate(
+        platform="darwin",
+        version="4.0.19",
+        build="4.0.19.176",
+        app=app,
+        executable=app / "Contents/MacOS/MiniMax Design",
+        gateway=app / "Contents/Resources/main.js",
+        original_sha256="a" * 64,
+        patched_sha256="b" * 64,
+    )
+
+
+def make_action_event(command: tuple, ok: bool, **extra) -> desktop_runtime.WorkerEvent:
+    payload = {
+        "action": command[0],
+        "ok": ok,
+        "messages": ["done"],
+        "process": None,
+        "health": None,
+    }
+    payload.update(extra)
+    return desktop_runtime.WorkerEvent("action", command[1], command[2], payload)
+
+
 class ConsoleStateTests(TestCase):
     @staticmethod
     def console() -> desktop_runtime.ConsoleSession:
@@ -167,6 +193,48 @@ class ConsoleStateTests(TestCase):
             console.commands.get_nowait(),
             ("refresh", 1, 0, {"force_gateway": True}),
         )
+
+    def test_manual_gateway_recheck_logs_result_even_when_snapshot_is_unchanged(self) -> None:
+        console = self.console()
+        gateway = {
+            "version": "4.0.22",
+            "build": "4.0.22.184",
+            "file_state": "unsupported_build",
+            "profile_state": "unmatched",
+            "transform_state": "unknown",
+            "backup_state": "missing",
+            "errors": ["unsupported build"],
+        }
+        with patch.object(console, "log_event") as log_event:
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_gateway=gateway,
+                probe_errors={},
+            )
+            log_event.reset_mock()
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_gateway=gateway,
+                probe_errors={},
+            )
+            log_event.assert_not_called()
+
+            console.recheck_design_gateway()
+            log_event.reset_mock()
+            self.apply_refresh(
+                console,
+                health={"status": "ok"},
+                design_gateway=gateway,
+                probe_errors={},
+            )
+
+        self.assertEqual(console.design_gateway_status["file_state"], "unsupported_build")
+        messages = [call.args[0] for call in log_event.call_args_list]
+        self.assertEqual(len(messages), 1)
+        self.assertTrue(messages[0].startswith("Design 网关重新检测："))
+        self.assertIn("4.0.22.184", messages[0])
 
     def test_design_upgrade_warning_notifies_once_and_clears_with_new_record(self) -> None:
         console = self.console()
@@ -307,6 +375,123 @@ class ConsoleStateTests(TestCase):
             ))
             self.assertIsNone(session.gateway_import_plan)
             refresh.assert_called_once_with(force_gateway=False)
+
+    def test_design_patch_prepare_replace_gate_busy_stale_and_cancel(self) -> None:
+        session = self.console()
+        session.listener = MagicMock()
+        plan = make_import_plan()
+        candidate = make_patch_candidate()
+        self.assertTrue(session.prepare_design_patch_replace())
+        prepare_command = session.commands.get_nowait()
+        self.assertEqual(prepare_command[0], "prepare_design_patch")
+        self.assertEqual(session.gateway_import_mode, "replace")
+        self.assertFalse(session.prepare_design_patch_replace())
+        self.assertFalse(session.export_design_patch("/tmp/out.js"))
+        self.assertFalse(session.cancel_gateway_import())
+
+        stale_command = (prepare_command[0], prepare_command[1] - 1, prepare_command[2], {})
+        session._handle_action(make_action_event(stale_command, True, import_plan=plan))
+        self.assertEqual(session.busy_action, "prepare_design_patch")
+        session.listener.gateway_import_previewed.assert_not_called()
+
+        with patch.object(session, "_enqueue_refresh"):
+            session._handle_action(make_action_event(
+                prepare_command,
+                True,
+                import_plan=plan,
+                patch_candidate=candidate.to_dict(),
+                patch_mode="replace",
+            ))
+        self.assertIsNone(session.busy_action)
+        self.assertIs(session.gateway_import_plan, plan)
+        self.assertEqual(session.design_patch_candidate, candidate)
+        session.listener.gateway_import_previewed.assert_called_once_with(
+            True, plan, ["done"]
+        )
+
+        session.gateway_import_mode = "file"
+        self.assertFalse(session.replace_design_patch())
+        session.gateway_import_mode = "replace"
+        session.design_patch_candidate = None
+        self.assertFalse(session.replace_design_patch())
+        session.design_patch_candidate = candidate
+        session.gateway_import_plan = None
+        self.assertFalse(session.replace_design_patch())
+        session.gateway_import_plan = plan
+
+        self.assertTrue(session.replace_design_patch())
+        replace_command = session.commands.get_nowait()
+        self.assertEqual(replace_command[0], "replace_design_patch")
+        self.assertIs(replace_command[3]["import_plan"], plan)
+        self.assertEqual(replace_command[3]["patch_candidate"], candidate.to_dict())
+        self.assertFalse(session.replace_design_patch())
+        self.assertFalse(session.cancel_gateway_import())
+        with patch.object(session, "_enqueue_refresh") as refresh:
+            session._handle_action(make_action_event(
+                replace_command, False, profile_changed=True
+            ))
+        self.assertIsNone(session.busy_action)
+        self.assertIsNone(session.gateway_import_plan)
+        self.assertIsNone(session.design_patch_candidate)
+        self.assertEqual(session.gateway_import_mode, "file")
+        session.listener.design_patch_replaced.assert_called_once_with(
+            False, ["done"], True
+        )
+        refresh.assert_called_once_with(force_gateway=False)
+
+        session.gateway_import_plan = plan
+        session.design_patch_candidate = candidate
+        session.gateway_import_mode = "replace"
+        self.assertTrue(session.cancel_gateway_import())
+        self.assertIsNone(session.gateway_import_plan)
+        self.assertIsNone(session.design_patch_candidate)
+        self.assertEqual(session.gateway_import_mode, "file")
+        self.assertFalse(session.replace_design_patch())
+
+    def test_design_patch_replace_success_clears_and_forces_refresh(self) -> None:
+        session = self.console()
+        session.listener = MagicMock()
+        session.gateway_import_plan = make_import_plan()
+        session.design_patch_candidate = make_patch_candidate()
+        session.gateway_import_mode = "replace"
+        self.assertTrue(session.replace_design_patch())
+        command = session.commands.get_nowait()
+        with patch.object(session, "_enqueue_refresh") as refresh:
+            session._handle_action(make_action_event(
+                command, True, profile_changed=False
+            ))
+        self.assertIsNone(session.gateway_import_plan)
+        self.assertIsNone(session.design_patch_candidate)
+        self.assertEqual(session.gateway_import_mode, "file")
+        self.assertIsNone(session.busy_action)
+        session.listener.design_patch_replaced.assert_called_once_with(
+            True, ["done"], False
+        )
+        refresh.assert_called_once_with(force_gateway=True)
+
+    def test_design_patch_export_rejects_empty_path_and_clears_replace_preview(self) -> None:
+        session = self.console()
+        session.listener = MagicMock()
+        self.assertFalse(session.export_design_patch(""))
+        self.assertTrue(session.commands.empty())
+
+        session.gateway_import_plan = make_import_plan()
+        session.design_patch_candidate = make_patch_candidate()
+        session.gateway_import_mode = "replace"
+        self.assertTrue(session.export_design_patch("/tmp/full main.js"))
+        self.assertIsNone(session.gateway_import_plan)
+        self.assertIsNone(session.design_patch_candidate)
+        self.assertEqual(session.gateway_import_mode, "file")
+        command = session.commands.get_nowait()
+        self.assertEqual(command[0], "export_design_patch")
+        self.assertEqual(command[3], {"output_path": "/tmp/full main.js"})
+        session._handle_action(make_action_event(
+            command, True, output_path="/tmp/full main.js"
+        ))
+        session.listener.design_patch_exported.assert_called_once_with(
+            True, ["done"], "/tmp/full main.js"
+        )
+        self.assertIsNone(session.busy_action)
 
     def test_gateway_profile_remove_command_and_result_refresh(self) -> None:
         session = self.console()

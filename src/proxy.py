@@ -1483,7 +1483,7 @@ if __name__ == "__main__":
 
     server = manager.config.get("server", {})
     uvicorn.run(
-        "proxy:app",
+        app,
         host=str(server.get("host", "127.0.0.1")),
         port=int(server.get("port", 8787)),
         reload=False,

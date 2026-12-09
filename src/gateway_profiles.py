@@ -640,6 +640,52 @@ def _write_local_profiles(
     atomic_write(path, data, 0o600)
 
 
+def plan_automatic_profile(
+    path: Path,
+    profile: GatewayProfile,
+    *,
+    known_transform_ids: Collection[str] | None = None,
+    builtin_profiles: tuple[GatewayProfile, ...] = BUILTIN_PROFILES,
+) -> ProfileImportPlan:
+    """为当前安装自动登记档案；只接受新增或完全一致的幂等条目。"""
+    transforms = _transform_ids(known_transform_ids)
+    plan = plan_import_document(
+        path,
+        {
+            "schema_version": SCHEMA_VERSION,
+            "profiles": [profile.to_document_entry()],
+        },
+        known_transform_ids=transforms,
+        builtin_profiles=builtin_profiles,
+    )
+    if plan.existing_invalid_error or plan.replace_invalid:
+        raise ProfileStoreError("本地档案存储无效，拒绝自动替换；请人工检查或导入。")
+    if len(plan.changes) != 1:
+        raise ProfileConflictError("自动档案计划必须只包含当前安装的一个条目。")
+    change = plan.changes[0]
+    if change.action not in {"add", "unchanged"}:
+        raise ProfileConflictError(
+            f"当前安装要求{change.action}已有档案，控制台不会自动更新或覆盖。"
+            "请核对版本和双哈希后，通过档案导入流程人工处理。"
+        )
+    merged = merge_local_profiles(
+        plan.resulting_local,
+        known_transform_ids=transforms,
+        builtin_profiles=builtin_profiles,
+    )
+    registry = ProfileRegistry(profiles=merged)
+    for digest in (profile.original_sha256, profile.patched_sha256):
+        matched = registry.match_digest(
+            profile.platform, profile.build, digest, version=profile.version
+        )
+        if matched is None or not matched.equivalent_content(profile):
+            raise ProfileConflictError(
+                "自动档案计划存在哈希冲突或匹配结果不一致，拒绝继续；"
+                "请人工检查本地档案。"
+            )
+    return plan
+
+
 def commit_import_plan(plan: ProfileImportPlan, *, confirmed: bool = False) -> bool:
     """确认后原子写入；返回是否实际变更，重复档案不会重写文件。"""
     if plan.requires_confirmation and not confirmed:

@@ -1,7 +1,7 @@
 # 开发计划
 
 > **适用范围**：MiniMax Design 本地代理及 PySide6 + Qt Quick/QML 桌面管理器的后续开发。
-> **核对日期**：2026-12-08。
+> **核对日期**：2026-12-09。
 > **文档职责**：统一记录尚未完成的开发任务、优先级、实施要求和验收标准；当前行为以 [README.md](README.md) 为准，历史核验证据以 [VERIFICATION.md](VERIFICATION.md) 及其平台分册为准。未勾选条目为待办，不得作为已支持能力或已完成验收引用；已勾选条目表示对应实现与核验已完成，证据见核验记录。
 > **平台分册**：[Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。本文件保留双平台共同任务、共同验收标准和执行规则，平台专属事项只在对应分册维护。
 
@@ -17,7 +17,7 @@
 下列事项聚焦平台真实客户端、真实升级与发行验收；当前功能边界见 [README.md](README.md)，已执行的自动化和真机范围见 [VERIFICATION.md](VERIFICATION.md) 及平台分册，不得把模拟或离屏测试当作真实客户端验收。
 
 - **平台待办**：[Windows 真实安装、原生目录、客户端链路及打包/净机验收](DEVELOPMENT_PLAN-WINDOWS.md)；[macOS 真实跨 Build 升级记录、提示及打包/净机验收](DEVELOPMENT_PLAN-MACOS.md)。
-- **共同验收**：新增版本档案不会使旧版本失效；未知 Build/哈希不会创建备份、写入文件或经控制台启动；任何跨 Build 备份都不会覆盖当前客户端；本地档案不能注入任意代码；Windows 与 macOS 使用一致的状态语义和操作边界。
+- **共同验收**：新增版本档案不会使旧版本失效；未知 Build/哈希不会经普通状态检测、启动前自动补丁或恢复写入或启动，只有用户在设置页显式准备并确认后，才能对安装发现的原版文件生成补丁或先登记后替换；已有档案更新、内置覆盖、损坏存储和哈希冲突仍不得由自动登记处理；任何跨 Build 备份都不会覆盖当前客户端；本地档案不能注入任意代码；Windows 与 macOS 使用一致的状态语义和操作边界。
 - **证据边界**：受控修改记录和模拟旧身份不能替代真实升级证据。各平台已执行范围以 [VERIFICATION.md](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md) 和 [macOS 核验记录](VERIFICATION-MACOS.md) 为准，文档变更继续同步 README、AGENTS 和打包说明。
 
 ## 三、执行与完成规则

@@ -6,9 +6,11 @@ import errno
 import json
 import logging
 import os
+import runpy
 import sqlite3
 import threading
 import time
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -179,6 +181,19 @@ class RequestGuardTests(IsolatedAsyncioTestCase):
             ),
             204,
         )
+
+
+class ProxyStartupTests(unittest.TestCase):
+    def test_main_passes_existing_app_to_uvicorn_without_reimporting_proxy(self) -> None:
+        with (
+            patch.dict(os.environ, {proxy.PROXY_MANAGED_LOGS_ENV: "0"}),
+            patch("tasks.TaskStore"),
+            patch("uvicorn.run") as run,
+        ):
+            namespace = runpy.run_path(str(ROOT / "src" / "proxy.py"), run_name="__main__")
+
+        run.assert_called_once()
+        self.assertIs(run.call_args.args[0], namespace["app"])
 
 
 class ProxyStateTests(ProxyStateTestCase):
