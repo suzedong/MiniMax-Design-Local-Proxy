@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-09。
+> **核对日期**：2026-12-10。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 Windows 安装或客户端验收。
 
@@ -239,9 +239,51 @@
 - 10:50:22 经控制台“启动 MiniMax Design”启动真实客户端 PID `20140`，状态为“已由控制台接管”。`%TEMP%\minimax_h3_proxy.design.json` 记录的 PID、`launch_source=console`、代理 URL 和待恢复版本与之匹配。代理日志记录 `/api/v1/skills/market`、`/api/v1/skills/market/whitelist` 等 GET 的 `no_local_route`、200 云端透传，控制台显示其中一次 GET 200、125 ms；这些证据不覆盖生成请求。
 - 为避免修改既有项目，新建独立 V3 项目 `H3代理验收-20261209`（`C:\Users\SZD\Movies\Hub\Projects\H3代理验收-20261209`），保持“加载用户记忆”关闭，并添加独立 H3 Image 节点。未输入提示词、未上传参考图、未点击生成；参数从 `1:1 · 4K` 改为 `1:1 · 1k` 时，界面数值由 35 变为 30，但其是否表示实际积分消耗未能确认。经用户选择“停止提交并恢复”，未提交任务，代理任务总数保持 `51`、活动任务为 `0`，新项目保留且未通过 GUI 删除。
 - 11:30:33 通过客户端关闭确认框的“退出”正常结束 Design；11:31:23 经控制台“恢复客户端”并确认恢复，日志显示已按外部备份恢复并复核，检测结果为 `original_ready`、`backup_state=not_needed`。独立执行 `.\.venv\Scripts\python.exe src\windows_gateway.py --inspect-gateway` 得到相同状态；实际 `main.js` 为 `C:\Users\SZD\AppData\Local\Programs\MiniMax Design\current\resources\gateway\dist\main.js`，SHA-256 为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`，与内置 4.0.20 原版档案一致。恢复后的顶部摘要在点击“重新检测”后显示“原版就绪 / 无需备份”；仅观察到恢复日志先更新、顶部摘要需重新检测刷新，未据此认定额外功能修复。
-- 截至记录时，源码控制台 PID `29484` 和已核验的代理 PID `29036` 保留运行，`/__proxy/health` 为 `status=ok`、`tasks=51`、`active_tasks=0`，Design 已退出。本次不构成真实 Design GUI 本地图片生成、生成端点/积分扣费结论、打包客户端网关验收或净机验收；剩余边界见[未验证](#未验证)。
+- 截至该次记录，源码控制台 PID `29484` 和已核验的代理 PID `29036` 保留运行，`/__proxy/health` 为 `status=ok`、`tasks=51`、`active_tasks=0`，Design 已退出。该轮仅覆盖客户端启动与 GET 云端透传，未提交生成；后续真实 GUI 图片生成和打包网关闭环见下节。
 - 本轮收尾执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **354 项** unittest 中 **1 项失败**，结果为 `FAILED (failures=1)`。唯一失败是 `QmlIntegrationTests.test_settings_gateway_profile_catalog_refresh_and_remove_dialog` 的 `assertGreater(flickable.property("contentY"), 0)`，实际为 `-0.0`；单独复跑同一用例仍稳定失败。临时离屏几何诊断显示，档案目录展开后 `contentHeight` 从 493 增至 829、滚动视口高度为 544、`panel.y=505`，但 `contentY` 持续为 `-0.0`；布局稳定后由测试侧直接设置 `contentY=493` 可正常保持。随后的一次性回调插桩确认：两层 `Qt.callLater` 均执行，但回调内 `panel.y=0`、`contentHeight=493`，小于滚动视口高度 544，因此计算并写入 `contentY=0`；回调后布局才更新为 `panel.y=505`、`contentHeight=829`，之后没有再次自动赋值。直接原因是自动滚动读取了展开前的旧几何，且当时尚无滚动范围，不是目录未展开、刷新中断、对象查找错误或 ScrollView 不能滚动。该结论仅针对当前 PySide6/Qt 6.12.1 的 offscreen 软件后端，不能据此断言真实窗口必现或属于 Qt 版本回归。诊断阶段仅临时加入并随后移除日志，未通过修改测试断言掩盖失败；首次失败不记为全量通过，同日早些时候的 354 项全量通过记录保留在上节，作为不同轮次的历史结果。
 - 随后已按上述根因调整 [SettingsWindow.qml](src/qml/SettingsWindow.qml)：展开时设置一次性待滚动状态，由面板 `y` 或内容高度变化触发，在面板底部已纳入内容高度后计算并执行滚动。目标用例单独复跑通过；随后实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 通过，全量 **354 项**测试在 21.702 秒内全部通过（`OK`，退出码 0）。该证据来自 offscreen 软件后端，尚未重启真实控制台核验可见窗口的自动滚动表现，不替代真实 GUI 验收。
+
+#### 真实 Design GUI 图片生成与打包网关闭环（2026-12-09）
+
+- 以提交 `7715ebf8cf932d3405ac6825ebe3332fd14c94d5` 对应的临时 Windows `onedir` 包验收，主程序 SHA-256 为 `a81351a486763d5c4630e04c8359925c62cffb1836d883f281daf651b287e9ef`。打包 GUI 自动启动并可重启子代理，健康接口的资源根、实例、PID/启动令牌和隔离数据目录匹配；三台 ComfyUI 地址及输出目录等用户配置跨重启保留。本轮数据目录为 `C:\Users\SZD\AppData\Local\Temp\h3-real-gui-20261209-2155\data`，未复用源码 SQLite 或输出目录。
+- 补丁后的真实 MiniMax Design `4.0.20`、Build `4.0.20.178` 在既有项目 `H3代理验收-20261209` 的 H3 Image 节点以 `1:1`、`1K`、1 张完成一次文生图，提示词包含 `H3GUI20261209A`。代理接管 `POST /api/v2/image/minimax/generate`，本地任务为 `comfy_b0f175b7dee546ea99eda48f058a8b63`，ComfyUI prompt 为 `91f800c1-7c00-47ac-8b05-ef564385e43d`，由 `http://10.203.3.52:8000` 执行；日志未见云端图片生成 POST。
+- 最终任务为 `success`、`file_count=1`、`error=null`，health 指标为接收 1、完成 1、活动任务 0。prepare、submit、queue_execute 和 output_download 分别约为 1531 ms、203 ms、36547 ms、594 ms。隔离输出 `comfy_file_c629a79542134962b5bcf7489e6b72ed.png` 为 864,577 字节，SHA-256 为 `a64fe31cb2eeb0c4a85f4c8107215e24a39379ad33fc873459ac08639c83ac7f`。Design 查询同一本地任务至 `success`，随后经 `/__proxy/files/...` 下载并在画布显示 `ver_b400275fb8bf.png`；未单独提取客户端内部任务 ID。
+- 同一真实 GUI 会话中，`GET /api/v1/credit/balance` 和 `POST /api/v1/credit/calculate-cost` 均按 `no_local_route` 云端透传并返回 200。未取得生成前后的具体余额或积分流水，因此只能确认上述请求的路由和状态，不能据此认定未扣积分或给出积分变化。
+- 完成后正常退出 Design，并经打包控制台“恢复客户端”确认；22:55:15 日志记录网关已按外部备份恢复并复核，随后状态为 `original_ready`、`profile_source=builtin`、`backup_state=not_needed`，“恢复客户端”按钮禁用。实际 `main.js` 恢复为原版 SHA-256 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`。随后通过“停止并退出”关闭打包控制台，GUI PID `27872`、代理 PID `32216` 均已退出，8787 无监听。本轮未点击升级到 4.0.22，也未操作其他项目。
+- 启动前 Design 曾报 `No free port found from 8001 to 8100`；当时无监听进程，而 Windows TCP 动态端口排除范围覆盖该区间。经用户授权临时停止并恢复 WinNAT 后服务保持 `Running`，Design 恢复本地端口监听。该环境处置不是应用代码修复。另一次新 Design PID `34652` 未被启动来源记录识别，控制台提示“启动来源未确认”；仅记录该现象，尚未完成根因定性，不影响后续真实请求经过本地代理的日志事实。
+- 最终 health 仅确认 `8000` 的 9 个生产工作流预检全部 `passed`；`8001`、`8002` 仍为 `failed` 且 `specs={}`，不能记为三台实例在生成时均通过完整工作流预检。代理日志、隔离 SQLite、用户配置、输出及临时排障日志保留在 `C:\Users\SZD\AppData\Local\Temp\h3-real-gui-20261209-2155`；这些本机临时证据不替代正式签名安装包、净机或其他能力验收。
+
+#### Windows 显式补丁生成与替换当前安装（2026-12-09）
+
+- 以提交 `7715ebf8cf932d3405ac6825ebe3332fd14c94d5` 对应的打包程序再次启动，使用全新隔离数据目录 `C:\Users\SZD\AppData\Local\Temp\h3-patch-export-20261209-2305\data`。打包 GUI 弹出“首次设置”窗口，网关检测为 `original_ready`、`profile_source=builtin`、`backup_state=not_needed`，实际 `main.js` 为原版 SHA-256 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`。本轮未成功启动代理（健康检查持续超时）、未启动 Design、未提交生成。
+- 在设置窗口点击“生成补丁文件”，弹出真实 Windows 原生保存对话框“保存完整已补丁 main.js”，默认文件名为 `main-4.0.20.178-patched`、类型为 `JavaScript 文件 (*.js)`。保存后控制台记录“完整已补丁 main.js 已保存并回读校验”及版本、原版/补丁哈希；实际文件由对话框当前目录写出为 `C:\Users\SZD\Documents\main-4.0.20.178-patched.js`，大小 18,469,503 字节，SHA-256 为 `49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1`，与内置 4.0.20 补丁哈希一致。核验后人工将该文件移入上述证据目录，供后续比对。
+- 随后点击“替换当前安装”，预览面板显示平台发现的真实安装路径、`version=4.0.20`、`build=4.0.20.178` 及“差异统计：一致/重复 1；新增 0；覆盖内置 0”，并提示“写入后本地档案：0 项”。点击“登记并替换”后弹出“Design 网关已替换”；控制台记录“现有一致档案已生效，无需写入。当前安装的 main.js 已补丁并完成回读校验”，随后检测为 `patched_ready`、`档案=builtin`、`备份=available`。实际网关哈希变为上述 `49e0e14c…`，隔离数据目录下生成 `design-gateway-backup/4.0.20-4.0.20.178/d4ae9c…/main.js.original`（18,469,456 字节）及 `manifest.json`，清单字段为 `schema=1`、`platform=win32`、版本、构建和原版/补丁哈希。
+- 最后在主控制台点击“恢复客户端”并确认，23:13:20 记录“MiniMax Design 网关已按外部备份恢复并复核”，23:13:23 检测回到 `original_ready`、`备份=not_needed`，实际网关哈希恢复为 `d4ae9c…`。通过“停止并退出”关闭控制台后，GUI PID `16368` 已退出，8787 无监听。
+- 本轮覆盖 4.0.20 内置档案下的原生保存、替换确认、原子替换与回读、备份生成及恢复；未覆盖“新增本地档案”的实际写入分支（候选与内置完全一致，计划为 `unchanged`），也未覆盖其他未知 Build、多版本共存、恶意/错误档案、旧 manifest、跨 Build 备份隔离和升级并发。原生保存对话框收到完整路径时按当前目录与文件名保存，该行为属于系统对话框，不作为应用缺陷。证据文件（导出补丁、备份清单、客户端日志）保留在上述隔离数据目录。
+
+#### 网关档案导入校验与多构建备份共存（2026-12-09）
+
+- 使用同一打包程序的默认数据目录 `C:\Users\SZD\AppData\Local\MiniMaxDesignLocalProxy` 启动控制台。该目录已有 4.0.18、4.0.19、4.0.20 三个构建的平铺备份（各自 `main.js.original` 与 `schema=1` 清单）；网关为原版时检测仍为 `original_ready`、`profile_source=builtin`、`backup_state=not_needed`，其他构建的备份未影响当前档案匹配。代理按设置自动启动，PID `33880` 通过健康与进程身份检查，三台 ComfyUI 均可连接。
+- 通过设置页“导入网关档案…”的真实 Windows 原生打开对话框依次导入 4 个构造档案，全部未写入用户档案：非 64 位十六进制的原版哈希被拒绝为“profiles[0] 无效：original_sha256 必须是 64 位十六进制 SHA-256”；`transform_id=inject_arbitrary_code` 被拒绝为“未在当前版本注册”；附带 `postinstall` 字段的条目被拒绝为“profiles[0] 含未知字段：postinstall”；版本 9.9.9、构建 9.9.9.999 的合法结构与内置转换器条目可生成预览，统计为“新增 1、写入后本地档案 1 项”。
+- 对上述未知 Build 预览点击“取消预览”，未执行“确认写入”；随后默认数据目录中不存在 `gateway-profiles.user.json`。该结果只证明预览与取消不落盘，以及非法结构在写入前被拒绝；不证明真实未知 Build 的档案登记、打补丁、启动或恢复。
+- 完成后通过“停止并退出”关闭控制台，GUI PID `35832` 与代理 PID `33880` 均退出，8787 无监听；网关保持原版 `d4ae9c…`，Design 未启动，本轮未提交生成。构造档案与说明保留在 `C:\Users\SZD\AppData\Local\Temp\h3-gateway-boundary-20261209`。
+- 本轮仍未覆盖：合法未知 Build 的确认写入分支、未知 Build 的真实补丁与启动、实际多版本安装共存、旧格式清单、跨 Build 备份被覆盖的隔离写保护及升级并发。
+
+#### 合法未知 Build 档案确认写入与本地条目移除（2026-12-10）
+
+- 使用提交 `7715ebf8cf932d3405ac6825ebe3332fd14c94d5` 对应的打包程序（EXE SHA-256 `A81351A486763D5C4630E04C8359925C62CFFB1836D883F281DAF651B287E9EF`）和全新隔离数据目录 `C:\Users\SZD\AppData\Local\Temp\h3-gateway-confirm-20261210` 启动控制台，弹出“首次设置”窗口；网关为原版 `d4ae9c…`，未启动 Design，8787 无监听。导入对象为构造档案 `h3-gateway-boundary-20261209\profile-unknown-build-valid.json`（`win32`、9.9.9 / 9.9.9.999、`transform_id=cloud_gateway_env_v1`、原版/补丁哈希为全 1/全 2 的 64 位十六进制），不是真实未知 Build 安装的网关。
+- 通过真实 Windows 原生打开对话框选择该档案后，预览显示“差异统计：一致/重复 0；新增 1；更新 0；覆盖内置 0；移除本地覆盖 0”“写入后本地档案：1 项”，条目为 `[新增] win32 / 9.9.9 / build 9.9.9.999`。点击“确认写入”后弹出“网关档案导入完成”，实际写出 `gateway-profiles.user.json`（370 字节），内容与构造档案逐字段一致；未生成 `config.user.yaml`，网关哈希保持 `d4ae9c…`，安装目录无 `main.js.bak`。
+- 通过“停止并退出”关闭控制台后以同一隔离目录重启，首次设置再次出现；展开“档案目录”显示“内置 6 · 本地 1 · 生效 7”，列表含 `Windows / 9.9.9 Build 9.9.9.999`、来源“本地导入”，证明重启后本地档案仍被读取。启动检测日志为 `version=4.0.20, build=4.0.20.178, original_ready, 档案=builtin, 备份=not_needed`，即该本地条目未匹配当前安装、未激活任何补丁或备份。
+- 在同一目录对 9.9.9 行点击“删除”，确认对话框列出平台、版本、转换器和原版/补丁哈希；点击“移除条目”后弹出“本地档案条目已移除”，摘要回到“内置 6 · 本地 0 · 生效 6”，文件被重写为 `{"schema_version": 1, "profiles": []}`（44 字节），内置档案与本轮其他文件未被修改。随后通过“停止并退出”关闭控制台，GUI 进程退出、8787 无监听，网关复核仍为原版 `d4ae9c…`。
+- 本轮覆盖构造档案的“确认写入”、重启读取和本地条目移除；不证明真实未知 Build 的打补丁、替换、启动或恢复，也不覆盖实际多版本安装共存、旧格式清单、跨 Build 备份隔离写保护和升级并发，未提交真实生成。
+
+#### 旧格式清单与跨 Build 备份隔离写保护（2026-12-10）
+
+- 使用上一节同一打包程序（EXE SHA-256 `A81351A486763D5C4630E04C8359925C62CFFB1836D883F281DAF651B287E9EF`）和三个全新隔离数据目录，对真实 MiniMax Design 4.0.20 / Build 4.0.20.178（网关原版 `d4ae9c66…`）执行真实 GUI 替换与恢复；Design 全程未启动，未提交生成。
+- 有效旧平铺复用（`C:\Users\SZD\AppData\Local\Temp\h3-gateway-legacy-20261210`）：预置与默认数据目录一致的旧格式平铺备份 `design-gateway-backup/4.0.20-4.0.20.178/main.js.original`（18,469,456 字节）及清单，另放 4.0.19 平铺备份作为其他 Build 哨兵，并记录 4 个文件的 SHA-256 与 mtime。主控制台“备份目录”经 `os.startfile` 打开真实文件资源管理器到该隔离 `design-gateway-backup`，恰含上述 2 个目录，日志记录“已打开 Design 备份目录：…”。设置页“替换当前安装”→“登记并替换”后网关变为补丁哈希 `49e0e14c…`；旧平铺备份被直接复用，未生成哈希子目录，4 个预置备份文件（含 4.0.19 哨兵）的哈希、长度和 mtime ticks 均不变，检测为 `patched_ready`、`备份=available`；随后“确认恢复”使网关回到 `d4ae9c66…`，4 个文件仍不变。
+- 同 Build 另一原版哈希隔离（`…\h3-gateway-variant-20261210`）：在 `4.0.20-4.0.20.178` 平铺目录放入 4.0.19 原版网关字节（18,468,870 字节，`e2f8e1b2…`），并构造 version/build 为 4.0.20 / 4.0.20.178、原版/补丁哈希为 4.0.19 对应值的清单，另放 4.0.19 哨兵。替换后自动生成 `4.0.20-4.0.20.178/d4ae9c66…/main.js.original`（`d4ae9c66…`）与匹配清单，旧平铺和哨兵 4 个文件哈希与 mtime ticks 不变，检测为 `patched_ready`、`备份=available`；恢复从该哈希子目录回到原版，全部备份文件再次保持不变。
+- 缺字段旧清单拒绝写入（`…\h3-gateway-invalid-20261210`）：`4.0.20-4.0.20.178` 平铺清单仅保留 `schema`、`platform`、`version`、`build`。点击“登记并替换”后弹出“Design 网关替换未完成”，日志为“客户端替换未完成：备份元数据缺少必要字段 original_sha256, patched_sha256：…\design-gateway-backup\4.0.20-4.0.20.178\manifest.json”；网关保持 `d4ae9c66…`，4 个 fixture 文件不变，未生成哈希子目录或新备份。该结果只证明缺字段旧清单不被覆盖，不代表任意损坏清单的全部情形。
+- 三轮均通过“停止并退出”关闭控制台；最终无 MiniMax 进程、8787 无监听、网关复核为原版。三个目录内的 `sentinel-baseline.json`、`baseline.json`、`after-replace.json`、`after-restore.json` 记录了替换/恢复前后的文件哈希与 mtime 基线。本轮只有一台真实安装，实际多版本安装共存、真实未知 Build 的补丁/启动、真实升级并发和净机场景仍未覆盖；原版就绪时备份状态固定为“无需备份”，无效旧清单因此通过替换拒绝而非检测摘要暴露。
 
 #### 代理日志大小治理（2026-12-04）
 
@@ -274,5 +316,6 @@
 
 以下为 Windows 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 
-- Windows 4.0.20 已于 2026-12-09 经桌面控制台完成真实客户端启动、GET 云端透传、正常退出和恢复，但尚未在该版本真实 Design GUI 提交本地生成，因而生成请求的实际端点、任务关联和界面积分行为仍未验证。检测详情、备份目录和档案目录的真实 Windows 操作已补充；多版本共存、恶意/错误档案、旧 manifest、备份隔离和升级并发等边界仍未覆盖。既有安装文件补丁/恢复、临时副本测试、自动化测试和包重建均不替代真实 GUI 生成或打包客户端网关链路。
+- Windows 4.0.20 真实 GUI 已完成一次 H3 Image 文生图、任务查询、结果下载和画布展示，但视频、H3 Image Edit 多图、音乐及其他能力的真实 Design GUI 入口仍未逐一核验；积分扣费前后数值和流水也未取得。多图并发、长稳及模型质量继续按[公共未验证项](VERIFICATION.md#未验证)保留。
+- Windows 4.0.20 已通过真实 GUI 完成“生成补丁文件”的原生保存及“替换当前安装”的确认/替换/回读/恢复；恶意/错误档案的导入拒绝和预览取消不落盘也已在真实 GUI 覆盖。构造的合法未知 Build 档案已完成“确认写入”、重启读取和本地条目移除，见[合法未知 Build 档案确认写入与本地条目移除（2026-12-10）](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10)；有效旧平铺清单复用、同 Build 另一原版哈希的隔离写入和缺字段旧清单的拒绝覆盖已在真实 GUI 完成，见[旧格式清单与跨 Build 备份隔离写保护（2026-12-10）](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)；但真实未知 Build 的打补丁、替换、启动和恢复仍未执行，实际多版本安装共存和升级并发也未覆盖；临时副本测试和自动化测试不替代这些范围。
 - Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟已有历史证据，但 Windows 正式发布签名/安装包及干净 Windows 机器或 VM 启动仍未核验。

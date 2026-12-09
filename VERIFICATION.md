@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-09。
+> **核对日期**：2026-12-10。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -203,13 +203,11 @@
 
 ## 未验证
 
-截至 2026-12-09，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-10，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
-- 结构化请求日志尚未在真实 MiniMax Design GUI 中核验；直接 HTTP、日志文件及 Windows 源码桌面控制台的实时增量显示证据不替代 Design 客户端入口，桌面控制台证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。
-
 - 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
-- “生成补丁文件”和“替换当前安装”已在真实 macOS 4.0.22.184 上完成原生保存、替换前确认、档案新增及幂等、授权替换、备份恢复和真实客户端点击验收，见 [macOS 核验记录](VERIFICATION-MACOS.md)。Windows 真实安装以及其他未内置、未核验 Build 的真实保存、替换、启动和恢复仍未执行；临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
+- “生成补丁文件”和“替换当前安装”已在真实 macOS 4.0.22.184 上完成原生保存、替换前确认、档案新增及幂等、授权替换、备份恢复和真实客户端点击验收，见 [macOS 核验记录](VERIFICATION-MACOS.md)。Windows 真实 4.0.20 安装上也已通过原生保存对话框生成补丁文件，并完成“替换当前安装”的确认、原子替换、回读与恢复，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)；Windows 还在隔离数据目录中用构造档案完成合法未知 Build 的“确认写入”、重启读取和本地条目移除，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10)，并在三个隔离数据目录中对真实 4.0.20 安装验证了有效旧平铺备份复用、同 Build 另一原版哈希的跨哈希备份隔离和缺字段旧清单的拒绝写入，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)，但真实未知 Build 的打补丁、保存、替换、启动和恢复仍未执行。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 
