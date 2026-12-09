@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-09。
+> **核对日期**：2026-12-10。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -60,6 +60,7 @@
 | `src/process_identity.py` | Windows/macOS 进程启动令牌核验，供代理接管、停止和客户端启动记录使用 |
 | `packaging/MiniMaxDesignLocalProxy.spec` | PyInstaller `onedir` 构建：主程序、生产配置/模板、应用 QML、图标、平台 FFmpeg 和 macOS Bundle 配置 |
 | `packaging/hooks/hook-PySide6.QtQml.py` | 定向收集控制台使用的 Qt QML 模块，避免引入无关 Qt/WebEngine 组件 |
+| `assets/` | 应用图标：`h3_proxy.png` 源图及派生的 Windows `.ico`、macOS `.icns`，供打包 spec 和应用引用 |
 | `scripts/start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
 | `scripts/start_console.command` | macOS 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，转发 `--restore`、`--inspect-gateway` 等参数 |

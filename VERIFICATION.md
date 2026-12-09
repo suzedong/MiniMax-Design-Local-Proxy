@@ -4,6 +4,7 @@
 > **核对日期**：2026-12-10。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
+> **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
 ## 已核验
@@ -140,41 +141,43 @@
 
 #### 多版本档案层自动化回归（2026-12-08）
 
+> 以下 2026-12-08 各节为同一轮迭代的自动化回归，共享边界：Windows 分支在 macOS 上以临时目录和模拟平台接口执行；Qt 用例使用 offscreen/software 后端；各轮均未重建安装包，也未对真实 Design 执行补丁、启动或恢复。当前行为统一以 [README 第 5.1 节](README.md#51-桌面应用与源码入口)为准，不再逐节重复。
+
 - 新增 `tests/test_gateway_profiles.py` 共 10 项测试，并更新 Windows/macOS 网关适配器测试使用临时本地档案。覆盖 5 条迁移内置记录、哈希规范化、严格字段/类型/schema 校验、危险版本字段、未知转换器、重复自然键、同 Build 多原始哈希、显式内置覆盖、损坏或冲突本地文件只禁用本地条目、补丁哈希歧义，以及导入新增/更新/覆盖/移除覆盖/重复项、确认要求、原子写入、损坏文件显式替换和预览后文件变化阻断提交。
 - 在 macOS 使用 `.venv/bin/python scripts/check_quality.py` 实际执行质量门禁：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **302 项全部通过**，退出码为 0。适配器测试中的原始/补丁文件、安装目录和备份均为临时测试夹具，不等于真实客户端验收。
-- 本轮未在 Windows 重跑测试，未重建 Windows/macOS 包，未对迁移后的 4.0.18/4.0.19 或同 Build 多哈希变体执行真实 Design 补丁、启动、恢复，也未接入 QML 导入入口或验证按哈希隔离备份。上述后两项限制仅属于该次核验范围，已由同日后续变更实现并记录于下节；真实客户端与安装包限制仍成立。历史真实补丁、启动和生成证据仍只对应上文各节标明的版本、代码基线及环境；当前行为边界见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 本轮未在 Windows 重跑测试，未重建 Windows/macOS 包，未对迁移后的 4.0.18/4.0.19 或同 Build 多哈希变体执行真实 Design 补丁、启动、恢复，也未接入 QML 导入入口或验证按哈希隔离备份。上述后两项限制仅属于该次核验范围，已由同日后续变更实现并记录于下节；真实客户端与安装包限制仍成立。历史真实补丁、启动和生成证据仍只对应上文各节标明的版本、代码基线及环境。
 
 #### 统一网关检测与安全状态自动化回归（2026-12-08）
 
 - 为 macOS/Windows 适配器增加统一文件状态、备份状态和 `--inspect-gateway` JSON 回归，覆盖原版、已补丁、未知 Build、未知文件、安装/版本检查失败、备份 `available`、`missing`、`mismatch`、`invalid`，以及未知哈希不创建备份、恢复身份不匹配/损坏备份被拒绝、原版无备份幂等恢复、操作前 Build 变化阻断、检测 CLI 输出和已补丁客户端在备份缺失时仍可启动。
 - 实际执行聚焦命令 `.venv/bin/ruff check src/gateway_common.py src/gateway_profiles.py src/design_gateway.py src/windows_gateway.py tests/test_design_gateway.py tests/test_windows_gateway.py && .venv/bin/python -m unittest discover -s tests -p '*gateway*.py'`：Ruff 通过，网关及档案测试 **50 项全部通过**。随后在 macOS 执行 `.venv/bin/python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，全量 **309 项 unittest 全部通过**，退出码为 0。
-- Windows 测试是在 macOS 上使用临时安装目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收；该轮检测层核验未重建安装包，未对真实 Design 执行检测、补丁、启动或恢复，也未验证 Worker/QML 状态展示、显示缓存、按原始哈希隔离备份或启动记录层面的升级阻断。后续控制台自动化范围见下一节，当前行为边界见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- Windows 测试是在 macOS 上使用临时安装目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收；该轮检测层核验未重建安装包，未对真实 Design 执行检测、补丁、启动或恢复，也未验证 Worker/QML 状态展示、显示缓存、按原始哈希隔离备份或启动记录层面的升级阻断。后续控制台自动化范围见下一节。
 
 #### 控制台网关状态与操作门禁自动化回归（2026-12-08）
 
 - `ProxyWorker` 的现有刷新流程已接入平台网关检测及显示缓存，`refresh` 命令通过 `force_gateway` 请求强制重检；Controller/QML 已展示版本、Build、文件状态、档案来源、转换器、备份状态和检测详情，并提供“重新检测”入口。无状态、检测失败或 `checking` 均不允许启动；恢复仅允许 `patched_ready + available`，确认恢复时会再次检查。新增回归覆盖缓存签名命中与 mtime 失效、强制刷新序列号、启动/恢复失败关闭、确认期间状态变化、检测错误合成及 QML 详情行和按钮状态。
 - 在 macOS 临时 Python 3.12 环境安装 `requirements-dev.txt` 后，实际执行 `python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **311 项全部通过**，退出码为 0。另执行桌面状态、Qt、macOS 网关和 Windows 网关聚焦测试共 **132 项通过**；Qt 部分使用 offscreen/software 平台，只证明 QML 组件创建、绑定、尺寸和自动化交互，不等同于原生窗口视觉或真实鼠标操作验收。
-- Windows 检测与状态测试仍在 macOS 上使用临时安装目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上点击启动、补丁、恢复或重新检测，也未执行真实客户端请求或生成。设置页档案导入、按原始哈希隔离备份和启动记录层面的升级阻断在该轮核验时尚未实施，属于当时的范围限制；前两项随后由同日记录覆盖，最后一项见后续记录，当前行为以 [README 第 5.1 节](README.md#51-桌面应用与源码入口)为准。
+- Windows 检测与状态测试仍在 macOS 上使用临时安装目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上点击启动、补丁、恢复或重新检测，也未执行真实客户端请求或生成。设置页档案导入、按原始哈希隔离备份和启动记录层面的升级阻断在该轮核验时尚未实施，属于当时的范围限制；前两项随后由同日记录覆盖，最后一项见后续记录。
 
 #### 设置页档案导入与哈希隔离备份自动化回归（2026-12-08）
 
 - 设置页已接入 JSON 文件选择、Worker 预览、差异与完整哈希展示、坏档整体替换警示、明确确认和原子提交；预览不写目标文件，提交前复核预览后的目标摘要，成功提交后强制刷新网关。新增回归覆盖预览后坏档原文不变、确认后重建本地档案、目标文件被外部修改时拒绝提交、忙碌/取消/失败后的计划清理、保存与关闭门禁、确认后强制刷新，以及 QML 预览卡片和取消交互。8 项导入定向测试实际执行通过。
 - 网关备份新增 `<version-build>/<original_sha256>/` 布局，并保留旧版平铺备份的只读兼容；回归覆盖当前哈希候选、旧平铺完整匹配、同 Build 其他有效变体不被覆盖、损坏或身份不匹配候选失败关闭，以及不扫描其他 Build。旧备份不批量迁移，网关备份不随一键清除删除。
 - 在 macOS 的 Python 3.12 临时虚拟环境中实际执行 `/tmp/minimax-proxy-test-venv/bin/python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **324 项全部通过**，退出码为 0；`git diff --check` 通过。Qt 用例使用 offscreen/software 平台，只证明 QML 组件创建、绑定、尺寸和自动化交互，不等同于原生窗口视觉或真实鼠标操作验收。
-- Windows 网关测试仍在 macOS 上使用临时目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上导入维护者档案、创建多哈希备份或执行补丁/恢复，也未做真实双平台客户端验收；启动记录层面的升级阻断在该轮核验时尚未实施，随后见同日完成记录，当前行为以 [README 第 5.1 节](README.md#51-桌面应用与源码入口)为准。
+- Windows 网关测试仍在 macOS 上使用临时目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上导入维护者档案、创建多哈希备份或执行补丁/恢复，也未做真实双平台客户端验收；启动记录层面的升级阻断在该轮核验时尚未实施，随后见同日完成记录。
 
 #### 档案目录与本地条目管理自动化回归（2026-12-08）
 
 - 设置页已增加默认折叠的档案目录、统计与校验错误、刷新、平台/版本/Build/转换器/来源/双哈希展示，以及本地新增删除、同键本地副本/覆盖移除和生效覆盖恢复内置。删除需确认完整条目，计划与提交均复核本地文件摘要，剩余条目仍须通过整表合并校验；只重写本地档案，不触碰 Design 安装或备份。新增回归覆盖可解析但合并失败的本地条目、删除确认、过期摘要、缺失或非法自然键、提交前文件变化、删除后集合无效时阻止写入及随后移除冲突修复，以及 Worker、会话忙碌/事件/强制刷新和 QML 展开、自动滚动、确认对话框、Controller 转发与删除后模型更新。
 - 在 macOS 的 Python 3.12 临时虚拟环境中实际执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=src:tests /tmp/minimax-proxy-test-venv/bin/python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **335 项全部通过**（8.042 秒），退出码为 0；`git diff --check` 通过。Qt 用例使用 offscreen/software 平台和自动化事件，不等同于原生窗口视觉、真实鼠标或人工确认对话框验收。
-- Windows 相关测试仍在 macOS 上使用临时目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上刷新或删除维护者档案，也未执行真实补丁、启动、恢复、客户端请求或生成；启动记录层面的升级阻断和“打开备份目录”在该轮核验时尚未实施，随后见下节，当前行为以 [README 第 5.1 节](README.md#51-桌面应用与源码入口)为准。
+- Windows 相关测试仍在 macOS 上使用临时目录、模拟版本资源和平台接口执行，不是真实 Windows 客户端验收。本轮未重建 Windows/macOS 包，未在真实 Design 安装上刷新或删除维护者档案，也未执行真实补丁、启动、恢复、客户端请求或生成；启动记录层面的升级阻断和“打开备份目录”在该轮核验时尚未实施，随后见下节。
 
 #### 启动记录升级阻断与打开备份目录自动化回归（2026-12-08）
 
 - 新增或扩展启动记录 `pending_restore`、Version/Build 不一致时的 `restore_blocked_upgrade` 标记、原字段保留、重复核对粘性、相同 Build 不修改，以及 macOS/Windows 执行前 Build 变化拒绝写入等回归；覆盖控制台警告只对新内容提示、新记录后清除、备份目录命令忙碌门禁和失败事件，以及 Worker 在 macOS 打开已存在备份根目录、目录缺失时不调用系统打开并返回失败。
 - 新增 QML offscreen 回归，实际找到 `openDesignBackupsButton` 并验证点击转发至 Controller/Session、忙碌时禁用、升级警告进入档案摘要和检测详情；本轮 `qml_warnings` 为空。该测试是组件信号与绑定验证，不是原生鼠标、Finder/资源管理器窗口或视觉验收。
 - 在 macOS 的 Python 3.12 临时虚拟环境中实际执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=src:tests /tmp/minimax-proxy-test-venv/bin/python scripts/check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **342 项全部通过**（8.308 秒），退出码为 0。
-- Windows 用例继续在 macOS 上使用临时目录、模拟版本资源和平台接口，不代表真实 Windows 安装或 `os.startfile` 验收。该轮自动化回归未重建 Windows/macOS 包，未执行真实客户端升级、升级后的旧记录提示、真实补丁/恢复或原生打开备份目录，也未新增 Design 退出后的自动恢复调度器；后续 macOS 真实原生验收见下节；当前记录语义和手动恢复边界见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)，剩余真实验收见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。
+- Windows 用例继续在 macOS 上使用临时目录、模拟版本资源和平台接口，不代表真实 Windows 安装或 `os.startfile` 验收。该轮自动化回归未重建 Windows/macOS 包，未执行真实客户端升级、升级后的旧记录提示、真实补丁/恢复或原生打开备份目录，也未新增 Design 退出后的自动恢复调度器；后续 macOS 真实原生验收见下节，剩余真实验收见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。
 
 #### H3 Image 多参考图协议回归（2026-12-08）
 
@@ -207,7 +210,7 @@
 
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
 - 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
-- “生成补丁文件”和“替换当前安装”已在真实 macOS 4.0.22.184 上完成原生保存、替换前确认、档案新增及幂等、授权替换、备份恢复和真实客户端点击验收，见 [macOS 核验记录](VERIFICATION-MACOS.md)。Windows 真实 4.0.20 安装上也已通过原生保存对话框生成补丁文件，并完成“替换当前安装”的确认、原子替换、回读与恢复，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)；Windows 还在隔离数据目录中用构造档案完成合法未知 Build 的“确认写入”、重启读取和本地条目移除，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10)，并在三个隔离数据目录中对真实 4.0.20 安装验证了有效旧平铺备份复用、同 Build 另一原版哈希的跨哈希备份隔离和缺字段旧清单的拒绝写入，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)，但真实未知 Build 的打补丁、保存、替换、启动和恢复仍未执行。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
+- “生成补丁文件”“替换当前安装”及本地档案管理的真实平台操作已完成，证据分别见 [macOS 核验记录](VERIFICATION-MACOS.md)、[Windows 显式补丁生成与替换当前安装](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)、[Windows 合法未知 Build 档案确认写入与本地条目移除](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10) 和 [Windows 旧格式清单与跨 Build 备份隔离写保护](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)；本文不重复逐项细节。仍未验证：真实未知 Build 的打补丁、替换、启动和恢复。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 
