@@ -1,15 +1,19 @@
-"""MiniMax Design 网关的多版本档案、严格校验与本地导入计划。"""
+"""MiniMax Design 网关的多版本档案、严格校验、本地导入计划与原子持久化。"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Collection
 
 SCHEMA_VERSION = 1
+TRANSFORM_CLOUD_GATEWAY_ENV_V1 = "cloud_gateway_env_v1"
+TRANSFORM_IDS = frozenset({TRANSFORM_CLOUD_GATEWAY_ENV_V1})
 USER_PROFILE_FILENAME = "gateway-profiles.user.json"
 PLATFORMS = frozenset({"darwin", "win32"})
 PROFILE_FIELDS = frozenset({
@@ -143,7 +147,7 @@ def _builtin(
         platform=platform,
         version=version,
         build=build,
-        transform_id="cloud_gateway_env_v1",
+        transform_id=TRANSFORM_CLOUD_GATEWAY_ENV_V1,
         original_sha256=original_sha256,
         patched_sha256=patched_sha256,
         source="builtin",
@@ -200,9 +204,6 @@ BUILTIN_PROFILES: tuple[GatewayProfile, ...] = (
 def _transform_ids(known_transform_ids: Collection[str] | None) -> Collection[str]:
     if known_transform_ids is not None:
         return known_transform_ids
-    # 延迟导入避免 gateway_common 后续引用本模块时形成顶层循环。
-    from gateway_common import TRANSFORM_IDS
-
     return TRANSFORM_IDS
 
 
@@ -626,6 +627,29 @@ def plan_import_file(
     )
 
 
+def atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def _write_local_profiles(
     path: Path, resulting_local: tuple[GatewayProfile, ...]
 ) -> None:
@@ -634,9 +658,6 @@ def _write_local_profiles(
         "profiles": [profile.to_document_entry() for profile in resulting_local],
     }
     data = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    # 延迟导入保持档案模型可独立解析，同时复用公共网关的原子写入实现。
-    from gateway_common import atomic_write
-
     atomic_write(path, data, 0o600)
 
 

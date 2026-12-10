@@ -10,9 +10,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
-
-from comfy import ComfyFile
+from typing import Any, Protocol
 
 ACTIVE_STATUSES = ("pending", "submitting", "running", "unknown")
 logger = logging.getLogger(__name__)
@@ -39,6 +37,14 @@ class StoredFile:
     id: str
     path: Path
     filename: str
+    media_type: str
+
+
+class OutputFile(Protocol):
+    """Task completion needs only the output location and persisted metadata."""
+
+    filename: str
+    path: Path
     media_type: str
 
 
@@ -441,7 +447,7 @@ class TaskStore:
         self._set_fields(task_id, status="failed", error=error)
 
     def complete(
-        self, task_id: str, files: list[ComfyFile], provider_task_id: str
+        self, task_id: str, files: list[OutputFile], provider_task_id: str
     ) -> None:
         original_paths = [output.path for output in files]
         with self._deletion_lock:
@@ -458,7 +464,7 @@ class TaskStore:
                     self._cleanup_paths(original_paths)
                     raise RuntimeError(f"任务已经失败，不能重复完成：{task_id}")
 
-                stored: list[tuple[str, Path, ComfyFile, int]] = []
+                stored: list[tuple[str, Path, OutputFile, int]] = []
                 terminal_status: str | None = None
                 try:
                     for position, output in enumerate(files):

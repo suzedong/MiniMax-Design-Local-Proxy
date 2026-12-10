@@ -1,7 +1,7 @@
 """Windows 与 macOS Design 网关适配器共享的补丁、备份和启动记录逻辑。
 
-平台模块保留安装识别、进程探测、启动方式和健康身份校验等差异，
-网关版本档案由 gateway_profiles 维护；原子写入、备份校验、恢复流程和启动记录格式在此统一实现。
+平台模块保留安装识别、进程探测、启动方式和健康身份校验等差异；
+网关版本档案及原子写入由 gateway_profiles 维护，备份校验、恢复流程和启动记录格式在此统一实现。
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import stat
-import tempfile
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -22,8 +21,10 @@ import gateway_profiles
 PROXY_URL = "http://127.0.0.1:8787"
 ORIGINAL = "cloudGateway:{baseUrl:(process.env.CLOUD_GATEWAY_BASE_URL??"
 PATCHED = "cloudGateway:{baseUrl:(process.env.HILO_LOCAL_CLOUD_GATEWAY_BASE_URL??process.env.CLOUD_GATEWAY_BASE_URL??"
-TRANSFORM_CLOUD_GATEWAY_ENV_V1 = "cloud_gateway_env_v1"
-TRANSFORM_IDS = frozenset({TRANSFORM_CLOUD_GATEWAY_ENV_V1})
+TRANSFORM_CLOUD_GATEWAY_ENV_V1 = gateway_profiles.TRANSFORM_CLOUD_GATEWAY_ENV_V1
+TRANSFORM_IDS = gateway_profiles.TRANSFORM_IDS
+# 保留 gateway_common.atomic_write 的既有公共导入路径和补丁替换点。
+atomic_write = gateway_profiles.atomic_write
 
 
 class GatewayError(RuntimeError):
@@ -513,29 +514,6 @@ def sha256(data: bytes) -> str:
 
 def timestamp() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.chmod(temporary, mode)
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            os.close(descriptor)
-        except OSError:
-            pass
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
 
 
 def file_mode(path: Path) -> int:

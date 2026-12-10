@@ -415,12 +415,48 @@ class WorkflowManager:
         self._validate_reference_support(spec, references)
         reference_audios = self._audio_sources(payload)
         self._validate_audio_support(spec, reference_audios)
+        self._validate_audio_uploader(reference_audios, upload_audio)
+        videos = self._populate_media_context(
+            payload, bindings, context, references, reference_audios
+        )
+
+        value_maps = {
+            **self.config.get("value_maps", {}),
+            **spec.get("value_maps", {}),
+        }
+
+        self._validate_binding_capacities(bindings, context, value_maps)
+        await self._upload_images(context, bindings, references, upload_image)
+        await self._upload_audios(context, reference_audios, upload_audio)
+        await self._upload_videos(
+            context, bindings, videos, upload_video, upload_image
+        )
+        self._apply_bindings(workflow, bindings, context, value_maps)
+        self._prune_optional_inputs(workflow, spec, context)
+        self._prune_optional_nodes(workflow, spec, context)
+        return workflow
+
+    @staticmethod
+    def _as_list(value: Any) -> list[Any]:
+        return value if isinstance(value, list) else [value]
+
+    @staticmethod
+    def _validate_audio_uploader(
+        reference_audios: list[Any],
+        upload_audio: Callable[[Any], Awaitable[str]] | None,
+    ) -> None:
         if reference_audios and not isinstance(upload_audio, Callable):
             raise WorkflowError("所选工作流缺少音频上传器")
 
-        videos = payload.get("reference_videos") or []
-        if not isinstance(videos, list):
-            videos = [videos]
+    def _populate_media_context(
+        self,
+        payload: dict[str, Any],
+        bindings: dict[str, Any],
+        context: dict[str, Any],
+        references: list[Any],
+        reference_audios: list[Any],
+    ) -> list[Any]:
+        videos = self._as_list(payload.get("reference_videos") or [])
         if references:
             context["reference_images"] = references
             for index, source in enumerate(references, 1):
@@ -434,30 +470,47 @@ class WorkflowManager:
             if "reference_videos" not in bindings:
                 capacity = sum(key.startswith("reference_video_") for key in bindings)
                 if capacity and len(videos) > capacity:
-                    raise WorkflowError(f"所选工作流最多支持 {capacity} 个控制视频，当前为 {len(videos)} 个")
+                    raise WorkflowError(
+                        f"所选工作流最多支持 {capacity} 个控制视频，当前为 {len(videos)} 个"
+                    )
+        return videos
 
-        value_maps = {
-            **self.config.get("value_maps", {}),
-            **spec.get("value_maps", {}),
-        }
+    @staticmethod
+    def _mapped_value(value_maps: dict[str, Any], key: str, value: Any) -> Any:
+        mapping = value_maps.get(key, {})
+        if isinstance(value, list):
+            return [mapping.get(str(item), item) for item in value]
+        return mapping.get(str(value), value)
 
-        def mapped_value(key: str, value: Any) -> Any:
-            mapping = value_maps.get(key, {})
-            if isinstance(value, list):
-                return [mapping.get(str(item), item) for item in value]
-            return mapping.get(str(value), value)
+    def _ensure_binding_capacity(
+        self, key: str, values: list[Any], destination: list[Any]
+    ) -> None:
+        if len(values) > len(destination):
+            raise WorkflowError(
+                f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
+            )
 
+    def _validate_binding_capacities(
+        self,
+        bindings: dict[str, Any],
+        context: dict[str, Any],
+        value_maps: dict[str, Any],
+    ) -> None:
         for key, destination in bindings.items():
             value = context.get(key)
             if value is None or not isinstance(destination, list):
                 continue
-            value = mapped_value(key, value)
-            values = value if isinstance(value, list) else [value]
-            if len(values) > len(destination):
-                raise WorkflowError(
-                    f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
-                )
+            value = self._mapped_value(value_maps, key, value)
+            values = self._as_list(value)
+            self._ensure_binding_capacity(key, values, destination)
 
+    async def _upload_images(
+        self,
+        context: dict[str, Any],
+        bindings: dict[str, Any],
+        references: list[Any],
+        upload_image: Callable[[Any], Awaitable[str]],
+    ) -> None:
         for key in ("first_frame_image", "last_frame_image"):
             if not context.get(key):
                 continue
@@ -470,67 +523,97 @@ class WorkflowManager:
                 key.startswith("reference_image_") for key in bindings
             )
             if not has_binding:
-                raise WorkflowError("请求包含参考图片，但工作流未配置 reference_images 节点绑定")
+                raise WorkflowError(
+                    "请求包含参考图片，但工作流未配置 reference_images 节点绑定"
+                )
             uploaded = [await upload_image(source) for source in references]
             context["reference_images"] = uploaded
             for index, name in enumerate(uploaded, 1):
                 context[f"reference_image_{index}"] = name
 
+    async def _upload_audios(
+        self,
+        context: dict[str, Any],
+        reference_audios: list[Any],
+        upload_audio: Callable[[Any], Awaitable[str]] | None,
+    ) -> None:
         if reference_audios:
             context["reference_audios"] = [
                 await upload_audio(source) for source in reference_audios
             ]
 
+    async def _upload_videos(
+        self,
+        context: dict[str, Any],
+        bindings: dict[str, Any],
+        videos: list[Any],
+        upload_video: Callable[[Any], Awaitable[str]] | None,
+        upload_image: Callable[[Any], Awaitable[str]],
+    ) -> None:
         if videos:
             if "reference_videos" not in bindings and not any(
                 key.startswith("reference_video_") for key in bindings
             ):
-                raise WorkflowError("请求包含控制视频，但工作流未配置 reference_videos 节点绑定")
+                raise WorkflowError(
+                    "请求包含控制视频，但工作流未配置 reference_videos 节点绑定"
+                )
             video_uploader = upload_video or upload_image
             uploaded_videos = [await video_uploader(source) for source in videos]
             context["reference_videos"] = uploaded_videos
             for index, name in enumerate(uploaded_videos, 1):
                 context[f"reference_video_{index}"] = name
 
+    def _apply_bindings(
+        self,
+        workflow: dict[str, Any],
+        bindings: dict[str, Any],
+        context: dict[str, Any],
+        value_maps: dict[str, Any],
+    ) -> None:
         for key, destination in bindings.items():
             value = context.get(key)
             if value is None:
                 continue
-            value = mapped_value(key, value)
+            value = self._mapped_value(value_maps, key, value)
             if isinstance(destination, list):
-                values = value if isinstance(value, list) else [value]
-                if len(values) > len(destination):
-                    raise WorkflowError(
-                        f"{key} 有 {len(values)} 个值，但只配置了 {len(destination)} 个节点路径"
-                    )
-                if isinstance(value, list):
-                    for item, path in zip(value, destination):
-                        self._set_value(workflow, str(path), item)
-                else:
-                    for path in destination:
-                        self._set_value(workflow, str(path), value)
+                self._apply_list_binding(workflow, key, destination, value)
             else:
                 self._set_value(workflow, str(destination), value)
 
+    def _apply_list_binding(
+        self,
+        workflow: dict[str, Any],
+        key: str,
+        destination: list[Any],
+        value: Any,
+    ) -> None:
+        values = self._as_list(value)
+        self._ensure_binding_capacity(key, values, destination)
+        if isinstance(value, list):
+            for item, path in zip(value, destination):
+                self._set_value(workflow, str(path), item)
+        else:
+            for path in destination:
+                self._set_value(workflow, str(path), value)
+
+    def _prune_optional_inputs(
+        self, workflow: dict[str, Any], spec: dict[str, Any], context: dict[str, Any]
+    ) -> None:
         for key, path_groups in spec.get("optional_inputs", {}).items():
-            values = context.get(key) or []
-            if not isinstance(values, list):
-                values = [values]
+            values = self._as_list(context.get(key) or [])
             for path_group in list(path_groups)[len(values):]:
-                paths = path_group if isinstance(path_group, list) else [path_group]
-                for path in paths:
+                for path in self._as_list(path_group):
                     self._remove_value(workflow, str(path))
 
+    def _prune_optional_nodes(
+        self, workflow: dict[str, Any], spec: dict[str, Any], context: dict[str, Any]
+    ) -> None:
         for key, node_groups in spec.get("optional_nodes", {}).items():
-            values = context.get(key) or []
-            if not isinstance(values, list):
-                values = [values]
+            values = self._as_list(context.get(key) or [])
             for node_group in list(node_groups)[len(values):]:
-                node_ids = node_group if isinstance(node_group, list) else [node_group]
-                for node_id in node_ids:
+                for node_id in self._as_list(node_group):
                     if workflow.pop(str(node_id), None) is None:
                         raise WorkflowError(f"可选节点路径不存在：{node_id}")
-        return workflow
 
     @staticmethod
     def _context(
