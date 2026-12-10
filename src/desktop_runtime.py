@@ -346,6 +346,20 @@ class WorkerEvent:
     payload: dict
 
 
+@dataclass
+class _StopPlan:
+    """`ProxyWorker._stop_proxy` 内部使用的停止上下文，不对外暴露。"""
+
+    process: subprocess.Popen | None = None
+    own_running: bool = False
+    identity: ProxyIdentity | None = None
+    exit_identity: ProxyIdentity | None = None
+    retained_identity: bool = False
+    unverified_own: bool = False
+    direct_running: bool = False
+    messages: list[str] = field(default_factory=list)
+
+
 class ProxyWorker:
     def __init__(
         self,
@@ -455,19 +469,14 @@ class ProxyWorker:
             payload.update(extra)
         self.events.put(WorkerEvent("action", sequence, action_sequence, payload))
 
-    def _start_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
-        try:
-            identity = _proxy_process_identity()
-        except Exception as exc:
-            self._action_result(
-                "start_proxy",
-                sequence,
-                action_sequence,
-                False,
-                [f"现有代理身份核验失败，未启动或接管：{exc}"],
-                self._process_info(),
-            )
-            return
+    def _handle_existing_proxy(
+        self,
+        identity: ProxyIdentity | None,
+        sequence: int,
+        action_sequence: int,
+        generation: int,
+    ) -> bool:
+        """接管或拒绝已有代理；已产出 action 结果时返回 True。"""
         if identity is not None:
             self.proxy_pid = identity.pid
             self.proxy_identity = identity
@@ -481,7 +490,7 @@ class ProxyWorker:
                     ["自有代理仍在运行，但 8787 端口由另一实例监听；未执行接管。"],
                     self._process_info(),
                 )
-                return
+                return True
             if own_running:
                 self.process_generation = generation
                 message = "自有代理连接正常，身份复核通过。"
@@ -497,7 +506,7 @@ class ProxyWorker:
                 self._process_info(),
                 identity.health,
             )
-            return
+            return True
 
         if self.process is not None and self.process.poll() is None:
             self.process_generation = generation
@@ -509,7 +518,7 @@ class ProxyWorker:
                 ["自有代理进程仍在运行，但健康检查未通过；请等待恢复或先停止代理。"],
                 self._process_info(),
             )
-            return
+            return True
         if self.proxy_identity is not None:
             try:
                 old_process_running = _same_proxy_token_running(self.proxy_identity)
@@ -522,7 +531,7 @@ class ProxyWorker:
                     [f"无法确认上一代理进程已退出，拒绝重启：{exc}"],
                     self._process_info(),
                 )
-                return
+                return True
             if old_process_running:
                 self._action_result(
                     "start_proxy",
@@ -532,44 +541,123 @@ class ProxyWorker:
                     ["8787 已无监听，但上一代理进程仍在退出；确认其 PID 和启动令牌消失前拒绝重启。"],
                     self._process_info(),
                 )
-                return
+                return True
+        return False
+
+    def _spawn_proxy_process(self) -> subprocess.Popen:
+        for path in (STDOUT_LOG, STDERR_LOG):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"")
+            self.offsets[path] = 0
+        stdout = STDOUT_LOG.open("wb")
+        stderr = STDERR_LOG.open("wb")
+        try:
+            environment = {
+                **os.environ,
+                "PYTHONIOENCODING": "utf-8",
+                PROXY_MANAGED_LOGS_ENV: "1",
+            }
+            if RUNTIME.paths.packaged:
+                environment["H3_PROXY_DATA_DIR"] = str(RUNTIME.paths.data_dir)
+                command = [sys.executable, "--proxy-child"]
+            else:
+                command = [sys.executable, str(MODULE_DIR / "proxy.py")]
+            popen_options = {
+                "cwd": ROOT,
+                "stdout": stdout,
+                "stderr": stderr,
+                "stdin": subprocess.DEVNULL,
+                "env": environment,
+            }
+            if sys.platform == "win32":
+                popen_options["creationflags"] = CREATE_NO_WINDOW
+            elif sys.platform == "darwin":
+                popen_options["start_new_session"] = True
+            return subprocess.Popen(command, **popen_options)
+        finally:
+            stdout.close()
+            stderr.close()
+
+    def _wait_for_proxy_ready(
+        self,
+        process: subprocess.Popen,
+        sequence: int,
+        action_sequence: int,
+        messages: list[str],
+    ) -> tuple[bool, dict | None]:
+        """等待健康与身份核验；返回 (是否继续成功返回, 健康信息)。"""
+        deadline = time.monotonic() + START_TIMEOUT
+        ready_health = None
+        while True:
+            returncode = process.poll()
+            if returncode is not None:
+                self.process = None
+                messages.append(f"代理启动失败：进程已退出，退出码={returncode}")
+                self._action_result(
+                    "start_proxy", sequence, action_sequence, False, messages, None
+                )
+                return False, None
+            try:
+                expected_pid = process.pid if RUNTIME.paths.packaged else None
+                identity = _proxy_process_identity(expected_pid)
+            except RuntimeError as exc:
+                messages.append(f"代理启动后的身份核验失败：{exc}")
+                self._action_result(
+                    "start_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    messages,
+                    self._process_info(),
+                )
+                return False, None
+            except Exception:
+                if time.monotonic() >= deadline:
+                    messages.append(
+                        "代理健康或身份检查暂未通过；后台将继续检查，"
+                        "停止时只会结束能够确认归属的自有子进程。"
+                    )
+                    return True, None
+                time.sleep(0.2)
+                continue
+            if identity is not None:
+                ready_health = identity.health
+                self.proxy_pid = identity.pid
+                self.proxy_identity = identity
+                if identity.pid != process.pid:
+                    messages.append(
+                        f"检测到 Python 启动器；实际代理 PID={identity.pid}，"
+                        "已按项目、实例和启动令牌核验。"
+                    )
+                messages.append("代理启动后的健康与进程身份检查已通过。")
+                return True, ready_health
+            if time.monotonic() >= deadline:
+                messages.append("代理尚未开始监听；后台将继续检查。")
+                return True, None
+            time.sleep(0.2)
+
+    def _start_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+        try:
+            identity = _proxy_process_identity()
+        except Exception as exc:
+            self._action_result(
+                "start_proxy",
+                sequence,
+                action_sequence,
+                False,
+                [f"现有代理身份核验失败，未启动或接管：{exc}"],
+                self._process_info(),
+            )
+            return
+        if self._handle_existing_proxy(identity, sequence, action_sequence, generation):
+            return
+
         self.process = None
         self.proxy_pid = None
         self.proxy_identity = None
 
         try:
-            for path in (STDOUT_LOG, STDERR_LOG):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b"")
-                self.offsets[path] = 0
-            stdout = STDOUT_LOG.open("wb")
-            stderr = STDERR_LOG.open("wb")
-            try:
-                environment = {
-                    **os.environ,
-                    "PYTHONIOENCODING": "utf-8",
-                    PROXY_MANAGED_LOGS_ENV: "1",
-                }
-                if RUNTIME.paths.packaged:
-                    environment["H3_PROXY_DATA_DIR"] = str(RUNTIME.paths.data_dir)
-                    command = [sys.executable, "--proxy-child"]
-                else:
-                    command = [sys.executable, str(MODULE_DIR / "proxy.py")]
-                popen_options = {
-                    "cwd": ROOT,
-                    "stdout": stdout,
-                    "stderr": stderr,
-                    "stdin": subprocess.DEVNULL,
-                    "env": environment,
-                }
-                if sys.platform == "win32":
-                    popen_options["creationflags"] = CREATE_NO_WINDOW
-                elif sys.platform == "darwin":
-                    popen_options["start_new_session"] = True
-                process = subprocess.Popen(command, **popen_options)
-            finally:
-                stdout.close()
-                stderr.close()
+            process = self._spawn_proxy_process()
         except Exception as exc:
             self._action_result(
                 "start_proxy", sequence, action_sequence, False, [f"代理启动失败：{exc}"], None
@@ -584,49 +672,11 @@ class ProxyWorker:
             f"标准输出：{STDOUT_LOG}",
             f"标准错误：{STDERR_LOG}",
         ]
-        deadline = time.monotonic() + START_TIMEOUT
-        ready_health = None
-        while True:
-            returncode = process.poll()
-            if returncode is not None:
-                self.process = None
-                messages.append(f"代理启动失败：进程已退出，退出码={returncode}")
-                self._action_result("start_proxy", sequence, action_sequence, False, messages, None)
-                return
-            try:
-                expected_pid = process.pid if RUNTIME.paths.packaged else None
-                identity = _proxy_process_identity(expected_pid)
-            except RuntimeError as exc:
-                messages.append(f"代理启动后的身份核验失败：{exc}")
-                self._action_result(
-                    "start_proxy",
-                    sequence,
-                    action_sequence,
-                    False,
-                    messages,
-                    self._process_info(),
-                )
-                return
-            except Exception:
-                if time.monotonic() >= deadline:
-                    messages.append("代理健康或身份检查暂未通过；后台将继续检查，停止时只会结束能够确认归属的自有子进程。")
-                    break
-                time.sleep(0.2)
-            else:
-                if identity is not None:
-                    ready_health = identity.health
-                    self.proxy_pid = identity.pid
-                    self.proxy_identity = identity
-                    if identity.pid != process.pid:
-                        messages.append(
-                            f"检测到 Python 启动器；实际代理 PID={identity.pid}，已按项目、实例和启动令牌核验。"
-                        )
-                    messages.append("代理启动后的健康与进程身份检查已通过。")
-                    break
-                if time.monotonic() >= deadline:
-                    messages.append("代理尚未开始监听；后台将继续检查。")
-                    break
-                time.sleep(0.2)
+        ok, ready_health = self._wait_for_proxy_ready(
+            process, sequence, action_sequence, messages
+        )
+        if not ok:
+            return
         self._action_result(
             "start_proxy",
             sequence,
@@ -637,26 +687,25 @@ class ProxyWorker:
             ready_health,
         )
 
-    def _stop_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+    def _prepare_stop(self, sequence: int, action_sequence: int) -> _StopPlan | None:
+        """解析停止目标与身份；已产出 action 结果时返回 None。"""
         process = self.process
         if process is not None and process.poll() is not None:
             self.process = None
             process = None
-        own_running = process is not None
-        direct_running = False
-        unverified_own = False
-        retained_identity = False
-        identity: ProxyIdentity | None = None
-        exit_identity = self.proxy_identity
-        messages: list[str] = []
+        plan = _StopPlan(
+            process=process,
+            own_running=process is not None,
+            exit_identity=self.proxy_identity,
+        )
         expected_pid = None
-        if own_running:
+        if plan.own_running:
             expected_pid = process.pid if RUNTIME.paths.packaged else self.proxy_pid
 
         try:
-            identity = _proxy_process_identity(expected_pid)
+            plan.identity = _proxy_process_identity(expected_pid)
         except Exception as exc:
-            if not own_running:
+            if not plan.own_running:
                 self._action_result(
                     "stop_proxy",
                     sequence,
@@ -665,7 +714,7 @@ class ProxyWorker:
                     [f"停止代理失败：无法确认监听进程状态：{exc}"],
                     self._process_info(),
                 )
-                return
+                return None
             try:
                 listener_pid = _proxy_listener_pid()
             except Exception as probe_exc:
@@ -677,7 +726,7 @@ class ProxyWorker:
                     [f"停止代理失败：{exc}；且无法确认自有子进程是否占用 8787：{probe_exc}"],
                     self._process_info(),
                 )
-                return
+                return None
             if listener_pid not in (None, process.pid):
                 self._action_result(
                     "stop_proxy",
@@ -687,18 +736,18 @@ class ProxyWorker:
                     [f"停止代理失败：{exc}；拒绝结束无法确认归属的监听进程。"],
                     self._process_info(),
                 )
-                return
-            unverified_own = True
-            messages.append(f"健康身份尚未建立或核验未通过，仅结束已知自有子进程：{exc}")
+                return None
+            plan.unverified_own = True
+            plan.messages.append(f"健康身份尚未建立或核验未通过，仅结束已知自有子进程：{exc}")
 
-        if identity is None and not unverified_own:
-            if own_running:
-                unverified_own = True
-                messages.append("自有代理尚未建立健康身份；仅结束该已知自有子进程。")
+        if plan.identity is None and not plan.unverified_own:
+            if plan.own_running:
+                plan.unverified_own = True
+                plan.messages.append("自有代理尚未建立健康身份；仅结束该已知自有子进程。")
             elif self.proxy_identity is not None:
-                identity = self.proxy_identity
-                retained_identity = True
-                messages.append("8787 当前无监听；继续核验此前识别的代理进程是否已退出。")
+                plan.identity = self.proxy_identity
+                plan.retained_identity = True
+                plan.messages.append("8787 当前无监听；继续核验此前识别的代理进程是否已退出。")
             else:
                 self.proxy_pid = None
                 self.proxy_identity = None
@@ -710,41 +759,48 @@ class ProxyWorker:
                     ["已确认 8787 无监听，且没有待核验的代理进程。"],
                     None,
                 )
-                return
+                return None
+        return plan
 
+    def _signal_stop(
+        self, plan: _StopPlan, sequence: int, action_sequence: int
+    ) -> bool:
+        """复核归属并发送退出信号；已产出失败结果时返回 False。"""
+        process = plan.process
+        identity = plan.identity
         try:
-            if identity is not None and not retained_identity:
+            if identity is not None and not plan.retained_identity:
                 _require_same_proxy_identity(identity)
-                exit_identity = identity
+                plan.exit_identity = identity
                 activity_reason = proxy_stop_activity_reason(identity.health)
                 if activity_reason:
                     raise RuntimeError(activity_reason)
                 if (
-                    own_running
+                    plan.own_running
                     and process.pid != identity.pid
                     and self.proxy_pid != identity.pid
                 ):
                     raise RuntimeError("无法确认监听进程属于当前自有代理，拒绝结束其他进程。")
-            direct_running = own_running and (
-                unverified_own or (identity is not None and process.pid == identity.pid)
+            plan.direct_running = plan.own_running and (
+                plan.unverified_own or (identity is not None and process.pid == identity.pid)
             )
-            if own_running:
+            if plan.own_running:
                 self.stopping_generations.add(self.process_generation)
-            if identity is not None and retained_identity:
-                exit_identity = identity
+            if identity is not None and plan.retained_identity:
+                plan.exit_identity = identity
                 if _same_proxy_token_running(identity):
-                    if direct_running:
+                    if plan.direct_running:
                         process.terminate()
                     else:
                         os.kill(identity.pid, signal.SIGTERM)
                 else:
-                    messages.append("原进程启动令牌已消失，无需再次发送退出信号。")
-            elif direct_running:
+                    plan.messages.append("原进程启动令牌已消失，无需再次发送退出信号。")
+            elif plan.direct_running:
                 process.terminate()
             else:
                 os.kill(identity.pid, signal.SIGTERM)
         except ProcessLookupError:
-            messages.append("发送退出信号时代理进程已消失，继续核验监听和启动令牌。")
+            plan.messages.append("发送退出信号时代理进程已消失，继续核验监听和启动令牌。")
         except Exception as exc:
             self._action_result(
                 "stop_proxy",
@@ -754,63 +810,78 @@ class ProxyWorker:
                 [f"停止代理失败：{exc}"],
                 self._process_info(),
             )
-            return
+            return False
+        return True
 
-        deadline = time.monotonic() + STOP_TIMEOUT
-        if direct_running:
-            messages.append(f"已向已知自有代理子进程发送退出信号，PID={process.pid}")
-            exited = False
+    def _finish_owned_stop(
+        self, plan: _StopPlan, sequence: int, action_sequence: int, deadline: float
+    ) -> None:
+        """等待已知自有子进程退出并产出 action 结果。"""
+        process = plan.process
+        messages = plan.messages
+        messages.append(f"已向已知自有代理子进程发送退出信号，PID={process.pid}")
+        exited = False
+        try:
+            process.wait(timeout=STOP_TIMEOUT)
+            exited = True
+            messages.append("自有子进程已由 wait 确认退出。")
+            if plan.identity is not None:
+                plan.exit_identity = plan.identity
+        except subprocess.TimeoutExpired:
             try:
-                process.wait(timeout=STOP_TIMEOUT)
-                exited = True
-                messages.append("自有子进程已由 wait 确认退出。")
-                if identity is not None:
-                    exit_identity = identity
-            except subprocess.TimeoutExpired:
-                try:
-                    if identity is not None and not _same_proxy_token_running(identity):
-                        messages.append("原进程启动令牌已消失，但直接子进程尚未由 wait 确认退出。")
-                    else:
-                        process.kill()
-                        process.wait(timeout=STOP_TIMEOUT)
-                        exited = True
-                        messages.append("已强制结束超时的自有代理子进程。")
-                except ProcessLookupError:
+                if plan.identity is not None and not _same_proxy_token_running(plan.identity):
+                    messages.append("原进程启动令牌已消失，但直接子进程尚未由 wait 确认退出。")
+                else:
+                    process.kill()
+                    process.wait(timeout=STOP_TIMEOUT)
                     exited = True
-                    messages.append("自有子进程已退出。")
-                except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-                    messages.append(f"自有子进程尚未确认退出，未继续操作：{exc}")
+                    messages.append("已强制结束超时的自有代理子进程。")
             except ProcessLookupError:
                 exited = True
                 messages.append("自有子进程已退出。")
-            except OSError as exc:
-                messages.append(f"自有子进程尚未确认退出：{exc}")
-            if not exited:
-                self._action_result(
-                    "stop_proxy",
-                    sequence,
-                    action_sequence,
-                    False,
-                    messages,
-                    self._process_info(),
-                )
-                return
-            self.process = None
-            try:
-                messages.append(_wait_for_proxy_exit(exit_identity, deadline))
-            except Exception as exc:
-                messages.append(f"停止后未确认退出：{exc}")
-                self._action_result(
-                    "stop_proxy", sequence, action_sequence, False, messages, None
-                )
-                return
-            self.proxy_pid = None
-            self.proxy_identity = None
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                messages.append(f"自有子进程尚未确认退出，未继续操作：{exc}")
+        except ProcessLookupError:
+            exited = True
+            messages.append("自有子进程已退出。")
+        except OSError as exc:
+            messages.append(f"自有子进程尚未确认退出：{exc}")
+        if not exited:
             self._action_result(
-                "stop_proxy", sequence, action_sequence, True, messages, None
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                False,
+                messages,
+                self._process_info(),
             )
             return
+        self.process = None
+        try:
+            messages.append(_wait_for_proxy_exit(plan.exit_identity, deadline))
+        except Exception as exc:
+            messages.append(f"停止后未确认退出：{exc}")
+            self._action_result(
+                "stop_proxy", sequence, action_sequence, False, messages, None
+            )
+            return
+        self.proxy_pid = None
+        self.proxy_identity = None
+        self._action_result("stop_proxy", sequence, action_sequence, True, messages, None)
 
+    def _stop_proxy(self, sequence: int, action_sequence: int, generation: int) -> None:
+        plan = self._prepare_stop(sequence, action_sequence)
+        if plan is None:
+            return
+        if not self._signal_stop(plan, sequence, action_sequence):
+            return
+
+        deadline = time.monotonic() + STOP_TIMEOUT
+        if plan.direct_running:
+            self._finish_owned_stop(plan, sequence, action_sequence, deadline)
+            return
+
+        identity = plan.identity
         if identity is None:
             self._action_result(
                 "stop_proxy",
@@ -821,30 +892,30 @@ class ProxyWorker:
                 self._process_info(),
             )
             return
-        messages.append(f"已向复核后的代理发送退出信号，PID={identity.pid}")
+        plan.messages.append(f"已向复核后的代理发送退出信号，PID={identity.pid}")
         try:
-            messages.append(_wait_for_proxy_exit(identity, deadline))
+            plan.messages.append(_wait_for_proxy_exit(identity, deadline))
         except Exception as exc:
-            messages.append(f"停止后未确认退出：{exc}")
+            plan.messages.append(f"停止后未确认退出：{exc}")
             self._action_result(
                 "stop_proxy",
                 sequence,
                 action_sequence,
                 False,
-                messages,
+                plan.messages,
                 self._process_info(),
             )
             return
         self.proxy_pid = None
         self.proxy_identity = None
-        if own_running and process.poll() is not None:
+        if plan.own_running and plan.process.poll() is not None:
             self.process = None
         self._action_result(
             "stop_proxy",
             sequence,
             action_sequence,
             True,
-            messages,
+            plan.messages,
             self._process_info(),
         )
 
@@ -1559,42 +1630,33 @@ class ProxyWorker:
             self._process_info(),
         )
 
-    def _format_proxy_log(self, path: Path, label: str, line: str) -> str | None:
-        line = LOG_LEVEL_PREFIX_RE.sub(r"\1: ", line, count=1)
-        if self.tracebacks[path]:
-            if _starts_log_record(line):
-                self.tracebacks[path] = False
-            else:
-                return f"[错误] {line}\n"
-        if not line.strip():
+    def _format_access_log_line(self, line: str, access: re.Match[str]) -> str | None:
+        method = access.group("method")
+        target = access.group("target")
+        if any(marker in line for marker in NOISY_PROXY_LOGS):
             return None
-
-        access = UVICORN_ACCESS_RE.match(line)
-        if access:
-            method = access.group("method")
-            target = access.group("target")
-            if any(marker in line for marker in NOISY_PROXY_LOGS):
-                return None
-            if not _is_key_request(method, target):
-                return None
-            category = "下载" if target.startswith("/__proxy/files/") else "接收"
-            return (
-                f"[{category}] {access.group('level')}: "
-                f"客户端 {access.group('client')} → 代理 {PROXY_ENDPOINT} | "
-                f"{access.group('detail')}\n"
-            )
-
-        outbound = HTTPX_REQUEST_RE.search(line)
-        if outbound:
-            method = outbound.group("method")
-            url = outbound.group("url")
-            target = urllib.parse.urlsplit(url).path
-            if target == "/view":
-                return f"[取回] {line}\n"
-            if target in {"/prompt", "/upload/image"} or _is_key_request(method, target):
-                return f"[出站] {line}\n"
+        if not _is_key_request(method, target):
             return None
+        category = "下载" if target.startswith("/__proxy/files/") else "接收"
+        return (
+            f"[{category}] {access.group('level')}: "
+            f"客户端 {access.group('client')} → 代理 {PROXY_ENDPOINT} | "
+            f"{access.group('detail')}\n"
+        )
 
+    def _format_outbound_log_line(self, line: str, outbound: re.Match[str]) -> str | None:
+        method = outbound.group("method")
+        url = outbound.group("url")
+        target = urllib.parse.urlsplit(url).path
+        if target == "/view":
+            return f"[取回] {line}\n"
+        if target in {"/prompt", "/upload/image"} or _is_key_request(method, target):
+            return f"[出站] {line}\n"
+        return None
+
+    def _format_general_proxy_log_line(
+        self, path: Path, label: str, line: str
+    ) -> str | None:
         problem = any(marker in line for marker in PROBLEM_PROXY_LOGS)
         if not problem and "Design 云端转发" in line:
             return f"[透传] {line}\n"
@@ -1612,6 +1674,26 @@ class ProxyWorker:
             if not any(marker in line for marker in KEY_PROXY_LOGS):
                 return None
         return f"[{'错误' if problem else label}] {line}\n"
+
+    def _format_proxy_log(self, path: Path, label: str, line: str) -> str | None:
+        line = LOG_LEVEL_PREFIX_RE.sub(r"\1: ", line, count=1)
+        if self.tracebacks[path]:
+            if _starts_log_record(line):
+                self.tracebacks[path] = False
+            else:
+                return f"[错误] {line}\n"
+        if not line.strip():
+            return None
+
+        access = UVICORN_ACCESS_RE.match(line)
+        if access:
+            return self._format_access_log_line(line, access)
+
+        outbound = HTTPX_REQUEST_RE.search(line)
+        if outbound:
+            return self._format_outbound_log_line(line, outbound)
+
+        return self._format_general_proxy_log_line(path, label, line)
 
     def _read_proxy_logs(self) -> tuple[str, list[str]]:
         output_parts: list[str] = []
@@ -2357,35 +2439,9 @@ class ConsoleSession:
             handled += 1
         return handled
 
-    def _handle_action(self, event: WorkerEvent) -> None:
-        if (
-            self.closed
-            or self.busy_action is None
-            or event.action_sequence != self.action_sequence
-            or not _is_current_result(event.sequence, self.action_sequence)
-        ):
-            return
-        payload = event.payload
-        action = payload.get("action")
-        ok = payload.get("ok") is True
-        process = payload.get("process")
-        if action in ("start_proxy", "stop_proxy"):
-            if isinstance(process, dict) and process.get("generation") == self.generation:
-                self.owned_process = process
-            else:
-                self.owned_process = None
-        if action == "clear_artifacts" and ok:
-            self._notify("logs_cleared")
-            self.task_rows = []
-            self.last_task_snapshot = []
-            self._notify("tasks_changed", [])
-        for message in payload.get("messages", []):
-            self.log_event(str(message))
-        action_health = payload.get("health")
-        if isinstance(action_health, dict):
-            previous = self.health_state
-            self.health_state = _reduce_health_state(previous, health=action_health)
-            self._show_health(action_health, previous)
+    def _apply_gateway_action_result(
+        self, action: str, ok: bool, payload: dict
+    ) -> tuple[bool, dict, gateway_profiles.ProfileImportPlan | None]:
         import_plan: gateway_profiles.ProfileImportPlan | None = None
         if action == "preview_gateway_import":
             candidate = payload.get("import_plan") if ok else None
@@ -2435,7 +2491,15 @@ class ConsoleSession:
             self.gateway_import_source = ""
             self.gateway_import_mode = "file"
             self.design_patch_candidate = None
-        self.busy_action = None
+        return ok, payload, import_plan
+
+    def _notify_gateway_action_result(
+        self,
+        action: str,
+        ok: bool,
+        payload: dict,
+        import_plan: gateway_profiles.ProfileImportPlan | None,
+    ) -> None:
         if action in {"preview_gateway_import", "prepare_design_patch"}:
             self._notify(
                 "gateway_import_previewed",
@@ -2477,7 +2541,11 @@ class ConsoleSession:
                 ok,
                 payload.get("messages", []),
             )
-        if action == "stop_proxy" and self.clear_after_stop:
+
+    def _handle_stop_action_followups(self, action: str, ok: bool) -> None:
+        if action != "stop_proxy":
+            return
+        if self.clear_after_stop:
             self.clear_after_stop = False
             if ok:
                 self._queue_action("clear_artifacts")
@@ -2485,29 +2553,67 @@ class ConsoleSession:
                 self.restart_after_clear = False
                 self.log_event("代理未停止，已取消一键清除；未删除任何内容。")
                 self._message("已取消清除", "代理未安全停止，未删除任何内容。", "warning")
-        if action == "stop_proxy" and self.restart_after_stop:
+        if self.restart_after_stop:
             self.restart_after_stop = False
             if ok:
                 self.start_proxy()
             else:
                 self.log_event("代理未停止，已取消设置重启。")
-        if action == "stop_proxy" and self.close_after_stop:
+        if self.close_after_stop:
             self.close_after_stop = False
             if ok:
                 self._finish_close(preserve_proxy=False)
             else:
                 self.log_event("代理未停止，已取消退出。")
-        if action == "clear_artifacts":
-            messages = payload.get("messages", [])
-            self._message(
-                "一键清除完成" if ok else "一键清除未完成",
-                str(messages[0]) if messages else "请查看运行日志。",
-                "info" if ok else "warning",
-            )
-            if self.restart_after_clear:
-                self.restart_after_clear = False
-                self.log_event("按清理前状态重新启动代理。")
-                self.start_proxy()
+
+    def _handle_clear_action_completion(self, action: str, ok: bool, payload: dict) -> None:
+        if action != "clear_artifacts":
+            return
+        messages = payload.get("messages", [])
+        self._message(
+            "一键清除完成" if ok else "一键清除未完成",
+            str(messages[0]) if messages else "请查看运行日志。",
+            "info" if ok else "warning",
+        )
+        if self.restart_after_clear:
+            self.restart_after_clear = False
+            self.log_event("按清理前状态重新启动代理。")
+            self.start_proxy()
+
+    def _handle_action(self, event: WorkerEvent) -> None:
+        if (
+            self.closed
+            or self.busy_action is None
+            or event.action_sequence != self.action_sequence
+            or not _is_current_result(event.sequence, self.action_sequence)
+        ):
+            return
+        payload = event.payload
+        action = payload.get("action")
+        ok = payload.get("ok") is True
+        process = payload.get("process")
+        if action in ("start_proxy", "stop_proxy"):
+            if isinstance(process, dict) and process.get("generation") == self.generation:
+                self.owned_process = process
+            else:
+                self.owned_process = None
+        if action == "clear_artifacts" and ok:
+            self._notify("logs_cleared")
+            self.task_rows = []
+            self.last_task_snapshot = []
+            self._notify("tasks_changed", [])
+        for message in payload.get("messages", []):
+            self.log_event(str(message))
+        action_health = payload.get("health")
+        if isinstance(action_health, dict):
+            previous = self.health_state
+            self.health_state = _reduce_health_state(previous, health=action_health)
+            self._show_health(action_health, previous)
+        ok, payload, import_plan = self._apply_gateway_action_result(action, ok, payload)
+        self.busy_action = None
+        self._notify_gateway_action_result(action, ok, payload, import_plan)
+        self._handle_stop_action_followups(action, ok)
+        self._handle_clear_action_completion(action, ok, payload)
         if action == "open_design_backups" and not ok:
             messages = payload.get("messages", [])
             self._message(
@@ -2525,20 +2631,7 @@ class ConsoleSession:
             )
         )
 
-    def _handle_refresh(self, event: WorkerEvent) -> None:
-        if event.sequence == self.pending_refresh:
-            self.pending_refresh = None
-        if (
-            self.closed
-            or event.action_sequence != self.action_sequence
-            or not _is_current_result(event.sequence, self.refresh_sequence)
-        ):
-            return
-        gateway_recheck = (
-            isinstance(self.design_gateway_status, dict)
-            and self.design_gateway_status.get("file_state") == gateway_common.FILE_CHECKING
-        )
-        payload = event.payload
+    def _apply_process_refresh(self, payload: dict) -> None:
         process_exit = payload.get("process_exit")
         if isinstance(process_exit, dict) and process_exit.get("generation") == self.generation:
             self.owned_process = None
@@ -2557,9 +2650,7 @@ class ConsoleSession:
         else:
             self.owned_process = None
 
-        probe_errors = payload.get("probe_errors")
-        if not isinstance(probe_errors, dict):
-            probe_errors = {}
+    def _apply_health_refresh(self, payload: dict, probe_errors: dict) -> None:
         health = payload.get("health")
         error = probe_errors.get("health") or payload.get("error")
         previous = self.health_state
@@ -2575,6 +2666,7 @@ class ConsoleSession:
         elif previous.failures == 0:
             self.log_event(f"代理健康检查失败（1/2），保留上一状态：{error}")
 
+    def _apply_design_refresh(self, payload: dict, probe_errors: dict) -> object:
         if "design_processes" in payload:
             processes = payload.get("design_processes")
             if isinstance(processes, dict):
@@ -2612,62 +2704,65 @@ class ConsoleSession:
             elif isinstance(record, dict) or not probe_errors.get("design_record"):
                 self.design_restore_warning = None
                 self._notified_restore_warning = None
-        if "design_gateway" in payload:
-            gateway = payload.get("design_gateway")
-            if isinstance(gateway, dict):
-                self.design_gateway_status = gateway
-                self._clear_probe_error("design_gateway")
-            else:
-                error = str(
-                    probe_errors.get("design_gateway") or "未返回有效网关检测结果"
-                )
-                self.design_gateway_status = {
-                    "file_state": "check_failed",
-                    "backup_state": "unknown",
-                    "errors": [error],
-                }
-                self._note_probe_error("design_gateway", "Design 网关检测", error)
-            status = self.design_gateway_status
-            errors = status.get("errors", [])
-            error_text = "；".join(str(error) for error in errors) if isinstance(errors, list) else ""
-            snapshot = (
-                status.get("version"),
-                status.get("build"),
-                status.get("file_state"),
-                status.get("profile_source"),
-                status.get("transform_id"),
-                status.get("backup_state"),
-                error_text,
-            )
-            if gateway_recheck or snapshot != self.last_design_gateway_snapshot:
-                self.last_design_gateway_snapshot = snapshot
-                summary = (
-                    "Design 网关重新检测：" if gateway_recheck else "Design 网关检测："
-                ) + (
-                    f"版本={status.get('version') or '未知'}，"
-                    f"build={status.get('build') or '未知'}，"
-                    f"文件={status.get('file_state')}，"
-                    f"档案={status.get('profile_source') or '无匹配'}，"
-                    f"备份={status.get('backup_state')}"
-                )
-                if error_text:
-                    summary += f"；{error_text}"
-                self.log_event(summary)
-        self._refresh_design_status(
-            record if isinstance(record, dict) else {},
-            gateway_checked="design_gateway" in payload,
+        return record
+
+    def _apply_gateway_refresh(
+        self, payload: dict, probe_errors: dict, gateway_recheck: bool
+    ) -> None:
+        if "design_gateway" not in payload:
+            return
+        gateway = payload.get("design_gateway")
+        if isinstance(gateway, dict):
+            self.design_gateway_status = gateway
+            self._clear_probe_error("design_gateway")
+        else:
+            error = str(probe_errors.get("design_gateway") or "未返回有效网关检测结果")
+            self.design_gateway_status = {
+                "file_state": "check_failed",
+                "backup_state": "unknown",
+                "errors": [error],
+            }
+            self._note_probe_error("design_gateway", "Design 网关检测", error)
+        status = self.design_gateway_status
+        errors = status.get("errors", [])
+        error_text = "；".join(str(error) for error in errors) if isinstance(errors, list) else ""
+        snapshot = (
+            status.get("version"),
+            status.get("build"),
+            status.get("file_state"),
+            status.get("profile_source"),
+            status.get("transform_id"),
+            status.get("backup_state"),
+            error_text,
         )
+        if gateway_recheck or snapshot != self.last_design_gateway_snapshot:
+            self.last_design_gateway_snapshot = snapshot
+            summary = (
+                "Design 网关重新检测：" if gateway_recheck else "Design 网关检测："
+            ) + (
+                f"版本={status.get('version') or '未知'}，"
+                f"build={status.get('build') or '未知'}，"
+                f"文件={status.get('file_state')}，"
+                f"档案={status.get('profile_source') or '无匹配'}，"
+                f"备份={status.get('backup_state')}"
+            )
+            if error_text:
+                summary += f"；{error_text}"
+            self.log_event(summary)
 
-        if "tasks" in payload:
-            tasks = payload.get("tasks")
-            if isinstance(tasks, list):
-                self.tasks_error = None
-                self._clear_probe_error("tasks")
-                self._render_tasks(tasks)
-            else:
-                self.tasks_error = str(probe_errors.get("tasks") or "未返回有效任务列表")
-                self._note_probe_error("tasks", "最近任务探测", self.tasks_error)
+    def _apply_tasks_refresh(self, payload: dict, probe_errors: dict) -> None:
+        if "tasks" not in payload:
+            return
+        tasks = payload.get("tasks")
+        if isinstance(tasks, list):
+            self.tasks_error = None
+            self._clear_probe_error("tasks")
+            self._render_tasks(tasks)
+        else:
+            self.tasks_error = str(probe_errors.get("tasks") or "未返回有效任务列表")
+            self._note_probe_error("tasks", "最近任务探测", self.tasks_error)
 
+    def _apply_log_refresh(self, payload: dict, probe_errors: dict) -> None:
         logs = payload.get("logs", "")
         if logs:
             self._notify("proxy_logs", logs)
@@ -2677,10 +2772,41 @@ class ConsoleSession:
             self._clear_probe_error("logs")
         for log_error in payload.get("log_errors", []):
             self.log_event(str(log_error))
+
+    def _maybe_auto_start_proxy(self) -> None:
         if self.desktop_ready and self.auto_start_pending and self.busy_action is None:
             self.auto_start_pending = False
             self.log_event("正在按设置自动启动或安全接管本实例代理。")
             self.start_proxy()
+
+    def _handle_refresh(self, event: WorkerEvent) -> None:
+        if event.sequence == self.pending_refresh:
+            self.pending_refresh = None
+        if (
+            self.closed
+            or event.action_sequence != self.action_sequence
+            or not _is_current_result(event.sequence, self.refresh_sequence)
+        ):
+            return
+        gateway_recheck = (
+            isinstance(self.design_gateway_status, dict)
+            and self.design_gateway_status.get("file_state") == gateway_common.FILE_CHECKING
+        )
+        payload = event.payload
+        self._apply_process_refresh(payload)
+        probe_errors = payload.get("probe_errors")
+        if not isinstance(probe_errors, dict):
+            probe_errors = {}
+        self._apply_health_refresh(payload, probe_errors)
+        record = self._apply_design_refresh(payload, probe_errors)
+        self._apply_gateway_refresh(payload, probe_errors, gateway_recheck)
+        self._refresh_design_status(
+            record if isinstance(record, dict) else {},
+            gateway_checked="design_gateway" in payload,
+        )
+        self._apply_tasks_refresh(payload, probe_errors)
+        self._apply_log_refresh(payload, probe_errors)
+        self._maybe_auto_start_proxy()
         self._emit_state()
 
     def _show_offline(self, error: str, previous: HealthState) -> None:

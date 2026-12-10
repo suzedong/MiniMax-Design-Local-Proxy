@@ -492,6 +492,106 @@ class ComfyUIClient:
                 written += len(decoded)
         return written
 
+    async def _fetch_data_url(
+        self,
+        source: str,
+        asset_kind: str,
+        label: str,
+        default_media_type: str,
+        default_extension: str,
+    ) -> tuple[ComfyFile, int]:
+        path = self._new_input_path()
+        try:
+            try:
+                header, encoded = source.split(",", 1)
+                media_type = header[5:].split(";", 1)[0] or default_media_type
+                self._check_audio_media_type(asset_kind, media_type)
+                written = await asyncio.to_thread(
+                    self._write_data_url, encoded, path, asset_kind
+                )
+            except (ValueError, TypeError) as exc:
+                raise ComfyUIError(f"无法解析{label} data URL") from exc
+            filename = (
+                f"{asset_kind}"
+                f"{mimetypes.guess_extension(media_type) or default_extension}"
+            )
+            file = ComfyFile(filename=filename, path=path, media_type=media_type)
+            return file, written
+        except BaseException:
+            await asyncio.to_thread(self._discard_input, path)
+            raise
+
+    @staticmethod
+    def _input_redirect_target(
+        response: httpx.Response, label: str, redirect_count: int
+    ) -> str:
+        location = response.headers.get("location", "").strip()
+        if not location:
+            raise ComfyUIError(
+                f"{label}下载收到 HTTP {response.status_code}，但缺少 Location"
+            )
+        if redirect_count >= MAX_INPUT_REDIRECTS:
+            raise ComfyUIError(f"{label}下载重定向超过 {MAX_INPUT_REDIRECTS} 跳上限")
+        target = urljoin(str(response.url), location)
+        parsed = urlparse(target)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ComfyUIError(
+                f"{label}下载重定向仅支持 HTTP/HTTPS：{target[:120]}"
+            )
+        return target
+
+    async def _input_response_error(
+        self, response: httpx.Response, label: str
+    ) -> str | None:
+        if 300 <= response.status_code < 400:
+            raise ComfyUIError(
+                f"{label}下载返回不支持的重定向 HTTP {response.status_code}"
+            )
+        if not response.is_error:
+            return None
+        message = await _read_error_detail(response)
+        if response.status_code >= 500:
+            return f"HTTP {response.status_code}：{message}"
+        raise ComfyUIError(
+            f"{label}下载返回 HTTP {response.status_code}：{message}"
+        )
+
+    async def _write_input_response(
+        self, response: httpx.Response, path: Path, asset_kind: str
+    ) -> tuple[str, int]:
+        response_media_type = response.headers.get("content-type", "")
+        self._check_audio_media_type(asset_kind, response_media_type)
+        try:
+            declared = int(response.headers.get("content-length", ""))
+        except ValueError:
+            declared = -1
+        if declared >= 0:
+            self._check_asset_size(declared, asset_kind)
+        written = 0
+        write_buffer = bytearray()
+        with path.open("wb") as output:
+            async for chunk in response.aiter_bytes():
+                self._check_asset_size(written + len(chunk), asset_kind)
+                written += len(chunk)
+                remaining = memoryview(chunk)
+                while remaining:
+                    take = min(
+                        len(remaining),
+                        OUTPUT_WRITE_BUFFER_BYTES - len(write_buffer),
+                    )
+                    write_buffer.extend(remaining[:take])
+                    remaining = remaining[take:]
+                    if len(write_buffer) >= OUTPUT_WRITE_BUFFER_BYTES:
+                        data = bytes(write_buffer)
+                        write_buffer.clear()
+                        await asyncio.to_thread(output.write, data)
+            if write_buffer:
+                data = bytes(write_buffer)
+                write_buffer.clear()
+                await asyncio.to_thread(output.write, data)
+        media_type = response.headers.get("content-type", "").split(";", 1)[0]
+        return media_type, written
+
     async def _fetch(self, source: Any, asset_kind: str) -> ComfyFile:
         label, default_media_type, default_extension, _ = self._asset_profile(
             asset_kind
@@ -502,29 +602,15 @@ class ComfyUIClient:
             raise ComfyUIError(f"{label}引用必须是 URL、data URL 或包含 url 的对象")
 
         if source.startswith("data:"):
-            path = self._new_input_path()
-            try:
-                try:
-                    header, encoded = source.split(",", 1)
-                    media_type = header[5:].split(";", 1)[0] or default_media_type
-                    self._check_audio_media_type(asset_kind, media_type)
-                    written = await asyncio.to_thread(
-                        self._write_data_url, encoded, path, asset_kind
-                    )
-                except (ValueError, TypeError) as exc:
-                    raise ComfyUIError(f"无法解析{label} data URL") from exc
-                filename = (
-                    f"{asset_kind}"
-                    f"{mimetypes.guess_extension(media_type) or default_extension}"
-                )
-                file = ComfyFile(
-                    filename=filename, path=path, media_type=media_type
-                )
-                self._asset_bytes += written
-                return file
-            except BaseException:
-                await asyncio.to_thread(self._discard_input, path)
-                raise
+            file, written = await self._fetch_data_url(
+                source,
+                asset_kind,
+                label,
+                default_media_type,
+                default_extension,
+            )
+            self._asset_bytes += written
+            return file
 
         if source.startswith("//"):
             source = "https:" + source
@@ -544,75 +630,20 @@ class ComfyUIClient:
                     await self._validate_input_url(current_url)
                     async with self._client.stream("GET", current_url) as response:
                         if response.status_code in INPUT_REDIRECT_STATUSES:
-                            location = response.headers.get("location", "").strip()
-                            if not location:
-                                raise ComfyUIError(
-                                    f"{label}下载收到 HTTP {response.status_code}，但缺少 Location"
-                                )
-                            if redirect_count >= MAX_INPUT_REDIRECTS:
-                                raise ComfyUIError(
-                                    f"{label}下载重定向超过 {MAX_INPUT_REDIRECTS} 跳上限"
-                                )
-                            target = urljoin(str(response.url), location)
-                            parsed = urlparse(target)
-                            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-                                raise ComfyUIError(
-                                    f"{label}下载重定向仅支持 HTTP/HTTPS：{target[:120]}"
-                                )
-                            current_url = target
-                            continue
-                        if 300 <= response.status_code < 400:
-                            raise ComfyUIError(
-                                f"{label}下载返回不支持的重定向 HTTP {response.status_code}"
+                            current_url = self._input_redirect_target(
+                                response, label, redirect_count
                             )
-                        if response.is_error:
-                            message = await _read_error_detail(response)
-                            if response.status_code >= 500:
-                                last_error = f"HTTP {response.status_code}：{message}"
-                                retryable = True
-                            else:
-                                raise ComfyUIError(
-                                    f"{label}下载返回 HTTP {response.status_code}：{message}"
-                                )
+                            continue
+                        response_error = await self._input_response_error(
+                            response, label
+                        )
+                        if response_error is None:
+                            media_type, written = await self._write_input_response(
+                                response, path, asset_kind
+                            )
                         else:
-                            response_media_type = response.headers.get("content-type", "")
-                            self._check_audio_media_type(asset_kind, response_media_type)
-                            try:
-                                declared = int(response.headers.get("content-length", ""))
-                            except ValueError:
-                                declared = -1
-                            if declared >= 0:
-                                self._check_asset_size(declared, asset_kind)
-                            write_buffer = bytearray()
-                            with path.open("wb") as output:
-                                async for chunk in response.aiter_bytes():
-                                    self._check_asset_size(
-                                        written + len(chunk), asset_kind
-                                    )
-                                    written += len(chunk)
-                                    remaining = memoryview(chunk)
-                                    while remaining:
-                                        take = min(
-                                            len(remaining),
-                                            OUTPUT_WRITE_BUFFER_BYTES
-                                            - len(write_buffer),
-                                        )
-                                        write_buffer.extend(remaining[:take])
-                                        remaining = remaining[take:]
-                                        if (
-                                            len(write_buffer)
-                                            >= OUTPUT_WRITE_BUFFER_BYTES
-                                        ):
-                                            data = bytes(write_buffer)
-                                            write_buffer.clear()
-                                            await asyncio.to_thread(output.write, data)
-                                if write_buffer:
-                                    data = bytes(write_buffer)
-                                    write_buffer.clear()
-                                    await asyncio.to_thread(output.write, data)
-                            media_type = response.headers.get(
-                                "content-type", ""
-                            ).split(";", 1)[0]
+                            last_error = response_error
+                            retryable = True
                         break
                 if not retryable:
                     filename = Path(unquote(urlparse(source).path)).name or asset_kind
@@ -737,6 +768,54 @@ class ComfyUIClient:
             )
         return prompt_id
 
+    def _track_poll_error(
+        self,
+        prompt_id: str,
+        exc: Exception,
+        last_error: str,
+        poll_error_since: float | None,
+        now: float,
+    ) -> float:
+        if poll_error_since is None:
+            logger.warning("轮询 ComfyUI 任务 %s 状态失败：%s", prompt_id, exc)
+            return now
+        if now - poll_error_since >= self.poll_error_grace:
+            raise ComfyUIError(
+                f"等待 ComfyUI 任务 {prompt_id} 期间连续 "
+                f"{now - poll_error_since:.0f} 秒无法获取状态：{last_error}"
+            ) from exc
+        return poll_error_since
+
+    def _track_missing_prompt(
+        self, prompt_id: str, missing_since: float | None, now: float
+    ) -> float:
+        if missing_since is None:
+            return now
+        if now - missing_since >= self.missing_prompt_seconds:
+            raise ComfyUIError(
+                f"ComfyUI 队列和历史中均找不到任务 {prompt_id}（已持续 "
+                f"{now - missing_since:.0f} 秒），可能已被取消或 ComfyUI 已重启；"
+                "未自动重试，请确认后重新生成"
+            )
+        return missing_since
+
+    async def _select_result_outputs(
+        self, files: list[ComfyFile], output_kind: str, deadline: float
+    ) -> list[ComfyFile]:
+        try:
+            self._remaining(deadline)
+            selected = self._select_outputs(files, output_kind)
+            selected_paths = {file.path for file in selected}
+            await asyncio.to_thread(
+                self._cleanup_paths,
+                [file for file in files if file.path not in selected_paths],
+            )
+            self._remaining(deadline)
+            return selected
+        except BaseException:
+            await asyncio.to_thread(self._cleanup_paths, files)
+            raise
+
     async def wait_for_result(
         self,
         prompt_id: str,
@@ -784,14 +863,13 @@ class ComfyUIClient:
                 except (ComfyUIError, ValueError) as exc:
                     last_poll_error = str(exc)
                     now = time.monotonic()
-                    if poll_error_since is None:
-                        poll_error_since = now
-                        logger.warning("轮询 ComfyUI 任务 %s 状态失败：%s", prompt_id, exc)
-                    elif now - poll_error_since >= self.poll_error_grace:
-                        raise ComfyUIError(
-                            f"等待 ComfyUI 任务 {prompt_id} 期间连续 "
-                            f"{now - poll_error_since:.0f} 秒无法获取状态：{last_poll_error}"
-                        ) from exc
+                    poll_error_since = self._track_poll_error(
+                        prompt_id,
+                        exc,
+                        last_poll_error,
+                        poll_error_since,
+                        now,
+                    )
                     await self._sleep_with_deadline(self.poll_interval, deadline)
                     continue
 
@@ -825,36 +903,17 @@ class ComfyUIClient:
                         )
                         observe(active_phase, phase_started, "success")
                         active_phase = ""
-                        try:
-                            self._remaining(deadline)
-                            selected = self._select_outputs(files, output_kind)
-                            selected_paths = {file.path for file in selected}
-                            await asyncio.to_thread(
-                                self._cleanup_paths,
-                                [
-                                    file
-                                    for file in files
-                                    if file.path not in selected_paths
-                                ],
-                            )
-                            self._remaining(deadline)
-                            return selected
-                        except BaseException:
-                            await asyncio.to_thread(self._cleanup_paths, files)
-                            raise
+                        return await self._select_result_outputs(
+                            files, output_kind, deadline
+                        )
                 elif queued:
                     missing_since = None
                 else:
                     now = time.monotonic()
                     self._remaining(deadline)
-                    if missing_since is None:
-                        missing_since = now
-                    elif now - missing_since >= self.missing_prompt_seconds:
-                        raise ComfyUIError(
-                            f"ComfyUI 队列和历史中均找不到任务 {prompt_id}（已持续 "
-                            f"{now - missing_since:.0f} 秒），可能已被取消或 ComfyUI 已重启；"
-                            "未自动重试，请确认后重新生成"
-                        )
+                    missing_since = self._track_missing_prompt(
+                        prompt_id, missing_since, now
+                    )
                 await self._sleep_with_deadline(self.poll_interval, deadline)
         except _ComfyBudgetExceeded:
             if active_phase:

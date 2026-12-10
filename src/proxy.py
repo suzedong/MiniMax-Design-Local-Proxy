@@ -1093,6 +1093,77 @@ async def _prompt_exists_with_grace(
             await asyncio.sleep(min(interval, remaining))
 
 
+async def _probe_recovery_prompt(
+    task_id: str,
+    comfy: ComfyUIClient,
+    prompt_id: str,
+    instance_url: str | None,
+    deadline: float,
+    initial_status: str,
+) -> bool:
+    probe_started = time.monotonic()
+    try:
+        prompt_exists = await _prompt_exists_with_grace(
+            comfy, prompt_id, deadline=deadline
+        )
+    except BaseException as exc:
+        _record_timing(
+            task_id,
+            "recovery_probe",
+            time.monotonic() - probe_started,
+            "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+            instance_url=instance_url,
+            prompt_id=prompt_id,
+            recovered=True,
+            initial_status=initial_status,
+        )
+        raise
+    _record_timing(
+        task_id,
+        "recovery_probe",
+        time.monotonic() - probe_started,
+        "success" if prompt_exists else "not_found",
+        instance_url=instance_url,
+        prompt_id=prompt_id,
+        recovered=True,
+        initial_status=initial_status,
+    )
+    return prompt_exists
+
+
+async def _reconcile_recovery_prompt(
+    task_id: str,
+    clients: list[ComfyUIClient],
+    instance_url: str | None,
+    initial_status: str,
+) -> tuple[ComfyUIClient, str] | None:
+    reconcile_started = time.monotonic()
+    try:
+        found = await _find_prompt_id(task_id, clients, reconcile_seconds)
+    except BaseException as exc:
+        _record_timing(
+            task_id,
+            "reconcile",
+            time.monotonic() - reconcile_started,
+            "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
+            instance_url=instance_url,
+            recovered=True,
+            initial_status=initial_status,
+        )
+        raise
+    _record_timing(
+        task_id,
+        "reconcile",
+        time.monotonic() - reconcile_started,
+        "success" if found else "not_found",
+        instance_url=found[0].base_url if found else instance_url,
+        prompt_id=found[1] if found else None,
+        recovered=True,
+        initial_status=initial_status,
+    )
+    return found
+
+
 async def recover_task(task_id: str) -> None:
     task = store.get(task_id)
     if not task or task.status not in {"submitting", "running", "unknown"}:
@@ -1107,32 +1178,13 @@ async def recover_task(task_id: str) -> None:
             comfy = ComfyUIClient(_instance_settings(task.instance_url, task.kind))
             comfy.task_id = task_id
             async with comfy:
-                probe_started = time.monotonic()
-                try:
-                    prompt_exists = await _prompt_exists_with_grace(
-                        comfy, task.provider_task_id, deadline=deadline
-                    )
-                except BaseException as exc:
-                    _record_timing(
-                        task_id,
-                        "recovery_probe",
-                        time.monotonic() - probe_started,
-                        "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
-                        instance_url=task.instance_url,
-                        prompt_id=task.provider_task_id,
-                        recovered=True,
-                        initial_status=initial_status,
-                    )
-                    raise
-                _record_timing(
+                prompt_exists = await _probe_recovery_prompt(
                     task_id,
-                    "recovery_probe",
-                    time.monotonic() - probe_started,
-                    "success" if prompt_exists else "not_found",
-                    instance_url=task.instance_url,
-                    prompt_id=task.provider_task_id,
-                    recovered=True,
-                    initial_status=initial_status,
+                    comfy,
+                    task.provider_task_id,
+                    task.instance_url,
+                    deadline,
+                    initial_status,
                 )
                 if not prompt_exists:
                     raise ComfyUIError(
@@ -1167,31 +1219,8 @@ async def recover_task(task_id: str) -> None:
                     clients.append(client)
             if not clients:
                 raise ComfyUIError("恢复任务没有可用于对账的 ComfyUI 实例")
-            reconcile_started = time.monotonic()
-            try:
-                found = await _find_prompt_id(
-                    task_id, clients, reconcile_seconds
-                )
-            except BaseException as exc:
-                _record_timing(
-                    task_id,
-                    "reconcile",
-                    time.monotonic() - reconcile_started,
-                    "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
-                    instance_url=task.instance_url,
-                    recovered=True,
-                    initial_status=initial_status,
-                )
-                raise
-            _record_timing(
-                task_id,
-                "reconcile",
-                time.monotonic() - reconcile_started,
-                "success" if found else "not_found",
-                instance_url=found[0].base_url if found else task.instance_url,
-                prompt_id=found[1] if found else None,
-                recovered=True,
-                initial_status=initial_status,
+            found = await _reconcile_recovery_prompt(
+                task_id, clients, task.instance_url, initial_status
             )
             if not found:
                 error = (

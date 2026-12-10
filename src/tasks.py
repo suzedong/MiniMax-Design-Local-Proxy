@@ -446,6 +446,62 @@ class TaskStore:
     def fail(self, task_id: str, error: str) -> None:
         self._set_fields(task_id, status="failed", error=error)
 
+    def _move_completed_files(
+        self,
+        files: list[OutputFile],
+        stored: list[tuple[str, Path, OutputFile, int]],
+    ) -> None:
+        for position, output in enumerate(files):
+            file_id = f"comfy_file_{uuid.uuid4().hex}"
+            path = self.output_dir / f"{file_id}{Path(output.filename).suffix.lower()}"
+            output.path.replace(path)
+            stored.append((file_id, path, output, position))
+
+    def _commit_completion(
+        self,
+        task_id: str,
+        provider_task_id: str,
+        stored: list[tuple[str, Path, OutputFile, int]],
+    ) -> str | None:
+        current = self._get(task_id)
+        terminal_status: str | None = None
+        if current is None:
+            terminal_status = "missing"
+        elif current.status in ("success", "failed"):
+            terminal_status = current.status
+        if terminal_status is not None:
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
+            return terminal_status
+
+        self._conn.execute("DELETE FROM files WHERE task_id=?", (task_id,))
+        self._conn.executemany(
+            """
+            INSERT INTO files(id, task_id, path, filename, media_type, position)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    file_id,
+                    task_id,
+                    str(path),
+                    output.filename,
+                    output.media_type,
+                    position,
+                )
+                for file_id, path, output, position in stored
+            ],
+        )
+        self._conn.execute(
+            """
+            UPDATE tasks SET status='success', provider_task_id=?,
+                error=NULL, updated_at=? WHERE id=?
+            """,
+            (provider_task_id, time.time(), task_id),
+        )
+        self._conn.execute("COMMIT")
+        return None
+
     def complete(
         self, task_id: str, files: list[OutputFile], provider_task_id: str
     ) -> None:
@@ -467,49 +523,12 @@ class TaskStore:
                 stored: list[tuple[str, Path, OutputFile, int]] = []
                 terminal_status: str | None = None
                 try:
-                    for position, output in enumerate(files):
-                        file_id = f"comfy_file_{uuid.uuid4().hex}"
-                        path = self.output_dir / f"{file_id}{Path(output.filename).suffix.lower()}"
-                        output.path.replace(path)
-                        stored.append((file_id, path, output, position))
-
+                    self._move_completed_files(files, stored)
                     with self._lock:
                         self._conn.execute("BEGIN IMMEDIATE")
-                        current = self._get(task_id)
-                        if current is None:
-                            terminal_status = "missing"
-                        elif current.status in ("success", "failed"):
-                            terminal_status = current.status
-                        if terminal_status is not None:
-                            if self._conn.in_transaction:
-                                self._conn.execute("ROLLBACK")
-                        else:
-                            self._conn.execute("DELETE FROM files WHERE task_id=?", (task_id,))
-                            self._conn.executemany(
-                                """
-                                INSERT INTO files(id, task_id, path, filename, media_type, position)
-                                VALUES (?, ?, ?, ?, ?, ?)
-                                """,
-                                [
-                                    (
-                                        file_id,
-                                        task_id,
-                                        str(path),
-                                        output.filename,
-                                        output.media_type,
-                                        position,
-                                    )
-                                    for file_id, path, output, position in stored
-                                ],
-                            )
-                            self._conn.execute(
-                                """
-                                UPDATE tasks SET status='success', provider_task_id=?,
-                                    error=NULL, updated_at=? WHERE id=?
-                                """,
-                                (provider_task_id, time.time(), task_id),
-                            )
-                            self._conn.execute("COMMIT")
+                        terminal_status = self._commit_completion(
+                            task_id, provider_task_id, stored
+                        )
                 except BaseException:
                     try:
                         self._rollback_transaction()
