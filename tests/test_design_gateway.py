@@ -359,6 +359,91 @@ class DesignGatewayTests(TestCase):
         self.assertFalse(hashed_backup.exists())
         self.assertFalse(hashed_manifest.exists())
 
+    def test_legacy_flat_manifest_missing_identity_field_is_rejected(self) -> None:
+        design_gateway.apply_patch(self.installation, self.backup_root)
+        self._move_backup_to_legacy(self.original_sha256)
+        _, legacy_manifest = self._legacy_backup_paths()
+        manifest = json.loads(legacy_manifest.read_text(encoding="utf-8"))
+        del manifest["original_sha256"]
+        legacy_manifest.write_text(json.dumps(manifest), encoding="utf-8")
+
+        with self.assertRaisesRegex(design_gateway.GatewayError, "缺少必要字段"):
+            design_gateway.restore(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
+
+    def _switch_to_unknown_build(self) -> None:
+        info_path = self.installation.app / "Contents" / "Info.plist"
+        info = plistlib.loads(info_path.read_bytes())
+        info["CFBundleShortVersionString"] = "4.0.22"
+        info["CFBundleVersion"] = "4.0.22.999"
+        info_path.write_bytes(plistlib.dumps(info))
+
+    def test_apply_rechecks_build_after_backup_before_write(self) -> None:
+        original_ensure_backup = gateway_common.ensure_backup
+
+        def switch_after_backup(*args, **kwargs):
+            result = original_ensure_backup(*args, **kwargs)
+            self._switch_to_unknown_build()
+            return result
+
+        with patch.object(
+            gateway_common, "ensure_backup", side_effect=switch_after_backup
+        ):
+            with self.assertRaisesRegex(
+                design_gateway.GatewayError, "restore_blocked_upgrade"
+            ):
+                design_gateway.apply_patch(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+
+    def test_restore_rechecks_build_after_backup_validation_before_write(self) -> None:
+        design_gateway.apply_patch(self.installation, self.backup_root)
+        original_validate_backup = gateway_common.validate_backup
+
+        def switch_after_validation(*args, **kwargs):
+            result = original_validate_backup(*args, **kwargs)
+            self._switch_to_unknown_build()
+            return result
+
+        with patch.object(
+            gateway_common, "validate_backup", side_effect=switch_after_validation
+        ):
+            with self.assertRaisesRegex(
+                design_gateway.GatewayError, "restore_blocked_upgrade"
+            ):
+                design_gateway.restore(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
+
+    def test_replace_candidate_rechecks_build_before_write(self) -> None:
+        candidate = gateway_common.PatchCandidate(
+            platform=design_gateway.PLATFORM,
+            version=self.installation.version,
+            build=self.installation.build,
+            app=self.installation.app,
+            executable=self.installation.executable,
+            gateway=self.installation.gateway,
+            original_sha256=self.original_sha256,
+            patched_sha256=self.patched_sha256,
+        )
+        original_ensure_backup = gateway_common.ensure_backup
+
+        def switch_after_backup(*args, **kwargs):
+            result = original_ensure_backup(*args, **kwargs)
+            self._switch_to_unknown_build()
+            return result
+
+        with (
+            patch.object(design_gateway, "_find_application", return_value=self.installation.app),
+            patch.object(design_gateway, "design_processes", return_value={}),
+            patch.object(
+                gateway_common, "ensure_backup", side_effect=switch_after_backup
+            ),
+        ):
+            with self.assertRaisesRegex(
+                design_gateway.GatewayError, "restore_blocked_upgrade"
+            ):
+                design_gateway.replace_candidate(candidate, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+
     def test_other_legacy_hash_preserves_flat_and_allows_current_hash_dir(self) -> None:
         original_b = self.original + b"// variant-b\n"
         patched_b = original_b.replace(

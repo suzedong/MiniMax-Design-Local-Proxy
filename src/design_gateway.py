@@ -224,11 +224,17 @@ def apply_patch(
         spec,
         backup_root,
         require_backup_for_patched=require_backup_for_patched,
+        revalidate=lambda: _revalidate_installation(installation),
     )
 
 
 def restore(installation: Installation, backup_root: Path = BACKUP_ROOT) -> bool:
-    return gateway_common.restore(_patch_spec(installation, backup_root), backup_root)
+    spec = _patch_spec(installation, backup_root)
+    return gateway_common.restore(
+        spec,
+        backup_root,
+        revalidate=lambda: _revalidate_installation(installation),
+    )
 
 
 def _prepare_current_patch() -> tuple[Installation, gateway_common.PatchCandidate, bytes]:

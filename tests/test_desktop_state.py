@@ -1586,7 +1586,7 @@ class ConsoleStateTests(TestCase):
     def test_clear_artifacts_keeps_retry_record_after_database_deletion(self) -> None:
         worker = desktop_runtime.ProxyWorker(queue.Queue(), queue.Queue())
         with tempfile.TemporaryDirectory(prefix="h3-clear-retry-") as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             logs = root / "logs"
             output = root / "output"
             output.mkdir(parents=True)

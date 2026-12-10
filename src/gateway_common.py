@@ -12,6 +12,7 @@ import os
 import stat
 import tempfile
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -746,6 +747,7 @@ def apply_patch(
     backup_root: Path,
     *,
     require_backup_for_patched: bool = True,
+    revalidate: Callable[[], object] | None = None,
 ) -> bool:
     original, text, digest = read_gateway(spec)
     if digest == spec.patched_sha256:
@@ -760,6 +762,8 @@ def apply_patch(
     mode = file_mode(spec.gateway)
     if spec.gateway.read_bytes() != original:
         raise GatewayError("客户端网关在备份期间发生变化，拒绝覆盖。")
+    if revalidate is not None:
+        revalidate()
     try:
         atomic_write(spec.gateway, patched, mode)
         written, _, written_digest = read_gateway(spec)
@@ -786,7 +790,12 @@ def apply_patch(
     return True
 
 
-def restore(spec: PatchSpec, backup_root: Path) -> bool:
+def restore(
+    spec: PatchSpec,
+    backup_root: Path,
+    *,
+    revalidate: Callable[[], object] | None = None,
+) -> bool:
     current, _, digest = read_gateway(spec)
     if digest == spec.original_sha256:
         return False
@@ -794,6 +803,8 @@ def restore(spec: PatchSpec, backup_root: Path) -> bool:
     mode = file_mode(spec.gateway)
     if spec.gateway.read_bytes() != current:
         raise GatewayError("客户端网关在恢复前发生变化，拒绝覆盖。")
+    if revalidate is not None:
+        revalidate()
     try:
         atomic_write(spec.gateway, original, mode)
         restored, _, restored_digest = read_gateway(spec)

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "MiniMax Design 本地代理系统架构（07ec959 历史快照）",
+    "title": "MiniMax Design 本地代理系统架构（4153497）",
     "locale": "zh-CN",
     "output": "docs/system-architecture.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/suzedong/MiniMax-Design-Local-Proxy.git",
-      "revision": "07ec959e05df736bfc56690ba868e596bd0d742f",
+      "revision": "415349759061aecf8ffdcb92a80facba4ae7c354",
       "provider": "github"
     }
   },
@@ -22,9 +22,9 @@
       "pos": [60, 280],
       "size": [170, 76],
       "sources": [
-        { "path": "src/windows_gateway.py", "line": 149, "end_line": 181 },
-        { "path": "src/windows_gateway.py", "line": 442, "end_line": 485 },
-        { "path": "src/design_gateway.py", "line": 197, "end_line": 262 }
+        { "path": "src/windows_gateway.py", "line": 173, "end_line": 210 },
+        { "path": "src/windows_gateway.py", "line": 611, "end_line": 642 },
+        { "path": "src/design_gateway.py", "line": 365, "end_line": 411 }
       ]
     },
     {
@@ -35,36 +35,37 @@
       "pos": [330, 90],
       "size": [190, 76],
       "sources": [
-        { "path": "src/proxy_client.py", "line": 36, "end_line": 94 },
-        { "path": "src/desktop_runtime.py", "line": 1327, "end_line": 1379 },
-        { "path": "src/qml/Main.qml", "line": 10, "end_line": 47 }
+        { "path": "src/proxy_client.py", "line": 37, "end_line": 101 },
+        { "path": "src/qml/Main.qml", "line": 7, "end_line": 171 },
+        { "path": "src/desktop_controller.py", "line": 1038, "end_line": 1180 }
       ]
     },
     {
       "id": "gateway",
       "type": "security",
       "label": "Design 网关适配器",
-      "sublabel": "Windows / macOS · 备份与启动",
+      "sublabel": "档案匹配 · 补丁恢复 · 启动",
+      "tag": "Windows / macOS",
       "pos": [60, 90],
       "size": [170, 76],
       "sources": [
-        { "path": "src/gateway_common.py", "line": 138, "end_line": 196 },
-        { "path": "src/windows_gateway.py", "line": 442, "end_line": 485 },
-        { "path": "src/design_gateway.py", "line": 197, "end_line": 262 }
+        { "path": "src/gateway_profiles.py", "line": 389, "end_line": 421 },
+        { "path": "src/design_gateway.py", "line": 105, "end_line": 284 },
+        { "path": "src/windows_gateway.py", "line": 198, "end_line": 383 }
       ]
     },
     {
       "id": "proxy",
       "type": "backend",
       "label": "FastAPI 本地代理",
-      "sublabel": "回环校验 · 路由 · 调度恢复",
+      "sublabel": "安全校验 · 路由 · 调度恢复",
       "tag": "127.0.0.1:8787",
       "pos": [380, 280],
       "size": [190, 84],
       "sources": [
-        { "path": "src/proxy_guards.py", "line": 33, "end_line": 88 },
-        { "path": "src/proxy.py", "line": 441, "end_line": 477 },
-        { "path": "src/proxy.py", "line": 1119, "end_line": 1354 }
+        { "path": "src/proxy_guards.py", "line": 39, "end_line": 147 },
+        { "path": "src/proxy.py", "line": 366, "end_line": 482 },
+        { "path": "src/proxy.py", "line": 1619, "end_line": 1850 }
       ]
     },
     {
@@ -76,9 +77,9 @@
       "pos": [760, 280],
       "size": [180, 84],
       "sources": [
-        { "path": "config.yaml", "line": 1, "end_line": 6 },
-        { "path": "src/comfy.py", "line": 518, "end_line": 697 },
-        { "path": "src/comfy.py", "line": 805, "end_line": 1009 }
+        { "path": "config.yaml", "line": 2, "end_line": 6 },
+        { "path": "src/comfy.py", "line": 495, "end_line": 881 },
+        { "path": "src/comfy.py", "line": 981, "end_line": 1188 }
       ]
     },
     {
@@ -89,9 +90,9 @@
       "pos": [760, 90],
       "size": [180, 76],
       "sources": [
-        { "path": "config.yaml", "line": 38, "end_line": 54 },
-        { "path": "src/proxy.py", "line": 490, "end_line": 552 },
-        { "path": "src/proxy.py", "line": 1348, "end_line": 1354 }
+        { "path": "config.yaml", "line": 45, "end_line": 50 },
+        { "path": "src/proxy.py", "line": 668, "end_line": 754 },
+        { "path": "src/proxy.py", "line": 1844, "end_line": 1850 }
       ]
     },
     {
@@ -102,9 +103,9 @@
       "pos": [60, 490],
       "size": [200, 76],
       "sources": [
-        { "path": "src/workflows.py", "line": 92, "end_line": 113 },
-        { "path": "src/workflows.py", "line": 320, "end_line": 362 },
-        { "path": "src/workflows.py", "line": 392, "end_line": 518 }
+        { "path": "src/workflows.py", "line": 99, "end_line": 120 },
+        { "path": "src/workflows.py", "line": 327, "end_line": 369 },
+        { "path": "src/workflows.py", "line": 399, "end_line": 533 }
       ]
     },
     {
@@ -115,9 +116,9 @@
       "pos": [365, 490],
       "size": [220, 84],
       "sources": [
-        { "path": "src/tasks.py", "line": 138, "end_line": 196 },
-        { "path": "src/tasks.py", "line": 364, "end_line": 421 },
-        { "path": "src/proxy.py", "line": 1340, "end_line": 1345 }
+        { "path": "src/tasks.py", "line": 218, "end_line": 273 },
+        { "path": "src/tasks.py", "line": 354, "end_line": 400 },
+        { "path": "src/tasks.py", "line": 443, "end_line": 524 }
       ]
     }
   ],
@@ -126,14 +127,14 @@
       "id": "console-gateway",
       "from": "console",
       "to": "gateway",
-      "label": "调用",
+      "label": "档案 / 补丁 / 启动",
       "variant": "default"
     },
     {
       "id": "gateway-design",
       "from": "gateway",
       "to": "design",
-      "label": "适配后启动 / 恢复",
+      "label": "校验后启动 / 恢复",
       "variant": "security"
     },
     {
@@ -154,7 +155,7 @@
       "id": "proxy-cloud",
       "from": "proxy",
       "to": "cloud",
-      "label": "未接管请求 / 兜底",
+      "label": "未接管业务 / 兜底",
       "variant": "dashed"
     },
     {
@@ -184,27 +185,27 @@
       "dot": "cyan",
       "title": "接管边界",
       "items": [
-        "仅接管可由本地 ComfyUI 工作流实现的视频、图像与普通 Music-3.0 音乐",
-        "未接管模型、通用文件上传及其他业务继续透传官方云端",
-        "Design 自带且不经过 FastAPI 的本地模型入口不属于本代理链路"
+        "仅接管满足 provider/model、输入类型等条件的视频、图像与普通 Music-3.0 音乐；其他业务请求转发官方云端",
+        "/__proxy/* 是本地健康、任务与文件端点，不进入云端兜底；通用文件上传等未接管请求继续透传",
+        "Design 自带且不经过 FastAPI 的本地模型入口不属于本代理链路，该边界来自客户端调研"
       ]
     },
     {
       "dot": "emerald",
       "title": "任务执行与恢复",
       "items": [
-        "相同规范化请求的活动任务复用；新任务受最大活动任务数限制",
-        "启动恢复对已有提交进行只读对账和续查，不重新 POST /prompt",
-        "输出先写临时文件，再改为正式文件名并登记 SQLite 文件映射"
+        "相同规范化 JSON 请求的活动任务复用；新任务受 server.max_active_tasks 限制，0 表示不限",
+        "重启时 pending 提交前任务置为失败，其余活动任务查询既有 ComfyUI 提交并续查；不重新 POST /prompt",
+        "输出先写 .part，再替换为正式文件并登记 SQLite；停止时等待在途 HTTP、取消 worker，恢复留到下次启动"
       ]
     },
     {
       "dot": "amber",
-      "title": "阅读范围",
+      "title": "安全、网关与阅读范围",
       "items": [
-        "网关只负责启动前校验、备份、补丁、启动与恢复，不在每次 HTTP 请求链路中",
-        "桌面控制台同时展示代理任务与最近运行状态，但不执行 GPU 工作流",
-        "该图固定对应源码 revision 07ec959，是历史架构快照，不代表当前 HEAD；该基线运行代码与诊断基线 41962e5 相同，内部模块未展开为独立节点"
+        "所有 HTTP 模式校验 Host，携带 Origin 时校验来源；非回环监听必须 allow_remote=true 且配置独立访问令牌",
+        "网关负责档案哈希匹配、显式补丁/导出/替换、备份恢复与启动，不在每次 HTTP 请求链路中；控制台不执行 GPU 工作流",
+        "该图固定于 revision 4153497，未展开全部内部模块；当前行为以 README 为准。一键清除只删除受信任输出根内的清单路径，不递归清空目录"
       ]
     }
   ]

@@ -21,12 +21,12 @@
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属真实客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| `docs/system-architecture.html` | `07ec959` 历史基线的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位，不代表当前 HEAD |
-| `docs/system-architecture.svg` | README 引用的同一历史基线静态系统架构图 |
-| `docs/system-architecture.json` | Archify 可编辑源文件，固定该历史基线的源码 revision、组件、连接和说明卡片 |
-| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `41962e5`，2026-12-04 对照当时 HEAD `07ec959` 复核，截至该基线运行代码无变化）：Python 模块依赖、复杂度热点及补充目标分层结果；仅作该基线的静态维护参考，不替代当前行为说明 |
-| `docs/h3-console-visual-design.svg` | 截至 `5db67f4` 的主控制台 QML 历史界面快照，不包含后续备份目录等网关管理入口，不代表当前界面 |
-| `docs/h3-console-settings-design.svg` | 截至 `5db67f4` 的设置窗口 QML 历史界面快照，不包含后续档案目录、导入和删除区域，不代表当前界面 |
+| `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
+| `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
+| `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
+| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `4153497`，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查；仅作该基线的静态维护参考，不替代当前行为说明 |
+| `docs/h3-console-visual-design.svg` | 截至 `4153497` 的主控制台 QML 当前界面静态设计基线，展示网关管理入口、文件/档案/备份状态及日志和任务区域；演示数据不代表运行状态 |
+| `docs/h3-console-settings-design.svg` | 截至 `4153497` 的设置窗口 QML 当前界面静态设计基线；采用 `1120×1360` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |

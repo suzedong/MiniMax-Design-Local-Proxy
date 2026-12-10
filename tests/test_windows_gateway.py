@@ -287,6 +287,45 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertFalse(hashed_backup.exists())
         self.assertFalse(hashed_manifest.exists())
 
+    def test_apply_rechecks_build_after_backup_before_write(self) -> None:
+        current_build = ["4.0.20.178"]
+        original_ensure_backup = gateway_common.ensure_backup
+
+        def switch_after_backup(*args, **kwargs):
+            result = original_ensure_backup(*args, **kwargs)
+            current_build[0] = "4.0.19.176"
+            return result
+
+        with (
+            patch.object(gateway, "_read_exe_version", side_effect=lambda _: current_build[0]),
+            patch.object(
+                gateway_common, "ensure_backup", side_effect=switch_after_backup
+            ),
+        ):
+            with self.assertRaisesRegex(gateway.GatewayError, "restore_blocked_upgrade"):
+                gateway.apply_patch(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.original)
+
+    def test_restore_rechecks_build_after_backup_validation_before_write(self) -> None:
+        gateway.apply_patch(self.installation, self.backup_root)
+        current_build = ["4.0.20.178"]
+        original_validate_backup = gateway_common.validate_backup
+
+        def switch_after_validation(*args, **kwargs):
+            result = original_validate_backup(*args, **kwargs)
+            current_build[0] = "4.0.19.176"
+            return result
+
+        with (
+            patch.object(gateway, "_read_exe_version", side_effect=lambda _: current_build[0]),
+            patch.object(
+                gateway_common, "validate_backup", side_effect=switch_after_validation
+            ),
+        ):
+            with self.assertRaisesRegex(gateway.GatewayError, "restore_blocked_upgrade"):
+                gateway.restore(self.installation, self.backup_root)
+        self.assertEqual(self.installation.gateway.read_bytes(), self.patched)
+
     def test_patch_write_failure_after_replace_rolls_back(self) -> None:
         real_write = gateway_common.atomic_write
         failed = False

@@ -176,6 +176,9 @@ class RequestLifecycleMiddleware:
             return
         method = scope.get("method", "GET")
         path = scope.get("path", "/")
+        if method == "GET" and path == "/__proxy/health":
+            await self.app(scope, receive, send)
+            return
         if not self.lifecycle.enter(method, path):
             response = JSONResponse(
                 status_code=503,

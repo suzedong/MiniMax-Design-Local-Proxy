@@ -85,7 +85,7 @@ class FailingConnection:
 class TaskStoreReliabilityTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="h3-task-reliability-")
-        self.base = Path(self.temporary.name)
+        self.base = Path(self.temporary.name).resolve()
         self.output_dir = self.base / "output"
         self.output_dir.mkdir()
         self.state_db = self.base / "state.sqlite3"

@@ -203,14 +203,35 @@ class RequestLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_idle_tracks_requests_and_draining_rejects_only_generation(self) -> None:
         lifecycle = proxy.RequestLifecycle()
-        self.assertTrue(lifecycle.enter("GET", "/__proxy/health"))
+        self.assertTrue(lifecycle.enter("GET", "/__proxy/tasks"))
         self.assertFalse(await lifecycle.wait_idle(0.001))
         lifecycle.exit()
         self.assertTrue(await lifecycle.wait_idle(0))
         lifecycle.draining = True
         self.assertFalse(lifecycle.enter("POST", "/api/v2/image/minimax/generate"))
-        self.assertTrue(lifecycle.enter("GET", "/__proxy/health"))
+        self.assertTrue(lifecycle.enter("GET", "/__proxy/tasks"))
         lifecycle.exit()
+
+    async def test_health_checks_do_not_keep_stop_draining_active(self) -> None:
+        lifecycle = proxy.RequestLifecycle()
+
+        async def downstream(_scope, _receive, send) -> None:
+            self.assertEqual(lifecycle.inflight, 0)
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        app = proxy.RequestLifecycleMiddleware(downstream, lifecycle=lifecycle)
+        scope = {"type": "http", "method": "GET", "path": "/__proxy/health", "headers": []}
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(_message) -> None:
+            pass
+
+        await app(scope, receive, send)
+        self.assertEqual(lifecycle.inflight, 0)
+        self.assertTrue(await lifecycle.wait_idle(0))
 
     async def test_response_body_completion_releases_before_background_work(self) -> None:
         lifecycle = proxy.RequestLifecycle()

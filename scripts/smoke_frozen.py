@@ -103,6 +103,7 @@ def _template_relative_paths(value: Any, source_root: Path) -> set[str]:
 def make_smoke_config(
     source_root: Path, data_dir: Path, port: int
 ) -> tuple[dict[str, Any], set[str]]:
+    source_root = source_root.resolve()
     config_path = source_root / "config.yaml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):

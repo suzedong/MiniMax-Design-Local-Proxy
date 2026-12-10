@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="mockup-title mockup-desc">
-  <title id="mockup-title">MiniMax Design H3 本地代理控制台历史界面设计对照（截至 5db67f4）</title>
-  <desc id="mockup-desc">截至 5db67f4 的 PySide6 + Qt Quick/QML 主窗口历史界面快照，不包含后续网关档案管理入口，不代表当前界面。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、管理栏、三列状态区、约 1:2 的可调双日志和五列最近任务表；关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
+  <title id="mockup-title">MiniMax Design H3 本地代理控制台当前界面设计（截至 4153497）</title>
+  <desc id="mockup-desc">截至 4153497 的 PySide6 + Qt Quick/QML 主窗口界面快照。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、七项管理栏、三列状态区、约 1:2 的可调双日志和五列最近任务表；管理栏包含设置、恢复客户端、重新检测、检测详情、备份目录、导出诊断和一键清除，状态区增加网关文件、档案转换和备份信息。关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -41,6 +41,7 @@
     .status-heading { fill: var(--brand); font: 500 12px/16px var(--font-sans); }
     .status-value { fill: var(--text); font: 500 13px/20px var(--font-mono); }
     .status-detail { fill: var(--body); font: 500 13px/20px var(--font-mono); }
+    .status-muted { fill: var(--muted); font: 400 12px/18px var(--font-mono); }
     .panel-subtitle { fill: var(--muted); font: 400 10px/14px var(--font-mono); }
     .runtime-log { fill: #C8D6E8; font: 400 12px/20px var(--font-mono); }
     .runtime-success { fill: #45D6B5; font: 400 12px/20px var(--font-mono); }
@@ -50,6 +51,7 @@
     .button-design { fill: #24132D; stroke: var(--accent); }
     .button-primary { fill: url(#buttonFill); stroke: #8CF9FF; filter: url(#neonGlow); }
     .button-label { fill: var(--text); font: 500 13px/20px var(--font-sans); text-anchor: middle; }
+    .button-label-small { fill: var(--text); font: 500 12px/18px var(--font-sans); text-anchor: middle; }
     .button-primary-label { fill: var(--brand-on); font: 700 13px/20px var(--font-sans); text-anchor: middle; }
     .brand-mark { fill: var(--brand); filter: url(#neonGlow); }
     .accent-mark { fill: var(--accent); }
@@ -89,6 +91,8 @@
       <feGaussianBlur stdDeviation="2.4" result="blur"/>
       <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <clipPath id="runtimeLogClip"><rect x="40" y="406" width="443" height="246" rx="4"/></clipPath>
+    <clipPath id="proxyLogClip"><rect x="511" y="406" width="889" height="246" rx="4"/></clipPath>
   </defs>
 
   <!-- SciFiBackdrop：与 SciFiBackdrop.qml 相同的蓝黑渐变、网格、光晕与扫描线 -->
@@ -124,77 +128,89 @@
   <path class="button" d="M1066 104 H1392 L1400 112 V140 L1392 148 H1066 L1058 140 V112 Z"/>
   <text class="button-label" x="1229" y="132">打开生成目录</text>
 
-  <!-- ManagementBar：设置、恢复、诊断、一键清除与源码模式数据目录示例 -->
+  <!-- ManagementBar：设置、恢复、检测、备份、诊断、清除与源码模式数据目录示例 -->
   <path class="panel" d="M44 168 H1396 L1408 180 V200 L1396 212 H44 L32 200 V180 Z"/>
-  <path class="button" d="M45 174 H103 L110 181 V199 L103 206 H45 L38 199 V181 Z"/>
-  <text class="button-label" x="74" y="195">设置</text>
-  <path class="button" d="M125 174 H215 L222 181 V199 L215 206 H125 L118 199 V181 Z"/>
-  <text class="button-label" x="170" y="195">恢复客户端</text>
-  <path class="button" d="M237 174 H327 L334 181 V199 L327 206 H237 L230 199 V181 Z"/>
-  <text class="button-label" x="282" y="195">导出诊断</text>
-  <path class="button" d="M349 174 H439 L446 181 V199 L439 206 H349 L342 199 V181 Z"/>
-  <text class="button-label" x="394" y="195">一键清除</text>
-  <line class="divider" x1="470" y1="179" x2="470" y2="201"/>
-  <text class="caption" x="494" y="195">数据目录</text>
-  <text class="code" x="562" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
-  <text class="caption" x="1388" y="195" text-anchor="end">仅本机监听 · 诊断自动脱敏</text>
+  <path class="button" d="M44 174 H104 L110 180 V200 L104 206 H44 L38 200 V180 Z"/>
+  <text class="button-label-small" x="74" y="195">设置</text>
+  <path class="button" d="M124 174 H216 L222 180 V200 L216 206 H124 L118 200 V180 Z"/>
+  <text class="button-label-small" x="170" y="195">恢复客户端</text>
+  <path class="button" d="M236 174 H312 L318 180 V200 L312 206 H236 L230 200 V180 Z"/>
+  <text class="button-label-small" x="274" y="195">重新检测</text>
+  <path class="button" d="M332 174 H408 L414 180 V200 L408 206 H332 L326 200 V180 Z"/>
+  <text class="button-label-small" x="370" y="195">检测详情</text>
+  <path class="button" d="M428 174 H504 L510 180 V200 L504 206 H428 L422 200 V180 Z"/>
+  <text class="button-label-small" x="466" y="195">备份目录</text>
+  <path class="button" d="M524 174 H616 L622 180 V200 L616 206 H524 L518 200 V180 Z"/>
+  <text class="button-label-small" x="570" y="195">导出诊断</text>
+  <path class="button" d="M636 174 H728 L734 180 V200 L728 206 H636 L630 200 V180 Z"/>
+  <text class="button-label-small" x="682" y="195">一键清除</text>
+  <line class="divider" x1="750" y1="179" x2="750" y2="201"/>
+  <text class="caption" x="767" y="195">数据目录</text>
+  <text class="code" x="823" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
+  <text class="caption" x="1402" y="195" text-anchor="end">仅本机监听 · 诊断自动脱敏</text>
 
   <!-- ProxyStatusPanel：代理服务 / 运行环境 / MiniMax Design 三列等宽状态 -->
-  <path class="panel" d="M44 224 H1396 L1408 236 V316 L1396 328 H44 L32 316 V236 Z"/>
-  <path class="corner" d="M32 248 V236 L44 224 H120 M1320 224 H1396 L1408 236 V248 M32 304 V316 L44 328 H96 M1320 328 H1396 L1408 316 V304"/>
-  <path class="magenta-line" d="M1258 328 H1396 L1408 316"/>
-  <text class="status-heading" x="46" y="253">◆  代理服务</text>
-  <text class="status-value" x="46" y="279">● 运行中 · 任务 128 · 活动 2</text>
-  <text class="code" x="46" y="304">http://127.0.0.1:8787</text>
-  <line x1="491" y1="242" x2="491" y2="310" stroke="#25465C"/>
-  <text class="status-heading" x="503" y="253">◆  运行环境 / 负载 / 预检</text>
-  <text class="status-detail" x="503" y="279">ComfyUI 8000、8001、8002 · 负载 0/1/1</text>
-  <text class="code" x="503" y="304">预检 通过 3 · 检查中 0 · 失败 0 · 完成 121 / 失败 5 / 拒绝 2</text>
-  <line x1="948" y1="242" x2="948" y2="310" stroke="#25465C"/>
-  <text class="status-heading" x="960" y="253">◆  MiniMax Design</text>
-  <text class="status-value" x="960" y="279">● 运行中 · 控制台接管</text>
-  <text class="caption" x="960" y="304">代理连接正常</text>
+  <path class="panel" d="M44 224 H1396 L1408 236 V342 L1396 354 H44 L32 342 V236 Z"/>
+  <path class="corner" d="M32 248 V236 L44 224 H120 M1320 224 H1396 L1408 236 V248 M32 330 V342 L44 354 H96 M1320 354 H1396 L1408 342 V330"/>
+  <path class="magenta-line" d="M1258 354 H1396 L1408 342"/>
+  <text class="status-heading" x="46" y="251">◆  代理服务</text>
+  <text class="status-value" x="46" y="273">● 运行中 · 任务 128 · 活动 2</text>
+  <text class="status-muted" x="46" y="295">http://127.0.0.1:8787</text>
+  <line x1="491" y1="242" x2="491" y2="336" stroke="#25465C"/>
+  <text class="status-heading" x="503" y="251">◆  运行环境 / 负载 / 预检</text>
+  <text class="status-detail" x="503" y="273">ComfyUI 8000、8001、8002 · 负载 0/1/1</text>
+  <text class="status-muted" x="503" y="295">预检 通过 3 · 检查中 0 · 失败 0 · 完成 121 / 失败 5 / 拒绝 2</text>
+  <line x1="950" y1="242" x2="950" y2="336" stroke="#25465C"/>
+  <text class="status-heading" x="962" y="251">◆  MiniMax Design</text>
+  <text class="status-value" x="962" y="273">● 运行中 · 控制台接管</text>
+  <text class="caption" x="962" y="295">代理连接正常</text>
+  <text class="status-muted" x="962" y="315">网关文件 已补丁 · 版本 4.0.19 · Build 4.0.19.176</text>
+  <text class="caption" x="962" y="335">档案 内置 · 转换 cloud_gateway_env_v1 · 备份 可用</text>
 
   <!-- SplitView：运行日志首选约 1/3，关键代理日志填充剩余宽度 -->
-  <path class="panel" d="M44 340 H479 L491 352 V666 L479 678 H44 L32 666 V352 Z"/>
-  <path class="corner" d="M32 364 V352 L44 340 H100 M423 340 H479 L491 352 V364 M32 654 V666 L44 678 H96 M423 678 H479 L491 666 V654"/>
-  <text class="section" x="40" y="366">运行日志</text>
-  <text class="panel-subtitle" x="483" y="365" text-anchor="end">控制台事件</text>
-  <line class="divider" x1="40" y1="380" x2="483" y2="380"/>
-  <rect class="inset" x="40" y="380" width="443" height="272" rx="4"/>
-  <text class="runtime-success" x="46" y="406">[14:32:18] 代理连接正常；ComfyUI 实例：8000、8001、8002</text>
-  <text class="runtime-log" x="46" y="430">[14:32:02] 任务列表已刷新</text>
-  <text class="runtime-log" x="46" y="454">[14:31:54] MiniMax Design：● 运行中 · 已由控制台接管</text>
-  <text class="runtime-log" x="46" y="478">[14:31:40] 生成目录已打开</text>
-  <text class="runtime-log" x="46" y="502">[14:31:22] 设置窗口已关闭</text>
-  <text class="runtime-log" x="46" y="526">[14:31:08] 代理健康检查已恢复。</text>
-  <text class="runtime-success" x="46" y="550">[14:30:58] 已启动代理，PID=4280，地址=http://127.0.0.1:8787</text>
-  <text class="runtime-log" x="46" y="574">[14:30:52] 正在检查或启动代理…</text>
-  <text class="runtime-success" x="46" y="598">[14:30:40] 控制台已启动 · 本地代理 http://127.0.0.1:8787</text>
+  <path class="panel" d="M44 366 H479 L491 378 V666 L479 678 H44 L32 666 V378 Z"/>
+  <path class="corner" d="M32 390 V378 L44 366 H100 M423 366 H479 L491 378 V390 M32 654 V666 L44 678 H96 M423 678 H479 L491 666 V654"/>
+  <text class="section" x="40" y="392">运行日志</text>
+  <text class="panel-subtitle" x="483" y="391" text-anchor="end">控制台事件</text>
+  <line class="divider" x1="40" y1="406" x2="483" y2="406"/>
+  <rect class="inset" x="40" y="406" width="443" height="246" rx="4"/>
+  <g clip-path="url(#runtimeLogClip)">
+    <text class="runtime-success" x="46" y="430">[14:32:18] 代理连接正常；ComfyUI 实例：8000、8001、8002</text>
+    <text class="runtime-log" x="46" y="452">[14:32:02] 任务列表已刷新</text>
+    <text class="runtime-log" x="46" y="474">[14:31:54] MiniMax Design：● 运行中 · 已由控制台接管</text>
+    <text class="runtime-log" x="46" y="496">[14:31:40] 生成目录已打开</text>
+    <text class="runtime-log" x="46" y="518">[14:31:22] 设置窗口已关闭</text>
+    <text class="runtime-log" x="46" y="540">[14:31:08] 代理健康检查已恢复。</text>
+    <text class="runtime-success" x="46" y="562">[14:30:58] 已启动代理，PID=4280，地址=http://127.0.0.1:8787</text>
+    <text class="runtime-log" x="46" y="584">[14:30:52] 正在检查或启动代理…</text>
+    <text class="runtime-success" x="46" y="606">[14:30:40] 控制台已启动 · 本地代理 http://127.0.0.1:8787</text>
+  </g>
   <text class="micro" x="40" y="669">日志持续接收 · 自动滚动到底部</text>
 
-  <path class="panel" d="M515 340 H1396 L1408 352 V666 L1396 678 H515 L503 666 V352 Z"/>
-  <path class="corner" d="M503 364 V352 L515 340 H571 M1352 340 H1396 L1408 352 V364 M503 654 V666 L515 678 H567 M1352 678 H1396 L1408 666 V654"/>
+  <path class="panel" d="M515 366 H1396 L1408 378 V666 L1396 678 H515 L503 666 V378 Z"/>
+  <path class="corner" d="M503 390 V378 L515 366 H571 M1352 366 H1396 L1408 378 V390 M503 654 V666 L515 678 H567 M1352 678 H1396 L1408 666 V654"/>
   <path class="magenta-line" d="M1258 678 H1396 L1408 666"/>
-  <text class="section" x="511" y="366">关键代理日志</text>
-  <text class="panel-subtitle" x="1400" y="365" text-anchor="end">接收 / 出站 / 取回 / 下载 / 错误</text>
-  <line class="divider" x1="511" y1="380" x2="1400" y2="380"/>
-  <rect class="inset" x="511" y="380" width="889" height="272" rx="4"/>
-  <text class="proxy-log" x="517" y="406">[接收] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "POST /v1/video/generations HTTP/1.1" 202</text>
-  <text class="proxy-log" x="517" y="434">[出站] INFO: HTTP Request: POST http://10.203.3.52:8001/prompt "HTTP/1.1 200 OK"</text>
-  <text class="proxy-log" x="517" y="462">[取回] INFO: HTTP Request: GET http://10.203.3.52:8001/view?filename=h3_00001.png "HTTP/1.1 200 OK"</text>
-  <text class="proxy-log" x="517" y="490">[下载] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "GET /__proxy/files/video/... HTTP/1.1" 200</text>
-  <text class="proxy-log" x="517" y="518">[出站] INFO: HTTP Request: POST http://10.203.3.52:8000/prompt "HTTP/1.1 200 OK"</text>
-  <text class="proxy-log" x="517" y="546">[取回] INFO: HTTP Request: GET http://10.203.3.52:8000/view?filename=h3_00002.png "HTTP/1.1 200 OK"</text>
-  <text class="proxy-log" x="517" y="574">[接收] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "GET /v1/video/generations/h3_128 HTTP/1.1" 200</text>
-  <text class="proxy-error" x="517" y="602">[错误] ERROR: 任务失败 · 错误摘要已写入最近任务</text>
+  <text class="section" x="511" y="392">关键代理日志</text>
+  <text class="panel-subtitle" x="1400" y="391" text-anchor="end">接收 / 出站 / 取回 / 下载 / 错误</text>
+  <line class="divider" x1="511" y1="406" x2="1400" y2="406"/>
+  <rect class="inset" x="511" y="406" width="889" height="246" rx="4"/>
+  <g clip-path="url(#proxyLogClip)">
+    <text class="proxy-log" x="517" y="430">[接收] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "POST /v1/video/generations HTTP/1.1" 202</text>
+    <text class="proxy-log" x="517" y="456">[出站] INFO: HTTP Request: POST http://10.203.3.52:8001/prompt "HTTP/1.1 200 OK"</text>
+    <text class="proxy-log" x="517" y="482">[取回] INFO: HTTP Request: GET http://10.203.3.52:8001/view?filename=h3_00001.png "HTTP/1.1 200 OK"</text>
+    <text class="proxy-log" x="517" y="508">[下载] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "GET /__proxy/files/video/... HTTP/1.1" 200</text>
+    <text class="proxy-log" x="517" y="534">[出站] INFO: HTTP Request: POST http://10.203.3.52:8000/prompt "HTTP/1.1 200 OK"</text>
+    <text class="proxy-log" x="517" y="560">[取回] INFO: HTTP Request: GET http://10.203.3.52:8000/view?filename=h3_00002.png "HTTP/1.1 200 OK"</text>
+    <text class="proxy-log" x="517" y="586">[接收] INFO: 客户端 127.0.0.1 → 代理 127.0.0.1:8787 | "GET /v1/video/generations/h3_128 HTTP/1.1" 200</text>
+    <text class="proxy-error" x="517" y="612">[错误] ERROR: 任务失败 · 错误摘要已写入最近任务</text>
+  </g>
   <text class="micro" x="511" y="669">仅保留关键事件 · 完整内容写入代理日志</text>
 
   <!-- SplitView 分隔手柄：1 像素竖线与三个圆点 -->
-  <line class="divider" x1="497" y1="474" x2="497" y2="544"/>
-  <circle cx="497" cy="499" r="1.5" fill="#86A6B9"/>
-  <circle cx="497" cy="508" r="1.5" fill="#86A6B9"/>
-  <circle cx="497" cy="517" r="1.5" fill="#86A6B9"/>
+  <line class="divider" x1="497" y1="487" x2="497" y2="557"/>
+  <circle cx="497" cy="514" r="1.5" fill="#86A6B9"/>
+  <circle cx="497" cy="522" r="1.5" fill="#86A6B9"/>
+  <circle cx="497" cy="530" r="1.5" fill="#86A6B9"/>
 
   <!-- TaskTable：默认 186 像素、五列、当前视图 5 行 -->
   <path class="panel" d="M44 690 H1396 L1408 702 V864 L1396 876 H44 L32 864 V702 Z"/>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="820" viewBox="0 0 1120 820" role="img" aria-labelledby="settings-title settings-desc">
-  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口历史界面设计对照（截至 5db67f4）</title>
-  <desc id="settings-desc">截至 5db67f4 的 SettingsWindow.qml 历史界面快照，不包含后续档案目录、导入和删除区域，不代表当前界面。画面为 1120×820 的独立 ApplicationWindow 内容区，窗口使用 Qt.ApplicationModal，最小尺寸 860×600，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是可纵向滚动的 HUD 主面板，底部操作保持固定；设置网格以内容宽度 720 为双栏阈值。当前默认视图呈现 ComfyUI 服务地址、生成目录与启动双栏，以及只读资源与模板、应用数据目录、用户配置三类路径和连接检查；检查不会提交生成任务，主按钮为“保存设置”。所有路径和状态均为静态演示，实际值由 settings draft 提供。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1360" viewBox="0 0 1120 1360" role="img" aria-labelledby="settings-title settings-desc">
+  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口当前界面设计（截至 4153497）</title>
+  <desc id="settings-desc">截至 4153497 的 SettingsWindow.qml 界面快照，展示档案目录展开和导入预览状态。为在一张图中完整呈现默认隐藏区域，采用 1120×1360 的可调整窗口高度；默认窗口仍为 1120×820、最小 860×600，较矮窗口中的内容区纵向滚动，底部操作固定。窗口使用 Qt.ApplicationModal，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是 HUD 主面板，设置网格以内容宽度 720 为双栏阈值。画面包含 ComfyUI 服务地址、生成目录与启动双栏，只读资源与模板、应用数据目录、用户配置三类路径，连接检查，DESIGN 网关档案目录，以及导入差异预览；底部提供生成补丁文件、替换当前安装、档案目录、导入网关档案、取消和保存设置。检查不会提交生成任务。所有路径、版本、哈希和状态均为静态演示，实际值由 settings draft 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -34,15 +34,19 @@
     .micro { fill: var(--muted); font: 400 10px/14px var(--font-sans); }
     .code { fill: var(--code); font: 400 13px/20px var(--font-mono); }
     .code-small { fill: var(--code); font: 400 11px/16px var(--font-mono); }
+    .hash { fill: var(--muted); font: 400 10px/14px var(--font-mono); }
     .brand-code { fill: var(--brand-text); font: 500 12px/18px var(--font-mono); }
     .panel-subtitle { fill: var(--muted); font: 400 10px/14px var(--font-mono); }
     .check-label { fill: var(--body); font: 400 12px/18px var(--font-sans); }
     .button { fill: #0D1C2D; stroke: #2E657D; }
     .button-primary { fill: url(#settingsButtonFill); stroke: #8CF9FF; filter: url(#settingsNeonGlow); }
     .button-label { fill: var(--text); font: 500 13px/20px var(--font-sans); text-anchor: middle; }
+    .button-label-small { fill: var(--text); font: 500 12px/18px var(--font-sans); text-anchor: middle; }
     .button-primary-label { fill: var(--brand-on); font: 700 13px/20px var(--font-sans); text-anchor: middle; }
     .brand-mark { fill: var(--brand); filter: url(#settingsNeonGlow); }
     .accent-mark { fill: var(--accent); }
+    .source-local { fill: var(--brand-text); font: 400 10px/14px var(--font-sans); text-anchor: end; }
+    .source-builtin { fill: var(--muted); font: 400 10px/14px var(--font-sans); text-anchor: end; }
     .corner { fill: none; stroke: var(--brand); stroke-width: 1.4; stroke-linecap: square; }
     .magenta-line { fill: none; stroke: var(--accent); stroke-width: 1.4; }
   </style>
@@ -83,14 +87,15 @@
       <feGaussianBlur stdDeviation="2.4" result="blur"/>
       <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <clipPath id="profileListClip"><rect x="68" y="738" width="984" height="216" rx="4"/></clipPath>
   </defs>
 
   <!-- 独立设置 ApplicationWindow 的内容区；不叠加主窗口遮罩 -->
-  <rect class="bg" x="0" y="0" width="1120" height="820"/>
-  <rect x="0" y="0" width="1120" height="820" fill="url(#settingsGrid)"/>
+  <rect class="bg" x="0" y="0" width="1120" height="1360"/>
+  <rect x="0" y="0" width="1120" height="1360" fill="url(#settingsGrid)"/>
   <ellipse cx="157" cy="82" rx="470" ry="300" fill="url(#settingsCyanAura)"/>
-  <ellipse cx="1008" cy="722" rx="448" ry="300" fill="url(#settingsMagentaAura)"/>
-  <rect x="0" y="0" width="1120" height="820" fill="url(#settingsScanlines)" opacity=".32"/>
+  <ellipse cx="1008" cy="1282" rx="448" ry="300" fill="url(#settingsMagentaAura)"/>
+  <rect x="0" y="0" width="1120" height="1360" fill="url(#settingsScanlines)" opacity=".32"/>
 
   <!-- BrandBar：MINIMAX DESIGN / SETTINGS -->
   <path class="panel" d="M46 20 H1074 L1088 34 V70 L1074 84 H46 L32 70 V34 Z"/>
@@ -102,16 +107,16 @@
     <path class="accent-mark" d="M36 0 H44 L36 36 H28 Z"/>
   </g>
   <text class="title" x="116" y="49">MINIMAX DESIGN / SETTINGS</text>
-  <text class="caption" x="116" y="70">本地代理运行参数</text>
+  <text class="caption" x="116" y="70">本地代理运行参数与网关档案</text>
   <rect class="inset" x="850" y="37" width="218" height="30" rx="15"/>
   <text class="brand-code" x="959" y="57" text-anchor="middle">LOCAL CONFIG / 8787</text>
 
   <!-- 主 HudPanel：64 像素标题、可滚动内容、72 像素固定底部操作 -->
-  <path class="panel" d="M52 96 H1068 L1088 116 V780 L1068 800 H52 L32 780 V116 Z"/>
-  <path class="corner" d="M32 124 V116 L52 96 H120 M1000 96 H1068 L1088 116 V124 M32 772 V780 L52 800 H96 M1000 800 H1068 L1088 780 V772"/>
-  <path class="magenta-line" d="M938 800 H1068 L1088 780"/>
+  <path class="panel" d="M52 96 H1068 L1088 116 V1320 L1068 1340 H52 L32 1320 V116 Z"/>
+  <path class="corner" d="M32 124 V116 L52 96 H120 M1000 96 H1068 L1088 116 V124 M32 1312 V1320 L52 1340 H96 M1000 1340 H1068 L1088 1320 V1312"/>
+  <path class="magenta-line" d="M938 1340 H1068 L1088 1320"/>
   <text class="section" x="56" y="134">设置</text>
-  <text class="panel-subtitle" x="1064" y="132" text-anchor="end">LOCAL RUNTIME / READONLY RESOURCES</text>
+  <text class="panel-subtitle" x="1064" y="132" text-anchor="end">LOCAL RUNTIME / GATEWAY PROFILES</text>
   <line class="divider" x1="56" y1="160" x2="1064" y2="160"/>
 
   <!-- 常规设置介绍；首次使用时会在其前方增加首次使用提示 -->
@@ -178,11 +183,81 @@
   <text class="body" x="272" y="616">尚未检查；检查不会提交生成任务。</text>
   <text class="micro" x="272" y="637">逐地址检查 /system_stats；检查失败不会阻止保存。</text>
 
-  <!-- 固定底部操作：分隔线、说明、取消、保存设置 -->
-  <line class="divider" x1="56" y1="704" x2="1064" y2="704"/>
-  <text class="caption" x="56" y="750">配置仅用于本机控制台与代理；连接检查不会提交生成任务。</text>
-  <path class="button" d="M844 730 H932 L940 738 V754 L932 762 H844 L836 754 V738 Z"/>
-  <text class="button-label" x="888" y="751">取消</text>
-  <path class="button-primary" d="M960 730 H1056 L1064 738 V754 L1056 762 H960 L952 754 V738 Z"/>
-  <text class="button-primary-label" x="1008" y="751">保存设置</text>
+  <!-- 03 / DESIGN 网关档案目录：默认收起，展开后显示摘要、列表和移除操作 -->
+  <path class="panel" d="M68 666 H1052 L1064 678 V976 L1052 988 H68 L56 976 V678 Z"/>
+  <path class="corner" d="M56 690 V678 L68 666 H120 M1000 666 H1052 L1064 678 V690 M56 964 V976 L68 988 H112 M1000 988 H1052 L1064 976 V964"/>
+  <text class="section" x="68" y="690">03 / DESIGN 网关档案目录</text>
+  <text class="panel-subtitle" x="1052" y="689" text-anchor="end">BUILTIN + LOCAL OVERRIDES</text>
+  <line class="divider" x1="68" y1="702" x2="1052" y2="702"/>
+  <text class="code-small" x="68" y="721">内置 6 · 本地 1 · 生效 6</text>
+  <path class="button" d="M966 702 H1046 L1052 708 V722 L1046 730 H966 L960 724 V708 Z"/>
+  <text class="button-label-small" x="1006" y="721">刷新目录</text>
+
+  <rect class="inset" x="68" y="738" width="984" height="216" rx="4"/>
+  <g clip-path="url(#profileListClip)">
+    <text class="medium" x="78" y="760">darwin / 4.0.19</text>
+    <text class="hash" x="210" y="760">Build 4.0.19.176</text>
+    <text class="hash" x="365" y="760">cloud_gateway_env_v1</text>
+    <text class="source-builtin" x="1044" y="760">内置</text>
+    <text class="hash" x="78" y="780">原版 2f83e0b16780c07b8e05373fb4af211d8d307572a66d9469850064b736a3d494</text>
+    <text class="hash" x="78" y="798">补丁 517f0058b0977a343f89b95d9829b1652e8f45959cbbc779e7da0796a8078b2</text>
+    <line class="divider" x1="69" y1="810" x2="1051" y2="810"/>
+
+    <rect x="69" y="811" width="982" height="71" fill="#05080F" opacity=".72"/>
+    <text class="medium" x="78" y="832">darwin / 4.0.20</text>
+    <text class="hash" x="210" y="832">Build 4.0.20.178</text>
+    <text class="hash" x="365" y="832">cloud_gateway_env_v1</text>
+    <text class="source-local" x="942" y="832">本地覆盖</text>
+    <text class="hash" x="78" y="852">原版 7233de1c060e889887f935498da26bce10f7ddef478a31e89407d76c78b7d3b6</text>
+    <text class="hash" x="78" y="870">补丁 c9e8d057f67d526cf1182be28bca0f9b601d02f18c8d850216939f1a8f0c25d4</text>
+    <path class="button" d="M960 832 H1036 L1044 840 V852 L1036 860 H960 L952 852 V840 Z"/>
+    <text class="button-label-small" x="998" y="851">移除覆盖</text>
+    <line class="divider" x1="69" y1="882" x2="1051" y2="882"/>
+
+    <text class="medium" x="78" y="904">win32 / 4.0.20</text>
+    <text class="hash" x="210" y="904">Build 4.0.20.178</text>
+    <text class="hash" x="365" y="904">cloud_gateway_env_v1</text>
+    <text class="source-builtin" x="1044" y="904">内置</text>
+    <text class="hash" x="78" y="924">原版 eec8b305fca3188e134eb46513b9029c78a58b68729415585d09e2db5565fd70</text>
+    <text class="hash" x="78" y="942">补丁 567444b2628b9c4b93c3e257050c8d4c0ad49765727dceb2ab82733748524b07</text>
+  </g>
+  <text class="micro" x="68" y="972">按当前安装 Build 与文件哈希自动匹配；移除本地条目不会修改 Design 或现有备份。</text>
+
+  <!-- 04 / 导入预览：仅选择档案并生成计划后出现，确认前不写入 -->
+  <path class="panel" d="M68 1002 H1052 L1064 1014 V1226 L1052 1238 H68 L56 1226 V1014 Z"/>
+  <path class="corner" d="M56 1026 V1014 L68 1002 H120 M1000 1002 H1052 L1064 1014 V1026 M56 1214 V1226 L68 1238 H112 M1000 1238 H1052 L1064 1226 V1214"/>
+  <text class="section" x="68" y="1026">04 / DESIGN 网关档案预览</text>
+  <text class="panel-subtitle" x="1052" y="1025" text-anchor="end">REVIEW TARGET AND HASHES BEFORE ATOMIC WRITE</text>
+  <line class="divider" x1="68" y1="1038" x2="1052" y2="1038"/>
+  <rect class="inset" x="68" y="1038" width="984" height="148" rx="4"/>
+  <text class="code-small" x="78" y="1058">来源文件：D:\Downloads\gateway-profiles.import.json</text>
+  <text class="code-small" x="78" y="1074">写入后本地档案：1 项</text>
+  <text class="code-small" x="78" y="1090">差异统计：一致/重复 1；新增 0；更新 0；覆盖内置 0；移除本地覆盖 0</text>
+  <text class="code-small" x="78" y="1122">[一致/重复] darwin / 4.0.19 / Build 4.0.19.176</text>
+  <text class="code-small" x="78" y="1138">转换：cloud_gateway_env_v1</text>
+  <text class="code-small" x="78" y="1154">原版：2f83e0b16780c07b8e05373fb4af211d8d307572a66d9469850064b736a3d494</text>
+  <text class="code-small" x="78" y="1170">补丁：517f0058b0977a343f89b95d9829b1652e8f45959cbbc779e7da0796a8078b2</text>
+  <text class="micro" x="68" y="1214">确认后才会写入用户档案；写入后强制重新检测网关。</text>
+  <path class="button" d="M798 1194 H886 L894 1202 V1218 L886 1226 H798 L790 1218 V1202 Z"/>
+  <text class="button-label" x="842" y="1215">取消</text>
+  <path class="button-primary" d="M912 1194 H1044 L1052 1202 V1218 L1044 1226 H912 L904 1218 V1202 Z"/>
+  <text class="button-primary-label" x="978" y="1215">确认导入</text>
+
+  <!-- 固定底部操作：分隔线、说明、补丁/档案操作、取消和保存设置 -->
+  <line class="divider" x1="56" y1="1244" x2="1064" y2="1244"/>
+  <text class="caption" x="56" y="1282">配置仅用于本机控制台与代理；补丁工具</text>
+  <text class="caption" x="56" y="1298">只处理当前发现的官方原版网关。</text>
+
+  <path class="button" d="M292 1270 H400 L408 1278 V1294 L400 1302 H292 L284 1294 V1278 Z"/>
+  <text class="button-label" x="346" y="1291">生成补丁文件</text>
+  <path class="button" d="M428 1270 H536 L544 1278 V1294 L536 1302 H428 L420 1294 V1278 Z"/>
+  <text class="button-label" x="482" y="1291">替换当前安装</text>
+  <path class="button" d="M564 1270 H660 L668 1278 V1294 L660 1302 H564 L556 1294 V1278 Z"/>
+  <text class="button-label" x="612" y="1291">档案目录</text>
+  <path class="button" d="M688 1270 H816 L824 1278 V1294 L816 1302 H688 L680 1294 V1278 Z"/>
+  <text class="button-label" x="752" y="1291">导入网关档案…</text>
+  <path class="button" d="M844 1270 H932 L940 1278 V1294 L932 1302 H844 L836 1294 V1278 Z"/>
+  <text class="button-label" x="888" y="1291">取消</text>
+  <path class="button-primary" d="M960 1270 H1056 L1064 1278 V1294 L1056 1302 H960 L952 1294 V1278 Z"/>
+  <text class="button-primary-label" x="1008" y="1291">保存设置</text>
 </svg>

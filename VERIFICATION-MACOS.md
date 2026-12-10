@@ -1,7 +1,7 @@
 # macOS 核验记录
 
 > **所属平台**：macOS。
-> **核对日期**：2026-12-09。
+> **核对日期**：2026-12-10。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 > **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、公证/打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 macOS 安装或客户端验收。
 
@@ -111,7 +111,14 @@
 - 根因是 `src/proxy.py` 以 `__main__` 运行后，`uvicorn.run("proxy:app", ...)` 再次导入 `proxy`，模块顶层第二次调用 `configure_proxy_logs()` 并关闭首个流，而 Uvicorn 和业务 logger 仍持有旧 handler。修复为 `uvicorn.run(app, ...)`，并新增启动参数回归；公共自动化结果见 [VERIFICATION.md](VERIFICATION.md#2026-12-09-显式补丁生成与替换桌面回归)。
 - 以 `H3_PROXY_MANAGED_LOGS=1 .venv/bin/python src/proxy.py` 按桌面托管方式启动修复后的真实源码进程，PID **51035**。`GET /__proxy/health` 返回 200 和 `status=ok`，`GET /__proxy/tasks` 返回 200；请求未索引的本地文件返回预期 404，并写入 `WARNING Design 拒绝 method=GET path=/__proxy/files/startup-log-regression-missing status=404 reason=file_not_indexed_or_missing`。当前 stderr 含格式化的 `Started server process [51035]`、`Application startup complete` 和 `Uvicorn running on http://127.0.0.1:8787`，未出现 `--- Logging error ---`、`Traceback (most recent call last)` 或 `I/O operation on closed log stream`。验证后已停止该进程，8787 无监听。
 - 同日通过 `scripts/start_console.command` 启动源码 QML 控制台，PID **51612**；在 8787 空闲后点击“启动代理”，代理 PID **52728** 的父进程为 51612，命令行为项目 `src/proxy.py`。健康接口返回 `status=ok`、同一 PID 和源码 `project_root`，任务接口返回 200。QML 运行日志区增量显示 `Started server process [52728]`、`Application startup complete`、`Uvicorn running on http://127.0.0.1:8787`，以及三个 ComfyUI 实例的 `/object_info` 和每实例 9 个工作流预检通过；17:53:57“重新检测”完成并显示 4.0.22 / 4.0.22.184 / `original_ready` / `local`。当前 stderr 仅含本次启动和预检日志，无 `--- Logging error ---`、`Traceback (most recent call last)` 或 `I/O operation on closed log stream`，观察期间未出现新的健康检查失败。
-- 本轮已覆盖源码 QML 启动、健康/身份检查、任务接口查询、网关重检和日志增量读取；未实际执行会同时删除现有任务记录及输出的“一键清除”，未制造 4 MiB 阈值轮转，未专门持续跟踪任务轮询，也未复测云端转发、Design GUI 或打包入口。因此只关闭“源码启动重复初始化”和 QML 增量读取项，[清除、轮转及持续轮询组合复验](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)仍保留。
+- 本轮已覆盖源码 QML 启动、健康/身份检查、任务接口查询、网关重检和日志增量读取；未实际执行会同时删除现有任务记录及输出的“一键清除”，未制造 4 MiB 阈值轮转，未专门持续跟踪任务轮询，也未复测云端转发、Design GUI 或打包入口。因此当时只关闭“源码启动重复初始化”和 QML 增量读取项，[清除、轮转及持续轮询组合复验](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)仍保留；该组合场景已于 2026-12-10 完成，见下节。
+
+#### 控制台清除、轮转与持续轮询组合复验（2026-12-10）
+
+- 本轮只使用隔离目录 `/private/tmp/h3-log-acceptance.Srq20K`，其中配置、数据库、日志和占位输出均与真实 `data/`、`logs/`、`generated_files/` 分离；未删除用户真实任务、日志或生成物。首次“一键清除”被健康请求自身造成的 `inflight_requests=1` 阻断，随后将 `GET /__proxy/health` 排除出 HTTP 生命周期计数并新增回归。重启后健康请求返回 `inflight_requests=0`，第二次经真实 QML 确认清除，11:18:05 显示删除 7 个测试文件，代理按原状态自动重启为 PID **72264**，启动及进程身份检查通过。清除后的可视日志只显示新进程内容；macOS 无障碍树曾保留旧文本节点，不能据此认定旧日志被重新追加，也未直接读取运行进程的模型内部行集合。
+- 对运行中的代理连续发送 **30,000** 次无效 JSON 本地生成请求，均得到 HTTP 400，10.6 秒完成。压力结束后，`stderr.log.1` 为 **4,194,201 字节**，当前 `stderr.log` 为 **846,720 字节**，确认运行中的日志流再次越过 4 MiB 阈值并完成单份备份轮转；日志目录未匹配 `Traceback`、`ASGI`、`I/O operation`、`closed file`、`Exception` 或 `ERROR`，健康接口显示 `active_tasks=0`、`inflight_requests=0`。
+- 11:44 在压力及轮转后实际点击“重新检测”，控制台完成检测并显示真实 4.0.22 / Build `4.0.22.184` 无匹配档案，未写入客户端。11:47 再提交一个引用 `127.0.0.1:9` 不可达图片的隔离视频请求 `comfy_ecb3c316ae9045db9cb97fe9ac385f22`；任务在素材地址校验阶段失败，`provider_task_id=null`，未提交 ComfyUI prompt。QML 随最近任务轮询将任务数从 0 更新为 1，并显示该失败行及错误摘要，活动任务为 0，无异常弹窗。该项只证明失败任务的轮询和界面响应，不是真实生成验收。
+- 最终使用项目 `.venv` 执行 `scripts/check_quality.py`：Ruff 通过，`Ran 445 tests in 15.059s`，结果 `OK`。其中包含健康检查不计入停止排空，以及 macOS/Windows 网关备份后、写入前 Build 变化回归；公共网关证据见 [2026-12-10 公共核验](VERIFICATION.md#2026-12-10-可靠性安全与发布工程回归)。
 
 #### macOS 全量测试门禁（2026-12-04）
 
@@ -141,13 +148,11 @@
 - `codesign --verify --deep --strict` 通过，但签名为 `Signature=adhoc`、`TeamIdentifier=not set`，`spctl -a -vvv -t exec` 返回 rejected（退出码 3）。本机代码签名身份数量为 0，且未取得已确认可用的 notarytool 凭据，因此未提交公证或 stapler；按用户决定暂不继续正式签名、公证，本包不是正式发行包。
 - 冒烟由系统 `/usr/bin/python3` 驱动，App 与工作目录均在项目仓库外，使用独立 HOME、`H3_PROXY_DATA_DIR` 和仅含 `HOME`、`PATH`、`LANG`、`H3_PROXY_DATA_DIR` 的最小环境，不传入 `VIRTUAL_ENV`、`PYTHONPATH` 或 `PYTHONHOME`。ComfyUI 指向未使用的 `127.0.0.1:9`，未执行真实生成。
 - `--proxy-child` 和正常启动的原生 QML 控制台均通过健康及最近任务请求；校验非法 Host 返回 400、9 个生产模板存在、`project_root` 位于 App 内、数据目录已隔离，`lsof` 未发现代理或控制台打开项目仓库文件。SQLite `PRAGMA integrity_check` 为 `ok`，内置 FFmpeg 可执行并报告 9.0，`--design-gateway --help` 返回 0；控制台进程存活，其自动启动的代理父 PID 与控制台 PID 一致。
-- 收尾仅按本轮记录的精确 PID 发送 SIGTERM，并确认 8787 释放；这不是正常窗口关闭或“停止并退出”点击验收。本轮未执行真实 Design、ComfyUI 或云端链路。运行环境仍是同一台构建机，不是干净 Mac/VM，不能证明全新系统、隔离下载 quarantine、Gatekeeper 首次打开或无既有系统依赖条件下的部署；正式签名、公证和净机验收继续保留在开发计划。
+- 收尾仅按本轮记录的精确 PID 发送 SIGTERM，并确认 8787 释放；这不是正常窗口关闭或“停止并退出”点击验收。本轮未执行真实 Design、ComfyUI 或云端链路。运行环境仍是同一台构建机，不是干净 Mac/VM，不能证明全新系统、隔离下载 quarantine、Gatekeeper 首次打开或无既有系统依赖条件下的部署；当时正式签名、公证和净机验收仍保留在开发计划；该发行验收已于 2026-12-10 取消，当前计划见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
 ## 未验证
 
 以下为 macOS 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
-- macOS Developer ID 签名、公证/stapler 及干净 macOS 机器或 VM 启动尚未核验；开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 - macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图；4.0.22.184 仅验证补丁管理、启动接管、配置请求和技能页导航，未提交真实生成。其他生成类型、视频/音频、批量任务及打包控制台内的真实 GUI 链路未逐一核验；多图编辑的 macOS 真实生成及打包多图链路也未单独核验。
 - 2026-12-08 多版本档案与设置页自动化回归未重建包；尚未核验迁移后的 4.0.18/4.0.19 多哈希变体及设置页导入/删除的真实原生操作。
-- 修复后的真实源码桌面控制台已验证启动、健康/身份、任务接口查询、网关重检和日志增量读取；“一键清除”中的日志清理、4 MiB 阈值轮转与持续任务轮询组合尚未复验，见上文。剩余验收要求见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md#排查托管代理日志流关闭后的-asgi-异常)。

@@ -47,7 +47,7 @@
 
 [交互式架构图](docs/system-architecture.html) · [Archify 源文件](docs/system-architecture.json)
 
-架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、官方云端、工作流渲染和持久化之间的关系。图中源码固定为 `07ec959` 的历史快照，不代表当前 HEAD；内部模块也未全部展开，当前路由与行为以本文为准。本地生成请求的主链路为：
+架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、官方云端、工作流渲染和持久化之间的关系。图中源码固定为 `4153497`（2026-12-10 刷新），不会随工作区改动自动更新；内部模块也未全部展开，当前路由与行为以本文为准。本地生成请求的主链路为：
 
 ```text
 MiniMax Design
@@ -231,7 +231,7 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 - **无效覆盖配置**：`config.user.yaml` 无法解析、编码非法、顶层不是映射或桌面字段无效时，设置页载入可编辑的默认草稿并显示错误，非首次启动也自动打开设置；普通读取或权限错误只报错，不提供覆盖草稿。
 - **修复与保留**：保存前先验证新设置。若原覆盖层无效且无法保留高级值，桌面会再次明确提示重建范围；确认后才先备份为同目录 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入，取消则不修改原文件。可解析配置中的高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。保存成功后清除错误，并按“自动启动”选项启动或接管代理。取消非首次修复不会恢复自动启动；首次设置取消仍可进入主界面。
 - **重启与停止**：设置保存后若代理在线，会询问是否安全重启；活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
-- **代理关闭排空**：进程收到可处理的退出信号并进入 ASGI 正常关闭后，先标记 `draining` 并拒绝新的本地生成请求（HTTP 503），同时等待已进入的 HTTP 请求完成；计数在最终响应 body 发送后结束，不把响应后的后台生成 worker 算作 HTTP 在途。等待上限为 `server.shutdown_grace_seconds`（默认 10 秒），超时后取消 worker。尚未提交的 `pending` 任务安全失败；`submitting/running/unknown` 或已有 prompt id 的任务保留为 `unknown` 及实例/prompt 信息，供下次启动或后台对账，不会盲目重新提交。Windows 桌面直接调用 `terminate()` 的强制结束路径不保证经过该排空；windowed 冻结包的 CTRL_BREAK/信号式优雅退出尚未验收，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
+- **代理关闭排空**：进程收到可处理的退出信号并进入 ASGI 正常关闭后，先标记 `draining` 并拒绝新的本地生成请求（HTTP 503），同时等待已进入的 HTTP 请求完成；`GET /__proxy/health` 不进入在途计数，`draining` 期间仍可访问。其他请求的计数在最终响应 body 发送后结束，不把响应后的后台生成 worker 算作 HTTP 在途。等待上限为 `server.shutdown_grace_seconds`（默认 10 秒），超时后取消 worker。尚未提交的 `pending` 任务安全失败；`submitting/running/unknown` 或已有 prompt id 的任务保留为 `unknown` 及实例/prompt 信息，供下次启动或后台对账，不会盲目重新提交。Windows 桌面直接调用 `terminate()` 的强制结束路径不保证经过该排空；windowed 冻结包的 CTRL_BREAK/信号式优雅退出尚未验收，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 - **恢复客户端**：要求 Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查（门禁见[Design 客户端启动与网关适配](#design-客户端启动与网关适配)）。恢复后若网关仍为修改状态，客户端可能无法联网。
 - **导出诊断**：递归脱敏运行时数据、用户配置和日志根目录、当前及常见用户目录（含 JSON 转义路径）、内网主机、URL 凭据与查询参数、令牌字段；损坏 URL 也不会中断导出，任务错误详情不包含在报告中。
 - **一键清除**：需二次确认。代理运行中必须先在无活动任务时安全停止，清理后重启；原已停止则保持停止。精确删除范围和部分失败语义见 [5.2](#保留清理与一键清除)。
@@ -317,7 +317,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 #### Design 客户端启动与网关适配
 
 - 两端启动前都请求 `{proxy}/__proxy/health`，代理未就绪直接报错；随后向 Design 及其子进程设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。
-- 普通启动前自动补丁、状态检测和恢复要求 Design 已退出，并重新发现安装、复核版本/Build 和安装路径，再按版本/Build 与当前文件 SHA-256 选择档案、核验代码特征。未知 Build、未知哈希、档案冲突、版本读取失败或安装结构变化都会停止，不猜测替换位置；设置页显式“生成补丁文件”和“替换当前安装”的独立边界见下文。
+- 普通启动前自动补丁、状态检测和恢复要求 Design 已退出，并重新发现安装、复核版本/Build 和安装路径，再按版本/Build 与当前文件 SHA-256 选择档案、核验代码特征。未知 Build、未知哈希、档案冲突、版本读取失败或安装结构变化都会停止，不猜测替换位置；补丁、显式替换和恢复在备份或备份校验完成后、原子写入前还会再次复核当前安装身份及待替换文件内容。该检查只能阻止复核时已经发现的变化，不是与外部升级安装器之间的原子互斥，不能消除最后一次检查到写入之间的全部并发窗口；设置页显式“生成补丁文件”和“替换当前安装”的独立边界见下文。
 - Windows 使用 `src/windows_gateway.py`，`scripts\start_design.ps1` 仅作开发诊断/恢复入口；控制台启动与独立适配器共用 `windows_gateway.launch`。启动后有界确认进程存活并复核启动时间，提前退出会明确失败并触发安全恢复；启动前从 Design 及其子进程环境移除 `ELECTRON_RUN_AS_NODE`，控制台自身环境不变。macOS 使用 `src/design_gateway.py`，时限和权限见上文。
 - 控制台仅在 `patched_ready + backup available` 时允许恢复，并在确认后再次检查。恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。命令行恢复分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`。
 - 当前网关已是原版时，恢复幂等成功且不要求备份存在。启动已补丁客户端不强制要求备份可用，但备份缺失、不匹配或损坏时不能恢复。
@@ -393,7 +393,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 - 只有 PID 与进程启动身份同时匹配，控制台才确认记录归属。`launch_source=console` 显示“控制台接管”，命令行记录显示“外部启动（命令行）”；旧记录、缺失记录或身份不匹配显示“来源未确认”，详情写入日志。非控制台接管状态提示完全退出 Design 后再通过控制台启动。
 - 新记录还包含 `pending_restore.version` 和 `pending_restore.build`。当前安装 Version/Build 与待恢复身份不一致时，持久写入 `restore_state=restore_blocked_upgrade` 和 `restore_block`（`reason=client_upgraded` 及两端版本信息），保留进程字段、待恢复信息和旧备份。
 - 阻断状态是粘性的，即使版本切回旧值也不自动解除；旧记录缺少 `pending_restore` 时不推测比较。新警告及内容变化会写日志并弹窗一次，档案行显示“旧版自动恢复已阻断”，检测详情展示原因；记录写入失败会追加警告，本次刷新仍按阻断处理。
-- 当前没有 Design 退出后依据启动记录自动恢复的后台任务。手动恢复不读取该标记，而由当前 Build 的文件状态、备份和确认门禁决定；执行前复核会拒绝操作期间的 Version/Build 变化，避免跨 Build 覆盖。
+- 当前没有 Design 退出后依据启动记录自动恢复的后台任务。手动恢复不读取该标记，而由当前 Build 的文件状态、备份和确认门禁决定，并遵守上述备份校验后的写入前复核边界。
 
 #### 开发质量检查
 
@@ -464,7 +464,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 健康状态、阶段指标与请求日志
 
-- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
+- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，除 `GET /__proxy/health` 外，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成；健康检查始终可用于排空状态观测，不会阻止空闲代理停止。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 

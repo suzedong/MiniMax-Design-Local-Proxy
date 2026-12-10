@@ -210,6 +210,7 @@
 - ComfyUI 隔离测试覆盖私网/回环/链路本地 IPv4 与 IPv6、DNS 多地址、userinfo、允许列表、显式例外和重定向复核，以及错误响应最多保留 2000 字节；FFmpeg 测试覆盖成功、空输出、非零退出、启动失败、超时和取消后的 kill/reap。远程访问配置与中间件覆盖非回环授权、缺失/错误/重复/混合凭据及常量时间比较。
 - 桌面状态与 Qt 回归覆盖严格停止、PID/启动令牌不匹配、探测异常与过期结果、有界探测队列、自有子进程终止、清除清单输出根、版本诊断和无效配置二次确认。macOS 适配器以临时安装和 fake 健康响应覆盖 `project_root`、`project_id`、`instance_id` 任一不匹配及查询失败；Windows 入口测试覆盖 `-InspectGateway`、互斥和三个脚本的 Python 3.10+ 门禁。上述均为 mock、临时目录、ASGI 或 offscreen 测试，不是真实 macOS/Windows 客户端、原生对话框或进程复用实机验收。
 - 2026-12-10 在 Windows 11、Python 3.12.10 下将虚拟环境对齐锁定依赖后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 438 tests in 26.562s`，结果 `OK`，退出码为 0。`test_release_engineering.py` 另覆盖锁文件中的 Python 3.10 兼容版本和统一版本源。
+- 2026-12-10 网关并发边界自动化新增旧平铺备份 manifest 缺少 `original_sha256` 时拒绝恢复，以及补丁、恢复和显式替换在备份或备份校验后、实际 `atomic_write` 前发现 Build 变化时阻断的故障注入；macOS/Windows 适配器均接入写入前复核。macOS 网关 **30 项**、Windows 网关 **35 项**测试通过，最终全量结果见 [macOS 核验记录](VERIFICATION-MACOS.md#控制台清除轮转与持续轮询组合复验2026-12-10)。该复核不是与外部升级安装器之间的原子互斥，不能冒充真实跨 Build 升级或并发安装验收。
 - 依赖锁已通过 uv 的 Python 3.10 解析及若干 Windows/macOS wheel 兼容 dry-run，但未在真实 Python 3.10 解释器运行测试；新增 CI/release workflow 尚未实际观察 GitHub Actions 运行。当前行为见 [README](README.md)，Windows 最终构建与冻结包边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 
 ## 未验证
@@ -218,9 +219,9 @@
 
 - 真实 Python 3.10 解释器运行及 GitHub Actions 上的 Windows/macOS 工作流尚未验收；依赖解析和 wheel 兼容 dry-run 不等同于实际运行测试。
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
-- 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
+- 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端验收见对应平台分册；正式签名、公证及净机发行验收已取消，不再列为当前待办。
 - “生成补丁文件”“替换当前安装”及本地档案管理的真实平台操作已完成，证据分别见 [macOS 核验记录](VERIFICATION-MACOS.md)、[Windows 显式补丁生成与替换当前安装](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)、[Windows 合法未知 Build 档案确认写入与本地条目移除](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10) 和 [Windows 旧格式清单与跨 Build 备份隔离写保护](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)；本文不重复逐项细节。仍未验证：真实未知 Build 的打补丁、替换、启动和恢复。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
-- 真实 4.0.19（或更早版本）安装升级到 4.0.20、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；也未验证其他旧版本安装包。
+- 真实 4.0.19（或更早版本）安装升级到 4.0.20（或更新版本）、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验；真实多 App 共存、外部安装器与补丁/恢复同时运行的升级并发也未覆盖。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；写入前故障注入只覆盖复核时已经观察到的变化，不构成原子互斥。也未验证其他旧版本安装包。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 
 历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
