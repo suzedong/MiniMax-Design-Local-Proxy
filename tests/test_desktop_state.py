@@ -2325,6 +2325,19 @@ class DarwinCompatibilityTests(TestCase):
             with self.assertRaisesRegex(RuntimeError, "Win32 错误 5"):
                 process_identity.process_start_token(42)
 
+    def test_windows_token_detects_exited_child_while_popen_is_retained(self) -> None:
+        if sys.platform != "win32":
+            self.skipTest("Windows 退出时间语义")
+        process = subprocess.Popen([sys.executable, "-c", "pass"])
+        try:
+            process.wait(timeout=10)
+            with self.assertRaises(ProcessLookupError):
+                process_identity.process_start_token(process.pid)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+
     def test_stop_owned_child_without_health_identity_is_allowed(self) -> None:
         process = MagicMock(pid=42)
         process.poll.return_value = None

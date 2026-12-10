@@ -45,6 +45,9 @@ def _windows_process_start(pid: int) -> int:
             ctypes.byref(user),
         ):
             raise RuntimeError(f"无法读取进程启动时间，PID={pid}。")
+        # 保留的 Popen 句柄会让已退出进程的创建时间仍可查询；退出时间非零才可靠。
+        if exit_time.dwLowDateTime or exit_time.dwHighDateTime:
+            raise ProcessLookupError(f"进程已退出，PID={pid}。")
         return (int(creation.dwHighDateTime) << 32) | int(creation.dwLowDateTime)
     finally:
         _CloseHandle(handle)

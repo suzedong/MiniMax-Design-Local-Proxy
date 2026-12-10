@@ -285,6 +285,13 @@
 - 缺字段旧清单拒绝写入（`…\h3-gateway-invalid-20261210`）：`4.0.20-4.0.20.178` 平铺清单仅保留 `schema`、`platform`、`version`、`build`。点击“登记并替换”后弹出“Design 网关替换未完成”，日志为“客户端替换未完成：备份元数据缺少必要字段 original_sha256, patched_sha256：…\design-gateway-backup\4.0.20-4.0.20.178\manifest.json”；网关保持 `d4ae9c66…`，4 个 fixture 文件不变，未生成哈希子目录或新备份。该结果只证明缺字段旧清单不被覆盖，不代表任意损坏清单的全部情形。
 - 三轮均通过“停止并退出”关闭控制台；最终无 MiniMax 进程、8787 无监听、网关复核为原版。三个目录内的 `sentinel-baseline.json`、`baseline.json`、`after-replace.json`、`after-restore.json` 记录了替换/恢复前后的文件哈希与 mtime 基线。本轮只有一台真实安装，实际多版本安装共存、真实未知 Build 的补丁/启动、真实升级并发和净机场景仍未覆盖；原版就绪时备份状态固定为“无需备份”，无效旧清单因此通过替换拒绝而非检测摘要暴露。
 
+#### “停止并退出”的已退出子进程识别修复（2026-12-10）
+
+- 根据真实打包控制台日志定位：停止请求已发送，`Popen.wait()` 也确认自有子进程退出，但保留的 `Popen` 句柄使已退出进程的创建时间仍可查询，停止复核将其误判为原进程仍存活并取消 `close_after_stop`；后续重试还可能对已退出 PID 执行信号操作并得到 `WinError 5`。受控 Windows 子进程复现了该句柄和令牌行为。
+- `process_identity.py` 现在同时检查 `GetProcessTimes` 的退出时间，非零即抛出 `ProcessLookupError`，从而沿用既有“监听消失且原令牌进程退出即停止成功”和 `close_finished()` 退出链路；活动任务拦截、停止失败、“保留代理”和“取消”逻辑未改。新增 `test_windows_token_detects_exited_child_while_popen_is_retained` 回归。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，**446 项 unittest 全部通过**。重新执行 PyInstaller `onedir` 构建，EXE SHA-256 为 `F77644A9D3716D7712E0199B2D2186B1E802C6E9A669B6958F23D0D36A39A8F7`；`scripts\smoke_frozen.py` 退出码为 0，健康/资源/停止和 offscreen QML 冒烟通过。该冒烟仍出现既有 CTRL_BREAK 未生效并回退 `terminate()` 的警告，不证明信号式优雅停止。
+- 随后在默认 `8787` 探测端口的隔离配置中启动上述新包，启动后的健康与进程身份检查通过。真实操作原生窗口“关闭 → 停止并退出”后，控制台 PID `27412` 与代理 PID `34428` 均退出，`8787` 无监听；客户端日志依次记录 `wait` 确认子进程退出、监听释放且原代理进程确认退出、控制台已关闭。该测试未覆盖活动任务拦截、“保留代理”和“取消”的真实点击，也未提交生成任务。
+
 #### 代理日志大小治理（2026-12-04）
 
 - 评估并放弃 Windows 下外部 copy-truncate 和文件 rename 方案：继承句柄的旧偏移会使 copy-truncate 后出现 NUL 空洞，rename 则受进程长期打开文件限制。最终由代理进程内部在下次写入超过 4 MiB 时复制当前 stdout/stderr 到同名 `.1`、覆盖旧备份并原地截断，每次写入前定位到文件末尾；单条超长记录不拆分。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
