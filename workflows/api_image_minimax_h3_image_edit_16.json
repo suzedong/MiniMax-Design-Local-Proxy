@@ -272,7 +272,7 @@
   },
   "43": {
     "inputs": {
-      "value": "Replace the vintage yellow taxi in <Picture 1> with a pastel pink ice-cream truck with a scalloped awning and a glowing service window, sitting in the same side profile at the curb."
+      "value": ""
     },
     "class_type": "PrimitiveStringMultiline",
     "_meta": {
@@ -332,6 +332,7 @@
     "inputs": {
       "resize_type": "scale total pixels",
       "resize_type.megapixels": 4,
+      "resize_type.crop": "center",
       "scale_method": "area",
       "input": [
         "45",

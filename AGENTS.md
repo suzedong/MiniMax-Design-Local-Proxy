@@ -25,7 +25,7 @@
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
-| `docs/h3-console-visual-design.svg` | 截至 `4153497` 的主控制台 QML 当前界面静态设计基线，展示网关管理入口、文件/档案/备份状态及日志和任务区域；演示数据不代表运行状态 |
+| `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 当前界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 `4153497` 的设置窗口 QML 当前界面静态设计基线；采用 `1120×1360` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
@@ -33,7 +33,7 @@
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
 | `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
 | `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验和上传、续片末帧提取、有界错误读取、执行与输出下载 |
-| `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
+| `src/tasks.py` | SQLite 任务状态与参数摘要、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
 | `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |

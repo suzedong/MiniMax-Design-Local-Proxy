@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="mockup-title mockup-desc">
-  <title id="mockup-title">MiniMax Design H3 本地代理控制台当前界面设计（截至 4153497）</title>
-  <desc id="mockup-desc">截至 4153497 的 PySide6 + Qt Quick/QML 主窗口界面快照。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、七项管理栏、三列状态区、约 1:2 的可调双日志和五列最近任务表；管理栏包含设置、恢复客户端、重新检测、检测详情、备份目录、导出诊断和一键清除，状态区增加网关文件、档案转换和备份信息。关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
+  <title id="mockup-title">MiniMax Design H3 本地代理控制台当前界面设计（截至 0d2a56c 及 2026-12-10 工作树改动）</title>
+  <desc id="mockup-desc">截至 0d2a56c 及 2026-12-10 未提交界面调整的 PySide6 + Qt Quick/QML 主窗口界面快照。默认画布 1440×900，最小窗口 900×560；高度小于 650 时最近任务切换为 98 像素紧凑视图并显示 1 行，日志区随可用高度收紧。画面依次呈现品牌栏、四项操作栏、七项管理栏、四列状态区（代理服务 / 运行环境 / MiniMax Design / 本地健康监测，高度 100）、约 1:2 的可调双日志和六列最近任务表（含参数）；管理栏包含设置、恢复客户端、重新检测、检测详情、备份目录、导出诊断和一键清除，状态区把运行状态与本地健康监测拆成并列两列，任务参数列展示比例、尺寸与时长。关键代理日志分类为接收 / 出站 / 取回 / 下载 / 错误。版本、状态、路径、日志和任务内容均为静态演示，运行时由 controller 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -149,24 +149,27 @@
   <text class="code" x="823" y="195">D:\Code\MiniMax-Design-Local-Proxy</text>
   <text class="caption" x="1402" y="195" text-anchor="end">仅本机监听 · 诊断自动脱敏</text>
 
-  <!-- ProxyStatusPanel：代理服务 / 运行环境 / MiniMax Design 三列等宽状态 -->
-  <path class="panel" d="M44 224 H1396 L1408 236 V342 L1396 354 H44 L32 342 V236 Z"/>
-  <path class="corner" d="M32 248 V236 L44 224 H120 M1320 224 H1396 L1408 236 V248 M32 330 V342 L44 354 H96 M1320 354 H1396 L1408 342 V330"/>
-  <path class="magenta-line" d="M1258 354 H1396 L1408 342"/>
+  <!-- ProxyStatusPanel：代理服务 / 运行环境 / MiniMax Design / 本地健康监测 四列，高度 100 -->
+  <path class="panel" d="M44 224 H1396 L1408 236 V312 L1396 324 H44 L32 312 V236 Z"/>
+  <path class="corner" d="M32 248 V236 L44 224 H120 M1320 224 H1396 L1408 236 V248 M32 300 V312 L44 324 H96 M1320 324 H1396 L1408 312 V300"/>
+  <path class="magenta-line" d="M1258 324 H1396 L1408 312"/>
   <text class="status-heading" x="46" y="251">◆  代理服务</text>
   <text class="status-value" x="46" y="273">● 运行中 · 任务 128 · 活动 2</text>
   <text class="status-muted" x="46" y="295">http://127.0.0.1:8787</text>
-  <line x1="491" y1="242" x2="491" y2="336" stroke="#25465C"/>
-  <text class="status-heading" x="503" y="251">◆  运行环境 / 负载 / 预检</text>
-  <text class="status-detail" x="503" y="273">ComfyUI 8000、8001、8002 · 负载 0/1/1</text>
-  <text class="status-muted" x="503" y="295">预检 通过 3 · 检查中 0 · 失败 0 · 完成 121 / 失败 5 / 拒绝 2</text>
-  <line x1="950" y1="242" x2="950" y2="336" stroke="#25465C"/>
-  <text class="status-heading" x="962" y="251">◆  MiniMax Design</text>
-  <text class="status-value" x="962" y="273">● 运行中 · 控制台接管</text>
-  <text class="caption" x="962" y="295">代理连接正常</text>
-  <text class="status-muted" x="962" y="315">网关文件 已补丁 · 版本 4.0.19 · Build 4.0.19.176</text>
-  <text class="caption" x="962" y="335">档案 内置 · 转换 cloud_gateway_env_v1 · 备份 可用</text>
+  <line x1="306" y1="242" x2="306" y2="306" stroke="#25465C"/>
+  <text class="status-heading" x="318" y="251">◆  运行环境 / 负载 / 预检</text>
+  <text class="status-detail" x="318" y="273">ComfyUI 8000、8001、8002 · 负载 0/1/1</text>
+  <text class="status-muted" x="318" y="295">预检 通过 3 · 检查中 0 · 失败 0 · 完成 121 / 失败 5</text>
+  <line x1="726" y1="242" x2="726" y2="306" stroke="#25465C"/>
+  <text class="status-heading" x="738" y="251">◆  MiniMax Design</text>
+  <text class="status-value" x="738" y="273">● 运行中 · 控制台接管</text>
+  <text class="caption" x="738" y="295">代理连接正常</text>
+  <line x1="986" y1="242" x2="986" y2="306" stroke="#25465C"/>
+  <text class="status-heading" x="998" y="251">◆  本地健康监测</text>
+  <text class="status-muted" x="998" y="273">网关文件 已补丁 · 版本 4.0.19 · Build 4.0.19.176</text>
+  <text class="caption" x="998" y="295">档案 内置 · 转换 cloud_gateway_env_v1 · 备份 可用</text>
 
+  <g transform="translate(0 -30)">
   <!-- SplitView：运行日志首选约 1/3，关键代理日志填充剩余宽度 -->
   <path class="panel" d="M44 366 H479 L491 378 V666 L479 678 H44 L32 666 V378 Z"/>
   <path class="corner" d="M32 390 V378 L44 366 H100 M423 366 H479 L491 378 V390 M32 654 V666 L44 678 H96 M423 678 H479 L491 666 V654"/>
@@ -212,7 +215,7 @@
   <circle cx="497" cy="522" r="1.5" fill="#86A6B9"/>
   <circle cx="497" cy="530" r="1.5" fill="#86A6B9"/>
 
-  <!-- TaskTable：默认 186 像素、五列、当前视图 5 行 -->
+  <!-- TaskTable：默认 186 像素、六列（含参数）、当前视图 5 行 -->
   <path class="panel" d="M44 690 H1396 L1408 702 V864 L1396 876 H44 L32 864 V702 Z"/>
   <path class="corner" d="M32 714 V702 L44 690 H120 M1320 690 H1396 L1408 702 V714 M32 852 V864 L44 876 H96 M1320 876 H1396 L1408 864 V852"/>
   <path class="magenta-line" d="M1258 876 H1396 L1408 864"/>
@@ -221,50 +224,57 @@
   <line class="divider" x1="40" y1="726" x2="1400" y2="726"/>
   <rect class="raised" x="40" y="726" width="1360" height="24" rx="4"/>
   <text class="caption" x="44" y="743">更新时间</text>
-  <text class="caption" x="186" y="743">类型</text>
-  <text class="caption" x="294" y="743">提供方</text>
-  <text class="caption" x="416" y="743">状态</text>
-  <text class="caption" x="520" y="743">提示 / 错误摘要</text>
+  <text class="caption" x="180" y="743">类型</text>
+  <text class="caption" x="275" y="743">提供方</text>
+  <text class="caption" x="391" y="743">参数</text>
+  <text class="caption" x="659" y="743">状态</text>
+  <text class="caption" x="755" y="743">提示 / 错误摘要</text>
 
   <rect x="40" y="750" width="1360" height="23" fill="#220E1D2B"/>
   <text class="code-small" x="44" y="766">12-03 14:32:18</text>
-  <text class="caption" x="186" y="766" fill="#D8E9F3">video</text>
-  <text class="caption" x="294" y="766" fill="#D8E9F3">h3</text>
-  <text class="brand-text" x="416" y="766">运行中</text>
-  <text class="caption" x="520" y="766">—</text>
+  <text class="caption" x="180" y="766" fill="#D8E9F3">video</text>
+  <text class="caption" x="275" y="766" fill="#D8E9F3">h3</text>
+  <text class="caption" x="391" y="766">16:9 · 5s · 24fps</text>
+  <text class="brand-text" x="659" y="766">运行中</text>
+  <text class="caption" x="755" y="766">—</text>
   <line class="divider" x1="40" y1="773" x2="1400" y2="773"/>
 
   <text class="code-small" x="44" y="789">12-03 14:31:42</text>
-  <text class="caption" x="186" y="789" fill="#D8E9F3">music</text>
-  <text class="caption" x="294" y="789" fill="#D8E9F3">music3</text>
-  <text class="brand-text" x="416" y="789">提交中</text>
-  <text class="caption" x="520" y="789">—</text>
+  <text class="caption" x="180" y="789" fill="#D8E9F3">music</text>
+  <text class="caption" x="275" y="789" fill="#D8E9F3">music3</text>
+  <text class="caption" x="391" y="789">1:1 · 30s</text>
+  <text class="brand-text" x="659" y="789">提交中</text>
+  <text class="caption" x="755" y="789">—</text>
   <line class="divider" x1="40" y1="796" x2="1400" y2="796"/>
 
   <rect x="40" y="796" width="1360" height="23" fill="#220E1D2B"/>
   <text class="code-small" x="44" y="812">12-03 14:28:06</text>
-  <text class="caption" x="186" y="812" fill="#D8E9F3">video</text>
-  <text class="caption" x="294" y="812" fill="#D8E9F3">h3</text>
-  <text class="success-text" x="416" y="812">成功</text>
-  <text class="caption" x="520" y="812">—</text>
+  <text class="caption" x="180" y="812" fill="#D8E9F3">video</text>
+  <text class="caption" x="275" y="812" fill="#D8E9F3">h3</text>
+  <text class="caption" x="391" y="812">16:9 · 5s · 24fps</text>
+  <text class="success-text" x="659" y="812">成功</text>
+  <text class="caption" x="755" y="812">—</text>
   <line class="divider" x1="40" y1="819" x2="1400" y2="819"/>
 
   <text class="code-small" x="44" y="835">12-03 14:21:37</text>
-  <text class="caption" x="186" y="835" fill="#D8E9F3">image</text>
-  <text class="caption" x="294" y="835" fill="#D8E9F3">h3</text>
-  <text class="success-text" x="416" y="835">成功</text>
-  <text class="caption" x="520" y="835">—</text>
+  <text class="caption" x="180" y="835" fill="#D8E9F3">image</text>
+  <text class="caption" x="275" y="835" fill="#D8E9F3">h3</text>
+  <text class="caption" x="391" y="835">3:4 · 1776×2368 · 4.21MP</text>
+  <text class="success-text" x="659" y="835">成功</text>
+  <text class="caption" x="755" y="835">—</text>
   <line class="divider" x1="40" y1="842" x2="1400" y2="842"/>
 
   <rect x="40" y="842" width="1360" height="23" fill="#220E1D2B"/>
   <text class="code-small" x="44" y="858">12-03 14:16:09</text>
-  <text class="caption" x="186" y="858" fill="#D8E9F3">video</text>
-  <text class="caption" x="294" y="858" fill="#D8E9F3">h3</text>
-  <text class="danger-text" x="416" y="858">失败</text>
-  <text class="danger-text" x="520" y="858">ComfyUI 实例预检失败，请检查模型与节点</text>
+  <text class="caption" x="180" y="858" fill="#D8E9F3">video</text>
+  <text class="caption" x="275" y="858" fill="#D8E9F3">h3</text>
+  <text class="caption" x="391" y="858">16:9 · 5s</text>
+  <text class="danger-text" x="659" y="858">失败</text>
+  <text class="danger-text" x="755" y="858">ComfyUI 实例预检失败，请检查模型与节点</text>
   <line class="divider" x1="40" y1="865" x2="1400" y2="865"/>
 
   <!-- 主窗口底部说明：与 Main.qml 两段 Text 一致 -->
   <text class="micro" x="32" y="889">退出时可选择停止或保留后台代理；活动任务会阻止停止</text>
   <text class="micro" x="1408" y="889" text-anchor="end">本地免费工作流 · 官方云端能力保持透传</text>
+  </g>
 </svg>

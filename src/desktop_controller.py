@@ -208,11 +208,14 @@ class TaskModel(QAbstractListModel):
     StatusRole = Qt.ItemDataRole.UserRole + 4
     SummaryRole = Qt.ItemDataRole.UserRole + 5
     RawStatusRole = Qt.ItemDataRole.UserRole + 6
-    _ROLE_NAMES = (b"time", b"kind", b"provider", b"status", b"summary", b"rawStatus")
+    ParamsRole = Qt.ItemDataRole.UserRole + 7
+    _ROLE_NAMES = (
+        b"time", b"kind", b"provider", b"status", b"summary", b"rawStatus", b"params",
+    )
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._rows: list[tuple[str, str, str, str, str, str]] = []
+        self._rows: list[tuple[str, str, str, str, str, str, str]] = []
         self._snapshot: tuple[tuple[str, ...], ...] | None = None
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -233,7 +236,7 @@ class TaskModel(QAbstractListModel):
             return self._rows[index.row()][3]
         return None
 
-    def replace_tasks(self, rows: list[tuple[str, str, str, str, str, str]]) -> None:
+    def replace_tasks(self, rows: list[tuple[str, str, str, str, str, str, str]]) -> None:
         rows = rows[:8]
         snapshot = tuple(rows)
         if snapshot == self._snapshot:

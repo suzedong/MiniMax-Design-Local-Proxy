@@ -19,10 +19,11 @@ HudPanel {
     implicitHeight: compact ? 98 : 186
 
     function columnWidth(index, totalWidth) {
-        const timeWidth = Math.max(110, Math.min(142, totalWidth * 0.12))
-        const kindWidth = Math.max(62, Math.min(110, totalWidth * 0.08))
-        const providerWidth = Math.max(76, Math.min(122, totalWidth * 0.105))
-        const statusWidth = Math.max(68, Math.min(104, totalWidth * 0.085))
+        const timeWidth = Math.max(104, Math.min(140, totalWidth * 0.115))
+        const kindWidth = Math.max(58, Math.min(96, totalWidth * 0.07))
+        const providerWidth = Math.max(72, Math.min(116, totalWidth * 0.095))
+        const statusWidth = Math.max(64, Math.min(96, totalWidth * 0.08))
+        const paramsWidth = Math.max(110, Math.min(268, totalWidth * 0.2))
         if (index === 0)
             return timeWidth
         if (index === 1)
@@ -30,8 +31,10 @@ HudPanel {
         if (index === 2)
             return providerWidth
         if (index === 3)
+            return paramsWidth
+        if (index === 4)
             return statusWidth
-        return Math.max(60, totalWidth - timeWidth - kindWidth - providerWidth - statusWidth)
+        return Math.max(60, totalWidth - timeWidth - kindWidth - providerWidth - paramsWidth - statusWidth)
     }
 
     component CellText: Text {
@@ -83,11 +86,16 @@ HudPanel {
                 }
                 CellText {
                     width: root.columnWidth(3, parent.width)
-                    text: "状态"
+                    text: "参数"
                     color: Theme.muted
                 }
                 CellText {
                     width: root.columnWidth(4, parent.width)
+                    text: "状态"
+                    color: Theme.muted
+                }
+                CellText {
+                    width: root.columnWidth(5, parent.width)
                     text: "提示 / 错误摘要"
                     color: Theme.muted
                 }
@@ -118,6 +126,7 @@ HudPanel {
                     required property string status
                     required property string summary
                     required property string rawStatus
+                    required property string params
 
                     width: ListView.view ? ListView.view.width : 0
                     height: 23
@@ -156,7 +165,23 @@ HudPanel {
                             text: taskRow.provider
                         }
                         CellText {
+                            id: paramsText
                             width: root.columnWidth(3, parent.width)
+                            text: taskRow.params.length > 0 ? taskRow.params : "—"
+                            color: Theme.muted
+
+                            MouseArea {
+                                id: paramsHover
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                hoverEnabled: true
+                            }
+                            ToolTip.visible: paramsText.truncated && paramsHover.containsMouse
+                            ToolTip.text: taskRow.params
+                            ToolTip.delay: 450
+                        }
+                        CellText {
+                            width: root.columnWidth(4, parent.width)
                             text: taskRow.status
                             color: Theme.taskStatusColor(taskRow.rawStatus)
                             emphasized: true
@@ -164,7 +189,7 @@ HudPanel {
                         CellText {
                             id: summaryText
                             objectName: "taskSummaryText"
-                            width: root.columnWidth(4, parent.width)
+                            width: root.columnWidth(5, parent.width)
                             text: taskRow.summary.length > 0 ? taskRow.summary : "—"
                             color: taskRow.rawStatus === "failed" ? Theme.danger : Theme.muted
 

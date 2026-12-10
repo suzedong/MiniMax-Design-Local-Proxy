@@ -101,7 +101,7 @@ from tasks import (  # noqa: E402
     retry_clear_journal,
     save_clear_journal,
 )
-from workflows import WorkflowError, WorkflowManager  # noqa: E402
+from workflows import WorkflowError, WorkflowManager, request_parameters  # noqa: E402
 
 __all__ = [
     "_CONFIG",
@@ -126,6 +126,7 @@ __all__ = [
     "make_comfy_file",
     "proxy",
     "request_fingerprint",
+    "request_parameters",
     "retry_clear_journal",
     "runtime_paths",
     "save_clear_journal",

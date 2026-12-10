@@ -1853,7 +1853,7 @@ def metric_counts(metrics: dict | None) -> dict[str, int] | None:
     return counts
 
 
-def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
+def task_row(task: dict) -> tuple[str, str, str, str, str, str, str]:
     status = str(task.get("status") or "")
     labels = {
         "pending": "排队",
@@ -1870,6 +1870,7 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
         time_text = "-"
     error = " ".join(str(task.get("error") or "").split())
     prompt = " ".join(str(task.get("prompt") or "").split())
+    params = " ".join(str(task.get("params") or "").split())
     summary = error or prompt
     if len(summary) > 160:
         summary = summary[:157] + "..."
@@ -1880,6 +1881,7 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str]:
         labels.get(status, status or "-"),
         summary,
         status,
+        params,
     )
 
 
@@ -1985,7 +1987,7 @@ class ConsoleSession:
         self.detail_text = ""
         self.detail_secondary_text = "上传、执行与结果下载保持同一实例"
         self.design_status_text = "正在检测…"
-        self.design_detail_text = "本地健康监测"
+        self.design_detail_text = ""
         self.last_status: str | None = None
         self.last_tasks: int | None = None
         self.last_preflight_errors: tuple[str, ...] = ()
@@ -2919,7 +2921,7 @@ class ConsoleSession:
             status = "MiniMax Design：○ 状态未知（进程探测失败）"
         elif not self.design_processes:
             primary = "○ 未运行"
-            detail = "本地健康监测"
+            detail = ""
             status = "MiniMax Design：○ 未运行"
         elif self.design_record_error:
             primary = "● 运行中 · 来源未知"

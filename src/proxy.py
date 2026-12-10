@@ -33,7 +33,7 @@ from proxy_logging import (
 )
 from runtime_paths import PROJECT_ID, runtime_configuration
 from tasks import TaskStore, request_fingerprint, retry_clear_journal
-from workflows import WorkflowError, WorkflowManager
+from workflows import WorkflowError, WorkflowManager, request_parameters
 
 RUNTIME = runtime_configuration()
 if os.environ.get(PROXY_MANAGED_LOGS_ENV) == "1":
@@ -1483,12 +1483,14 @@ def schedule_generation(
     fingerprint = request_fingerprint(kind, provider, payload)
     max_active = int(manager.config.get("server", {}).get("max_active_tasks", 3))
     prompt = payload.get("prompt")
+    params = request_parameters(kind, payload)
     task, created = store.get_or_create(
         kind,
         provider,
         fingerprint,
         max_active=max_active,
         prompt=prompt if isinstance(prompt, str) else None,
+        params=params or None,
     )
     if task is None:
         metrics["rejected"] += 1
@@ -1518,6 +1520,7 @@ def schedule_generation(
             fingerprint,
             max_active=max_active,
             prompt=prompt if isinstance(prompt, str) else None,
+            params=params or None,
         )
         if task is None:
             return JSONResponse(
@@ -1585,6 +1588,7 @@ async def recent_tasks(limit: int = 10) -> dict[str, Any]:
                 "status": task.status,
                 "error": task.error,
                 "prompt": task.prompt,
+                "params": task.params,
                 "provider_task_id": task.provider_task_id,
                 "instance_url": task.instance_url,
                 "file_count": len(task.file_ids),

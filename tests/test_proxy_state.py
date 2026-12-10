@@ -39,6 +39,7 @@ from proxy_state_support import (
     make_comfy_file,
     proxy,
     request_fingerprint,
+    request_parameters,
     save_clear_journal,
 )
 
@@ -359,25 +360,48 @@ class ProxyStateTests(ProxyStateTestCase):
 
     async def test_recent_tasks_include_prompt_and_remain_bounded(self) -> None:
         old_task, _ = proxy.store.get_or_create(
-            "image", "minimax", "old-task", prompt="旧提示"
+            "image", "minimax", "old-task", prompt="旧提示", params="1:1 · 1K"
         )
         proxy.store.complete(old_task.id, [], "old-provider-task")
         new_task, _ = proxy.store.get_or_create(
-            "video", "minimax_v3", "new-task", prompt="新提示"
+            "video", "minimax_v3", "new-task", prompt="新提示", params="16:9 · 8s"
         )
         proxy.store.fail(new_task.id, "明确错误")
 
         recent = (await proxy.recent_tasks(1))["tasks"]
         self.assertEqual(len(recent), 1)
         self.assertEqual(recent[0]["prompt"], "新提示")
+        self.assertEqual(recent[0]["params"], "16:9 · 8s")
         self.assertEqual(recent[0]["error"], "明确错误")
         self.assertEqual((await proxy.recent_tasks(50))["tasks"][1]["prompt"], "旧提示")
+        self.assertEqual((await proxy.recent_tasks(50))["tasks"][1]["params"], "1:1 · 1K")
         for limit, expected in ((0, 1), (51, 50), (-1, 1), (100, 50)):
             with self.subTest(limit=limit), patch.object(
                 proxy.store, "recent", return_value=[]
             ) as recent_call:
                 await proxy.recent_tasks(limit)
             recent_call.assert_called_once_with(expected)
+
+    def test_request_parameters_summarize_media_options(self) -> None:
+        self.assertEqual(
+            request_parameters(
+                "image",
+                {
+                    "size": "1776x2368",
+                    "resolution": "2k",
+                    "image_paths": ["https://assets.test/ref.png"],
+                    "seed": 7,
+                },
+            ),
+            "3:4 · 1776×2368 · 2K · 1 图 · seed 7",
+        )
+        self.assertEqual(
+            request_parameters(
+                "video", {"aspect_ratio": "16:9", "duration": 5, "fps": 24}
+            ),
+            "16:9 · 5s · 24fps",
+        )
+        self.assertEqual(request_parameters("audio", {}), "")
 
     def test_schedule_dedupes_and_fingerprint_semantics(self) -> None:
         payload_a = {"prompt": "boat", "size": {"width": 1024, "height": 1024}}
@@ -3051,6 +3075,109 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
         with self.assertRaisesRegex(WorkflowError, "最多支持 16 张参考图片"):
             await self.manager.render(spec, seventeen, upload_image)
         upload_image.assert_not_awaited()
+
+    async def test_t2i_ratio_and_resolution_bind_to_resolution_selector(self) -> None:
+        payload = {
+            "prompt": "比例回归",
+            "size": {"width": 1536, "height": 2048},
+            "resolution": "2K",
+        }
+        spec = self.manager.spec_for("image", "minimax", payload)
+        self.assertIn("image_t2i", spec["template"])
+        workflow = await self.manager.render(spec, payload, AsyncMock())
+
+        self.assertEqual(workflow["14"]["inputs"]["aspect_ratio"], "3:4 (Portrait)")
+        self.assertEqual(workflow["14"]["inputs"]["megapixels"], 4)
+
+    async def test_edit_requested_ratio_center_crops_first_reference(self) -> None:
+        payload = {
+            "prompt": "比例编辑",
+            "image_paths": ["https://assets.test/ref-0.png"],
+            "size": "1776x2368",
+            "seed": 9,
+        }
+        spec = dict(self.manager.spec_for("image", "minimax", payload))
+        spec["ratio_mode"] = "center"
+        self.assertIn("image_edit_16", spec["template"])
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(return_value="upload-0.png")
+        )
+
+        inputs = workflow["56"]["inputs"]
+        self.assertEqual(inputs["resize_type"], "scale dimensions")
+        self.assertEqual(inputs["resize_type.crop"], "center")
+        width, height = inputs["resize_type.width"], inputs["resize_type.height"]
+        self.assertEqual((width % 32, height % 32), (0, 0))
+        self.assertAlmostEqual(width / height, 3 / 4, places=3)
+        self.assertEqual(workflow["48"]["inputs"]["input"], ["56", 0])
+        self.assertEqual(workflow["50"]["inputs"]["image"], ["48", 0])
+
+    async def test_edit_without_ratio_keeps_reference_ratio(self) -> None:
+        payload = {
+            "prompt": "无比例",
+            "image_paths": ["https://assets.test/ref-0.png"],
+            "resolution": "1K",
+        }
+        spec = self.manager.spec_for("image", "minimax", payload)
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(return_value="upload-0.png")
+        )
+
+        self.assertEqual(workflow["56"]["inputs"]["resize_type"], "scale total pixels")
+        self.assertEqual(workflow["56"]["inputs"]["resize_type.megapixels"], 1)
+
+    async def test_edit_pad_modes_resize_and_pad_instead_of_cropping(self) -> None:
+        payload = {
+            "prompt": "留边对比",
+            "image_paths": ["https://assets.test/ref-0.png"],
+            "size": "1776x2368",
+        }
+        for mode in ("pad", "pad_edge", "pillarbox_blur"):
+            with self.subTest(mode=mode):
+                spec = dict(self.manager.spec_for("image", "minimax", payload))
+                spec["ratio_mode"] = mode
+                workflow = await self.manager.render(
+                    spec, payload, AsyncMock(return_value="upload-0.png")
+                )
+
+                node = workflow["56"]
+                self.assertEqual(node["class_type"], "ImageResizeKJv2")
+                self.assertEqual(node["inputs"]["image"], ["45", 0])
+                self.assertEqual(node["inputs"]["keep_proportion"], mode)
+                self.assertEqual(node["inputs"]["pad_color"], "255, 255, 255")
+                self.assertEqual(node["inputs"]["divisible_by"], 32)
+                width, height = node["inputs"]["width"], node["inputs"]["height"]
+                self.assertEqual((width % 32, height % 32), (0, 0))
+                self.assertAlmostEqual(width / height, 3 / 4, places=3)
+                self.assertEqual(workflow["48"]["inputs"]["input"], ["56", 0])
+
+    async def test_edit_pad_mode_rejects_unknown_ratio_mode(self) -> None:
+        payload = {
+            "prompt": "非法留边模式",
+            "image_paths": ["https://assets.test/ref-0.png"],
+            "size": "1776x2368",
+        }
+        spec = dict(self.manager.spec_for("image", "minimax", payload))
+        spec["ratio_mode"] = "blur"
+        with self.assertRaises(WorkflowError):
+            await self.manager.render(
+                spec, payload, AsyncMock(return_value="upload-0.png")
+            )
+
+    async def test_edit_pad_mode_without_ratio_keeps_total_pixel_scaling(self) -> None:
+        payload = {
+            "prompt": "无比例留边",
+            "image_paths": ["https://assets.test/ref-0.png"],
+            "resolution": "1K",
+        }
+        spec = dict(self.manager.spec_for("image", "minimax", payload))
+        spec["ratio_mode"] = "pad"
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(return_value="upload-0.png")
+        )
+
+        self.assertEqual(workflow["56"]["class_type"], "ResizeImageMaskNode")
+        self.assertEqual(workflow["56"]["inputs"]["resize_type"], "scale total pixels")
 
     async def test_image_route_accepts_two_and_rejects_seventeen(self) -> None:
         with patch.object(proxy, "manager", self.manager):

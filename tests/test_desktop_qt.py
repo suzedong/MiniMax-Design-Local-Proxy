@@ -134,7 +134,7 @@ class TaskModelTests(QtTestCase):
     def test_roles_limit_and_snapshot_deduplication(self) -> None:
         model = TaskModel()
         rows = [
-            (f"time-{index}", "video", "h3", "运行中", "", "running")
+            (f"time-{index}", "video", "h3", "运行中", "", "running", "16:9 · 5s")
             for index in range(10)
         ]
         resets: list[None] = []
@@ -147,12 +147,13 @@ class TaskModelTests(QtTestCase):
         self.assertEqual(model.index(0, 0).data(model.StatusRole), "运行中")
         self.assertEqual(model.index(0, 0).data(model.SummaryRole), "")
         self.assertEqual(model.index(0, 0).data(model.RawStatusRole), "running")
+        self.assertEqual(model.index(0, 0).data(model.ParamsRole), "16:9 · 5s")
         self.assertEqual(len(resets), 1)
 
         model.replace_tasks(rows)
         self.assertEqual(len(resets), 1)
         changed = list(rows)
-        changed[0] = ("time-0", "video", "h3", "运行中", "新的提示词", "running")
+        changed[0] = ("time-0", "video", "h3", "运行中", "新的提示词", "running", "16:9 · 5s")
         model.replace_tasks(changed)
         self.assertEqual(len(resets), 2)
         self.assertEqual(model.index(0, 0).data(model.SummaryRole), "新的提示词")
@@ -565,7 +566,12 @@ class QmlIntegrationTests(QtTestCase):
         self.assertIsNotNone(panel)
         cells = [
             panel.findChild(QQuickItem, name)
-            for name in ("proxyStatusCell", "environmentStatusCell", "designStatusCell")
+            for name in (
+                "proxyStatusCell",
+                "environmentStatusCell",
+                "designStatusCell",
+                "designHealthCell",
+            )
         ]
         self.assertTrue(all(cells))
         for width, height in ((1440, 900), (1280, 760), (900, 560)):
@@ -573,7 +579,7 @@ class QmlIntegrationTests(QtTestCase):
                 self.window.setWidth(width)
                 self.window.setHeight(height)
                 self.app.processEvents()
-                self.assertEqual(panel.height(), 130)
+                self.assertEqual(panel.height(), 100)
                 for cell in cells:
                     primary = cell.findChild(QQuickItem, "primaryText")
                     secondary = cell.findChild(QQuickItem, "secondaryText")
@@ -583,12 +589,12 @@ class QmlIntegrationTests(QtTestCase):
                     self.assertEqual(secondary.property("lineCount"), 1)
                     self.assertLessEqual(primary.width(), cell.width())
                     self.assertLessEqual(secondary.width(), cell.width())
-                tertiary = cells[2].findChild(QQuickItem, "tertiaryText")
-                quaternary = cells[2].findChild(QQuickItem, "quaternaryText")
-                self.assertEqual(tertiary.property("lineCount"), 1)
-                self.assertEqual(quaternary.property("lineCount"), 1)
-                self.assertIn("4.0.19.176", tertiary.property("text"))
-                self.assertIn("备份 可用", quaternary.property("text"))
+                health_primary = cells[3].findChild(QQuickItem, "primaryText")
+                health_secondary = cells[3].findChild(QQuickItem, "secondaryText")
+                self.assertEqual(health_primary.property("lineCount"), 1)
+                self.assertEqual(health_secondary.property("lineCount"), 1)
+                self.assertIn("4.0.19.176", health_primary.property("text"))
+                self.assertIn("备份 可用", health_secondary.property("text"))
 
         design_secondary = cells[2].findChild(QQuickItem, "secondaryText")
         self.assertTrue(design_secondary.property("truncated"))
@@ -876,9 +882,9 @@ class QmlIntegrationTests(QtTestCase):
 
     def test_task_table_shows_prompt_and_prefers_error(self) -> None:
         self.controller.taskModel.replace_tasks([
-            ("time-0", "image", "minimax", "成功", "蓝色立方体", "success"),
-            ("time-1", "video", "h3", "失败", "明确错误", "failed"),
-            ("time-2", "audio", "minimax", "成功", "", "success"),
+            ("time-0", "image", "minimax", "成功", "蓝色立方体", "success", "1:1 · 2K"),
+            ("time-1", "video", "h3", "失败", "明确错误", "failed", "16:9 · 5s"),
+            ("time-2", "audio", "minimax", "成功", "", "success", ""),
         ])
         self.app.processEvents()
         table = self.window.findChild(QQuickItem, "taskTable")
@@ -960,7 +966,7 @@ class QmlIntegrationTests(QtTestCase):
                 self.assertEqual(backups[0].read_bytes(), original)
 
     def test_task_and_design_probe_errors_update_qml_state(self) -> None:
-        row = ("time", "video", "h3", "运行中", "上次结果", "running")
+        row = ("time", "video", "h3", "运行中", "上次结果", "running", "16:9 · 5s")
         self.controller.tasks_changed([row])
         session = self.controller.session
         session.task_rows = [row]

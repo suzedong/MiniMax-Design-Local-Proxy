@@ -27,6 +27,7 @@ class TaskRecord:
     provider_task_id: str | None = None
     error: str | None = None
     prompt: str | None = None
+    params: str | None = None
     fingerprint: str = ""
     instance_url: str | None = None
     updated_at: float | None = None
@@ -250,7 +251,8 @@ class TaskStore:
                     instance_url TEXT,
                     provider_task_id TEXT,
                     error TEXT,
-                    prompt TEXT
+                    prompt TEXT,
+                    params TEXT
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS tasks_active_fingerprint
                     ON tasks(fingerprint)
@@ -277,6 +279,8 @@ class TaskStore:
             }
             if "prompt" not in columns:
                 self._conn.execute("ALTER TABLE tasks ADD COLUMN prompt TEXT")
+            if "params" not in columns:
+                self._conn.execute("ALTER TABLE tasks ADD COLUMN params TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -323,6 +327,7 @@ class TaskStore:
             provider_task_id=row["provider_task_id"],
             error=row["error"],
             prompt=row["prompt"],
+            params=row["params"],
             fingerprint=row["fingerprint"],
             instance_url=row["instance_url"],
             updated_at=row["updated_at"],
@@ -364,6 +369,7 @@ class TaskStore:
         fingerprint: str,
         max_active: int = 0,
         prompt: str | None = None,
+        params: str | None = None,
     ) -> tuple[TaskRecord | None, bool]:
         task_id = f"comfy_{uuid.uuid4().hex}"
         now = time.time()
@@ -394,10 +400,10 @@ class TaskStore:
                 self._conn.execute(
                     """
                     INSERT INTO tasks(
-                        id, kind, provider, status, created_at, updated_at, fingerprint, prompt
-                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)
+                        id, kind, provider, status, created_at, updated_at, fingerprint, prompt, params
+                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)
                     """,
-                    (task_id, kind, provider, now, now, fingerprint, prompt),
+                    (task_id, kind, provider, now, now, fingerprint, prompt, params),
                 )
                 self._conn.execute("COMMIT")
             except Exception:

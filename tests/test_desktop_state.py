@@ -672,7 +672,7 @@ class ConsoleStateTests(TestCase):
         refresh = desktop_runtime.ConsoleSession._refresh_design_status
         refresh(console, {})
         self.assertEqual("○ 未运行", console.design_status_text)
-        self.assertEqual("本地健康监测", console.design_detail_text)
+        self.assertEqual("", console.design_detail_text)
 
         console.design_processes = {42: "process-token"}
         for online, expected_detail in (
@@ -1079,6 +1079,7 @@ class ConsoleStateTests(TestCase):
                 "provider": "minimax_v3",
                 "updated_at": 1700000000,
                 "prompt": "原始提示",
+                "params": "16:9 · 5s · 24fps",
                 "error": "第一行\n第二行",
             }
         )
@@ -1086,6 +1087,7 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(row[3], "失败")
         self.assertEqual(row[4], "第一行 第二行")
         self.assertEqual(row[5], "failed")
+        self.assertEqual(row[6], "16:9 · 5s · 24fps")
 
         rendered = []
         console = self.console()
@@ -1098,6 +1100,7 @@ class ConsoleStateTests(TestCase):
                 "updated_at": 1700000000,
                 "error": None,
                 "prompt": "一只戴红围巾的猫",
+                "params": "1:1 · 2K",
             }
         ]
         console._render_tasks(tasks)
@@ -1105,6 +1108,7 @@ class ConsoleStateTests(TestCase):
         self.assertEqual(len(rendered), 1)
         self.assertEqual(rendered[0][0][4], "一只戴红围巾的猫")
         self.assertEqual(rendered[0][0][5], "success")
+        self.assertEqual(rendered[0][0][6], "1:1 · 2K")
 
         console._render_tasks([dict(tasks[0], prompt="更新提示")])
         self.assertEqual(len(rendered), 2)

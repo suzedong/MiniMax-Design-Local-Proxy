@@ -88,8 +88,127 @@ _WORKFLOW_SPEC_KEYS = frozenset(
         "optional_nodes",
         "value_maps",
         "frames_offset",
+        "ratio_crop",
+        "ratio_mode",
+        "ratio_pad_color",
+        "ratio_node",
     }
 )
+
+_SIZE_PATTERN = re.compile(r"\s*(\d+)\s*[xX*]\s*(\d+)\s*")
+_RATIO_PATTERN = re.compile(r"\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)\s*")
+_PIXEL_MULTIPLE = 32
+_REFERENCE_FIELDS = (
+    "reference_images",
+    "image_paths",
+    "image_urls",
+    "images",
+    "reference_image_urls",
+    "image",
+)
+
+
+def _payload_dimensions(payload: dict[str, Any]) -> tuple[int, int] | None:
+    """从 size（对象或“宽x高”字符串）或顶层宽高推导请求像素尺寸。"""
+    context = dict(payload)
+    size = payload.get("size")
+    if isinstance(size, dict):
+        context.setdefault("width", size.get("width"))
+        context.setdefault("height", size.get("height"))
+    elif isinstance(size, str):
+        match = _SIZE_PATTERN.fullmatch(size)
+        if match:
+            context.setdefault("width", int(match.group(1)))
+            context.setdefault("height", int(match.group(2)))
+    width = context.get("width")
+    height = context.get("height")
+    if not width or not height:
+        return None
+    width, height = int(width), int(height)
+    if width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def _ratio_dimensions(ratio: str, megapixels: object) -> tuple[int, int] | None:
+    """按请求比例和像素面积计算 32 倍数目标尺寸，供带裁剪的缩放节点使用。"""
+    match = _RATIO_PATTERN.fullmatch(ratio)
+    if not match:
+        return None
+    try:
+        numerator = float(match.group(1))
+        denominator = float(match.group(2))
+        area = float(megapixels) * 1_000_000
+    except (TypeError, ValueError):
+        return None
+    if numerator <= 0 or denominator <= 0 or area <= 0:
+        return None
+    target = numerator / denominator
+    base_width = math.sqrt(area * target)
+    candidates: list[tuple[float, float, int, int]] = []
+    for delta in range(-6, 7):
+        width = max(
+            _PIXEL_MULTIPLE,
+            round(base_width / _PIXEL_MULTIPLE + delta) * _PIXEL_MULTIPLE,
+        )
+        height = max(
+            _PIXEL_MULTIPLE,
+            round(width / target / _PIXEL_MULTIPLE) * _PIXEL_MULTIPLE,
+        )
+        ratio_error = abs(width / height - target) / target
+        area_error = abs(width * height - area) / area
+        candidates.append((round(ratio_error, 6), area_error, width, height))
+    _, _, width, height = min(candidates)
+    return int(width), int(height)
+
+
+def _reference_values(payload: dict[str, Any]) -> list[Any]:
+    value = payload.get("reference_images")
+    if value is None:
+        for key in _REFERENCE_FIELDS[1:]:
+            if payload.get(key) is not None:
+                value = payload[key]
+                break
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def request_parameters(kind: str, payload: dict[str, Any]) -> str:
+    """生成最近任务使用的紧凑参数摘要，例如“3:4 · 1776×2368 · 4.2MP · 1 图”。"""
+    parts: list[str] = []
+    try:
+        dimensions = _payload_dimensions(payload)
+    except (TypeError, ValueError):
+        dimensions = None
+    ratio = payload.get("aspect_ratio") or payload.get("ratio")
+    megapixels: float | None = None
+    if dimensions:
+        width, height = dimensions
+        divisor = math.gcd(width, height)
+        if ratio is None:
+            ratio = f"{width // divisor}:{height // divisor}"
+        megapixels = round(width * height / 1_000_000, 2)
+        parts.append(f"{width}×{height}")
+    if ratio is not None and str(ratio).strip():
+        parts.insert(0, str(ratio).strip())
+    resolution = payload.get("resolution")
+    if isinstance(resolution, str) and resolution.strip():
+        parts.append(resolution.strip().upper())
+    elif megapixels:
+        parts.append(f"{megapixels:g}MP")
+    references = _reference_values(payload)
+    if references:
+        parts.append(f"{len(references)} 图")
+    seed = payload.get("seed")
+    if isinstance(seed, (int, str)) and not isinstance(seed, bool):
+        parts.append(f"seed {seed}")
+    if kind == "video":
+        if payload.get("duration") is not None:
+            parts.append(f"{payload['duration']}s")
+        if payload.get("fps") is not None:
+            parts.append(f"{payload['fps']}fps")
+    return " · ".join(parts)
 
 
 class WorkflowError(RuntimeError):
@@ -432,9 +551,46 @@ class WorkflowManager:
             context, bindings, videos, upload_video, upload_image
         )
         self._apply_bindings(workflow, bindings, context, value_maps)
+        self._apply_ratio_mode(workflow, spec, context)
         self._prune_optional_inputs(workflow, spec, context)
         self._prune_optional_nodes(workflow, spec, context)
         return workflow
+
+    @staticmethod
+    def _apply_ratio_mode(
+        workflow: dict[str, Any], spec: dict[str, Any], context: dict[str, Any]
+    ) -> None:
+        """留边模式把首图节点换成 ImageResizeKJv2，按比例等比缩放并留边。"""
+        mode = str(spec.get("ratio_mode") or "center")
+        pad_modes = ("pad", "pad_edge", "pillarbox_blur")
+        if mode != "center" and mode not in pad_modes:
+            raise WorkflowError("ratio_mode 只支持 center、pad、pad_edge 或 pillarbox_blur")
+        if mode == "center" or context.get("image_width") is None:
+            return
+        node_id = str(spec.get("ratio_node") or "")
+        node = workflow.get(node_id)
+        if not node_id or not isinstance(node, dict):
+            raise WorkflowError(f"工作流缺少比例处理节点 {node_id or '?'}")
+        inputs = node.get("inputs") or {}
+        image_link = next(
+            (value for value in inputs.values() if isinstance(value, list)), None
+        )
+        if image_link is None:
+            raise WorkflowError(f"比例处理节点 {node_id} 缺少图片输入")
+        padding_color = str(spec.get("ratio_pad_color") or "white")
+        if padding_color not in ("white", "black"):
+            raise WorkflowError("ratio_pad_color 只支持 white 或 black")
+        node["class_type"] = "ImageResizeKJv2"
+        node["inputs"] = {
+            "image": image_link,
+            "width": int(context["image_width"]),
+            "height": int(context["image_height"]),
+            "upscale_method": "area",
+            "keep_proportion": mode,
+            "pad_color": "255, 255, 255" if padding_color == "white" else "0, 0, 0",
+            "crop_position": "center",
+            "divisible_by": 32,
+        }
 
     @staticmethod
     def _as_list(value: Any) -> list[Any]:
@@ -623,28 +779,23 @@ class WorkflowManager:
         if "ratio" not in context and "aspect_ratio" in payload:
             context["ratio"] = payload["aspect_ratio"]
 
-        size = payload.get("size")
-        if isinstance(size, dict):
-            context.setdefault("width", size.get("width"))
-            context.setdefault("height", size.get("height"))
-        elif isinstance(size, str):
-            match = re.fullmatch(r"\s*(\d+)\s*[xX*]\s*(\d+)\s*", size)
-            if match:
-                context.setdefault("width", int(match.group(1)))
-                context.setdefault("height", int(match.group(2)))
-
-        width = context.get("width")
-        height = context.get("height")
-        if width and height:
-            divisor = math.gcd(int(width), int(height))
-            context.setdefault("ratio", f"{int(width) // divisor}:{int(height) // divisor}")
-            context["megapixels"] = round(int(width) * int(height) / 1_000_000, 2)
+        dimensions = _payload_dimensions(payload)
+        if dimensions:
+            width, height = dimensions
+            divisor = math.gcd(width, height)
+            context.setdefault("ratio", f"{width // divisor}:{height // divisor}")
+            context["megapixels"] = round(width * height / 1_000_000, 2)
         resolution_sizes = spec.get("resolution_megapixels", {})
         resolution = context.get("resolution")
         if isinstance(resolution, str):
             resolution = resolution.upper()
         if resolution in resolution_sizes:
             context["megapixels"] = resolution_sizes[resolution]
+        if spec.get("ratio_crop") and context.get("ratio") is not None:
+            target = _ratio_dimensions(str(context["ratio"]), context.get("megapixels"))
+            if target:
+                context["image_resize"] = "scale dimensions"
+                context["image_width"], context["image_height"] = target
 
         fps = payload.get("fps", spec.get("fps"))
         if fps is not None:
@@ -658,15 +809,7 @@ class WorkflowManager:
 
     @staticmethod
     def _reference_sources(payload: dict[str, Any]) -> list[Any]:
-        value = payload.get("reference_images")
-        if value is None:
-            for key in ("image_paths", "image_urls", "images", "reference_image_urls", "image"):
-                if payload.get(key) is not None:
-                    value = payload[key]
-                    break
-        if value is None:
-            return []
-        return value if isinstance(value, list) else [value]
+        return _reference_values(payload)
 
     @staticmethod
     def _audio_sources(payload: dict[str, Any]) -> list[Any]:

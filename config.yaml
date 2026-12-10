@@ -61,7 +61,8 @@ server:
   allowed_origins: []
   max_request_body_bytes: 268435456
   # 同时活动的本地任务上限（含 pending/submitting/running/unknown）；超限立即拒绝新任务，同指纹活动任务仍复用。0 表示不限制。
-  max_active_tasks: 3
+  # 设为 4 以容纳 Design「生成数量 ×4」拆分出的 4 个并发请求；ComfyUI 只有 3 个实例时第 4 个会在队列中等待。
+  max_active_tasks: 4
 
 storage:
   output_dir: "generated_files"
@@ -244,9 +245,18 @@ workflows:
           "2K": 4
         min_reference_images: 1
         max_reference_images: 16
+        # 请求带比例时，把首图链路改为按目标尺寸处理；pad_edge（默认）保留完整内容并由 H3 补齐边缘，
+        # center=中心裁剪，pad/pillarbox_blur=等比缩放后分别填充纯色/模糊边。
+        ratio_crop: true
+        ratio_mode: "pad_edge"
+        ratio_pad_color: "white"
+        ratio_node: "56"
         bindings:
           prompt: "43.inputs.value"
           seed: "38.inputs.seed"
+          image_resize: "56.inputs.resize_type"
+          image_width: "56.inputs.resize_type.width"
+          image_height: "56.inputs.resize_type.height"
           megapixels:
             - "56.inputs.resize_type.megapixels"
             - "101.inputs.resize_type.megapixels"

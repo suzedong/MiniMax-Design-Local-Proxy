@@ -105,7 +105,7 @@ ApplicationWindow {
         ProxyStatusPanel {
             objectName: "proxyStatusPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 130
+            Layout.preferredHeight: 100
             statusText: controller.statusText
             detailText: controller.detailText
             detailSecondaryText: controller.detailSecondaryText
