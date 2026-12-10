@@ -621,7 +621,7 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.metrics["failed"], 1)
 
-    async def test_recovery_unknown_hit_and_miss(self) -> None:
+    async def test_recovery_unknown_hit_and_unconfirmed_miss(self) -> None:
         task = self.new_task()
         proxy.store.mark_submitting(task.id)
         proxy.store.mark_unknown(task.id, "submit response lost")
@@ -639,11 +639,12 @@ class ProxyStateTests(ProxyStateTestCase):
         proxy.reconcile_seconds = 0
         with patch.object(proxy, "ComfyUIClient", FakeComfyUIClient):
             await proxy.recover_task(missing.id)
-        self.assertEqual(proxy.store.get(missing.id).status, "failed")
-        self.assertIn("未自动重试", proxy.store.get(missing.id).error)
+        self.assertEqual(proxy.store.get(missing.id).status, "unknown")
+        self.assertIn("无法确认", proxy.store.get(missing.id).error)
+        self.assertNotIn("未自动重试", proxy.store.get(missing.id).error)
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.metrics["completed"], 1)
-        self.assertEqual(proxy.metrics["failed"], 1)
+        self.assertEqual(proxy.metrics["failed"], 0)
 
     async def test_response_lost_then_late_success_only_submits_once(self) -> None:
         task = self.new_task()
@@ -730,7 +731,8 @@ class ProxyStateTests(ProxyStateTestCase):
             await context.__aenter__()
             await asyncio.sleep(0.03)
             await context.__aexit__(None, None, None)
-            self.assertEqual(proxy.store.get(running.id).status, "running")
+            self.assertEqual(proxy.store.get(running.id).status, "unknown")
+            self.assertIn("待对账", proxy.store.get(running.id).error)
             FakeComfyUIClient.wait_event = None
             await proxy.recover_task(running.id)
         self.assertEqual(proxy.store.get(running.id).status, "success")

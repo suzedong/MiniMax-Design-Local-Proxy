@@ -312,10 +312,18 @@
 - 额外压力场景（3 个无间隔写入线程加 12 个紧循环客户端，超过生产并发上限）下，状态查询 p99 `37 ms`、最大 `147 ms`，健康处理最大 `14.6 ms`。说明 GIL 饱和时会出现数十至百毫秒延迟，但该负载不可由当前配置的生产流量产生。
 - 结论：未发现可由当前生产路径复现的事件循环阻塞，**不实施**将查询和状态更新整体下沉线程，保持现有同步调用、单连接和短事务，不增加异步包装或额外抽象。证据边界为合成基准、Windows 本机且未采集真实 Design 流量；若后续在慢速存储或高并发实测中出现阻塞，再针对具体持锁段评估。
 
+#### 锁定依赖下的最终 Windows 构建与冻结包冒烟（2026-12-10）
+
+- 在 Windows 11、Python 3.12.10 下安装并对齐 `requirements-build.txt` 与 `requirements-dev.lock`，实际使用 PyInstaller 6.22.3、`pyinstaller-hooks-contrib` 2026.11 执行 `python -m PyInstaller --noconfirm --clean --log-level WARN packaging\MiniMaxDesignLocalProxy.spec`，退出码为 0。最终 `onedir` 程序为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`，构建对应本轮当前代码。
+- 随后执行 `.\.venv\Scripts\python.exe scripts\smoke_frozen.py`，退出码为 0 并输出 `Frozen smoke passed`。冒烟使用临时配置、用户配置路径和数据目录及空闲端口，核对代理健康状态、统一版本、数据目录、打包配置/工作流/QML/图标资源，并以 `--qml-smoke` 和 offscreen 模式加载 QML；未访问真实 ComfyUI、MiniMax Design 或原生 GUI。
+- 停止阶段 `CTRL_BREAK_EVENT` 未使 windowed 代理在 15 秒内退出，脚本随后调用 `process.terminate()` 并等待退出，因此本结果只证明受控强制清理和进程退出，不证明信号式优雅停止、排空或退出码 0。PyInstaller 另输出 `qmlassetdownloaderprivateplugin.dll does not exist!` 和 `Hidden import "tzdata" not found!` 警告；本次构建、资源检查和 QML 冒烟通过，但未专项验证这些警告涉及的可选功能。
+- 全量质量门禁首次运行时，`test_settings_gateway_profile_catalog_refresh_and_remove_dialog` 在固定 50 ms 等待后出现 `contentY == -0.0` 断言失败；单独运行整个 `test_desktop_qt.py` 35 项通过。测试随后改为最多约 1 秒的内容滚动条件等待，未修改生产滚动逻辑，最终全量 438 项连续通过；没有证据证明真实用户可见滚动故障，本项不记为原生 GUI 缺陷复现或修复。公共测试范围见 [2026-12-10 公共核验](VERIFICATION.md#2026-12-10-可靠性安全与发布工程回归)。
+
 ## 未验证
 
 以下为 Windows 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 
+- windowed 冻结包的 CTRL_BREAK/信号式优雅停止尚未确认，本次仅以 `terminate()` 完成冒烟清理，详见 [最终构建记录](#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 - Windows 4.0.20 真实 GUI 已完成一次 H3 Image 文生图、任务查询、结果下载和画布展示，但视频、H3 Image Edit 多图、音乐及其他能力的真实 Design GUI 入口仍未逐一核验；积分扣费前后数值和流水也未取得。多图并发、长稳及模型质量继续按[公共未验证项](VERIFICATION.md#未验证)保留。
 - Windows 4.0.20 已通过真实 GUI 完成“生成补丁文件”的原生保存及“替换当前安装”的确认/替换/回读/恢复；恶意/错误档案的导入拒绝和预览取消不落盘也已在真实 GUI 覆盖。构造的合法未知 Build 档案已完成“确认写入”、重启读取和本地条目移除，见[合法未知 Build 档案确认写入与本地条目移除（2026-12-10）](#合法未知-build-档案确认写入与本地条目移除2026-12-10)；有效旧平铺清单复用、同 Build 另一原版哈希的隔离写入和缺字段旧清单的拒绝覆盖已在真实 GUI 完成，见[旧格式清单与跨 Build 备份隔离写保护（2026-12-10）](#旧格式清单与跨-build-备份隔离写保护2026-12-10)；但真实未知 Build 的打补丁、替换、启动和恢复仍未执行，实际多版本安装共存和升级并发也未覆盖；临时副本测试和自动化测试不替代这些范围。
 - Windows 包重建、`--proxy-child` 健康检查和完整 GUI 自动启动子代理冒烟已有历史证据，但 Windows 正式发布签名/安装包及干净 Windows 机器或 VM 启动仍未核验。

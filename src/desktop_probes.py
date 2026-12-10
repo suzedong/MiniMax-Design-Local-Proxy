@@ -3,14 +3,14 @@ from __future__ import annotations
 import ctypes
 import json
 import os
-import queue
 import re
 import subprocess
 import sys
 import threading
 import urllib.request
+from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Future, wait
+from concurrent.futures import CancelledError, Future, wait
 from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +24,7 @@ PROXY_URL = f"http://{PROXY_ENDPOINT}"
 _LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 PROBE_TIMEOUT_SECONDS = 4.0
 PROBE_WORKER_COUNT = 5
+PROBE_QUEUE_LIMIT = PROBE_WORKER_COUNT * 2
 DESIGN_LAUNCH_RECORD = runtime_configuration().paths.design_launch_record
 DESIGN_EXE = "MiniMax Design.exe"
 DESIGN_MAC_EXECUTABLES = tuple(
@@ -226,7 +227,7 @@ def _proxy_listener_pid() -> int | None:
         creationflags=CREATE_NO_WINDOW,
     )
     if result.returncode != 0:
-        return None
+        raise RuntimeError(f"检查代理监听端口失败：netstat 返回 {result.returncode}")
     for line in result.stdout.splitlines():
         columns = line.split()
         if (
@@ -240,20 +241,49 @@ def _proxy_listener_pid() -> int | None:
 
 
 class ProbePool:
-    """有界守护线程池：复用探测线程，且退出时不等待卡住的探测。"""
+    """守护线程池：限制排队数量，同类排队任务以新代旧，超时任务立即出队。"""
 
-    def __init__(self, max_workers: int = PROBE_WORKER_COUNT) -> None:
+    def __init__(
+        self,
+        max_workers: int = PROBE_WORKER_COUNT,
+        max_pending: int = PROBE_QUEUE_LIMIT,
+    ) -> None:
+        if max_workers < 1 or max_pending < 1:
+            raise ValueError("探测线程数和排队上限必须大于零")
         self.max_workers = max_workers
-        self._jobs: queue.Queue[tuple[Future, Callable[[], object]] | None] = queue.Queue()
+        self.max_pending = max_pending
+        self._jobs: deque[
+            tuple[Future, Callable[[], object], str | None] | None
+        ] = deque()
+        self._queued: dict[str, tuple[Future, Callable[[], object], str | None]] = {}
         self._threads: list[threading.Thread] = []
-        self._lock = threading.Lock()
+        self._condition = threading.Condition()
         self._closed = False
 
-    def submit(self, probe: Callable[[], object]) -> Future:
+    def submit(self, probe: Callable[[], object], key: str | None = None) -> Future:
         future: Future = Future()
-        with self._lock:
+        job = (future, probe, key)
+        with self._condition:
             if self._closed:
                 raise RuntimeError("探测线程池已关闭")
+            if key is not None and key in self._queued:
+                old_job = self._queued.pop(key)
+                try:
+                    self._jobs.remove(old_job)
+                except ValueError:
+                    pass
+                old_job[0].cancel()
+            while len(self._jobs) >= self.max_pending:
+                old_job = self._jobs.popleft()
+                if old_job is None:
+                    continue
+                old_future, _, old_key = old_job
+                if old_key is not None and self._queued.get(old_key) is old_job:
+                    self._queued.pop(old_key, None)
+                old_future.cancel()
+            self._jobs.append(job)
+            if key is not None:
+                self._queued[key] = job
             if len(self._threads) < self.max_workers:
                 thread = threading.Thread(
                     target=self._work,
@@ -262,30 +292,56 @@ class ProbePool:
                 )
                 self._threads.append(thread)
                 thread.start()
-        self._jobs.put((future, probe))
+            self._condition.notify()
         return future
+
+    def cancel(self, future: Future) -> None:
+        with self._condition:
+            for job in tuple(self._jobs):
+                if job is None or job[0] is not future:
+                    continue
+                try:
+                    self._jobs.remove(job)
+                except ValueError:
+                    pass
+                if job[2] is not None and self._queued.get(job[2]) is job:
+                    self._queued.pop(job[2], None)
+                future.cancel()
+                self._condition.notify()
+                return
+        future.cancel()
 
     def _work(self) -> None:
         while True:
-            job = self._jobs.get()
-            if job is None:
-                return
-            future, probe = job
+            with self._condition:
+                while not self._jobs:
+                    self._condition.wait()
+                job = self._jobs.popleft()
+                if job is None:
+                    return
+                future, _probe, key = job
+                if key is not None and self._queued.get(key) is job:
+                    self._queued.pop(key, None)
             if not future.set_running_or_notify_cancel():
                 continue
             try:
-                future.set_result(probe())
+                future.set_result(job[1]())
             except Exception as exc:
                 future.set_exception(exc)
 
     def shutdown(self) -> None:
-        with self._lock:
+        with self._condition:
             if self._closed:
                 return
             self._closed = True
             thread_count = len(self._threads)
-        for _ in range(thread_count):
-            self._jobs.put(None)
+            for queued in list(self._queued.values()):
+                queued[0].cancel()
+            self._queued.clear()
+            self._jobs.clear()
+            for _ in range(thread_count):
+                self._jobs.append(None)
+            self._condition.notify_all()
 
 
 _PROBE_POOL = ProbePool()
@@ -298,11 +354,16 @@ def _run_probe(
     *,
     pool: ProbePool | None = None,
 ) -> object:
-    future = (pool or _PROBE_POOL).submit(probe)
+    probe_pool = pool or _PROBE_POOL
+    future = probe_pool.submit(probe, key=name)
     done, _ = wait([future], timeout=timeout)
     if not done:
+        probe_pool.cancel(future)
         raise TimeoutError(f"{name} 探测超过 {timeout:g} 秒")
-    return future.result()
+    try:
+        return future.result()
+    except CancelledError as exc:
+        raise RuntimeError(f"{name} 探测已被更新的请求取消") from exc
 
 
 _STARTED_AT_PATTERN = re.compile(

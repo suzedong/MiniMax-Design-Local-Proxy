@@ -49,7 +49,8 @@ Dialog {
                    : (root.kind === "restore" ? "DESIGN / RESTORE"
                       : (root.kind === "clear" ? "LOCAL DATA / CLEAR"
                          : (root.kind === "remove_profile" ? "GATEWAY / PROFILE"
-                            : "SYSTEM / MESSAGE"))))
+                            : (root.kind === "rebuild_config" ? "SETTINGS / REBUILD"
+                               : "SYSTEM / MESSAGE")))))
             color: Theme.severityColor(root.severity)
             font.family: Theme.monoFamily
             font.pixelSize: Theme.fontMicro
@@ -108,7 +109,8 @@ Dialog {
                     : (root.kind === "restart" ? "确认重启"
                        : (root.kind === "restore" ? "确认恢复"
                           : (root.kind === "clear" ? "永久清除"
-                             : (root.kind === "remove_profile" ? "移除条目" : "知道了"))))
+                             : (root.kind === "remove_profile" ? "移除条目"
+                                : (root.kind === "rebuild_config" ? "备份并重建" : "知道了")))))
                 variant: "primary"
                 dense: true
                 Layout.preferredWidth: root.kind === "message" ? 96 : 120

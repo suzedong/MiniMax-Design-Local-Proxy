@@ -7,6 +7,9 @@ import yaml
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 project_dir = Path(SPECPATH).resolve().parent
+sys.path.insert(0, str(project_dir / "src"))
+from app_version import APP_VERSION, PROJECT_VERSION
+
 config_path = project_dir / "config.yaml"
 config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
 template_paths = set()
@@ -44,6 +47,57 @@ hiddenimports = [
     "PySide6.QtQuick",
     "PySide6.QtQuickControls2",
 ]
+
+windows_version = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo,
+        StringFileInfo,
+        StringStruct,
+        StringTable,
+        VarFileInfo,
+        VarStruct,
+        VSVersionInfo,
+    )
+
+    numeric_version = tuple(int(part) for part in PROJECT_VERSION.split(".")[:4])
+    numeric_version = (*numeric_version, *(0,) * (4 - len(numeric_version)))
+    windows_version = VSVersionInfo(
+        ffi=FixedFileInfo(
+            filevers=numeric_version,
+            prodvers=numeric_version,
+            mask=0x3F,
+            flags=0x0,
+            OS=0x40004,
+            fileType=0x1,
+            subtype=0x0,
+            date=(0, 0),
+        ),
+        kids=[
+            StringFileInfo(
+                [
+                    StringTable(
+                        "040904B0",
+                        [
+                            StringStruct("CompanyName", "MiniMax"),
+                            StringStruct(
+                                "FileDescription", "MiniMax Design Local Proxy"
+                            ),
+                            StringStruct("FileVersion", APP_VERSION),
+                            StringStruct("InternalName", "MiniMaxDesignLocalProxy"),
+                            StringStruct(
+                                "OriginalFilename", "MiniMaxDesignLocalProxy.exe"
+                            ),
+                            StringStruct("ProductName", "MiniMax Design Local Proxy"),
+                            StringStruct("ProductVersion", PROJECT_VERSION),
+                        ],
+                    )
+                ]
+            ),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
+
 analysis = Analysis(
     [str(project_dir / "src" / "proxy_client.py")],
     pathex=[str(project_dir / "src")],
@@ -70,6 +124,7 @@ executable = EXE(
     upx=False,
     console=False,
     icon=str(project_dir / "assets" / "h3_proxy.ico"),
+    version=windows_version,
 )
 collection = COLLECT(
     executable,
@@ -88,6 +143,8 @@ if sys.platform == "darwin":
         bundle_identifier="com.minimax.design.localproxy",
         info_plist={
             "CFBundleDisplayName": "MiniMax Design Local Proxy",
+            "CFBundleShortVersionString": APP_VERSION,
+            "CFBundleVersion": PROJECT_VERSION,
             "NSHighResolutionCapable": True,
         },
     )

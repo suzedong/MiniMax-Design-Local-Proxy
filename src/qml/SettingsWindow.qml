@@ -953,7 +953,27 @@ ApplicationWindow {
 
     AppDialog {
         id: settingsMessage
+        objectName: "settingsMessageDialog"
         kind: "message"
+        onDecision: function(result) {
+            if (root.draft)
+                root.draft.settings_message_closed()
+        }
+    }
+
+    AppDialog {
+        id: configRebuildDialog
+        objectName: "configRebuildDialog"
+        kind: "rebuild_config"
+        severity: "warning"
+        onDecision: function(result) {
+            if (!root.draft)
+                return
+            if (result === "confirm")
+                root.draft.confirm_config_rebuild()
+            else
+                root.draft.cancel_config_rebuild()
+        }
     }
 
     AppDialog {
@@ -987,6 +1007,11 @@ ApplicationWindow {
             gatewayRemoveDialog.title = title
             gatewayRemoveDialog.message = message
             gatewayRemoveDialog.open()
+        }
+        function onConfigRebuildConfirmationRequested(title, message) {
+            configRebuildDialog.title = title
+            configRebuildDialog.message = message
+            configRebuildDialog.open()
         }
         function onUrlsTextChanged() {
             if (!root.syncing && root.draft && urlsField.text !== root.draft.urlsText)

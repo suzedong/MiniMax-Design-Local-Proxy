@@ -773,3 +773,35 @@ class DesignGatewayTests(TestCase):
                 )
             replace.assert_called_once_with(candidate)
             self.assertTrue(json.loads(stdout.getvalue())["changed"])
+
+    def test_proxy_health_requires_matching_project_instance_and_root(self) -> None:
+        valid = {
+            "project_id": design_gateway.PROJECT_ID,
+            "instance_id": design_gateway.RUNTIME.paths.instance_id,
+            "project_root": str(design_gateway.ROOT),
+        }
+        with patch.object(
+            design_gateway.gateway_common, "read_proxy_health", return_value=valid
+        ):
+            design_gateway.check_proxy_health()
+
+        for key in ("project_id", "instance_id", "project_root"):
+            with self.subTest(key=key):
+                invalid = dict(valid)
+                invalid[key] = "other-installation"
+                with patch.object(
+                    design_gateway.gateway_common, "read_proxy_health", return_value=invalid
+                ):
+                    with self.assertRaisesRegex(
+                        design_gateway.GatewayError, "当前项目或安装实例"
+                    ):
+                        design_gateway.check_proxy_health()
+
+    def test_proxy_health_query_failure_blocks_launch(self) -> None:
+        with patch.object(
+            design_gateway.gateway_common,
+            "read_proxy_health",
+            side_effect=design_gateway.GatewayError("健康查询失败"),
+        ):
+            with self.assertRaisesRegex(design_gateway.GatewayError, "健康查询失败"):
+                design_gateway.check_proxy_health()

@@ -28,7 +28,10 @@ if sys.platform == "win32":
 def _windows_process_start(pid: int) -> int:
     handle = _OpenProcess(0x1000, False, pid)
     if not handle:
-        raise RuntimeError(f"无法读取进程启动时间，PID={pid}。")
+        error = ctypes.get_last_error()
+        if error == 87:  # ERROR_INVALID_PARAMETER：该 PID 已不存在。
+            raise ProcessLookupError(f"进程已退出，PID={pid}。")
+        raise RuntimeError(f"无法读取进程启动时间，PID={pid}（Win32 错误 {error}）。")
     try:
         creation = wintypes.FILETIME()
         exit_time = wintypes.FILETIME()
@@ -58,8 +61,11 @@ def _darwin_process_start(pid: int) -> str:
         env={**os.environ, "LC_ALL": "C"},
     )
     token = " ".join(result.stdout.split())
+    stderr = result.stderr.strip()
+    if result.returncode == 1 and not token and not stderr:
+        raise ProcessLookupError(f"进程已退出，PID={pid}。")
     if result.returncode != 0 or not token:
-        raise RuntimeError(f"无法读取进程启动时间，PID={pid}：{result.stderr.strip()}")
+        raise RuntimeError(f"无法读取进程启动时间，PID={pid}：{stderr}")
     return token
 
 

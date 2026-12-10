@@ -38,6 +38,7 @@ from desktop_runtime import (
     design_gateway_allows_restore,
 )
 from desktop_services import (
+    ConfigRebuildConfirmationRequired,
     InvalidUserConfig,
     default_desktop_settings,
     save_desktop_settings,
@@ -359,6 +360,7 @@ class SettingsDraft(QObject):
     gatewayCatalogChanged = Signal()
     gatewayRemoveStateChanged = Signal()
     gatewayRemoveConfirmationRequested = Signal(str, str)
+    configRebuildConfirmationRequested = Signal(str, str)
     finished = Signal(bool)
     messageRequested = Signal(str, str, str)
 
@@ -386,6 +388,8 @@ class SettingsDraft(QObject):
         self._gateway_profile_digest: str | None = None
         self._gateway_remove_busy = False
         self._pending_profile_removal: tuple[tuple[str, str, str], str] | None = None
+        self._pending_rebuild_settings: DesktopSettings | None = None
+        self._completion_after_message: tuple[DesktopSettings, bool] | None = None
 
     def load(
         self, settings: DesktopSettings, first_run: bool, load_warning: str = ""
@@ -395,6 +399,8 @@ class SettingsDraft(QObject):
         self._clear_gateway_import_preview()
         self._set_gateway_remove_busy(False)
         self._clear_pending_profile_removal()
+        self._pending_rebuild_settings = None
+        self._completion_after_message = None
         self._settings = settings
         self._first_run = first_run
         self._set_load_warning(load_warning)
@@ -904,6 +910,43 @@ class SettingsDraft(QObject):
         self._check_generation = None
         self._set_checking(False)
 
+    def _persist_settings(
+        self, settings: DesktopSettings, *, allow_full_rebuild: bool
+    ) -> None:
+        try:
+            backup = save_desktop_settings(
+                USER_CONFIG_PATH, settings, allow_full_rebuild=allow_full_rebuild
+            )
+        except ConfigRebuildConfirmationRequired as exc:
+            self._pending_rebuild_settings = settings
+            self.configRebuildConfirmationRequested.emit(
+                "确认重建无效配置",
+                "现有用户配置无法解析，其中的云端、工作流绑定及其他高级设置将全部丢失。"
+                "继续保存将先备份原文件，再重建为仅包含本次桌面设置的覆盖层。\n\n"
+                f"解析原因：{exc.reason}",
+            )
+            return
+        except DesktopError as exc:
+            self.messageRequested.emit("无法保存设置", str(exc), "error")
+            return
+        first_run = bool(self._first_run)
+        self._pending_rebuild_settings = None
+        self._settings = None
+        self._first_run = None
+        self._set_load_warning("")
+        self.cancel_check()
+        self.cancel_gateway_import()
+        if backup is not None:
+            self._completion_after_message = (settings, first_run)
+            self.messageRequested.emit(
+                "设置已保存，原配置已备份",
+                f"实际备份路径：\n{backup}\n\n确认后设置窗口将关闭。",
+                "warning",
+            )
+            return
+        self._session.settings_finished(settings, first_run)
+        self.finished.emit(True)
+
     @Slot()
     def save(self) -> None:
         if self._settings is None:
@@ -930,21 +973,39 @@ class SettingsDraft(QObject):
                 self._output_dir.strip(),
                 self._auto_start,
             )
-            save_desktop_settings(USER_CONFIG_PATH, settings)
         except DesktopError as exc:
             self.messageRequested.emit("无法保存设置", str(exc), "error")
             return
-        first_run = bool(self._first_run)
-        self._settings = None
-        self._first_run = None
-        self._set_load_warning("")
-        self.cancel_check()
-        self.cancel_gateway_import()
+        self._persist_settings(settings, allow_full_rebuild=False)
+
+    @Slot()
+    def confirm_config_rebuild(self) -> None:
+        settings = self._pending_rebuild_settings
+        if settings is None:
+            return
+        self._pending_rebuild_settings = None
+        self._persist_settings(settings, allow_full_rebuild=True)
+
+    @Slot()
+    def cancel_config_rebuild(self) -> None:
+        self._pending_rebuild_settings = None
+
+    @Slot()
+    def settings_message_closed(self) -> None:
+        completion = self._completion_after_message
+        if completion is None:
+            return
+        self._completion_after_message = None
+        settings, first_run = completion
         self._session.settings_finished(settings, first_run)
         self.finished.emit(True)
 
     @Slot()
     def cancel(self) -> None:
+        self._pending_rebuild_settings = None
+        if self._completion_after_message is not None:
+            self.settings_message_closed()
+            return
         if self._settings is None:
             return
         if not self._discard_gateway_changes_for_close():

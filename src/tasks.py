@@ -57,39 +57,118 @@ def clear_deletion_journal_path(state_db: Path) -> Path:
     return Path(f"{state_db}.clear-pending.json")
 
 
-def load_clear_journal(state_db: Path) -> list[Path]:
+def _journal_root(value: Any, journal: Path) -> Path:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"无效的一键清除 output_dir：{journal}")
+    root = Path(value)
+    if not root.is_absolute() or ".." in root.parts:
+        raise ValueError(f"一键清除 output_dir 必须是不含 .. 的绝对路径：{journal}")
+    try:
+        return root.resolve(strict=False)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(f"无效的一键清除 output_dir：{journal}") from exc
+
+
+def _journal_paths(raw_paths: Any, root: Path, journal: Path) -> list[Path]:
+    if not isinstance(raw_paths, list):
+        raise ValueError(f"无效的一键清除删除路径列表：{journal}")
+    paths: list[Path] = []
+    for item in raw_paths:
+        if not isinstance(item, str) or not item:
+            raise ValueError(f"一键清除记录包含空路径或非字符串路径：{journal}")
+        path = Path(item)
+        if not path.is_absolute() or ".." in path.parts:
+            raise ValueError(f"一键清除记录包含相对路径或 ..：{item}")
+        try:
+            resolved = path.resolve(strict=False)
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ValueError(f"一键清除记录路径无效：{item}") from exc
+        if resolved == root or resolved.parent != root or not resolved.is_relative_to(root):
+            raise ValueError(f"一键清除路径不是 output_dir 的直接子文件：{item}")
+        paths.append(resolved)
+    return list(dict.fromkeys(paths))
+
+
+def load_clear_journal(state_db: Path, output_dir: Path | None = None) -> list[Path]:
+    """读取并校验一键清除的精确删除清单。
+
+    v2 清单内嵌 output_dir。未传 output_dir 时，只把该字段用于结构校验；
+    它可能已被篡改。需要识别 root 篡改时，调用方必须显式传入可信的
+    output_dir，此时记录值必须与其一致。v1 没有 root，只有显式传入
+    output_dir 且全部路径通过直接子文件校验时才接受。
+    """
     path = clear_deletion_journal_path(state_db)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
-    if not isinstance(payload, dict) or payload.get("version") != 1:
+    if not isinstance(payload, dict):
         raise ValueError(f"无效的一键清除删除记录：{path}")
-    raw_paths = payload.get("paths")
-    if not isinstance(raw_paths, list) or not all(
-        isinstance(item, str) and item for item in raw_paths
-    ):
-        raise ValueError(f"无效的一键清除删除路径列表：{path}")
-    return list(dict.fromkeys(Path(item) for item in raw_paths))
+    version = payload.get("version")
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError(f"无效的一键清除删除记录版本：{path}")
+
+    if version == 1:
+        if output_dir is None:
+            raise ValueError(f"v1 一键清除记录必须显式提供 output_dir 才能迁移：{path}")
+        root = _journal_root(str(output_dir), path)
+    else:
+        if "output_dir" in payload:
+            root = _journal_root(payload.get("output_dir"), path)
+            if "root" in payload and _journal_root(payload.get("root"), path) != root:
+                raise ValueError(f"一键清除 output_dir 与 root 不一致：{path}")
+        else:
+            root = _journal_root(payload.get("root"), path)
+        if output_dir is not None and root != _journal_root(str(output_dir), path):
+            raise ValueError(f"一键清除 output_dir 与可信目录不一致：{path}")
+    return _journal_paths(payload.get("paths"), root, path)
 
 
-def save_clear_journal(state_db: Path, paths: list[Path]) -> None:
-    """原子更新精确路径清单；空列表表示全部路径已处理。"""
+def save_clear_journal(
+    state_db: Path, paths: list[Path], output_dir: Path | None = None
+) -> None:
+    """原子更新 v2 精确路径清单；空列表表示全部路径已处理。
+
+    未传 output_dir 时，非空清单的所有路径必须具有同一直接父目录，并以该
+    目录作为 root。传入 output_dir 时，所有路径必须是其直接子文件。
+    """
     journal = clear_deletion_journal_path(state_db)
-    unique = list(dict.fromkeys(paths))
-    if not unique:
+    items = list(paths)
+    if not items:
         try:
             journal.unlink()
         except FileNotFoundError:
             pass
         return
 
+    raw_paths = [str(path) for path in items]
+    if output_dir is None:
+        parents: set[Path] = set()
+        for item in raw_paths:
+            path = Path(item)
+            if not path.is_absolute() or ".." in path.parts:
+                raise ValueError(f"一键清除记录包含相对路径或 ..：{item}")
+            try:
+                parents.add(path.resolve(strict=False).parent)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise ValueError(f"一键清除记录路径无效：{item}") from exc
+        if len(parents) != 1:
+            raise ValueError("无法从多个直接父目录推断一键清除 output_dir")
+        root = next(iter(parents))
+    else:
+        root = _journal_root(str(output_dir), journal)
+
+    unique = _journal_paths(raw_paths, root, journal)
     journal.parent.mkdir(parents=True, exist_ok=True)
     temporary = journal.with_name(f".{journal.name}.{uuid.uuid4().hex}.tmp")
     try:
         with temporary.open("w", encoding="utf-8") as handle:
             json.dump(
-                {"version": 1, "paths": [str(path) for path in unique]},
+                {
+                    "version": 2,
+                    "output_dir": str(root),
+                    "paths": [str(path) for path in unique],
+                },
                 handle,
                 ensure_ascii=False,
                 indent=2,
@@ -104,10 +183,10 @@ def save_clear_journal(state_db: Path, paths: list[Path]) -> None:
             pass
 
 
-def retry_clear_journal(state_db: Path) -> tuple[int, int]:
+def retry_clear_journal(state_db: Path, output_dir: Path | None = None) -> tuple[int, int]:
     """重试一键清除遗留的精确输出路径，不重新扫描或扩大通配符范围。"""
     try:
-        paths = load_clear_journal(state_db)
+        paths = load_clear_journal(state_db, output_dir=output_dir)
     except (OSError, ValueError) as exc:
         logger.warning("读取一键清除删除记录失败，未扩大删除范围：%s", exc)
         return 0, 0
@@ -128,8 +207,8 @@ def retry_clear_journal(state_db: Path) -> tuple[int, int]:
             resolved += 1
 
     try:
-        save_clear_journal(state_db, remaining)
-    except OSError as exc:
+        save_clear_journal(state_db, remaining, output_dir=output_dir)
+    except (OSError, ValueError) as exc:
         # 原子替换失败时旧清单仍完整保留，下次启动可安全重试。
         logger.warning("更新一键清除删除记录失败，原记录继续保留：%s", exc)
     return resolved, failed
@@ -364,20 +443,23 @@ class TaskStore:
     def complete(
         self, task_id: str, files: list[ComfyFile], provider_task_id: str
     ) -> None:
-        with self._completion_lock:
-            with self._lock:
-                task = self._get(task_id)
+        original_paths = [output.path for output in files]
+        with self._deletion_lock:
+            with self._completion_lock:
+                with self._lock:
+                    task = self._get(task_id)
                 if not task:
-                    self._cleanup_paths(output.path for output in files)
+                    self._cleanup_paths(original_paths)
                     raise KeyError(f"任务不存在：{task_id}")
                 if task.status == "success":
-                    self._cleanup_paths(output.path for output in files)
+                    self._cleanup_paths(original_paths)
                     return
                 if task.status == "failed":
-                    self._cleanup_paths(output.path for output in files)
+                    self._cleanup_paths(original_paths)
                     raise RuntimeError(f"任务已经失败，不能重复完成：{task_id}")
 
                 stored: list[tuple[str, Path, ComfyFile, int]] = []
+                terminal_status: str | None = None
                 try:
                     for position, output in enumerate(files):
                         file_id = f"comfy_file_{uuid.uuid4().hex}"
@@ -385,44 +467,66 @@ class TaskStore:
                         output.path.replace(path)
                         stored.append((file_id, path, output, position))
 
-                    self._conn.execute("BEGIN IMMEDIATE")
-                    self._conn.execute("DELETE FROM files WHERE task_id=?", (task_id,))
-                    self._conn.executemany(
-                        """
-                        INSERT INTO files(id, task_id, path, filename, media_type, position)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        [
-                            (
-                                file_id,
-                                task_id,
-                                str(path),
-                                output.filename,
-                                output.media_type,
-                                position,
+                    with self._lock:
+                        self._conn.execute("BEGIN IMMEDIATE")
+                        current = self._get(task_id)
+                        if current is None:
+                            terminal_status = "missing"
+                        elif current.status in ("success", "failed"):
+                            terminal_status = current.status
+                        if terminal_status is not None:
+                            if self._conn.in_transaction:
+                                self._conn.execute("ROLLBACK")
+                        else:
+                            self._conn.execute("DELETE FROM files WHERE task_id=?", (task_id,))
+                            self._conn.executemany(
+                                """
+                                INSERT INTO files(id, task_id, path, filename, media_type, position)
+                                VALUES (?, ?, ?, ?, ?, ?)
+                                """,
+                                [
+                                    (
+                                        file_id,
+                                        task_id,
+                                        str(path),
+                                        output.filename,
+                                        output.media_type,
+                                        position,
+                                    )
+                                    for file_id, path, output, position in stored
+                                ],
                             )
-                            for file_id, path, output, position in stored
-                        ],
-                    )
-                    self._conn.execute(
-                        """
-                        UPDATE tasks SET status='success', provider_task_id=?,
-                            error=NULL, updated_at=? WHERE id=?
-                        """,
-                        (provider_task_id, time.time(), task_id),
-                    )
-                    self._conn.execute("COMMIT")
+                            self._conn.execute(
+                                """
+                                UPDATE tasks SET status='success', provider_task_id=?,
+                                    error=NULL, updated_at=? WHERE id=?
+                                """,
+                                (provider_task_id, time.time(), task_id),
+                            )
+                            self._conn.execute("COMMIT")
                 except BaseException:
-                    if self._conn.in_transaction:
-                        self._conn.execute("ROLLBACK")
-                    self._cleanup_paths(output.path for output in files)
-                    self._cleanup_paths(path for _, path, _, _ in stored)
+                    try:
+                        self._rollback_transaction()
+                    finally:
+                        self._cleanup_paths(
+                            [*original_paths, *(path for _, path, _, _ in stored)]
+                        )
                     raise
+
+                if terminal_status is not None:
+                    self._cleanup_paths(
+                        [*original_paths, *(path for _, path, _, _ in stored)]
+                    )
+                    if terminal_status == "missing":
+                        raise KeyError(f"任务不存在：{task_id}")
+                    if terminal_status == "failed":
+                        raise RuntimeError(f"任务已经失败，不能重复完成：{task_id}")
+                    return
 
     def purge_expired(self, cutoff: float) -> tuple[int, int]:
         """删除 updated_at 早于 cutoff 的终态任务及其输出文件。"""
         with self._deletion_lock:
-            retry_clear_journal(self.state_db)
+            retry_clear_journal(self.state_db, output_dir=self.output_dir)
             self.retry_pending_deletions()
             with self._completion_lock:
                 with self._lock:
@@ -442,8 +546,9 @@ class TaskStore:
                             task_ids,
                         )
                     )
-                    self._conn.execute("BEGIN IMMEDIATE")
-                    try:
+                try:
+                    with self._lock:
+                        self._conn.execute("BEGIN IMMEDIATE")
                         # 与任务删除同事务持久化精确路径；提交后即使进程崩溃，
                         # 文件索引消失也不会让这些路径失去重试依据。
                         self._register_pending(paths)
@@ -451,10 +556,9 @@ class TaskStore:
                             f"DELETE FROM tasks WHERE id IN ({placeholders})", task_ids
                         )
                         self._conn.execute("COMMIT")
-                    except BaseException:
-                        if self._conn.in_transaction:
-                            self._conn.execute("ROLLBACK")
-                        raise
+                except BaseException:
+                    self._rollback_transaction()
+                    raise
             resolved, _ = self._delete_registered_paths(paths)
             return len(task_ids), resolved
 
@@ -481,18 +585,17 @@ class TaskStore:
         remove_orphans 默认为 False，只统计不删除，避免误删启用 SQLite 前的历史产物。
         """
         with self._lock:
-            known = {
-                Path(row["path"]).resolve()
-                for row in self._conn.execute("SELECT path FROM files")
-            }
-            known.update(
-                Path(row["path"]).resolve()
-                for row in self._conn.execute(
-                    "SELECT path FROM pending_file_deletions"
-                )
+            raw_known = [row["path"] for row in self._conn.execute("SELECT path FROM files")]
+            raw_known.extend(
+                row["path"]
+                for row in self._conn.execute("SELECT path FROM pending_file_deletions")
             )
+        known = {Path(raw_path).resolve() for raw_path in raw_known}
         try:
-            known.update(path.resolve() for path in load_clear_journal(self.state_db))
+            known.update(
+                path.resolve()
+                for path in load_clear_journal(self.state_db, output_dir=self.output_dir)
+            )
         except (OSError, ValueError) as exc:
             logger.warning("读取一键清除删除记录失败，孤儿统计未包含这些路径：%s", exc)
         parts, _ = self._cleanup_paths(self.output_dir.glob(".*.part"))
@@ -528,21 +631,33 @@ class TaskStore:
             [(str(path), now) for path in paths],
         )
 
+    def _rollback_transaction(self) -> None:
+        with self._lock:
+            if self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
+
+    def _resolve_deletion_path(self, path: Path) -> Path:
+        if not path.is_absolute():
+            raise ValueError("待删路径必须是绝对路径")
+        resolved = path.resolve(strict=False)
+        if resolved == self.output_dir or not resolved.is_relative_to(self.output_dir):
+            raise ValueError("待删路径超出 output_dir")
+        return resolved
+
     def _cleanup_paths(self, paths: Any) -> tuple[int, int]:
         """先持久化精确路径，再逐项删除；单项 OSError 不阻断其余文件。"""
         unique = self._unique_paths(paths)
         if not unique:
             return 0, 0
         with self._deletion_lock:
-            with self._lock:
-                self._conn.execute("BEGIN IMMEDIATE")
-                try:
+            try:
+                with self._lock:
+                    self._conn.execute("BEGIN IMMEDIATE")
                     self._register_pending(unique)
                     self._conn.execute("COMMIT")
-                except BaseException:
-                    if self._conn.in_transaction:
-                        self._conn.execute("ROLLBACK")
-                    raise
+            except BaseException:
+                self._rollback_transaction()
+                raise
             return self._delete_registered_paths(unique)
 
     def _delete_registered_paths(self, paths: list[Path]) -> tuple[int, int]:
@@ -551,7 +666,17 @@ class TaskStore:
         for path in paths:
             path_key = str(path)
             try:
-                path.unlink()
+                normalized = self._resolve_deletion_path(path)
+            except (OSError, RuntimeError, ValueError) as exc:
+                failed += 1
+                logger.warning(
+                    "拒绝删除未通过 output_dir 归属校验的路径，数据库记录已保留：%s（%s）",
+                    path,
+                    exc,
+                )
+                continue
+            try:
+                normalized.unlink()
             except FileNotFoundError:
                 pass
             except OSError as exc:

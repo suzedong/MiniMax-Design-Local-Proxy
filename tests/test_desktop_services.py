@@ -156,6 +156,29 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertEqual(backup.read_bytes(), original)
             self.assertEqual(load_desktop_settings(path, True), replacement)
 
+    def test_unparseable_config_requires_confirmation_before_full_rebuild(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.yaml"
+            original = "cloud:\n  api_key: secret\ncomfyui: [broken\n"
+            path.write_text(original, encoding="utf-8")
+            settings = DesktopSettings(("http://127.0.0.1:8188",), "outputs", False)
+            with patch.object(desktop_services, "_backup_invalid_config") as backup:
+                with self.assertRaises(
+                    desktop_services.ConfigRebuildConfirmationRequired
+                ) as caught:
+                    save_desktop_settings(path, settings, allow_full_rebuild=False)
+                backup.assert_not_called()
+            self.assertIn("YAML", caught.exception.reason)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+            backup_path = save_desktop_settings(path, settings, allow_full_rebuild=True)
+            self.assertIsNotNone(backup_path)
+            assert backup_path is not None
+            self.assertEqual(backup_path.read_text(encoding="utf-8"), original)
+            saved = yaml.safe_load(path.read_text(encoding="utf-8"))
+            self.assertNotIn("cloud", saved)
+            self.assertEqual(saved["storage"]["output_dir"], "outputs")
+
     def test_failed_invalid_config_backup_refuses_to_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.user.yaml"

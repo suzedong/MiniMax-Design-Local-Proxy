@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import ipaddress
 import logging
 import os
 import time
@@ -14,11 +15,13 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
+from app_version import APP_VERSION
 from comfy import (
     ComfyUIClient,
     ComfyUIError,
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
+    _ComfyBudgetExceeded,
 )
 from process_identity import process_start_token
 from proxy_guards import LoopbackRequestGuardMiddleware, normalize_origin
@@ -64,6 +67,9 @@ reconcile_timeout = float(
     manager.config.get("comfyui", {}).get("reconcile_timeout_seconds", 10)
 )
 recovery_tasks: set[asyncio.Task[None]] = set()
+worker_tasks: dict[str, asyncio.Task[None]] = {}
+pending_worker_ids: set[str] = set()
+stopping = False
 STARTED_AT = time.time()
 try:
     PROCESS_START_TOKEN = process_start_token(os.getpid())
@@ -97,6 +103,106 @@ HOP_BY_HOP = {
     "transfer-encoding",
     "upgrade",
 }
+
+
+GENERATION_ROUTES = {
+    ("POST", "/api/v1/video/minimax-v3/generate"),
+    ("POST", "/api/v1/video/minimax-v3/continuation/generate"),
+    ("POST", "/api/v2/audio/music/minimax"),
+}
+
+
+def is_generation_request(method: str, path: str) -> bool:
+    method = method.upper()
+    if (method, path) in GENERATION_ROUTES:
+        return True
+    segments = path.strip("/").split("/")
+    return (
+        method == "POST"
+        and len(segments) == 5
+        and segments[:2] == ["api", "v2"]
+        and segments[2] == "image"
+        and segments[4] == "generate"
+    )
+
+
+class RequestLifecycle:
+    """跟踪响应完成前的 HTTP 请求；后台生成 worker 不计入排空等待。"""
+
+    def __init__(self) -> None:
+        self.inflight = 0
+        self.draining = False
+        self._idle = asyncio.Event()
+        self._idle.set()
+
+    def reset(self) -> None:
+        self.inflight = 0
+        self.draining = False
+        self._idle.set()
+
+    def enter(self, method: str, path: str) -> bool:
+        if self.draining and is_generation_request(method, path):
+            return False
+        self.inflight += 1
+        self._idle.clear()
+        return True
+
+    def exit(self) -> None:
+        self.inflight = max(0, self.inflight - 1)
+        if self.inflight == 0:
+            self._idle.set()
+
+    async def wait_idle(self, timeout: float) -> bool:
+        if self.inflight == 0:
+            return True
+        try:
+            await asyncio.wait_for(self._idle.wait(), timeout=max(0, timeout))
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+
+request_lifecycle = RequestLifecycle()
+
+
+class RequestLifecycleMiddleware:
+    def __init__(self, app: Any, lifecycle: RequestLifecycle) -> None:
+        self.app = app
+        self.lifecycle = lifecycle
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = scope.get("method", "GET")
+        path = scope.get("path", "/")
+        if not self.lifecycle.enter(method, path):
+            response = JSONResponse(
+                status_code=503,
+                content={"base_resp": base_resp(503, "代理正在停止，不再接受新任务")},
+            )
+            await response(scope, receive, send)
+            return
+
+        finished = False
+
+        async def send_with_completion(message: dict[str, Any]) -> None:
+            nonlocal finished
+            await send(message)
+            if (
+                message["type"] == "http.response.body"
+                and not message.get("more_body", False)
+                and not finished
+            ):
+                finished = True
+                self.lifecycle.exit()
+
+        try:
+            await self.app(scope, receive, send_with_completion)
+        finally:
+            if not finished:
+                finished = True
+                self.lifecycle.exit()
 
 
 class CompatibilityPreflight:
@@ -258,27 +364,30 @@ async def _retention_loop(interval: float, retention_days: float) -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global stopping
+    stopping = False
+    request_lifecycle.reset()
     retention_days = float(
         manager.config.get("storage", {}).get("retention_days", 0)
     )
-    _, clear_failures = retry_clear_journal(
-        storage_path("state_db", RUNTIME.paths.state_db_default)
+    state_db = storage_path("state_db", RUNTIME.paths.state_db_default)
+    _, clear_failures = await asyncio.to_thread(
+        retry_clear_journal, state_db, store.output_dir
     )
     if clear_failures:
         logger.warning(
             "一键清除后仍有 %d 个已登记输出文件删除失败，将在后续清理时重试",
             clear_failures,
         )
-    _, pending_failures = store.retry_pending_deletions()
+    _, pending_failures = await asyncio.to_thread(store.retry_pending_deletions)
     if pending_failures:
         logger.warning(
             "启动重试后仍有 %d 个已登记输出文件删除失败，将在后续清理时重试",
             pending_failures,
         )
-    stale_parts, orphan_files = store.cleanup_stale_files(
-        remove_orphans=bool(
-            manager.config.get("storage", {}).get("cleanup_orphan_files", False)
-        )
+    stale_parts, orphan_files = await asyncio.to_thread(
+        store.cleanup_stale_files,
+        bool(manager.config.get("storage", {}).get("cleanup_orphan_files", False)),
     )
     if stale_parts:
         logger.info("清理输出目录遗留临时文件 %d 个", stale_parts)
@@ -313,15 +422,13 @@ async def lifespan(_: FastAPI):
                 _retention_loop(interval, retention_days)
             )
 
-    for task in store.recoverable():
+    for task in await asyncio.to_thread(store.recoverable):
         if task.status == "pending":
             error = "代理重启时任务仍处于提交前阶段；未自动重试，请重新生成"
-            store.fail(task.id, error)
+            await asyncio.to_thread(store.fail, task.id, error)
             logger.error("任务 %s：%s", task.id, error)
             continue
-        recovery = asyncio.create_task(recover_task(task.id))
-        recovery_tasks.add(recovery)
-        recovery.add_done_callback(recovery_tasks.discard)
+        _schedule_recovery(task.id)
 
     for base_url in comfy_pool.urls:
         preflight.start(base_url)
@@ -337,17 +444,41 @@ async def lifespan(_: FastAPI):
         try:
             yield
         finally:
+            stopping = True
+            request_lifecycle.draining = True
             if retention_task is not None:
                 retention_task.cancel()
-            for recovery in list(recovery_tasks):
-                recovery.cancel()
+            grace = float(
+                manager.config.get("server", {}).get("shutdown_grace_seconds", 10)
+            )
+            drained = await request_lifecycle.wait_idle(grace)
+            if not drained:
+                logger.warning(
+                    "停止等待 %.1f 秒后仍有 %d 个 HTTP 请求未结束，将取消后台 worker",
+                    grace,
+                    request_lifecycle.inflight,
+                )
+            current = asyncio.current_task()
+            workers = {
+                task
+                for task in worker_tasks.values()
+                if task is not current and not task.done()
+            }
+            workers.update(
+                task
+                for task in recovery_tasks
+                if task is not current and not task.done()
+            )
+            for worker in workers:
+                worker.cancel()
             for check in preflight.tasks():
                 check.cancel()
-            pending = list(recovery_tasks) + preflight.tasks()
+            pending = list(workers) + preflight.tasks()
             if retention_task is not None:
                 pending.append(retention_task)
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
+            pending_worker_ids.clear()
             app.state.cloud_request_semaphore = None
 
 
@@ -451,10 +582,35 @@ app.add_middleware(
     ),
 )
 
+def _resolve_server_access(
+    server_config: dict[str, Any], environ: dict[str, str] | None = None
+) -> tuple[str, bool, str]:
+    env = os.environ if environ is None else environ
+    listen_host = str(server_config.get("host", "127.0.0.1")).strip("[]").lower()
+    try:
+        listen_is_loopback = ipaddress.ip_address(listen_host).is_loopback
+    except ValueError:
+        listen_is_loopback = listen_host == "localhost"
+    if not listen_is_loopback and not bool(server_config.get("allow_remote", False)):
+        raise ValueError(
+            "非回环监听必须显式设置 server.allow_remote: true；"
+            "仅本机使用请保持 host=127.0.0.1"
+        )
+    access_token = str(env.get("PROXY_ACCESS_TOKEN", "")).strip() or str(
+        server_config.get("access_token", "")
+    ).strip()
+    if not listen_is_loopback and not access_token:
+        raise ValueError(
+            "非回环监听必须通过 PROXY_ACCESS_TOKEN 或 server.access_token 设置独立访问令牌"
+        )
+    if access_token and len(access_token) < 32:
+        logger.warning("代理访问令牌少于 32 个字符，建议使用更长的随机令牌")
+    return listen_host, listen_is_loopback, access_token
+
+
 server_config = manager.config.get("server", {})
 server_port = int(server_config.get("port", 8787))
-listen_host = str(server_config.get("host", "127.0.0.1")).strip("[]").lower()
-loopback_guard_enabled = listen_host in {"127.0.0.1", "::1", "localhost"}
+listen_host, listen_is_loopback, access_token = _resolve_server_access(server_config)
 allowed_hosts = {
     f"127.0.0.1:{server_port}",
     f"localhost:{server_port}",
@@ -472,6 +628,11 @@ public_origin = normalize_origin(public_base_url)
 if public_origin:
     allowed_origins.add(public_origin)
     allowed_hosts.add(urlsplit(public_base_url).netloc.lower())
+if listen_host not in {"0.0.0.0", "::", "[::]"}:
+    normalized_listen_host = (
+        f"[{listen_host}]" if ":" in listen_host else listen_host
+    )
+    allowed_hosts.add(f"{normalized_listen_host}:{server_port}")
 for host in server_config.get("allowed_hosts", []):
     allowed_hosts.add(str(host).lower())
 for origin in server_config.get("allowed_origins", []):
@@ -483,10 +644,14 @@ cloud_origin = normalize_origin(str(manager.config.get("cloud", {}).get("base_ur
 if cloud_origin:
     allowed_origins.add(cloud_origin)
 app.add_middleware(
+    RequestLifecycleMiddleware, lifecycle=request_lifecycle
+)
+app.add_middleware(
     LoopbackRequestGuardMiddleware,
-    enabled=loopback_guard_enabled,
+    enabled=True,
     allowed_hosts=allowed_hosts,
     allowed_origins=allowed_origins,
+    required_access_token=access_token if not listen_is_loopback else None,
 )
 
 
@@ -671,7 +836,7 @@ async def _wait_and_complete(
     except ComfyUIError:
         await asyncio.to_thread(ComfyUIClient._cleanup_paths, files)
         raise
-    store.complete(task_id, files, prompt_id)
+    await asyncio.to_thread(store.complete, task_id, files, prompt_id)
     logger.info("任务 %s 已完成，ComfyUI prompt_id=%s", task_id, prompt_id)
 
 
@@ -682,18 +847,27 @@ async def _find_prompt_id(
     *,
     deadline: float | None = None,
 ) -> tuple[ComfyUIClient, str] | None:
+    """返回已找到或经完整队列/历史查询确认不存在；其余情况抛出未知异常。
+
+    deadline 仅为兼容旧调用保留。提交对账使用独立时间预算，不能被生成总预算截断。
+    """
+    del deadline
+    if not clients:
+        raise ComfyUISubmissionUnknown("没有可用于对账的 ComfyUI 实例")
     window_deadline = time.monotonic() + timeout_seconds
-    if deadline is not None:
-        window_deadline = min(window_deadline, deadline)
     last_error = ""
+    confirmed_absent = False
     attempt = 0
     while True:
-        _raise_if_budget_exceeded(deadline)
         # 每轮都查 /queue；全量 /history 只在首轮和之后每 3 轮查询，减少历史较大时的开销。
         include_history = attempt % 3 == 0
+        confirmed_clients: set[str] = set()
+        round_failed = False
+        round_incomplete = False
         for comfy in clients:
-            _raise_if_budget_exceeded(deadline)
             if time.monotonic() >= window_deadline:
+                # 预算到来前来不及开始查询，不抹掉此前完整查询已确认的结果。
+                round_incomplete = True
                 break
             try:
                 prompt_id = await comfy.find_prompt_id(
@@ -702,18 +876,36 @@ async def _find_prompt_id(
                     timeout=reconcile_timeout,
                     deadline=window_deadline,
                 )
-            except ComfyUIError as exc:
+            except _ComfyBudgetExceeded:
+                round_incomplete = True
+                break
+            except Exception as exc:
                 last_error = str(exc)
+                round_failed = True
+                confirmed_absent = False
                 continue
             if prompt_id:
                 return comfy, prompt_id
+            if include_history:
+                confirmed_clients.add(comfy.base_url)
+        if (
+            include_history
+            and not round_failed
+            and not round_incomplete
+            and len(confirmed_clients) == len(clients)
+        ):
+            confirmed_absent = True
         attempt += 1
         remaining = window_deadline - time.monotonic()
         if remaining <= 0:
-            _raise_if_budget_exceeded(deadline)
             if last_error:
                 logger.warning("任务 %s 对账最后错误：%s", task_id, last_error)
-            return None
+            if confirmed_absent:
+                return None
+            raise ComfyUISubmissionUnknown(
+                f"对账预算耗尽，无法确认任务 {task_id} 是否存在："
+                f"{last_error or '至少一个实例未完成成功的队列与历史查询'}"
+            )
         await asyncio.sleep(min(clients[0].poll_interval, remaining))
 
 
@@ -731,6 +923,18 @@ async def _reconcile_submission(
         found = await _find_prompt_id(
             task_id, [comfy], reconcile_seconds, deadline=deadline
         )
+    except ComfyUISubmissionUnknown as exc:
+        _record_timing(
+            task_id,
+            "reconcile",
+            time.monotonic() - reconcile_started,
+            "unknown",
+            instance_url=comfy.base_url,
+        )
+        store.mark_unknown(task_id, f"{reason}；{exc}")
+        if not stopping:
+            _schedule_recovery(task_id, force=True)
+        return
     except BaseException as exc:
         _record_timing(
             task_id,
@@ -759,6 +963,7 @@ async def _reconcile_submission(
     selected, prompt_id = found
     store.mark_running(task_id, prompt_id, selected.base_url)
     logger.info("任务 %s 对账成功，ComfyUI prompt_id=%s", task_id, prompt_id)
+    deadline = _deadline_after_reconcile(kind, deadline)
     await _wait_and_complete(task_id, kind, selected, prompt_id, deadline=deadline)
 
 
@@ -785,6 +990,75 @@ def _raise_if_budget_exceeded(deadline: float | None) -> None:
         raise ComfyUIError("ComfyUI 任务总等待时间已超时")
 
 
+def _deadline_after_reconcile(
+    kind: str | None, deadline: float | None
+) -> float | None:
+    if deadline is not None and time.monotonic() >= deadline:
+        # 未知提交的独立对账预算可能耗尽原等待预算；找到任务后仍应完成结果下载。
+        return time.monotonic() + _max_wait_seconds(kind)
+    return deadline
+
+
+def _worker_alive(task_id: str) -> bool:
+    if task_id in pending_worker_ids:
+        return True
+    worker = worker_tasks.get(task_id)
+    return worker is not None and not worker.done()
+
+
+def _schedule_recovery(task_id: str, delay: float = 0, *, force: bool = False) -> None:
+    if stopping or (not force and _worker_alive(task_id)):
+        return
+
+    async def run() -> None:
+        current = asyncio.current_task()
+        try:
+            if delay > 0:
+                await asyncio.sleep(delay)
+            await recover_task(task_id)
+            if worker_tasks.get(task_id) is current:
+                worker_tasks.pop(task_id, None)
+            recovery_tasks.discard(current)
+            record = await asyncio.to_thread(store.get, task_id)
+            if record and record.status == "unknown" and not stopping:
+                _schedule_recovery(
+                    task_id,
+                    float(
+                        manager.config.get("comfyui", {}).get(
+                            "unknown_retry_seconds", 60
+                        )
+                    ),
+                )
+        finally:
+            if worker_tasks.get(task_id) is current:
+                worker_tasks.pop(task_id, None)
+            recovery_tasks.discard(current)
+
+    task = asyncio.create_task(run())
+    worker_tasks[task_id] = task
+    recovery_tasks.add(task)
+
+
+def _handle_worker_cancellation(task_id: str) -> None:
+    """提交前取消可终结；可能已提交或已有 prompt 的记录必须保留恢复状态。"""
+    try:
+        task = store.get(task_id)
+        if not task or task.status in {"success", "failed"}:
+            return
+        if task.provider_task_id or task.status in {"submitting", "running", "unknown"}:
+            reason = "后台 worker 被取消，提交或执行状态待对账"
+            store.mark_unknown(task_id, reason)
+            should_recover = True
+        else:
+            store.fail(task_id, "提交前任务已取消")
+            should_recover = False
+    except Exception:
+        logger.exception("任务 %s 取消后的状态收敛失败", task_id)
+        return
+    if should_recover and not stopping:
+        _schedule_recovery(task_id, force=True)
+
+
 preflight = CompatibilityPreflight()
 
 
@@ -809,7 +1083,7 @@ async def _prompt_exists_with_grace(
             last_error = str(exc)
             remaining = window_deadline - time.monotonic()
             if remaining <= 0:
-                raise ComfyUIError(
+                raise ComfyUISubmissionUnknown(
                     f"恢复任务时连续 {grace:.0f} 秒无法确认 prompt_id={prompt_id} "
                     f"状态：{last_error}"
                 ) from exc
@@ -824,7 +1098,7 @@ async def recover_task(task_id: str) -> None:
     selected_url: str | None = None
     deadline = time.monotonic() + _max_wait_seconds(task.kind)
     try:
-        if task.status == "running" and task.provider_task_id:
+        if task.provider_task_id:
             if not task.instance_url:
                 raise ComfyUIError("恢复任务缺少固定 ComfyUI 实例地址")
             comfy = ComfyUIClient(_instance_settings(task.instance_url, task.kind))
@@ -893,7 +1167,7 @@ async def recover_task(task_id: str) -> None:
             reconcile_started = time.monotonic()
             try:
                 found = await _find_prompt_id(
-                    task_id, clients, reconcile_seconds, deadline=deadline
+                    task_id, clients, reconcile_seconds
                 )
             except BaseException as exc:
                 _record_timing(
@@ -929,6 +1203,7 @@ async def recover_task(task_id: str) -> None:
             selected_url = selected.base_url
             store.mark_running(task_id, prompt_id, selected.base_url)
             logger.info("重启后对账恢复任务 %s，prompt_id=%s", task_id, prompt_id)
+            deadline = _deadline_after_reconcile(task.kind, deadline)
             await _wait_and_complete(
                 task_id,
                 task.kind,
@@ -943,6 +1218,12 @@ async def recover_task(task_id: str) -> None:
                 await asyncio.gather(
                     *(client.__aexit__() for client in clients), return_exceptions=True
                 )
+    except ComfyUISubmissionUnknown as exc:
+        store.mark_unknown(task_id, str(exc))
+        logger.warning("恢复任务 %s 的状态仍未知：%s", task_id, exc)
+    except asyncio.CancelledError:
+        _handle_worker_cancellation(task_id)
+        raise
     except Exception as exc:
         store.fail(task_id, str(exc))
         logger.exception("恢复任务 %s 失败", task_id)
@@ -1069,6 +1350,9 @@ async def process_task(
         await _wait_and_complete(
             task_id, kind, comfy, prompt_id, deadline=deadline
         )
+    except asyncio.CancelledError:
+        _handle_worker_cancellation(task_id)
+        raise
     except Exception as exc:
         store.fail(task_id, str(exc))
         logger.exception("任务 %s 失败", task_id)
@@ -1083,6 +1367,56 @@ async def process_task(
         _count_terminal_metric(task_id)
 
 
+async def _run_scheduled_process(
+    task_id: str,
+    kind: str,
+    provider: str,
+    payload: dict[str, Any],
+    spec: dict[str, Any],
+) -> None:
+    pending_worker_ids.discard(task_id)
+    current = asyncio.current_task()
+    if current is not None:
+        worker_tasks[task_id] = current
+    try:
+        if stopping:
+            # 响应已发送但 BackgroundTask 尚未启动时进入停止流程，不能再开始提交。
+            _handle_worker_cancellation(task_id)
+            return
+        await process_task(task_id, kind, provider, payload, spec)
+    finally:
+        if current is not None and worker_tasks.get(task_id) is current:
+            worker_tasks.pop(task_id, None)
+        pending_worker_ids.discard(task_id)
+
+
+async def _run_scheduled_recovery(task_id: str) -> None:
+    pending_worker_ids.discard(task_id)
+    current = asyncio.current_task()
+    if current is not None:
+        worker_tasks[task_id] = current
+    try:
+        if stopping:
+            _handle_worker_cancellation(task_id)
+            return
+        await recover_task(task_id)
+        record = await asyncio.to_thread(store.get, task_id)
+        if record and record.status == "unknown" and not stopping:
+            _schedule_recovery(
+                task_id,
+                float(
+                    manager.config.get("comfyui", {}).get(
+                        "unknown_retry_seconds", 60
+                    )
+                ),
+                force=True,
+            )
+    finally:
+        if current is not None and worker_tasks.get(task_id) is current:
+            worker_tasks.pop(task_id, None)
+        pending_worker_ids.discard(task_id)
+
+
 def schedule_generation(
     kind: str,
     provider: str,
@@ -1093,6 +1427,11 @@ def schedule_generation(
 ):
     request_path = safe_log_path(request.url.path) if request is not None else "-"
     request_method = request.method if request is not None else "-"
+    if stopping or request_lifecycle.draining:
+        return JSONResponse(
+            status_code=503,
+            content={"base_resp": base_resp(503, "代理正在停止，不再接受新任务")},
+        )
     try:
         spec = manager.spec_for(kind, provider, payload)
     except WorkflowError as exc:
@@ -1138,9 +1477,32 @@ def schedule_generation(
                 )
             },
         )
+    if not created and not _worker_alive(task.id) and task.status == "pending":
+        # pending 只可能处于提交前；旧 worker 已消失时终结它，避免唯一索引永久复用孤儿记录。
+        store.fail(task.id, "后台 worker 已停止，提交前任务未继续执行，请重新生成")
+        task, created = store.get_or_create(
+            kind,
+            provider,
+            fingerprint,
+            max_active=max_active,
+            prompt=prompt if isinstance(prompt, str) else None,
+        )
+        if task is None:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "base_resp": base_resp(
+                        503, f"本地任务已达 {max_active} 个上限，请稍后重试"
+                    )
+                },
+            )
+
     if created:
         metrics["accepted"] += 1
-        background_tasks.add_task(process_task, task.id, kind, provider, payload, spec)
+        pending_worker_ids.add(task.id)
+        background_tasks.add_task(
+            _run_scheduled_process, task.id, kind, provider, payload, spec
+        )
         logger.info(
             "Design 接管 method=%s path=%s task_id=%s kind=%s provider=%s",
             request_method,
@@ -1150,6 +1512,10 @@ def schedule_generation(
             provider,
         )
     else:
+        if not _worker_alive(task.id):
+            pending_worker_ids.add(task.id)
+            background_tasks.add_task(_run_scheduled_recovery, task.id)
+            logger.info("任务 %s 没有存活 worker，已安排恢复对账", task.id)
         metrics["reused"] += 1
         logger.info(
             "Design 复用 method=%s path=%s task_id=%s kind=%s provider=%s",
@@ -1213,8 +1579,14 @@ async def health() -> dict[str, Any]:
         "data_dir": str(RUNTIME.paths.data_dir),
         "comfyui": comfy_pool.urls,
         "cloud": manager.config.get("cloud", {}).get("base_url"),
-        "tasks": store.count(),
-        "active_tasks": store.active_count(),
+        "tasks": await asyncio.to_thread(store.count),
+        "active_tasks": await asyncio.to_thread(store.active_count),
+        "active_workers": len(pending_worker_ids)
+        + sum(1 for task in worker_tasks.values() if not task.done()),
+        "inflight_requests": request_lifecycle.inflight,
+        "accepting_new": not stopping and not request_lifecycle.draining,
+        "draining": request_lifecycle.draining,
+        "version": APP_VERSION,
         "limits": {
             "max_request_body_bytes": int(
                 manager.config.get("server", {}).get(

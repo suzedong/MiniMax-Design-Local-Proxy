@@ -200,6 +200,48 @@ class SettingsDraftTests(QtTestCase):
             self.assertIsNone(self.draft._settings)
             self.assertIsNone(self.draft._first_run)
 
+    def test_invalid_yaml_rebuild_confirmation_and_backup_path_ack(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-qml-rebuild-") as directory:
+            config = Path(directory) / "config.user.yaml"
+            original = "cloud: {enabled: true}\ncomfyui: [broken\n"
+            config.write_text(original, encoding="utf-8")
+            confirmations: list[tuple[str, str]] = []
+            messages: list[tuple[str, str, str]] = []
+            finished: list[bool] = []
+            self.draft.configRebuildConfirmationRequested.connect(
+                lambda title, message: confirmations.append((title, message))
+            )
+            self.draft.messageRequested.connect(
+                lambda title, message, severity: messages.append((title, message, severity))
+            )
+            self.draft.finished.connect(lambda result: finished.append(result))
+            with patch.object(desktop_controller, "USER_CONFIG_PATH", config):
+                self.draft.load(default_desktop_settings(False), first_run=False)
+                self.draft.save()
+                self.assertEqual(len(confirmations), 1)
+                self.assertIn("全部丢失", confirmations[0][1])
+                self.assertIn("工作流绑定", confirmations[0][1])
+                self.assertEqual(config.read_text(encoding="utf-8"), original)
+                self.session.settings_finished.assert_not_called()
+
+                self.draft.cancel_config_rebuild()
+                self.assertIsNone(self.draft._pending_rebuild_settings)
+                self.draft.save()
+                self.assertEqual(len(confirmations), 2)
+                self.draft.confirm_config_rebuild()
+
+                backups = list(config.parent.glob(f"{config.name}.invalid-*"))
+                self.assertEqual(len(backups), 1)
+                self.assertIn(str(backups[0]), messages[-1][1])
+                self.assertEqual(finished, [])
+                self.session.settings_finished.assert_not_called()
+                self.draft.settings_message_closed()
+                self.draft.settings_message_closed()
+
+            self.assertEqual(finished, [True])
+            self.session.settings_finished.assert_called_once()
+            self.assertIsNone(self.draft._completion_after_message)
+
     def test_gateway_import_preview_confirm_and_save_gate(self) -> None:
         self.session.preview_gateway_import = Mock(return_value=True)
         self.session.commit_gateway_import = Mock(return_value=True)
@@ -788,6 +830,10 @@ class QmlIntegrationTests(QtTestCase):
         self.assertTrue(transforms)
         self.assertTrue(all(item.property("text") for item in transforms))
         flickable = settings_window.findChild(QQuickItem, "settingsScroll").property("contentItem")
+        for _ in range(100):
+            if flickable.property("contentY") > 0:
+                break
+            QTest.qWait(10)
         self.assertGreater(flickable.property("contentY"), 0)
 
         before_refresh = session.gateway_profile_registry.call_count
@@ -887,6 +933,19 @@ class QmlIntegrationTests(QtTestCase):
                 draft.outputDir = str(output_dir)
                 draft.autoStart = True
                 draft.save()
+                self.app.processEvents()
+                rebuild_dialog = settings_window.findChild(QObject, "configRebuildDialog")
+                self.assertTrue(rebuild_dialog.property("visible"))
+                self.assertEqual(rebuild_dialog.property("kind"), "rebuild_config")
+                rebuild_primary = rebuild_dialog.findChild(QObject, "dialogPrimaryButton")
+                rebuild_primary.clicked.emit()
+                self.app.processEvents()
+
+                message_dialog = settings_window.findChild(QObject, "settingsMessageDialog")
+                self.assertTrue(message_dialog.property("visible"))
+                self.assertIn("实际备份路径", message_dialog.property("message"))
+                message_primary = message_dialog.findChild(QObject, "dialogPrimaryButton")
+                message_primary.clicked.emit()
                 self.app.processEvents()
 
                 self.assertEqual(draft.loadWarning, "")

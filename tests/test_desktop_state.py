@@ -28,6 +28,7 @@ from proxy_state_support import (
 )
 
 import gateway_profiles
+import process_identity
 
 
 def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImportPlan:
@@ -1334,6 +1335,7 @@ class ConsoleStateTests(TestCase):
             self.assertTrue(event.payload["ok"])
             report_path = next(root.glob("diagnostic-*.json"))
             report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["app_version"], desktop_runtime.APP_VERSION)
             self.assertEqual(
                 report["health"]["recent_tasks"],
                 [{"kind": "image", "status": "failed", "created_at": 1, "updated_at": 2}],
@@ -1594,6 +1596,11 @@ class ConsoleStateTests(TestCase):
             removed = output / "comfy_file_removed.mp4"
             locked.write_bytes(b"locked")
             removed.write_bytes(b"removed")
+            journal = Path(f"{state_db}.clear-pending.json")
+            journal.write_text(
+                json.dumps({"version": 1, "paths": [str(locked), str(removed)]}),
+                encoding="utf-8",
+            )
             manager = SimpleNamespace(
                 storage_path=lambda key, default: {
                     "output_dir": output,
@@ -1619,6 +1626,16 @@ class ConsoleStateTests(TestCase):
                 patch.object(
                     desktop_runtime, "_proxy_process_identity", return_value=None
                 ),
+                patch.object(
+                    desktop_runtime,
+                    "load_clear_journal",
+                    wraps=desktop_runtime.load_clear_journal,
+                ) as load_journal,
+                patch.object(
+                    desktop_runtime,
+                    "save_clear_journal",
+                    wraps=desktop_runtime.save_clear_journal,
+                ) as save_journal,
                 patch.object(Path, "unlink", new=unlink),
             ):
                 worker._clear_artifacts(1, 1)
@@ -1628,13 +1645,22 @@ class ConsoleStateTests(TestCase):
             self.assertFalse(state_db.exists())
             self.assertFalse(removed.exists())
             self.assertTrue(locked.exists())
-            self.assertEqual(load_clear_journal(state_db), [locked])
+            load_journal.assert_called_once_with(state_db, output_dir=output)
+            self.assertEqual(save_journal.call_count, 2)
+            for call in save_journal.call_args_list:
+                self.assertEqual(call.args[0], state_db)
+                self.assertEqual(call.kwargs, {"output_dir": output})
+            self.assertEqual(load_clear_journal(state_db, output_dir=output), [locked.resolve()])
+            payload = json.loads(journal.read_text(encoding="utf-8"))
+            self.assertEqual(payload["version"], 2)
+            self.assertEqual(payload["output_dir"], str(output.resolve()))
+            self.assertEqual(payload["paths"], [str(locked.resolve())])
             self.assertIn("1 项删除失败", event.payload["messages"][0])
 
-            resolved, failed = retry_clear_journal(state_db)
+            resolved, failed = retry_clear_journal(state_db, output_dir=output)
             self.assertEqual((resolved, failed), (1, 0))
             self.assertFalse(locked.exists())
-            self.assertEqual(load_clear_journal(state_db), [])
+            self.assertEqual(load_clear_journal(state_db, output_dir=output), [])
 
     def test_clear_artifacts_rejects_active_tasks(self) -> None:
         console = self.console()
@@ -2081,10 +2107,12 @@ class DarwinCompatibilityTests(TestCase):
         process.wait.return_value = -15
         with (
             patch.object(desktop_runtime.sys, "platform", "darwin"),
-            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[42, 42, None]),
             patch.object(desktop_runtime, "_health", return_value=self.healthy(42)),
             patch.object(
-                desktop_runtime, "_operating_process_start_token", return_value=123456789
+                desktop_runtime,
+                "_operating_process_start_token",
+                side_effect=[123456789, 123456789, ProcessLookupError],
             ),
         ):
             worker = self.worker()
@@ -2121,7 +2149,9 @@ class DarwinCompatibilityTests(TestCase):
             patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[42, 42, None]),
             patch.object(desktop_runtime, "_health", side_effect=[self.healthy(), self.healthy()]),
             patch.object(
-                desktop_runtime, "_operating_process_start_token", return_value=123456789
+                desktop_runtime,
+                "_operating_process_start_token",
+                side_effect=[123456789, 123456789, ProcessLookupError],
             ),
             patch.object(desktop_runtime.os, "kill") as kill,
         ):
@@ -2198,10 +2228,12 @@ class DarwinCompatibilityTests(TestCase):
         process.wait.return_value = 0
         with (
             patch.object(desktop_runtime.sys, "platform", "win32"),
-            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=42),
+            patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[42, 42, None]),
             patch.object(desktop_runtime, "_health", return_value=self.healthy()),
             patch.object(
-                desktop_runtime, "_operating_process_start_token", return_value=123456789
+                desktop_runtime,
+                "_operating_process_start_token",
+                side_effect=[123456789, 123456789, ProcessLookupError],
             ),
             patch.object(
                 desktop_runtime.subprocess,
@@ -2226,7 +2258,11 @@ class DarwinCompatibilityTests(TestCase):
                 side_effect=[None, 321, 321, 321, None],
             ),
             patch.object(desktop_runtime, "_health", return_value=self.healthy(321)),
-            patch.object(desktop_runtime, "_operating_process_start_token", return_value=123456789),
+            patch.object(
+                desktop_runtime,
+                "_operating_process_start_token",
+                side_effect=[123456789, 123456789, 123456789, ProcessLookupError],
+            ),
             patch.object(desktop_runtime.subprocess, "Popen", return_value=process),
             patch.object(desktop_runtime.os, "kill") as kill,
         ):
@@ -2255,6 +2291,97 @@ class DarwinCompatibilityTests(TestCase):
                     worker._stop_proxy(1, 1, 1)
                 kill.assert_not_called()
                 self.assertFalse(self.event(worker).payload["ok"])
+
+    def test_process_token_probe_distinguishes_missing_pid_from_failure(self) -> None:
+        completed_missing = self.completed(returncode=1, stdout="", stderr="")
+        with (
+            patch.object(process_identity.sys, "platform", "darwin"),
+            patch.object(process_identity.subprocess, "run", return_value=completed_missing),
+        ):
+            with self.assertRaises(ProcessLookupError):
+                process_identity.process_start_token(42)
+
+        completed_error = self.completed(returncode=1, stdout="", stderr="ps failed")
+        with (
+            patch.object(process_identity.sys, "platform", "darwin"),
+            patch.object(process_identity.subprocess, "run", return_value=completed_error),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ps failed"):
+                process_identity.process_start_token(42)
+
+        with (
+            patch.object(process_identity.sys, "platform", "win32"),
+            patch.object(process_identity, "_OpenProcess", return_value=0, create=True),
+            patch.object(process_identity.ctypes, "get_last_error", return_value=87, create=True),
+        ):
+            with self.assertRaises(ProcessLookupError):
+                process_identity.process_start_token(42)
+
+        with (
+            patch.object(process_identity.sys, "platform", "win32"),
+            patch.object(process_identity, "_OpenProcess", return_value=0, create=True),
+            patch.object(process_identity.ctypes, "get_last_error", return_value=5, create=True),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Win32 错误 5"):
+                process_identity.process_start_token(42)
+
+    def test_stop_owned_child_without_health_identity_is_allowed(self) -> None:
+        process = MagicMock(pid=42)
+        process.poll.return_value = None
+        process.wait.return_value = 0
+        worker = self.worker()
+        worker.process = process
+        worker.proxy_pid = 42
+        with (
+            patch.object(desktop_runtime, "_proxy_listener_pid", side_effect=[None, None]),
+            patch.object(desktop_runtime, "_health") as health,
+            patch.object(desktop_runtime, "_operating_process_start_token") as token,
+        ):
+            worker._stop_proxy(1, 1, 1)
+        result = self.event(worker).payload
+        self.assertTrue(result["ok"], result)
+        process.terminate.assert_called_once_with()
+        health.assert_not_called()
+        token.assert_not_called()
+        self.assertIsNone(worker.proxy_identity)
+
+    def test_stop_without_listener_but_running_old_token_fails_closed(self) -> None:
+        process = MagicMock(pid=42)
+        process.poll.return_value = None
+        process.wait.return_value = 0
+        identity = desktop_runtime.ProxyIdentity(42, "instance", 123456789, 123.5, {})
+        worker = self.worker()
+        worker.process = process
+        worker.proxy_pid = 42
+        worker.proxy_identity = identity
+        monotonic = patch.object(desktop_runtime.time, "monotonic", side_effect=[0, 0, 11])
+        with (
+            patch.object(desktop_runtime, "_proxy_listener_pid", return_value=None),
+            patch.object(desktop_runtime, "_operating_process_start_token", return_value=123456789),
+            patch.object(desktop_runtime.time, "sleep") as sleep,
+            monotonic,
+        ):
+            worker._stop_proxy(1, 1, 1)
+        result = self.event(worker).payload
+        self.assertFalse(result["ok"])
+        self.assertIn("尚未确认退出", "\n".join(result["messages"]))
+        self.assertIs(worker.proxy_identity, identity)
+        self.assertEqual(worker.proxy_pid, 42)
+        sleep.assert_called()
+
+    def test_stop_activity_counters_are_optional_but_invalid_values_block(self) -> None:
+        health = {"active_tasks": 0}
+        self.assertIsNone(desktop_runtime.proxy_stop_activity_reason(health))
+        for key in ("inflight_requests", "active_workers"):
+            with self.subTest(key=key, value=0):
+                self.assertIsNone(
+                    desktop_runtime.proxy_stop_activity_reason({**health, key: 0})
+                )
+            for value in (1, -1, True, "1", None):
+                with self.subTest(key=key, value=value):
+                    self.assertIsNotNone(
+                        desktop_runtime.proxy_stop_activity_reason({**health, key: value})
+                    )
 
     def test_packaged_proxy_uses_internal_child_entry(self) -> None:
         process = MagicMock(pid=321)

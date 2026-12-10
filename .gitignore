@@ -8,8 +8,15 @@ logs/
 __pycache__/
 data/
 config.user.yaml
+/config.user.yaml.invalid-*
+/.config.user.yaml.*
 gateway-profiles.user.json
+/gateway-profiles.user.json.invalid-*
+/.gateway-profiles.user.json.*
 desktop-instance.json
 desktop-instance.lock
+design-gateway-backup/
+.ruff_cache/
+.DS_Store
 build/
 dist/

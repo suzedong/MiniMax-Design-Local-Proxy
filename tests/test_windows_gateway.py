@@ -664,5 +664,25 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertFalse(self.backup_root.exists())
 
 
+class WindowsEntryScriptTests(unittest.TestCase):
+    def test_python_and_venv_gates_are_present(self) -> None:
+        for name in ("start_console.ps1", "start_proxy.ps1", "start_design.ps1"):
+            with self.subTest(script=name):
+                text = (ROOT / "scripts" / name).read_text(encoding="utf-8-sig")
+                self.assertIn("sys.version_info < (3, 10)", text)
+                self.assertIn(".venv\\Scripts\\python.exe", text)
+        proxy = (ROOT / "scripts" / "start_proxy.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("$LASTEXITCODE -ne 0 -or -not (Test-Path $Python)", proxy)
+        design = (ROOT / "scripts" / "start_design.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("缺少 .venv\\Scripts\\python.exe", design)
+
+    def test_design_script_supports_mutually_exclusive_inspect_mode(self) -> None:
+        script = (ROOT / "scripts" / "start_design.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("[switch]$InspectGateway", script)
+        self.assertIn("if ($Restore -and $InspectGateway)", script)
+        self.assertIn('throw "-Restore 与 -InspectGateway 不能同时使用。"', script)
+        self.assertIn('$Arguments += "--inspect-gateway"', script)
+
+
 if __name__ == "__main__":
     unittest.main()

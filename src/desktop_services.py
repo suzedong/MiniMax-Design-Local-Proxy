@@ -32,6 +32,14 @@ class InvalidUserConfig(DesktopError):
     """用户配置无法解析或未通过桌面字段校验，可在备份后修复。"""
 
 
+class ConfigRebuildConfirmationRequired(DesktopError):
+    """完整重建无法解析的配置前，需要用户明确确认丢失高级键。"""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class DesktopSettings:
     comfyui_urls: tuple[str, ...]
@@ -138,7 +146,9 @@ def _backup_invalid_config(path: Path) -> Path | None:
     return backup
 
 
-def save_desktop_settings(path: Path, settings: DesktopSettings) -> Path | None:
+def save_desktop_settings(
+    path: Path, settings: DesktopSettings, *, allow_full_rebuild: bool = True
+) -> Path | None:
     urls = validate_comfyui_urls(settings.comfyui_urls)
     output_dir = settings.output_dir.strip()
     if not output_dir or "\x00" in output_dir:
@@ -148,12 +158,16 @@ def save_desktop_settings(path: Path, settings: DesktopSettings) -> Path | None:
     try:
         load_desktop_settings(path, packaged=False)
     except InvalidUserConfig:
-        backup = _backup_invalid_config(path)
         try:
             data = _read_user_config(path)
-        except InvalidUserConfig:
-            # 无法解析的原文已备份；修复保存只保留可安全重建的桌面配置。
+        except InvalidUserConfig as exc:
+            if not allow_full_rebuild:
+                raise ConfigRebuildConfirmationRequired(str(exc)) from exc
+            # 只有无法解析、无法保留高级键时才完整重建；字段无效仍保留其余键。
+            backup = _backup_invalid_config(path)
             data = {}
+        else:
+            backup = _backup_invalid_config(path)
     else:
         data = _read_user_config(path)
 

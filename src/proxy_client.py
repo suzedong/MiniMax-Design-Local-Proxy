@@ -34,7 +34,7 @@ def _run_design_gateway_child(argv: list[str] | None = None) -> int:
     raise SystemExit(design_gateway.main(argv))
 
 
-def _desktop_main() -> int:
+def _desktop_main(*, qml_smoke: bool = False) -> int:
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine
@@ -77,6 +77,10 @@ def _desktop_main() -> int:
             print(f"QML 加载失败：{runtime.paths.qml_main}\n{exc}", file=sys.stderr)
             return 2
 
+        if qml_smoke:
+            controller.shutdown()
+            return 0
+
         app.aboutToQuit.connect(controller.shutdown)
         controller.start()
         return app.exec()
@@ -92,6 +96,8 @@ def main() -> int:
         return 0
     if "--design-gateway" in sys.argv:
         return _run_design_gateway_child(sys.argv[2:])
+    if "--qml-smoke" in sys.argv:
+        return _desktop_main(qml_smoke=True)
     return _desktop_main()
 
 

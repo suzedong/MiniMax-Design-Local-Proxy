@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import logging
 from typing import Any
 from urllib.parse import urlsplit
@@ -43,11 +44,13 @@ class LoopbackRequestGuardMiddleware:
         enabled: bool,
         allowed_hosts: set[str],
         allowed_origins: set[str],
+        required_access_token: str | None = None,
     ):
         self.app = app
         self.enabled = enabled
         self.allowed_hosts = allowed_hosts
         self.allowed_origins = allowed_origins
+        self.required_access_token = required_access_token or None
 
     async def _reject(self, scope, receive, send, status_code: int, message: str) -> None:
         headers = scope.get("headers", [])
@@ -110,6 +113,35 @@ class LoopbackRequestGuardMiddleware:
             origin = normalize_origin(origin_values[0].decode("latin-1"))
             if origin is None or origin not in self.allowed_origins:
                 await self._reject(scope, receive, send, 403, "请求来源不在允许列表中")
+                return
+
+        if self.required_access_token:
+            authorization = [
+                value
+                for key, value in scope.get("headers", [])
+                if key.lower() == b"authorization"
+            ]
+            token_headers = [
+                value
+                for key, value in scope.get("headers", [])
+                if key.lower() == b"x-proxy-access-token"
+            ]
+            supplied = ""
+            if len(authorization) + len(token_headers) != 1:
+                await self._reject(scope, receive, send, 401, "访问令牌无效")
+                return
+            if authorization:
+                scheme, _, credential = (
+                    authorization[0].decode("latin-1").strip().partition(" ")
+                )
+                if scheme.lower() == "bearer":
+                    supplied = credential.strip()
+            else:
+                supplied = token_headers[0].decode("latin-1").strip()
+            if not supplied or not hmac.compare_digest(
+                supplied.encode("utf-8"), self.required_access_token.encode("utf-8")
+            ):
+                await self._reject(scope, receive, send, 401, "访问令牌无效")
                 return
 
         await self.app(scope, receive, send)

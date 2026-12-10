@@ -28,19 +28,26 @@
 | `docs/h3-console-visual-design.svg` | 截至 `5db67f4` 的主控制台 QML 历史界面快照，不包含后续备份目录等网关管理入口，不代表当前界面 |
 | `docs/h3-console-settings-design.svg` | 截至 `5db67f4` 的设置窗口 QML 历史界面快照，不包含后续档案目录、导入和删除区域，不代表当前界面 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
-| `src/proxy_guards.py` | 回环 Host/Origin 校验中间件和来源规范化，不含路由与任务调度 |
+| `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
 | `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
-| `src/comfy.py` | 三实例负载选择与活动计数、图片/控制视频/参考音频上传、续片末帧提取、执行与输出下载 |
-| `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；一键清除的独立 JSON 路径清单 |
+| `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验和上传、续片末帧提取、有界错误读取、执行与输出下载 |
+| `src/tasks.py` | SQLite 任务状态、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
+| `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `requirements-dev.txt` | 引用桌面测试依赖并增加 Ruff，供开发质量门禁使用 |
+| `requirements.lock` | 完整运行与桌面依赖的可复现锁定解析，供 CI 和发布构建核验；直接依赖范围仍以 requirements*.txt 为准 |
+| `requirements-dev.lock` | 在 `requirements.lock` 基础上锁定 Ruff 的开发质量环境 |
+| `requirements-build.in` / `requirements-build.txt` | PyInstaller 构建直接输入及包含运行/桌面依赖的完整锁定构建环境 |
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
+| `.github/workflows/ci.yml` | Windows/macOS Python 3.12 的 Ruff 与全量单元测试 CI；实际运行状态以 GitHub Actions 为准 |
+| `.github/workflows/release.yml` | 手动触发的双平台冻结包构建与冒烟 workflow，不包含签名、公证或干净机器验收 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
+| `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟；不替代真实 GUI 或净机验收 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
 | `workflows/` | 代理派生生产模板：H3 R2V 参考音频版和 H3 Image 1–16 图编辑版 |

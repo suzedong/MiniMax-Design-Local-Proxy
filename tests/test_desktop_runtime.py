@@ -591,6 +591,17 @@ class ProbeIsolationTests(unittest.TestCase):
             _run_probe("fail", fail, timeout=0.1)
         self.assertIs(caught.exception, error)
 
+    def test_windows_netstat_failure_is_not_reported_as_no_listener(self) -> None:
+        completed = subprocess.CompletedProcess(
+            args=["netstat"], returncode=1, stdout="", stderr="access denied"
+        )
+        with (
+            patch.object(desktop_runtime.sys, "platform", "win32"),
+            patch.object(desktop_runtime.subprocess, "run", return_value=completed),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "netstat 返回 1"):
+                desktop_runtime._proxy_listener_pid()
+
     def test_refresh_records_each_failure_and_keeps_other_probe_results(self) -> None:
         worker = ProxyWorker(queue.Queue(), queue.Queue())
         release_record = threading.Event()
@@ -695,6 +706,56 @@ class ProbePoolTests(unittest.TestCase):
             release.set()
         with self.assertRaises(RuntimeError):
             pool.submit(lambda: None)
+
+    def test_same_key_replaces_queued_probe_and_cancels_stale_future(self) -> None:
+        pool = ProbePool(max_workers=1, max_pending=4)
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked() -> str:
+            started.set()
+            release.wait(timeout=2)
+            return "running"
+
+        try:
+            running = pool.submit(blocked)
+            self.assertTrue(started.wait(timeout=1))
+            stale = pool.submit(lambda: "stale", key="health")
+            fresh = pool.submit(lambda: "fresh", key="health")
+            self.assertTrue(stale.cancelled())
+            self.assertFalse(fresh.done())
+            release.set()
+            self.assertEqual(running.result(timeout=2), "running")
+            self.assertEqual(fresh.result(timeout=2), "fresh")
+        finally:
+            release.set()
+            pool.shutdown()
+
+    def test_pending_limit_also_evicts_unkeyed_jobs(self) -> None:
+        pool = ProbePool(max_workers=1, max_pending=2)
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked() -> None:
+            started.set()
+            release.wait(timeout=2)
+
+        try:
+            running = pool.submit(blocked)
+            self.assertTrue(started.wait(timeout=1))
+            oldest = pool.submit(lambda: "oldest")
+            keyed = pool.submit(lambda: "keyed", key="tasks")
+            newest = pool.submit(lambda: "newest")
+            self.assertTrue(oldest.cancelled())
+            self.assertFalse(keyed.cancelled())
+            self.assertFalse(newest.cancelled())
+            release.set()
+            running.result(timeout=2)
+            self.assertEqual(keyed.result(timeout=2), "keyed")
+            self.assertEqual(newest.result(timeout=2), "newest")
+        finally:
+            release.set()
+            pool.shutdown()
 
     def test_worker_close_shuts_down_probe_pool(self) -> None:
         worker = ProxyWorker(queue.Queue(), queue.Queue())

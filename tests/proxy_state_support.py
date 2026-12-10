@@ -31,6 +31,8 @@ _CONFIG = {
         "image_max_wait_seconds": 900,
         "request_timeout_seconds": 0.05,
         "submission_reconcile_seconds": 0.05,
+        # 测试使用 .test 假主机和 MockTransport，不进行真实公共地址解析。
+        "allow_private_inputs": True,
     },
     "cloud": {"base_url": "http://cloud.test", "timeout_seconds": 1},
     "server": {
@@ -329,6 +331,8 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
         proxy.store.close()
         proxy.store = TaskStore(root / "generated", root / "state.sqlite3")
         proxy.reconcile_seconds = 0.05
+        proxy.stopping = False
+        proxy.request_lifecycle.reset()
         proxy.comfy_pool = ComfyUIInstancePool(_CONFIG["comfyui"])
         proxy.preflight = proxy.CompatibilityPreflight()
         proxy.app.state.cloud_request_semaphore = None

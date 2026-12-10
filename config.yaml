@@ -9,15 +9,22 @@ comfyui:
   poll_error_grace_seconds: 60
   # 任务既不在 ComfyUI 队列也不在历史中持续这么久，视为被取消或实例重启并快速失败。
   missing_prompt_seconds: 30
-  # 单次 ComfyUI 执行总预算（秒）：从 /prompt 提交前开始，覆盖提交、对账、轮询和输出下载/重试；恢复任务重新计时。
+  # 单次 ComfyUI 执行总预算（秒）：从 /prompt 提交前开始，覆盖提交、结果轮询和输出下载/重试；未知提交对账使用独立窗口，找到任务后按规则续期。
   max_wait_seconds: 3600
   # 按任务类型覆盖上述总预算；未配置的类型回落到 max_wait_seconds。
   video_max_wait_seconds: 3600
   image_max_wait_seconds: 900
   request_timeout_seconds: 120
   submission_reconcile_seconds: 30
+  # 提交结果未知且独立对账仍无法确认时，后台延迟重试间隔；重启后也会恢复 unknown 任务。
+  unknown_retry_seconds: 60
   # 恢复任务与提交后对账探测使用的单次请求超时；短于普通请求，避免离线实例拖住对账窗口。
   reconcile_timeout_seconds: 10
+  # 输入素材默认只允许解析到公共地址的 HTTP(S) URL；ComfyUI 自身主机作为可信来源例外。
+  # 可信 LAN/测试素材可加入 allowed_input_hosts（仅主机名），或显式 allow_private_inputs: true。
+  allowed_input_hosts: []
+  allow_comfyui_input_host: true
+  allow_private_inputs: false
   preflight_cache_seconds: 300
   preflight_failure_cache_seconds: 10
   max_image_bytes: 33554432
@@ -45,6 +52,9 @@ cloud:
 server:
   host: "127.0.0.1"
   port: 8787
+  # 非回环监听必须同时显式 allow_remote: true，并通过 PROXY_ACCESS_TOKEN（推荐）或 access_token 设置独立令牌。
+  allow_remote: false
+  shutdown_grace_seconds: 10
   public_base_url: "http://127.0.0.1:8787"
   # 回环监听时默认仅接受本机 Host；额外 Host 按“主机:端口”精确填写，额外 Origin 填写完整 scheme://主机[:端口]。
   allowed_hosts: []

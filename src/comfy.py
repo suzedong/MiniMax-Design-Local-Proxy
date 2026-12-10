@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import ipaddress
 import itertools
 import json
 import logging
 import mimetypes
+import socket
 import tempfile
 import threading
 import time
@@ -25,6 +27,20 @@ logger = logging.getLogger("h3-comfy-proxy.comfy")
 INPUT_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 MAX_INPUT_REDIRECTS = 5
 OUTPUT_WRITE_BUFFER_BYTES = 1024 * 1024
+ERROR_DETAIL_BYTES = 2000
+
+
+async def _read_error_detail(response: httpx.Response) -> str:
+    """只保留有限错误正文；调用方负责关闭流式响应。"""
+    detail = bytearray()
+    async for chunk in response.aiter_bytes():
+        remaining = ERROR_DETAIL_BYTES - len(detail)
+        if remaining <= 0:
+            break
+        detail.extend(chunk[:remaining])
+        if len(detail) >= ERROR_DETAIL_BYTES:
+            break
+    return detail.decode("utf-8", errors="replace")
 
 
 class ComfyUIError(RuntimeError):
@@ -140,7 +156,11 @@ async def extract_last_frame(source_path: Path) -> str:
                 process.kill()
             except ProcessLookupError:
                 pass
-        await process.communicate()
+        try:
+            # kill/reap 清理不能被再次取消打断，否则可能留下僵尸进程。
+            await asyncio.shield(process.communicate())
+        except ProcessLookupError:
+            pass
         if isinstance(exc, asyncio.TimeoutError):
             raise ComfyUIError("提取续片视频末帧失败：FFmpeg 超过 120 秒") from exc
         raise
@@ -179,6 +199,18 @@ class ComfyUIClient:
         self.input_download_retry_backoff = float(
             settings.get("input_download_retry_backoff_seconds", 0.5)
         )
+        self.allow_private_inputs = bool(settings.get("allow_private_inputs", False))
+        self.allow_comfyui_input_host = bool(
+            settings.get("allow_comfyui_input_host", True)
+        )
+        raw_allowed_hosts = settings.get("allowed_input_hosts", [])
+        if not isinstance(raw_allowed_hosts, list) or not all(
+            isinstance(item, str) and item.strip() for item in raw_allowed_hosts
+        ):
+            raise ComfyUIError("comfyui.allowed_input_hosts 必须是主机名字符串列表")
+        self.allowed_input_hosts = {
+            self._normalize_input_host(item) for item in raw_allowed_hosts
+        }
         self.output_download_retries = max(
             0, int(settings.get("output_download_retries", 2))
         )
@@ -201,6 +233,60 @@ class ComfyUIClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+    @staticmethod
+    def _normalize_input_host(value: str) -> str:
+        raw = value.strip()
+        try:
+            return ipaddress.ip_address(
+                raw.split("%", 1)[0].rstrip(".")
+            ).compressed.lower()
+        except ValueError:
+            pass
+        parsed = urlparse(raw if "://" in raw else "//" + raw.split("/", 1)[0])
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if not host:
+            raise ComfyUIError(f"无效的素材主机允许项：{value}")
+        return host
+
+    async def _validate_input_url(self, url: str) -> None:
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ComfyUIError("素材地址仅支持 HTTP/HTTPS")
+        if parsed.username is not None or parsed.password is not None:
+            raise ComfyUIError("素材地址不得包含用户名或密码")
+        host = self._normalize_input_host(parsed.hostname)
+        comfy_host = self._normalize_input_host(urlparse(self.base_url).hostname or "")
+        if host in self.allowed_input_hosts:
+            return
+        if self.allowed_input_hosts and host != comfy_host:
+            raise ComfyUIError(f"素材主机不在允许列表中：{host}")
+        if self.allow_private_inputs:
+            return
+        if host == comfy_host and self.allow_comfyui_input_host:
+            return
+
+        try:
+            address = ipaddress.ip_address(host.split("%", 1)[0])
+            addresses = [address]
+        except ValueError:
+            try:
+                infos = await asyncio.to_thread(
+                    socket.getaddrinfo, host, None, 0, socket.SOCK_STREAM
+                )
+            except OSError as exc:
+                raise ComfyUIError(f"无法解析素材主机 {host}：{exc}") from exc
+            addresses = []
+            for info in infos:
+                try:
+                    addresses.append(ipaddress.ip_address(info[4][0].split("%", 1)[0]))
+                except ValueError:
+                    continue
+        if not addresses or any(not address.is_global for address in addresses):
+            raise ComfyUIError(
+                f"素材主机 {host} 解析到私网、回环或其他非公共地址；"
+                "如确属可信素材，请显式配置 allowed_input_hosts 或 allow_private_inputs"
+            )
 
     @staticmethod
     def _remaining(deadline: float) -> float:
@@ -265,6 +351,7 @@ class ComfyUIClient:
         *,
         timeout: float | None = None,
         deadline: float | None = None,
+        stream: bool = False,
         **kwargs: Any,
     ) -> httpx.Response:
         effective_timeout = self.request_timeout if timeout is None else timeout
@@ -276,9 +363,15 @@ class ComfyUIClient:
             )
         started = time.monotonic()
         try:
-            response = await self._with_deadline(
-                lambda: self._client.request(method, url, **kwargs), deadline
-            )
+            if stream:
+                request = self._client.build_request(method, url, **kwargs)
+                response = await self._with_deadline(
+                    lambda: self._client.send(request, stream=True), deadline
+                )
+            else:
+                response = await self._with_deadline(
+                    lambda: self._client.request(method, url, **kwargs), deadline
+                )
         except Exception as exc:
             self._log_api_result(
                 method,
@@ -306,16 +399,28 @@ class ComfyUIClient:
     ) -> httpx.Response:
         try:
             response = await self._send_request(
-                method, url, timeout=timeout, deadline=deadline, **kwargs
+                method,
+                url,
+                timeout=timeout,
+                deadline=deadline,
+                stream=True,
+                **kwargs,
             )
+            try:
+                if response.is_error:
+                    detail = await self._with_deadline(
+                        lambda: _read_error_detail(response), deadline
+                    )
+                    raise ComfyUIError(
+                        f"ComfyUI 返回 HTTP {response.status_code}"
+                        f"（{method} {url}）：{detail}"
+                    )
+                await self._with_deadline(response.aread, deadline)
+                return response
+            finally:
+                await response.aclose()
         except httpx.HTTPError as exc:
             raise ComfyUIError(f"请求 ComfyUI 失败（{self.base_url}）：{exc}") from exc
-        if response.is_error:
-            detail = response.text[:2000]
-            raise ComfyUIError(
-                f"ComfyUI 返回 HTTP {response.status_code}（{method} {url}）：{detail}"
-            )
-        return response
 
     async def object_info(self) -> dict[str, Any]:
         response = await self._request("GET", "/object_info")
@@ -375,6 +480,18 @@ class ComfyUIClient:
         except OSError as exc:
             logger.warning("清理输入素材临时文件失败：%s", exc)
 
+    def _write_data_url(self, encoded: str, path: Path, asset_kind: str) -> int:
+        written = 0
+        with path.open("wb") as output:
+            for offset in range(0, len(encoded), 65536):
+                decoded = base64.b64decode(
+                    encoded[offset : offset + 65536], validate=True
+                )
+                self._check_asset_size(written + len(decoded), asset_kind)
+                output.write(decoded)
+                written += len(decoded)
+        return written
+
     async def _fetch(self, source: Any, asset_kind: str) -> ComfyFile:
         label, default_media_type, default_extension, _ = self._asset_profile(
             asset_kind
@@ -386,20 +503,14 @@ class ComfyUIClient:
 
         if source.startswith("data:"):
             path = self._new_input_path()
-            written = 0
             try:
                 try:
                     header, encoded = source.split(",", 1)
                     media_type = header[5:].split(";", 1)[0] or default_media_type
                     self._check_audio_media_type(asset_kind, media_type)
-                    with path.open("wb") as output:
-                        for offset in range(0, len(encoded), 65536):
-                            decoded = base64.b64decode(
-                                encoded[offset : offset + 65536], validate=True
-                            )
-                            self._check_asset_size(written + len(decoded), asset_kind)
-                            output.write(decoded)
-                            written += len(decoded)
+                    written = await asyncio.to_thread(
+                        self._write_data_url, encoded, path, asset_kind
+                    )
                 except (ValueError, TypeError) as exc:
                     raise ComfyUIError(f"无法解析{label} data URL") from exc
                 filename = (
@@ -412,7 +523,7 @@ class ComfyUIClient:
                 self._asset_bytes += written
                 return file
             except BaseException:
-                self._discard_input(path)
+                await asyncio.to_thread(self._discard_input, path)
                 raise
 
         if source.startswith("//"):
@@ -430,6 +541,7 @@ class ComfyUIClient:
             current_url = source
             try:
                 for redirect_count in range(MAX_INPUT_REDIRECTS + 1):
+                    await self._validate_input_url(current_url)
                     async with self._client.stream("GET", current_url) as response:
                         if response.status_code in INPUT_REDIRECT_STATUSES:
                             location = response.headers.get("location", "").strip()
@@ -454,12 +566,7 @@ class ComfyUIClient:
                                 f"{label}下载返回不支持的重定向 HTTP {response.status_code}"
                             )
                         if response.is_error:
-                            detail = bytearray()
-                            async for chunk in response.aiter_bytes():
-                                detail.extend(chunk[: 2000 - len(detail)])
-                                if len(detail) >= 2000:
-                                    break
-                            message = detail.decode("utf-8", errors="replace")
+                            message = await _read_error_detail(response)
                             if response.status_code >= 500:
                                 last_error = f"HTTP {response.status_code}：{message}"
                                 retryable = True
@@ -476,13 +583,33 @@ class ComfyUIClient:
                                 declared = -1
                             if declared >= 0:
                                 self._check_asset_size(declared, asset_kind)
+                            write_buffer = bytearray()
                             with path.open("wb") as output:
                                 async for chunk in response.aiter_bytes():
                                     self._check_asset_size(
                                         written + len(chunk), asset_kind
                                     )
-                                    output.write(chunk)
                                     written += len(chunk)
+                                    remaining = memoryview(chunk)
+                                    while remaining:
+                                        take = min(
+                                            len(remaining),
+                                            OUTPUT_WRITE_BUFFER_BYTES
+                                            - len(write_buffer),
+                                        )
+                                        write_buffer.extend(remaining[:take])
+                                        remaining = remaining[take:]
+                                        if (
+                                            len(write_buffer)
+                                            >= OUTPUT_WRITE_BUFFER_BYTES
+                                        ):
+                                            data = bytes(write_buffer)
+                                            write_buffer.clear()
+                                            await asyncio.to_thread(output.write, data)
+                                if write_buffer:
+                                    data = bytes(write_buffer)
+                                    write_buffer.clear()
+                                    await asyncio.to_thread(output.write, data)
                             media_type = response.headers.get(
                                 "content-type", ""
                             ).split(";", 1)[0]
@@ -502,9 +629,9 @@ class ComfyUIClient:
                 last_error = str(exc)
                 retryable = True
             except BaseException:
-                self._discard_input(path)
+                await asyncio.to_thread(self._discard_input, path)
                 raise
-            self._discard_input(path)
+            await asyncio.to_thread(self._discard_input, path)
             if attempt + 1 >= attempts:
                 raise ComfyUIError(f"下载{label}失败：{last_error}")
             logger.warning(
@@ -523,7 +650,7 @@ class ComfyUIClient:
         try:
             return await extract_last_frame(asset.path)
         finally:
-            self._discard_input(asset.path)
+            await asyncio.to_thread(self._discard_input, asset.path)
 
     async def _upload(self, source: Any, asset_kind: str) -> str:
         label, _, _, _ = self._asset_profile(asset_kind)
@@ -544,7 +671,7 @@ class ComfyUIClient:
                     data={"overwrite": "true", "type": "input", "subfolder": ""},
                 )
         finally:
-            self._discard_input(asset.path)
+            await asyncio.to_thread(self._discard_input, asset.path)
         try:
             uploaded = response.json()
         except ValueError as exc:
@@ -956,9 +1083,7 @@ class ComfyUIClient:
                         status=response.status_code,
                     )
                     if response.is_error:
-                        detail = (await response.aread()).decode(
-                            "utf-8", errors="replace"
-                        )[:2000]
+                        detail = await _read_error_detail(response)
                         if response.status_code >= 500:
                             last_error = f"HTTP {response.status_code}：{detail}"
                             retryable = True

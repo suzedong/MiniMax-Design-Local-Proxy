@@ -12,7 +12,7 @@ from pathlib import Path
 
 import gateway_common
 import gateway_profiles
-from runtime_paths import runtime_configuration
+from runtime_paths import PROJECT_ID, runtime_configuration
 
 RUNTIME = runtime_configuration()
 ROOT = RUNTIME.paths.resource_dir
@@ -289,8 +289,12 @@ def check_proxy_health(timeout: float = 3.0) -> dict:
         timeout,
         hint="请先通过控制台启动代理；无界面运行时可使用 ./scripts/start_proxy.command。",
     )
-    if health.get("project_root") != str(ROOT):
-        raise GatewayError("8787 端口不是本项目启动的代理，拒绝启动客户端。")
+    if (
+        health.get("project_id") != PROJECT_ID
+        or health.get("instance_id") != RUNTIME.paths.instance_id
+        or health.get("project_root") != str(ROOT)
+    ):
+        raise GatewayError("8787 端口不是当前项目或安装实例启动的代理，拒绝启动客户端。")
     return health
 
 

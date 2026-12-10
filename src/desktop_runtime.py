@@ -18,6 +18,7 @@ from pathlib import Path
 import desktop_probes
 import gateway_common
 import gateway_profiles
+from app_version import APP_VERSION
 from design_gateway import CONSOLE_LAUNCH_TIMEOUT
 from desktop_probes import (
     CREATE_NO_WINDOW,
@@ -276,6 +277,67 @@ def _require_same_proxy_identity(expected: ProxyIdentity) -> None:
         raise RuntimeError("代理进程实例在操作前发生变化，拒绝继续。")
 
 
+def _same_proxy_token_running(expected: ProxyIdentity) -> bool:
+    """仅核验原 PID 的启动令牌；PID 复用或消失都视为原进程已退出。"""
+    try:
+        actual_token = _operating_process_start_token(expected.pid)
+    except ProcessLookupError:
+        return False
+    if type(actual_token) is not type(expected.process_start_token):
+        return False
+    return actual_token == expected.process_start_token
+
+
+def proxy_stop_activity_reason(health: dict) -> str | None:
+    active_tasks = health.get("active_tasks")
+    if isinstance(active_tasks, bool) or not isinstance(active_tasks, int) or active_tasks < 0:
+        return "无法确认活动任务数量，为保护任务暂不停止代理。"
+    if active_tasks > 0:
+        return f"当前有 {active_tasks} 个活动任务；请等待完成后再停止代理。"
+    optional_counts = (
+        ("inflight_requests", "在途请求"),
+        ("active_workers", "活动工作器"),
+    )
+    for key, label in optional_counts:
+        if key not in health:
+            continue
+        value = health[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return f"代理{label}数量未知，为避免中断请求或清理，拒绝停止。"
+        if value > 0:
+            return f"代理仍有 {value} 个{label}，请等待全部结束后再停止。"
+    return None
+
+
+def _wait_for_proxy_exit(identity: ProxyIdentity | None, deadline: float) -> str:
+    """只有监听消失且原 PID/启动令牌也消失时才确认停止。"""
+    while True:
+        token_running = False
+        if identity is not None:
+            try:
+                token_running = _same_proxy_token_running(identity)
+            except RuntimeError as exc:
+                raise RuntimeError(f"停止后无法核验原代理 PID/启动令牌：{exc}") from exc
+        listener = _proxy_listener_pid()
+        if listener is None:
+            if identity is None or not token_running:
+                return "8787 监听已释放，原代理进程已确认退出。"
+            detail = "8787 已无监听，但原代理进程仍在退出。"
+        elif identity is None or listener != identity.pid:
+            raise RuntimeError(
+                f"停止后 8787 仍由 PID={listener} 监听，无法确认是原代理；拒绝继续重启、清理或删除。"
+            )
+        elif not token_running:
+            raise RuntimeError(
+                f"8787 仍由 PID={listener} 监听，但原进程启动令牌已消失；可能发生 PID 复用，拒绝视为停止成功。"
+            )
+        else:
+            detail = "原代理仍在监听 8787 并退出中。"
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"{detail} 到达等待上限，尚未确认退出；拒绝继续重启、清理或删除。")
+        time.sleep(0.2)
+
+
 @dataclass
 class WorkerEvent:
     kind: str
@@ -294,6 +356,7 @@ class ProxyWorker:
         self.events = events
         self.process: subprocess.Popen | None = None
         self.proxy_pid: int | None = None
+        self.proxy_identity: ProxyIdentity | None = None
         self.process_generation = 0
         self.stopping_generations: set[int] = set()
         self.offsets = {STDOUT_LOG: 0, STDERR_LOG: 0}
@@ -406,6 +469,8 @@ class ProxyWorker:
             )
             return
         if identity is not None:
+            self.proxy_pid = identity.pid
+            self.proxy_identity = identity
             own_running = self.process is not None and self.process.poll() is None
             if own_running and self.process.pid != identity.pid:
                 self._action_result(
@@ -445,7 +510,32 @@ class ProxyWorker:
                 self._process_info(),
             )
             return
+        if self.proxy_identity is not None:
+            try:
+                old_process_running = _same_proxy_token_running(self.proxy_identity)
+            except RuntimeError as exc:
+                self._action_result(
+                    "start_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    [f"无法确认上一代理进程已退出，拒绝重启：{exc}"],
+                    self._process_info(),
+                )
+                return
+            if old_process_running:
+                self._action_result(
+                    "start_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    ["8787 已无监听，但上一代理进程仍在退出；确认其 PID 和启动令牌消失前拒绝重启。"],
+                    self._process_info(),
+                )
+                return
         self.process = None
+        self.proxy_pid = None
+        self.proxy_identity = None
 
         try:
             for path in (STDOUT_LOG, STDERR_LOG):
@@ -519,13 +609,14 @@ class ProxyWorker:
                 return
             except Exception:
                 if time.monotonic() >= deadline:
-                    messages.append("代理健康或身份检查暂未通过；后台将继续检查，但不会执行未核验的停止。")
+                    messages.append("代理健康或身份检查暂未通过；后台将继续检查，停止时只会结束能够确认归属的自有子进程。")
                     break
                 time.sleep(0.2)
             else:
                 if identity is not None:
                     ready_health = identity.health
                     self.proxy_pid = identity.pid
+                    self.proxy_identity = identity
                     if identity.pid != process.pid:
                         messages.append(
                             f"检测到 Python 启动器；实际代理 PID={identity.pid}，已按项目、实例和启动令牌核验。"
@@ -553,48 +644,107 @@ class ProxyWorker:
             process = None
         own_running = process is not None
         direct_running = False
+        unverified_own = False
+        retained_identity = False
         identity: ProxyIdentity | None = None
+        exit_identity = self.proxy_identity
+        messages: list[str] = []
+        expected_pid = None
+        if own_running:
+            expected_pid = process.pid if RUNTIME.paths.packaged else self.proxy_pid
+
         try:
-            expected_pid = None
-            if own_running:
-                expected_pid = process.pid if RUNTIME.paths.packaged else self.proxy_pid
             identity = _proxy_process_identity(expected_pid)
-            if identity is None:
-                if own_running:
-                    raise RuntimeError("自有代理尚未监听或无法核验身份，拒绝直接结束进程。")
-                self._action_result(
-                    "stop_proxy",
-                    sequence,
-                    action_sequence,
-                    True,
-                    ["未找到正在监听 8787 端口的代理进程。"],
-                    None,
-                )
-                return
-            _require_same_proxy_identity(identity)
-            active_tasks = identity.health.get("active_tasks")
-            if isinstance(active_tasks, bool) or not isinstance(active_tasks, int) or active_tasks < 0:
-                raise RuntimeError("活动任务数量未知，为保护任务拒绝停止代理。")
-            if active_tasks:
-                raise RuntimeError(f"仍有 {active_tasks} 个活动任务，完成前不会停止代理。")
-            direct_running = own_running and process.pid == identity.pid
-            if own_running:
-                self.stopping_generations.add(self.process_generation)
-            if direct_running:
-                process.terminate()
-            else:
-                os.kill(identity.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            if identity is None:
+        except Exception as exc:
+            if not own_running:
                 self._action_result(
                     "stop_proxy",
                     sequence,
                     action_sequence,
                     False,
-                    ["代理进程在身份核验期间消失，未执行停止。"],
+                    [f"停止代理失败：无法确认监听进程状态：{exc}"],
                     self._process_info(),
                 )
                 return
+            try:
+                listener_pid = _proxy_listener_pid()
+            except Exception as probe_exc:
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    [f"停止代理失败：{exc}；且无法确认自有子进程是否占用 8787：{probe_exc}"],
+                    self._process_info(),
+                )
+                return
+            if listener_pid not in (None, process.pid):
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    [f"停止代理失败：{exc}；拒绝结束无法确认归属的监听进程。"],
+                    self._process_info(),
+                )
+                return
+            unverified_own = True
+            messages.append(f"健康身份尚未建立或核验未通过，仅结束已知自有子进程：{exc}")
+
+        if identity is None and not unverified_own:
+            if own_running:
+                unverified_own = True
+                messages.append("自有代理尚未建立健康身份；仅结束该已知自有子进程。")
+            elif self.proxy_identity is not None:
+                identity = self.proxy_identity
+                retained_identity = True
+                messages.append("8787 当前无监听；继续核验此前识别的代理进程是否已退出。")
+            else:
+                self.proxy_pid = None
+                self.proxy_identity = None
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    True,
+                    ["已确认 8787 无监听，且没有待核验的代理进程。"],
+                    None,
+                )
+                return
+
+        try:
+            if identity is not None and not retained_identity:
+                _require_same_proxy_identity(identity)
+                exit_identity = identity
+                activity_reason = proxy_stop_activity_reason(identity.health)
+                if activity_reason:
+                    raise RuntimeError(activity_reason)
+                if (
+                    own_running
+                    and process.pid != identity.pid
+                    and self.proxy_pid != identity.pid
+                ):
+                    raise RuntimeError("无法确认监听进程属于当前自有代理，拒绝结束其他进程。")
+            direct_running = own_running and (
+                unverified_own or (identity is not None and process.pid == identity.pid)
+            )
+            if own_running:
+                self.stopping_generations.add(self.process_generation)
+            if identity is not None and retained_identity:
+                exit_identity = identity
+                if _same_proxy_token_running(identity):
+                    if direct_running:
+                        process.terminate()
+                    else:
+                        os.kill(identity.pid, signal.SIGTERM)
+                else:
+                    messages.append("原进程启动令牌已消失，无需再次发送退出信号。")
+            elif direct_running:
+                process.terminate()
+            else:
+                os.kill(identity.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            messages.append("发送退出信号时代理进程已消失，继续核验监听和启动令牌。")
         except Exception as exc:
             self._action_result(
                 "stop_proxy",
@@ -606,63 +756,96 @@ class ProxyWorker:
             )
             return
 
-        stopped = True
+        deadline = time.monotonic() + STOP_TIMEOUT
         if direct_running:
-            messages = [f"已向复核后的自有代理发送退出信号，PID={identity.pid}"]
+            messages.append(f"已向已知自有代理子进程发送退出信号，PID={process.pid}")
+            exited = False
             try:
                 process.wait(timeout=STOP_TIMEOUT)
+                exited = True
+                messages.append("自有子进程已由 wait 确认退出。")
+                if identity is not None:
+                    exit_identity = identity
             except subprocess.TimeoutExpired:
                 try:
-                    _require_same_proxy_identity(identity)
-                    process.kill()
-                    process.wait(timeout=STOP_TIMEOUT)
-                    messages.append("身份复核未变，已结束超时的自有代理进程。")
+                    if identity is not None and not _same_proxy_token_running(identity):
+                        messages.append("原进程启动令牌已消失，但直接子进程尚未由 wait 确认退出。")
+                    else:
+                        process.kill()
+                        process.wait(timeout=STOP_TIMEOUT)
+                        exited = True
+                        messages.append("已强制结束超时的自有代理子进程。")
                 except ProcessLookupError:
-                    messages.append("代理进程已退出。")
+                    exited = True
+                    messages.append("自有子进程已退出。")
                 except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-                    stopped = False
-                    messages.append(f"代理进程尚未确认退出，未继续操作：{exc}")
+                    messages.append(f"自有子进程尚未确认退出，未继续操作：{exc}")
             except ProcessLookupError:
-                messages.append("代理进程已退出。")
+                exited = True
+                messages.append("自有子进程已退出。")
             except OSError as exc:
-                stopped = False
-                messages.append(f"代理进程尚未确认退出：{exc}")
-            else:
-                messages.append("代理进程已退出。")
-            if process.poll() is not None:
-                self.process = None
+                messages.append(f"自有子进程尚未确认退出：{exc}")
+            if not exited:
+                self._action_result(
+                    "stop_proxy",
+                    sequence,
+                    action_sequence,
+                    False,
+                    messages,
+                    self._process_info(),
+                )
+                return
+            self.process = None
+            try:
+                messages.append(_wait_for_proxy_exit(exit_identity, deadline))
+            except Exception as exc:
+                messages.append(f"停止后未确认退出：{exc}")
+                self._action_result(
+                    "stop_proxy", sequence, action_sequence, False, messages, None
+                )
+                return
+            self.proxy_pid = None
+            self.proxy_identity = None
+            self._action_result(
+                "stop_proxy", sequence, action_sequence, True, messages, None
+            )
+            return
+
+        if identity is None:
             self._action_result(
                 "stop_proxy",
                 sequence,
                 action_sequence,
-                stopped,
+                False,
+                ["停止状态未知：没有可核验的代理进程身份。"],
+                self._process_info(),
+            )
+            return
+        messages.append(f"已向复核后的代理发送退出信号，PID={identity.pid}")
+        try:
+            messages.append(_wait_for_proxy_exit(identity, deadline))
+        except Exception as exc:
+            messages.append(f"停止后未确认退出：{exc}")
+            self._action_result(
+                "stop_proxy",
+                sequence,
+                action_sequence,
+                False,
                 messages,
                 self._process_info(),
             )
             return
-
-        messages = [f"已向复核后的接管代理发送退出信号，PID={identity.pid}"]
-        deadline = time.monotonic() + STOP_TIMEOUT
-        while True:
-            try:
-                listener = _proxy_listener_pid()
-            except RuntimeError as exc:
-                stopped = False
-                messages.append(str(exc))
-                break
-            if listener is None:
-                messages.append("8787 端口监听已释放。")
-                self.proxy_pid = None
-                if own_running and process.poll() is not None:
-                    self.process = None
-                break
-            if time.monotonic() >= deadline:
-                stopped = False
-                messages.append("8787 端口仍在监听；接管进程不会被强制终止。")
-                break
-            time.sleep(0.2)
+        self.proxy_pid = None
+        self.proxy_identity = None
+        if own_running and process.poll() is not None:
+            self.process = None
         self._action_result(
-            "stop_proxy", sequence, action_sequence, stopped, messages, None
+            "stop_proxy",
+            sequence,
+            action_sequence,
+            True,
+            messages,
+            self._process_info(),
         )
 
     def _start_design(self, sequence: int, action_sequence: int) -> None:
@@ -1238,6 +1421,7 @@ class ProxyWorker:
             report = {
                 "schema": 1,
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "app_version": APP_VERSION,
                 "project_id": PROJECT_ID,
                 "instance_id": RUNTIME.paths.instance_id,
                 "platform": sys.platform,
@@ -1288,6 +1472,11 @@ class ProxyWorker:
             identity = _proxy_process_identity()
             if identity is not None:
                 raise RuntimeError(f"代理仍在监听 8787 端口（PID={identity.pid}），拒绝清理。")
+            if self.proxy_identity is not None:
+                if _same_proxy_token_running(self.proxy_identity):
+                    raise RuntimeError("8787 虽无监听，但原代理进程仍在退出；确认 PID/启动令牌消失前拒绝清理。")
+                self.proxy_identity = None
+                self.proxy_pid = None
             manager = WorkflowManager(
                 RUNTIME.config_path,
                 user_config_path=RUNTIME.user_config_path,
@@ -1295,7 +1484,7 @@ class ProxyWorker:
             )
             output_dir = manager.storage_path("output_dir", "generated_files")
             state_db = manager.storage_path("state_db", RUNTIME.paths.state_db_default)
-            output_targets = load_clear_journal(state_db)
+            output_targets = load_clear_journal(state_db, output_dir=output_dir)
             for pattern in ("comfy_file_*", ".*.part"):
                 output_targets.extend(
                     path
@@ -1305,7 +1494,7 @@ class ProxyWorker:
             output_targets = list(dict.fromkeys(output_targets))
             # 在删除数据库和任何输出前持久化完整精确路径；即使中途崩溃，
             # 下次代理启动也只重试清单中的文件，不重新扫描扩大范围。
-            save_clear_journal(state_db, output_targets)
+            save_clear_journal(state_db, output_targets, output_dir=output_dir)
 
             targets = [
                 STDOUT_LOG,
@@ -1346,7 +1535,7 @@ class ProxyWorker:
                 if path in output_target_set:
                     failed_outputs.append(path)
         try:
-            save_clear_journal(state_db, failed_outputs)
+            save_clear_journal(state_db, failed_outputs, output_dir=output_dir)
         except OSError as exc:
             errors.append(f"删除失败：清除重试记录：{exc}")
         for path in (STDOUT_LOG, STDERR_LOG):
@@ -2133,15 +2322,17 @@ class ConsoleSession:
     def _has_no_active_tasks(self) -> bool:
         if self.health_state.online is not True:
             return True
-        health = self.health_state.health or {}
-        active = health.get("active_tasks")
-        if isinstance(active, bool) or not isinstance(active, int) or active < 0:
-            self._message("活动任务状态未知", "无法确认活动任务数量，为保护任务暂不停止代理。", "warning")
-            return False
-        if active:
-            self._message("活动任务仍在运行", f"当前有 {active} 个活动任务；请等待完成后再停止代理。")
-            return False
-        return True
+        reason = proxy_stop_activity_reason(self.health_state.health or {})
+        if reason is None:
+            return True
+        active_only = "活动任务" in reason
+        unknown = "未知" in reason
+        if active_only:
+            title = "活动任务状态未知" if unknown else "活动任务仍在运行"
+        else:
+            title = "工作状态未知" if unknown else "任务或请求仍在运行"
+        self._message(title, reason, "warning")
+        return False
 
     def poll_single_instance(self) -> None:
         if self.single_instance is not None and self.single_instance.poll_activation():

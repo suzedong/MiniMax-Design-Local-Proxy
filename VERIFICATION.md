@@ -204,10 +204,19 @@
 - 同日修复手动“重新检测”在网关快照未变时不写完成摘要，以及 macOS/Windows 显式准备错误经过已知 Build 门禁的问题：前者以临时 `checking` 状态识别手动重检并始终记录完整结果，后者改用平台安装发现加结构及唯一代码特征校验；普通检测、启动前补丁、实际替换和恢复的门禁不变。更新后桌面状态、macOS 和 Windows 网关定向测试 **132 项通过**，全量 **372 项测试通过**，Ruff 通过。真实 macOS 4.0.22.184 证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
 - 同日修复源码启动时 Uvicorn 以字符串再次导入 `proxy`、重复初始化并关闭托管日志流的问题，改为传递当前 `app` 对象；新增 `ProxyStartupTests`，断言 `__main__` 启动传给 Uvicorn 的就是已创建的应用对象。最终执行 `.venv/bin/python scripts/check_quality.py`：Ruff 通过，全量 **373 项测试通过**（8.660 秒），`git diff --check` 通过。真实 macOS 源码进程及 QML 控制台复验见 [macOS 核验记录](VERIFICATION-MACOS.md#源码启动日志流修复后的真实进程复验2026-12-09)；该结果不替代“一键清除”中的日志清理、阈值轮转、持续任务轮询或打包入口验收。
 
+#### 2026-12-10 可靠性、安全与发布工程回归
+
+- 提交对账、取消/孤儿恢复、请求生命周期和关闭排空新增故障注入与并发回归，覆盖完整查询轮次、部分实例失败、独立预算、停止后尚未启动的 worker、迟到取消和无 worker 活动指纹。任务存储回归覆盖锁顺序、SQLite 锁外文件 IO、完成事务失败回滚、非法数据库路径，以及清除清单 version 2 可信输出根、篡改拒绝和 version 1 显式匹配迁移。
+- ComfyUI 隔离测试覆盖私网/回环/链路本地 IPv4 与 IPv6、DNS 多地址、userinfo、允许列表、显式例外和重定向复核，以及错误响应最多保留 2000 字节；FFmpeg 测试覆盖成功、空输出、非零退出、启动失败、超时和取消后的 kill/reap。远程访问配置与中间件覆盖非回环授权、缺失/错误/重复/混合凭据及常量时间比较。
+- 桌面状态与 Qt 回归覆盖严格停止、PID/启动令牌不匹配、探测异常与过期结果、有界探测队列、自有子进程终止、清除清单输出根、版本诊断和无效配置二次确认。macOS 适配器以临时安装和 fake 健康响应覆盖 `project_root`、`project_id`、`instance_id` 任一不匹配及查询失败；Windows 入口测试覆盖 `-InspectGateway`、互斥和三个脚本的 Python 3.10+ 门禁。上述均为 mock、临时目录、ASGI 或 offscreen 测试，不是真实 macOS/Windows 客户端、原生对话框或进程复用实机验收。
+- 2026-12-10 在 Windows 11、Python 3.12.10 下将虚拟环境对齐锁定依赖后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 438 tests in 26.562s`，结果 `OK`，退出码为 0。`test_release_engineering.py` 另覆盖锁文件中的 Python 3.10 兼容版本和统一版本源。
+- 依赖锁已通过 uv 的 Python 3.10 解析及若干 Windows/macOS wheel 兼容 dry-run，但未在真实 Python 3.10 解释器运行测试；新增 CI/release workflow 尚未实际观察 GitHub Actions 运行。当前行为见 [README](README.md)，Windows 最终构建与冻结包边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
+
 ## 未验证
 
 截至 2026-12-10，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
+- 真实 Python 3.10 解释器运行及 GitHub Actions 上的 Windows/macOS 工作流尚未验收；依赖解析和 wheel 兼容 dry-run 不等同于实际运行测试。
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
 - 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端、签名/公证和净机验收见对应平台分册。
 - “生成补丁文件”“替换当前安装”及本地档案管理的真实平台操作已完成，证据分别见 [macOS 核验记录](VERIFICATION-MACOS.md)、[Windows 显式补丁生成与替换当前安装](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)、[Windows 合法未知 Build 档案确认写入与本地条目移除](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10) 和 [Windows 旧格式清单与跨 Build 备份隔离写保护](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)；本文不重复逐项细节。仍未验证：真实未知 Build 的打补丁、替换、启动和恢复。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。

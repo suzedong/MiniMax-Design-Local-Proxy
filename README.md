@@ -83,7 +83,7 @@ MiniMax Design
 | `POST /api/v2/image/{provider}/generate` | `minimax`、`openai`、`qwen`、`seedream` 本地接管；`seedream` 的图层拆分模型请求透传云端；其余 provider 转发云端 |
 | `GET /api/v2/image/{provider}/tasks/{task_id}` | 任务存在且 kind、provider 均匹配时返回本地状态；否则转发云端 |
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
-| `GET /__proxy/health` | 返回配置地址、代理进程信息、持久化/活动任务数、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
+| `GET /__proxy/health` | 返回配置地址、版本、代理进程信息、持久化/活动任务数、worker 与 HTTP 在途/排空状态、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要，默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | 其他路径 | 通过兜底路由转发官方云端 |
 
@@ -214,21 +214,24 @@ kind=audio，provider=minimax
 - Windows `onedir` 入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`，必须保留整个目录，不能只复制 EXE，也不使用 `onefile`。macOS 目标为 `dist/MiniMax Design Local Proxy.app`。两者都不是已签名、公证或带安装程序的正式发行；实际验收范围见 [Windows 核验记录](VERIFICATION-WINDOWS.md) 和 [macOS 核验记录](VERIFICATION-MACOS.md)。
 - 默认配置、生产模板、QML、图标和 FFmpeg 位于只读资源目录；可写数据位置及配置覆盖规则见 [5.4](#54-运行路径与配置覆盖)。首轮不迁移源码模式的配置、数据库、任务或产物。
 
-##### 回环监听的来源校验
+##### 来源校验与远程监听
 
-`server.host` 为 `127.0.0.1`、`localhost` 或 `::1` 时：
+Host/Origin 校验在回环和非回环监听下始终启用：
 
-- 每个请求必须有唯一且合法的 `Host`。默认允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 和 `server.public_base_url` 的主机端口；非法 Host 返回 400。
+- 每个请求必须有唯一且合法的 `Host`。默认允许当前端口的 `127.0.0.1`、`localhost`、`[::1]` 和 `server.public_base_url` 的主机端口；非法 Host 返回 400。远程监听使用实际 IP 或域名访问时，需把对应主机端口加入 `server.public_base_url` 或 `server.allowed_hosts`。
 - 存在 `Origin` 时，仅允许本机同源、`public_base_url`、`cloud.base_url` 及 `server.allowed_origins` 精确列出的完整来源，其他来源返回 403。无 `Origin` 的网关、桌面和原生请求不因此被拦截。
-- `server.allowed_hosts` 按 `主机:端口` 追加 Host；`server.allowed_origins` 按 `scheme://主机[:端口]` 追加来源。非回环监听不启用这组限制。
+- `server.allowed_hosts` 按 `主机:端口` 追加 Host；`server.allowed_origins` 按 `scheme://主机[:端口]` 追加来源。
 
-这些检查用于降低 DNS rebinding 和恶意网页跨站请求风险，不替代云端鉴权，也不表示所有浏览器攻击链均已实机验收。
+`server.host` 不是 `127.0.0.1`、`localhost` 或 `::1` 时，还必须显式设置 `server.allow_remote: true`，并通过 `PROXY_ACCESS_TOKEN`（优先）或 `server.access_token` 提供独立访问令牌；缺少任一项时代码拒绝启动。请求需且只能提供一个 `Authorization: Bearer <token>` 或 `x-proxy-access-token: <token>`，缺失、错误或同时提供多个凭据头返回 401。令牌少于 32 个字符只记录警告，建议使用长随机值。桌面控制台和 Design 适配器当前不填写该令牌，因此需要它们自动检测、接管和停止代理时仍应使用回环监听；远程模式适用于自行携带令牌的 API 客户端。
+
+这些检查用于降低 DNS rebinding、恶意网页跨站请求和未授权远程访问风险，不替代云端鉴权、TLS 或网络边界防护，也不表示所有浏览器攻击链均已实机验收。
 
 #### 设置、退出与诊断
 
 - **无效覆盖配置**：`config.user.yaml` 无法解析、编码非法、顶层不是映射或桌面字段无效时，设置页载入可编辑的默认草稿并显示错误，非首次启动也自动打开设置；普通读取或权限错误只报错，不提供覆盖草稿。
-- **修复与保留**：保存前先验证新设置。若原覆盖层无效，先备份为同目录 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入。可解析配置中的高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。保存成功后清除错误，并按“自动启动”选项启动或接管代理。取消非首次修复不会恢复自动启动；首次设置取消仍可进入主界面。
-- **重启与停止**：设置保存后若代理在线，会询问是否安全重启；活动任务阻止停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
+- **修复与保留**：保存前先验证新设置。若原覆盖层无效且无法保留高级值，桌面会再次明确提示重建范围；确认后才先备份为同目录 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入，取消则不修改原文件。可解析配置中的高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。保存成功后清除错误，并按“自动启动”选项启动或接管代理。取消非首次修复不会恢复自动启动；首次设置取消仍可进入主界面。
+- **重启与停止**：设置保存后若代理在线，会询问是否安全重启；活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
+- **代理关闭排空**：进程收到可处理的退出信号并进入 ASGI 正常关闭后，先标记 `draining` 并拒绝新的本地生成请求（HTTP 503），同时等待已进入的 HTTP 请求完成；计数在最终响应 body 发送后结束，不把响应后的后台生成 worker 算作 HTTP 在途。等待上限为 `server.shutdown_grace_seconds`（默认 10 秒），超时后取消 worker。尚未提交的 `pending` 任务安全失败；`submitting/running/unknown` 或已有 prompt id 的任务保留为 `unknown` 及实例/prompt 信息，供下次启动或后台对账，不会盲目重新提交。Windows 桌面直接调用 `terminate()` 的强制结束路径不保证经过该排空；windowed 冻结包的 CTRL_BREAK/信号式优雅退出尚未验收，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 - **恢复客户端**：要求 Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查（门禁见[Design 客户端启动与网关适配](#design-客户端启动与网关适配)）。恢复后若网关仍为修改状态，客户端可能无法联网。
 - **导出诊断**：递归脱敏运行时数据、用户配置和日志根目录、当前及常见用户目录（含 JSON 转义路径）、内网主机、URL 凭据与查询参数、令牌字段；损坏 URL 也不会中断导出，任务错误详情不包含在报告中。
 - **一键清除**：需二次确认。代理运行中必须先在无活动任务时安全停止，清理后重启；原已停止则保持停止。精确删除范围和部分失败语义见 [5.2](#保留清理与一键清除)。
@@ -242,15 +245,17 @@ kind=audio，provider=minimax
 
 #### 构建桌面包（开发/发布机器）
 
-构建机仍需 Python 3.10+ 和项目依赖，最终用户运行时不需要这些构建工具。在已准备的项目虚拟环境中安装桌面依赖与 PyInstaller，再执行同一 spec：
+构建机仍需 Python 3.10+ 和项目依赖，最终用户运行时不需要这些构建工具。可直接安装锁定的完整构建依赖，再执行同一 spec：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
-.\.venv\Scripts\python.exe -m pip install "pyinstaller>=6.22,<7"
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
 .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec
+.\.venv\Scripts\python.exe scripts\smoke_frozen.py
 ```
 
-macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。实际构建和验收状态见 [Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)及[公共核验记录](VERIFICATION.md)，签名、公证及 Windows 安装包不能由源码配置视为已完成。
+macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 和 `scripts/smoke_frozen.py` 命令。`requirements-dev.lock` 用于 Ruff 与全量测试，`requirements-build.txt` 用于可复现构建；修改直接依赖或 `requirements-build.in` 后必须同步更新对应锁文件。冻结包冒烟使用隔离配置和数据目录，核验代理子进程、资源、健康身份及离屏 QML 启动，不替代真实生成、原生 GUI 操作、Design 补丁/恢复或签名公证验收。
+
+spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。实际构建和验收状态见 [Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)及[公共核验记录](VERIFICATION.md)，签名、公证及 Windows 安装包不能由源码配置视为已完成。
 
 #### 无界面运行与命令行诊断
 
@@ -263,9 +268,12 @@ macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 命令。spec 收集
 
 # 仅恢复原始网关，不启动客户端；此操作不依赖本地代理
 .\scripts\start_design.ps1 -Restore
+
+# 只读检测并输出统一 JSON，不修改网关或备份
+.\scripts\start_design.ps1 -InspectGateway
 ```
 
-Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；支持范围由下述 Windows 内置及本地档案共同决定，历史版本的真实验收仍按 [Windows 核验记录](VERIFICATION-WINDOWS.md) 与 [公共核验记录](VERIFICATION.md) 区分。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`；网关适配器要求 Python 3.10+。
+Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；支持范围由下述 Windows 内置及本地档案共同决定，历史版本的真实验收仍按 [Windows 核验记录](VERIFICATION-WINDOWS.md) 与 [公共核验记录](VERIFICATION.md) 区分。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，两者都会先检查 Python 3.10+；`-Restore` 与 `-InspectGateway` 互斥。
 
 ```zsh
 # macOS：分别在不同终端运行
@@ -355,7 +363,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 
 #### 网关检测、状态与缓存
 
-`detect_gateway_state()` 和 `--inspect-gateway` 本地 CLI 输出统一 JSON（不是代理 HTTP 端点），字段包括 `schema_version`、`platform`、`version`、`build`、`file_state`、`profile_source`、`transform_id`、`backup_state`、`errors`。
+`detect_gateway_state()` 和适配器 `--inspect-gateway` 本地 CLI 输出统一 JSON（不是代理 HTTP 端点）；Windows 开发入口对应 `.\scripts\start_design.ps1 -InspectGateway`，macOS 对应 `./scripts/start_design.command --inspect-gateway`。字段包括 `schema_version`、`platform`、`version`、`build`、`file_state`、`profile_source`、`transform_id`、`backup_state`、`errors`。
 
 | 状态 | 取值 |
 | --- | --- |
@@ -396,7 +404,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 .\.venv\Scripts\python.exe scripts\check_quality.py
 ```
 
-macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台验收，也未据此配置 CI。
+macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台验收。仓库另提供 GitHub Actions CI（`.github/workflows/ci.yml`），在 Windows 与 macOS 的 Python 3.12 执行上述检查；是否已在 GitHub 成功运行以 Actions 记录为准，本地测试、workflow 静态解析或手动发布 workflow 均不等于 CI、签名、公证或干净机器验收。
 
 ### 5.2 任务与产物
 
@@ -423,12 +431,13 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 #### 持久化、提交对账与重启恢复
 
 - 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions` 表，旧记录的 `prompt` 为空；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
-- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 30 秒，未命中会失败并提示确认后重新生成。
-- 重启后，已有 `prompt_id` 的 `running` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；`submitting/unknown` 任务只读对账，均不会重新 POST。仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。
+- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。
+- `unknown` 任务按 `comfyui.unknown_retry_seconds`（默认 60 秒）延迟再次只读对账，代理重启后也会恢复；已保存 prompt id 和实例的任务直接在原实例续查。确认不存在不会自动重新 POST，仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。活动 fingerprint 对应的孤儿记录若没有存活 worker，会在安全条件下重建 pending 执行或安排恢复，避免任务一直占用去重名额。
+- 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
 - 总预算耗尽时任务以“ComfyUI 任务总等待时间已超时”失败，不会再于预算外调用 `cancel_pending()` 或向 `/queue` 发送删除请求，也不会创建后台清理任务；代理只记录未执行队列删除，避免清理请求本身突破总等待上限。
 - 恢复或提交后对账调用 `find_prompt_id` 时，每轮都查 `/queue`，全量 `/history` 只在首轮和之后每 3 轮查询一次，降低 history 较大时多实例轮询的开销；命中仍需 `client_id` 匹配。
-- 恢复与对账的每次 `/queue`、`/history` 探测使用 `comfyui.reconcile_timeout_seconds`（默认 10 秒）作为单次请求超时上限，并同时受对账窗口和任务总预算剩余时间约束，避免某个离线实例以 120 秒的单请求超时拖住 30 秒对账窗口；提交工作流和结果下载仍以 `request_timeout_seconds` 为单次请求上限，且不得超过任务总预算剩余时间。
+- 恢复与对账的每次 `/queue`、`/history` 探测使用 `comfyui.reconcile_timeout_seconds`（默认 10 秒）作为单次请求超时上限，并受独立对账窗口约束，避免某个离线实例以 120 秒的单请求超时拖住 30 秒对账窗口；提交工作流和结果下载仍以 `request_timeout_seconds` 为单次请求上限，且不得超过各自执行预算的剩余时间。
 
 #### 任务查询、去重与并发上限
 
@@ -440,7 +449,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 - 启动时总是重试 `pending_file_deletions` 中的精确路径，与 `retention_days` 是否大于 `0` 无关。启用保留期时，另在启动及后台周期清理中删除 `updated_at` 早于保留期的 `success/failed` 任务；过期任务的文件路径先登记到待删表，再与任务删除在同一事务提交，随后逐项删除，活动任务不受影响。每次 `purge_expired()` 即使没有新过期任务也先重试旧记录；`retention_days=0` 只关闭按年龄清理及周期任务。文件不存在视为已删除；其他 `OSError` 保留记录，增加尝试次数并记录最后错误，然后继续处理其余文件，后续启动或保留清理再重试。启用后后台周期由 `storage.retention_check_interval_seconds` 控制，默认 3600 秒。
 - 启动时总是清理输出目录中的 `.*.part` 临时文件；这些临时文件及设置 `storage.cleanup_orphan_files=true` 后删除的未登记 `comfy_file_*` 也先登记精确路径，删除失败按同一机制重试。`files.path`、待删表和一键清除清单中的路径均视为已知文件，不会因任务或文件索引已删除而被误判为未登记孤儿；默认只统计并告警未被上述记录覆盖的 `comfy_file_*`，不删除启用 SQLite 前的历史产物。
-- 桌面“一键清除”只删除代理 stdout/stderr 当前文件及其 `.1` 备份、`client.log` 及其轮转备份、日志目录的 `diagnostic-*.json`、按生效配置解析的任务 SQLite/`-wal`/`-shm`，以及当前输出目录直属的 `comfy_file_*` 文件和 `.*.part` 临时文件；不递归删除目录，保留配置、客户端备份、启动记录及输出目录中的其他文件。删除前会把旧清单与本次扫描到的输出精确路径合并，原子写入 `state_db.clear-pending.json`，然后才删除 SQLite 和其他目标；清单只包含输出文件，不包含数据库、日志或启动记录。清单保存后，即使输出删除失败或进程中断，代理启动及每次保留清理也只重试清单中的精确路径，不重新扫描扩大范围；全部处理后删除清单，清单无法读取时只告警且不据此删除。配置解析或进程安全检查失败时不删除任何内容；删除过程中部分失败会继续处理其他目标并明确报告，原运行代理仍会尝试重启。完整成功后清空控制台现有日志和最近任务，再记录本次结果，因此客户端日志可能随即重新创建。
+- 桌面“一键清除”只删除代理 stdout/stderr 当前文件及其 `.1` 备份、`client.log` 及其轮转备份、日志目录的 `diagnostic-*.json`、按生效配置解析的任务 SQLite/`-wal`/`-shm`，以及当前输出目录直属的 `comfy_file_*` 文件和 `.*.part` 临时文件；不递归删除目录，保留配置、客户端备份、启动记录及输出目录中的其他文件。删除前会把旧清单与本次扫描到的输出精确路径合并，原子写入 `state_db.clear-pending.json`，然后才删除 SQLite 和其他目标；清单只包含输出文件，不包含数据库、日志或启动记录。version 2 清单同时保存可信输出根目录，且每个路径必须是该目录内的直接子文件；代理启动及每次保留清理只重试通过校验的精确路径，不重新扫描扩大范围。数据库待删记录也必须解析到输出目录内，非法路径会保留且不删除。全部处理后删除清单；清单无法读取、版本/输出根不匹配或路径越界时 fail closed，不执行该清单中的删除并保留记录，需人工核对输出目录和 `<state_db>.clear-pending.json`。旧版 version 1 清单没有输出根，只有调用方显式提供并匹配当前输出目录时才可迁移，否则同样不删除。配置解析或进程安全检查失败时不删除任何内容；删除过程中部分失败会继续处理其他目标并明确报告，原运行代理仍会尝试重启。完整成功后清空控制台现有日志和最近任务，再记录本次结果，因此客户端日志可能随即重新创建。
 - 输入图片/视频/音频 HTTP(S) 下载的重试、重定向和资产计量规则统一见第 5.3 节。
 
 #### ComfyUI 调度、预检与执行预算
@@ -449,13 +458,13 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 - 启动时并行预检三个实例的全部生产模板，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；失败时按轮询顺序尝试其他实例，全部失败才终止。提交后不换实例，恢复任务不重新预检或重新 POST。
 - 同一实例的并发检查共享一次 `/object_info`。成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒）；失败不作成功缓存，失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）仅作用于整实例失败或对应模板失败，同实例其他已通过模板仍可使用自己的成功缓存。缓存过期后重新确认；模板读取或兼容性计算异常记为 `failed` 并返回明确错误，不停留在 `checking`。
 - 预检 `passed` 只表示节点和字面量模型的静态兼容性通过，不证明显存、权重加载或真实生成已就绪。
-- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、提交后只读对账、`/history`/`/queue` 轮询以及全部 `/view` 输出下载和重试退避。
-- 对账局部窗口和单次请求超时均受剩余预算约束，多实例对账不逐实例重置；对账命中后结果等待沿用原预算，不重新计时。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测或 `unknown` 多实例对账及后续轮询、下载，不持久化跨重启绝对 deadline。
+- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、`/history`/`/queue` 结果轮询以及全部 `/view` 输出下载和重试退避；未知提交的只读对账使用独立窗口，不受这份旧 deadline 截断。
+- 多实例对账共享一个局部窗口，不逐实例重置。找到 prompt 后，若原执行预算尚未耗尽则沿用剩余时间；若已被对账窗口耗尽，则从命中时重新获得一份按任务类型计算的完整结果等待预算。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测及后续轮询、下载；没有 prompt id 的多实例对账仍使用独立窗口，不持久化跨重启绝对 deadline。
 - 输入资产下载/上传、实例预检和 FFmpeg 末帧提取不计入这份预算；异步网络等待受预算约束，但本地线程写盘、SQLite 等不可抢占操作不保证硬实时截止。
 
 #### 健康状态、阶段指标与请求日志
 
-- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid` 和 `process_start_token` 供控制台及 Design 适配器确认 8787 端口归属，避免接管或停止其它代理。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
+- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 
@@ -484,6 +493,8 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 #### 输入资产
 
 - 图片、视频和音频的 data URL 按 65,536 个 Base64 字符分块解码，HTTP(S) 资产使用流式读取，并同时检查声明长度和实际累计字节数；下载或解码内容逐块写入系统临时目录中的 `h3-input-*.part`，上传时由 HTTPX 直接读取该文件，不再构造完整输入 `bytearray` 或完整 multipart 内存副本。每次下载尝试使用独立临时文件，上传或末帧提取结束以及下载失败、重试、取消时都会关闭并删除对应文件。HTTP 错误详情最多读取 2,000 字节。各任务独立累计资产大小，比较均为 `>`，恰好等于单文件或累计上限时可通过。
+- 输入 URL 不得包含用户名或密码；默认拒绝解析到私网、回环、链路本地等非全局地址，域名解析出的全部地址都会检查，每次重定向后的目标也重新校验。`comfyui.allowed_input_hosts` 非空时只允许列出的主机；默认允许 ComfyUI 自身地址对应的主机，可通过 `allow_comfyui_input_host: false` 关闭。只有明确设置 `allow_private_inputs: true` 才允许私有地址，适用于受信任的局域网素材源。以上检查不能防御 DNS 校验后实际连接阶段的重绑定，部署时仍应限制代理可访问的网络范围。
+- ComfyUI API 错误响应以及输入/输出下载错误正文最多读取并保留 2,000 字节，达到上限后停止拉取并关闭流式响应；可重试的下载 HTTP 错误和网络异常有次数上限与退避，不会因超大错误正文长期占用连接。
 - 输入资产超限时当前本地任务以明确错误进入 `failed`，超限资产不会上传，任务不会向 ComfyUI 发送 `/prompt`；不会自动重试或切换实例。累计限制在多个资产之间生效，不撤销此前已成功上传的资产。
 - 续片源视频按视频限额下载到临时文件，末帧由异步 `extract_last_frame(source_path)` 让 FFmpeg 直接读取该文件；取消、超时或异常会终止并回收子进程。源视频在末帧提取结束后删除，随后上传的 PNG 首帧使用独立临时文件；源视频和 PNG 首帧计入同一任务客户端的累计资产。控制视频继续使用现有 `/upload/image` multipart 协议，但通过独立的 `upload_video()` 应用视频限额。
 - 参考音频通过独立的 `upload_audio()` 应用音频限额，复用 ComfyUI `/upload/image`，multipart 字段仍为 `image`。HTTP(S) 和 data URL 的 MIME 允许空类型、`audio/*`、`application/octet-stream`、`binary/octet-stream`，拒绝 HTML、JSON、图片和视频等类型；代理不转码，也不校验或生成参考音色。
