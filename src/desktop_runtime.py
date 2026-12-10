@@ -125,45 +125,69 @@ class PreflightSummary:
     errors: tuple[str, ...] = ()
 
 
+_PREFLIGHT_INSTANCE_FIELDS = ("instance", "url", "base_url")
+
+
+def _preflight_entries(preflight: object) -> list[tuple[str, object]] | None:
+    """把实例映射或列表规范化为 (实例名, 结果) 序列；其他形状返回 None。"""
+    if isinstance(preflight, dict):
+        return [(str(instance), result) for instance, result in preflight.items()]
+    if not isinstance(preflight, list):
+        return None
+    entries: list[tuple[str, object]] = []
+    for index, result in enumerate(preflight):
+        instance: object = index
+        if isinstance(result, dict):
+            for key in _PREFLIGHT_INSTANCE_FIELDS:
+                if result.get(key):
+                    instance = result[key]
+                    break
+        entries.append((str(instance), result))
+    return entries
+
+
+def _preflight_status(result: object) -> str:
+    raw_status = result.get("status", "checking") if isinstance(result, dict) else result
+    return str(raw_status or "checking").casefold()
+
+
+def _preflight_error(instance: str, result: object, status: str) -> str | None:
+    if not isinstance(result, dict):
+        return None
+    detail = result.get("error") or result.get("detail") or result.get("errors")
+    if not detail and status != "failed":
+        return None
+    if not isinstance(detail, str):
+        detail = (
+            json.dumps(detail, ensure_ascii=False)
+            if detail is not None
+            else "未提供详细错误"
+        )
+    return f"{instance}：{detail}"
+
+
 def _summarize_preflight(health: dict) -> PreflightSummary:
     if "preflight" not in health:
         return PreflightSummary()
     preflight = health.get("preflight")
     if isinstance(preflight, dict) and "instances" in preflight:
         preflight = preflight.get("instances")
-    entries: list[tuple[str, object]] = []
-    if isinstance(preflight, dict):
-        entries = [(str(instance), result) for instance, result in preflight.items()]
-    elif isinstance(preflight, list):
-        for index, result in enumerate(preflight):
-            if isinstance(result, dict):
-                instance = result.get("instance") or result.get("url") or result.get("base_url") or index
-            else:
-                instance = index
-            entries.append((str(instance), result))
-    else:
+    entries = _preflight_entries(preflight)
+    if entries is None:
         return PreflightSummary(available=True)
 
-    passed = checking = failed = 0
+    passed = failed = 0
     errors: list[str] = []
     for instance, result in entries:
-        if isinstance(result, dict):
-            raw_status = result.get("status", "checking")
-        else:
-            raw_status = result
-        status = str(raw_status or "checking").casefold()
+        status = _preflight_status(result)
         if status == "passed":
             passed += 1
         elif status == "failed":
             failed += 1
-        else:
-            checking += 1
-        if isinstance(result, dict):
-            detail = result.get("error") or result.get("detail") or result.get("errors")
-            if detail or status == "failed":
-                if not isinstance(detail, str):
-                    detail = json.dumps(detail, ensure_ascii=False) if detail is not None else "未提供详细错误"
-                errors.append(f"{instance}：{detail}")
+        error = _preflight_error(instance, result, status)
+        if error is not None:
+            errors.append(error)
+    checking = len(entries) - passed - failed
     return PreflightSummary(True, passed, checking, failed, tuple(errors))
 
 

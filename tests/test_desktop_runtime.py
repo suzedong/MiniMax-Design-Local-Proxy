@@ -111,6 +111,34 @@ class HealthStateTests(unittest.TestCase):
         self.assertEqual((empty.checking, empty.passed, empty.failed), (0, 0, 0))
         self.assertEqual(empty.errors, ())
 
+    def test_preflight_accepts_other_shapes_and_error_details(self) -> None:
+        self.assertFalse(_summarize_preflight({}).available)
+        self.assertFalse(_summarize_preflight({"status": "ok"}).available)
+
+        unavailable = _summarize_preflight({"preflight": "unsupported"})
+        self.assertTrue(unavailable.available)
+        self.assertEqual(
+            (unavailable.checking, unavailable.passed, unavailable.failed), (0, 0, 0)
+        )
+
+        summary = _summarize_preflight(
+            {"preflight": {"127.0.0.1:8188": "passed", "127.0.0.1:8189": {"status": "failed"}}}
+        )
+        self.assertTrue(summary.available)
+        self.assertEqual((summary.checking, summary.passed, summary.failed), (0, 1, 1))
+        self.assertEqual(summary.errors, ("127.0.0.1:8189：未提供详细错误",))
+
+        summary = _summarize_preflight(
+            {
+                "preflight": [
+                    {"url": "http://127.0.0.1:8188", "status": "checking"},
+                    {"status": "failed", "detail": ["节点缺失", "模型缺失"]},
+                ]
+            }
+        )
+        self.assertEqual((summary.checking, summary.passed, summary.failed), (1, 0, 1))
+        self.assertEqual(summary.errors, ('1：["节点缺失", "模型缺失"]',))
+
 
 class WorkerProtocolTests(unittest.TestCase):
     def test_refresh_command_preserves_refresh_and_action_sequences(self) -> None:

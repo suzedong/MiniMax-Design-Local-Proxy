@@ -24,7 +24,7 @@
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
-| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `b01b960` 及同工作树的复杂度重构，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
+| [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `4153497` 的主控制台 QML 当前界面静态设计基线，展示网关管理入口、文件/档案/备份状态及日志和任务区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 `4153497` 的设置窗口 QML 当前界面静态设计基线；采用 `1120×1360` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
