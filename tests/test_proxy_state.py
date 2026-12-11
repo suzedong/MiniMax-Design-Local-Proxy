@@ -3044,7 +3044,7 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
                 self.assert_rendered_chains(workflow, count, 1)
 
     async def test_sixteen_images_preserve_order_and_broadcast_resolution(self) -> None:
-        for resolution, megapixels in (("1K", 1), ("2K", 4)):
+        for resolution, megapixels in (("1K", 1), ("2K", 4), ("4K", 16)):
             with self.subTest(resolution=resolution):
                 workflow, _, _, _ = await self.render_count(16, resolution)
                 self.assert_rendered_chains(workflow, 16, megapixels)
@@ -3086,8 +3086,47 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
         self.assertIn("image_t2i", spec["template"])
         workflow = await self.manager.render(spec, payload, AsyncMock())
 
-        self.assertEqual(workflow["14"]["inputs"]["aspect_ratio"], "3:4 (Portrait)")
+        self.assertEqual(
+            workflow["14"]["inputs"]["aspect_ratio"], "3:4 (Portrait Standard)"
+        )
         self.assertEqual(workflow["14"]["inputs"]["megapixels"], 4)
+
+    async def test_t2i_all_design_aspect_ratios(self) -> None:
+        presets = {
+            "1:1": "1:1 (Square)",
+            "4:3": "4:3 (Standard)",
+            "3:4": "3:4 (Portrait Standard)",
+            "16:9": "16:9 (Widescreen)",
+            "9:16": "9:16 (Portrait Widescreen)",
+            "3:2": "3:2 (Photo)",
+            "2:3": "2:3 (Portrait Photo)",
+            "21:9": "21:9 (Ultrawide)",
+        }
+        for ratio, option in presets.items():
+            with self.subTest(ratio=ratio):
+                payload = {"prompt": "比例回归", "aspect_ratio": ratio, "resolution": "1K"}
+                spec = self.manager.spec_for("image", "minimax", payload)
+                workflow = await self.manager.render(spec, payload, AsyncMock())
+                self.assertEqual(workflow["14"]["inputs"]["aspect_ratio"], option)
+                self.assertEqual(workflow["14"]["inputs"]["megapixels"], 1)
+
+        for ratio, dimensions in (("3:1", (1728, 576)), ("1:3", (576, 1728))):
+            with self.subTest(ratio=ratio):
+                payload = {"prompt": "比例回归", "aspect_ratio": ratio}
+                spec = self.manager.spec_for("image", "minimax", payload)
+                workflow = await self.manager.render(spec, payload, AsyncMock())
+                self.assertNotIn("14", workflow)
+                inputs = workflow["23:5"]["inputs"]
+                self.assertEqual((inputs["width"], inputs["height"]), dimensions)
+
+    async def test_t2i_extreme_ratio_4k_dimensions(self) -> None:
+        payload = {"prompt": "比例回归", "aspect_ratio": "3:1", "resolution": "4K"}
+        spec = self.manager.spec_for("image", "minimax", payload)
+        workflow = await self.manager.render(spec, payload, AsyncMock())
+
+        self.assertNotIn("14", workflow)
+        inputs = workflow["23:5"]["inputs"]
+        self.assertEqual((inputs["width"], inputs["height"]), (6912, 2304))
 
     async def test_edit_requested_ratio_center_crops_first_reference(self) -> None:
         payload = {

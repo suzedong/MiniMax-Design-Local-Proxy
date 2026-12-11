@@ -89,6 +89,7 @@ _WORKFLOW_SPEC_KEYS = frozenset(
         "value_maps",
         "frames_offset",
         "ratio_crop",
+        "ratio_dimensions",
         "ratio_mode",
         "ratio_pad_color",
         "ratio_node",
@@ -551,10 +552,60 @@ class WorkflowManager:
             context, bindings, videos, upload_video, upload_image
         )
         self._apply_bindings(workflow, bindings, context, value_maps)
+        self._apply_direct_ratio_dimensions(workflow, spec, context, value_maps)
         self._apply_ratio_mode(workflow, spec, context)
         self._prune_optional_inputs(workflow, spec, context)
         self._prune_optional_nodes(workflow, spec, context)
         return workflow
+
+    @staticmethod
+    def _apply_direct_ratio_dimensions(
+        workflow: dict[str, Any],
+        spec: dict[str, Any],
+        context: dict[str, Any],
+        value_maps: dict[str, Any],
+    ) -> None:
+        settings = spec.get("ratio_dimensions")
+        if not isinstance(settings, dict):
+            return
+        ratio = context.get("ratio")
+        if ratio is None:
+            return
+        ratio_map = value_maps.get("ratio", {})
+        if isinstance(ratio_map, dict) and str(ratio) in ratio_map:
+            return
+        width = context.get("image_width")
+        height = context.get("image_height")
+        if width is None or height is None:
+            return
+        width_path = settings.get("width_binding")
+        height_path = settings.get("height_binding")
+        if not isinstance(width_path, str) or not isinstance(height_path, str):
+            raise WorkflowError("ratio_dimensions 必须配置 width_binding 和 height_binding")
+        WorkflowManager._set_value(workflow, width_path, int(width))
+        WorkflowManager._set_value(workflow, height_path, int(height))
+
+        selector = settings.get("selector_node")
+        if selector is None:
+            return
+        selector_id = str(selector)
+        references = []
+        for node_id, node in workflow.items():
+            inputs = node.get("inputs") if isinstance(node, dict) else None
+            if not isinstance(inputs, dict):
+                continue
+            for input_name, value in inputs.items():
+                if (
+                    isinstance(value, list)
+                    and len(value) >= 2
+                    and str(value[0]) == selector_id
+                ):
+                    references.append(f"{node_id}.inputs.{input_name}")
+        if references:
+            raise WorkflowError(
+                f"比例选择节点 {selector_id} 仍被其他输入引用：{', '.join(references)}"
+            )
+        workflow.pop(selector_id, None)
 
     @staticmethod
     def _apply_ratio_mode(
@@ -791,10 +842,17 @@ class WorkflowManager:
             resolution = resolution.upper()
         if resolution in resolution_sizes:
             context["megapixels"] = resolution_sizes[resolution]
-        if spec.get("ratio_crop") and context.get("ratio") is not None:
-            target = _ratio_dimensions(str(context["ratio"]), context.get("megapixels"))
+        ratio_dimensions = spec.get("ratio_dimensions")
+        if (spec.get("ratio_crop") or isinstance(ratio_dimensions, dict)) and context.get(
+            "ratio"
+        ) is not None:
+            megapixels = context.get("megapixels")
+            if megapixels is None and isinstance(ratio_dimensions, dict):
+                megapixels = ratio_dimensions.get("default_megapixels")
+            target = _ratio_dimensions(str(context["ratio"]), megapixels)
             if target:
-                context["image_resize"] = "scale dimensions"
+                if spec.get("ratio_crop"):
+                    context["image_resize"] = "scale dimensions"
                 context["image_width"], context["image_height"] = target
 
         fps = payload.get("fps", spec.get("fps"))

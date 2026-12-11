@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-10。
+> **核对日期**：2026-12-11。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。
@@ -215,7 +215,7 @@
 
 #### H3 Image Edit 请求比例与最近任务参数回归（2026-12-10）
 
-- 工作流渲染新增 3 项回归：T2I 的 `size={"width":1536,"height":2048}` 加 `resolution=2K` 写入节点 `14` 的 `3:4 (Portrait)` 与 `megapixels=4`；Edit 的 `size="1776x2368"` 把首图链路节点 `56` 改为 `scale dimensions`、`crop=center`，目标宽高均为 32 倍数且比例等于 3:4，`56 → 48 → 50` 链路不变；无比例时节点 `56` 保持 `scale total pixels`。
+- 工作流渲染新增 3 项回归：T2I 的 `size={"width":1536,"height":2048}` 加 `resolution=2K` 当时写入节点 `14` 的 `3:4 (Portrait)` 与 `megapixels=4`；该旧枚举已在 2026-12-11 经真实 `/prompt` 报错确认不被当前节点接受并修正，此处仅保留当时的渲染测试记录，当前行为见 [输入与节点绑定](README.md#四输入与节点绑定) 和下文 2026-12-11 记录；Edit 的 `size="1776x2368"` 把首图链路节点 `56` 改为 `scale dimensions`、`crop=center`，目标宽高均为 32 倍数且比例等于 3:4，`56 → 48 → 50` 链路不变；无比例时节点 `56` 保持 `scale total pixels`。
 - 任务存储新增 `params` 摘要列（含旧库 `ALTER TABLE` 迁移），`/__proxy/tasks` 返回该字段，桌面任务表新增“参数”列；`request_parameters` 回归覆盖图片的比例、尺寸、分辨率、参考图数量和 seed，以及视频的比例、时长和 fps。当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)和 [状态、任务与日志显示](README.md#状态任务与日志显示)。
 - 2026-12-10 在 `http://10.203.3.52:8000` 用既有上传图提交 `LoadImage → ResizeImageMaskNode（scale dimensions，768×1024，crop=center，附带未使用的 resize_type.megapixels）→ PreviewImage`，prompt `2054fa30-2ce8-4fb5-a42d-9d46eb529c5f`（number 59）成功，临时预览元数据为 768×1024。该探针只证明动态节点忽略非当前模式字段并执行中心裁剪，不是 H3 生成，也不含 Design GUI 或 GPU 推理。
 - 同日执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 451 tests in 26.556s`，结果 `OK`，退出码为 0。未进行 Edit 真实比例生成的成图内容验收，也未在 Design GUI 中复测比例选择。
@@ -225,15 +225,23 @@
 - 2026-12-10 核对 Design 4.x「生成数量」链路（客户端与本地网关静态检查，未提交真实 ×4 生成）：客户端向本地网关 `/api/generate/image` 传 `count`，网关 `AsyncGenerationProviderAdapter.plan` 按 count 拆成 N 个 `generate:N` 子任务，但向代理发送的 `buildMiniMaxImageBody` 只含 `prompt`、`model`、`image_paths`、`resolution`、`aspect_ratio`，不含 `count` 或 `seed`。因此 ×N 在代理侧表现为 N 次独立生成请求，每次一个任务一张图，无需新增数量字段；代理随机种子使各次结果不同。为避免 ×4 并发时第 4 个请求在无 POST 重试的情况下收到 503，随附配置的 `server.max_active_tasks` 由 `3` 调整为 `4`；ComfyUI 仍为 3 个实例，第 4 个任务排队执行。
 - 同日用 `2720×1536` 四视图参考图在 `8000` 直接提交两组 Edit（目标 `1776×2368`、seed `20261210`）：`center` 任务 prompt `a05fbe80-ff52-4236-ae39-2fa4f9ad579f` 输出 1824×2432 满幅画面但裁掉左右内容；`pad` 任务 prompt `1cf6a83b-bbb9-4410-b892-35bed6b4eb56` 同样 1824×2432，四个视图完整保留，但上下出现大面积空白边（模型未填充留白区域），有效画面明显变小。两组产物仅保存在本地 `generated_files/`，未提交；该对比未从 Design GUI 发起，也不构成画质或模型效果验收。
 
+#### H3 Image 比例枚举与极端比例提交校验（2026-12-11）
+
+- 用户提供的真实 `/prompt` 错误确认 `4:3 (Classic)` 不在当前 `ResolutionSelector` 选项中；查询三个实例的 `/object_info/ResolutionSelector` 后，将 `4:3`、`3:4`、`2:3`、`9:16` 的映射分别修正为 `4:3 (Standard)`、`3:4 (Portrait Standard)`、`2:3 (Portrait Photo)`、`9:16 (Portrait Widescreen)`。该全局映射也供 H3 视频使用，但本轮未单独提交视频工作流。
+- 新增或更新 `test_t2i_all_design_aspect_ratios`、`test_t2i_extreme_ratio_4k_dimensions` 等回归，覆盖 Design 图片面板的 10 个比例。`3:1`、`1:3` 在 T2I 中绕过节点 `14`：默认分别写入 `1728×576`、`576×1728`，`3:1 + 4K` 写入 `6912×2304`。`test_sixteen_images_preserve_order_and_broadcast_resolution` 另覆盖 Edit 16 图链的 `1K/2K/4K=1/4/16 MP`。最终执行 `.venv/bin/python scripts/check_quality.py`，Ruff 通过，`Ran 456 tests in 9.453s`，结果 `OK (skipped=1)`。
+- 使用修复后的完整 T2I API Format 工作流向当前 ComfyUI 提交 12 个探测：8 个预设比例各 `1K`，以及 `3:1`、`1:3` 各 `1K` 和 `4K`，均通过 `/prompt` 校验并返回 HTTP 200。探测未等待出图，已中断并清理本轮队列；这不是真实生成、最终输出尺寸或模型画质验收，也不是 Design GUI 端到端证据。当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)。
+- 同日 10:08–10:10，重启后的代理完成两个极端比例的真实 T2I：`3:1` 任务 `comfy_09c14b915e4449f1af11804bee0a600f` 在 `8000` 成功，代理下载的 PNG `comfy_file_e7f0deaddf4849f897f23de8e4548282` 经 macOS `sips` 读取为 `1728×576`；`1:3` 首次任务 `comfy_91adb90895e445909540b5b9e59fcfb5` 在 `8001` 的文本编码器阶段因 `comfy_aimdo.model_vbar` 的 `Fault failed: 2` 失败，history 确认节点 `23:5` 输入为 `576×1728` 且不包含节点 `14`，随后新任务 `comfy_4412c461643147e093e72930f8f9c59b` 在 `8002` 成功，下载 PNG `comfy_file_0be4b0ad601a4d73b012a24e0dc585c5` 为 `576×1728`。该失败不是比例枚举或尺寸计算错误；未人工评估极端比例的画面质量，也未核验 Design 画布显示。
+
 ## 未验证
 
-截至 2026-12-10，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-11，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - 真实 Python 3.10 解释器运行及 GitHub Actions 上的 Windows/macOS 工作流尚未验收；依赖解析和 wheel 兼容 dry-run 不等同于实际运行测试。
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
 - 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代相应功能的真实原生操作。Windows、macOS 各自尚未完成的真实客户端验收见对应平台分册；正式签名、公证及净机发行验收已取消，不再列为当前待办。
 - “生成补丁文件”“替换当前安装”及本地档案管理的真实平台操作已完成，证据分别见 [macOS 核验记录](VERIFICATION-MACOS.md)、[Windows 显式补丁生成与替换当前安装](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)、[Windows 合法未知 Build 档案确认写入与本地条目移除](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10) 和 [Windows 旧格式清单与跨 Build 备份隔离写保护](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10)；本文不重复逐项细节。仍未验证：真实未知 Build 的打补丁、替换、启动和恢复。临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些平台证据。
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20（或更新版本）、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验；真实多 App 共存、外部安装器与补丁/恢复同时运行的升级并发也未覆盖。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；写入前故障注入只覆盖复核时已经观察到的变化，不构成原子互斥。也未验证其他旧版本安装包。
+- H3 Image T2I 的 `3:1`、`1:3` 已完成上述真实生成、下载文件和尺寸核验，但尚未人工评估画面质量，也未在 Design GUI 核验画布显示。Image Edit 的 `3:1`、`1:3` 复用既有比例缩放路径，本轮未做真实生成。Edit `4K=16 MP` 于同日补充映射，保留 `1K=1 MP`、`2K=4 MP` 和未指定时的模板默认 `4 MP`；新增的 16 图渲染广播回归已通过，尚未做 Edit 4K 真实生成、性能或显存验收。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
 
 历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。

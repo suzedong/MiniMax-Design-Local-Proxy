@@ -79,12 +79,12 @@ storage:
 value_maps:
   ratio:
     "1:1": "1:1 (Square)"
-    "4:3": "4:3 (Classic)"
-    "3:4": "3:4 (Portrait)"
+    "4:3": "4:3 (Standard)"
+    "3:4": "3:4 (Portrait Standard)"
     "3:2": "3:2 (Photo)"
-    "2:3": "2:3 (Portrait)"
+    "2:3": "2:3 (Portrait Photo)"
     "16:9": "16:9 (Widescreen)"
-    "9:16": "9:16 (Portrait)"
+    "9:16": "9:16 (Portrait Widescreen)"
     "21:9": "21:9 (Ultrawide)"
 
 workflows:
@@ -237,12 +237,20 @@ workflows:
           seed: "23:7.inputs.seed"
           ratio: "14.inputs.aspect_ratio"
           megapixels: "14.inputs.megapixels"
+        # 未命中 value_maps.ratio 的可解析比例（如 3:1、1:3）改为直接写入宽高，
+        # 并移除不再使用的 ResolutionSelector，避免其预设列表限制。
+        ratio_dimensions:
+          default_megapixels: 1
+          width_binding: "23:5.inputs.width"
+          height_binding: "23:5.inputs.height"
+          selector_node: "14"
 
       edit:
         template: "workflows/api_image_minimax_h3_image_edit_16.json"
         resolution_megapixels:
           "1K": 1
           "2K": 4
+          "4K": 16
         min_reference_images: 1
         max_reference_images: 16
         # 请求带比例时，把首图链路改为按目标尺寸处理；pad_edge（默认）保留完整内容并由 H3 补齐边缘，

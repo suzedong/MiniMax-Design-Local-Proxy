@@ -2,7 +2,7 @@
 
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地代理及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-10。
+> **核对日期**：2026-12-11。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -109,7 +109,7 @@ MiniMax Design
 
 - 重绘的原图已占一个参考图输入；再附加一张参考图时总计两张，仍进入 H3 Image Edit，不会因多图而转走 T2I。数量上限见第 3.2 节。
 - 客户端包内还并存旧 `/api/edit/*-banana` 调用代码，但不属于本次截图对应的 V3 主链，不能与上述当前路由混为一谈。
-- MiniMax Design 文生图提供 `1K`、`2K`、`4K`，Image Edit 相关工具提供 `1K`、`2K`，均不区分大小写；具体节点映射见第四节。
+- MiniMax Design 文生图提供 `1K`、`2K`、`4K`；4.0.18 静态核对的 Image Edit 相关工具提供 `1K`、`2K`。代理的 T2I/Edit API 均接受不区分大小写的 `1K`、`2K`、`4K`，具体节点映射见第四节；Edit 是否在客户端界面提供 `4K` 取决于客户端版本和工具。
 
 ### 2.2 Music-3.0 音乐生成
 
@@ -171,10 +171,10 @@ kind=audio，provider=minimax
 | --- | --- |
 | `prompt` | 按当前模板的 `bindings` 写入文本节点；未提供时保留模板原值 |
 | `size` | 支持 `{ "width": ..., "height": ... }`、`1024x1024`、`1024*1024`；也可直接传 `width` / `height`；用于推导比例和 `megapixels`，与可识别的 `resolution` 同传时，后者覆盖 `megapixels`，但保留尺寸推导的比例 |
-| `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I 映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，Image Edit 映射为 `1K=1 MP`、`2K=4 MP`，不区分大小写 |
+| `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I 与 Image Edit 均映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，不区分大小写。Edit 未传可识别分辨率且没有显式像素尺寸时，保留模板默认 `4 MP` |
 | `duration`、`fps` | H3 视频时长直接按秒写入时长节点，默认 `fps=24`，不再使用 Wan 示例的 `4n+1` 帧数换算 |
 | `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
-| `aspect_ratio` / `ratio` | 映射到 `ResolutionSelector` 的实际选项，如 `16:9 (Widescreen)` |
+| `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
 | `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
 | `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张，H3 Image Edit 支持 1–16 张 |

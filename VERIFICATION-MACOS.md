@@ -1,7 +1,7 @@
 # macOS 核验记录
 
 > **所属平台**：macOS。
-> **核对日期**：2026-12-10。
+> **核对日期**：2026-12-11。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 > **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、公证/打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 macOS 安装或客户端验收。
 
@@ -119,6 +119,12 @@
 - 对运行中的代理连续发送 **30,000** 次无效 JSON 本地生成请求，均得到 HTTP 400，10.6 秒完成。压力结束后，`stderr.log.1` 为 **4,194,201 字节**，当前 `stderr.log` 为 **846,720 字节**，确认运行中的日志流再次越过 4 MiB 阈值并完成单份备份轮转；日志目录未匹配 `Traceback`、`ASGI`、`I/O operation`、`closed file`、`Exception` 或 `ERROR`，健康接口显示 `active_tasks=0`、`inflight_requests=0`。
 - 11:44 在压力及轮转后实际点击“重新检测”，控制台完成检测并显示真实 4.0.22 / Build `4.0.22.184` 无匹配档案，未写入客户端。11:47 再提交一个引用 `127.0.0.1:9` 不可达图片的隔离视频请求 `comfy_ecb3c316ae9045db9cb97fe9ac385f22`；任务在素材地址校验阶段失败，`provider_task_id=null`，未提交 ComfyUI prompt。QML 随最近任务轮询将任务数从 0 更新为 1，并显示该失败行及错误摘要，活动任务为 0，无异常弹窗。该项只证明失败任务的轮询和界面响应，不是真实生成验收。
 - 最终使用项目 `.venv` 执行 `scripts/check_quality.py`：Ruff 通过，`Ran 445 tests in 15.059s`，结果 `OK`。其中包含健康检查不计入停止排空，以及 macOS/Windows 网关备份后、写入前 Build 变化回归；公共网关证据见 [2026-12-10 公共核验](VERIFICATION.md#2026-12-10-可靠性安全与发布工程回归)。
+
+#### macOS 图片比例修复包构建与冒烟（2026-12-11）
+
+- 使用 Python 3.14.11、PyInstaller 6.22.3、PySide6 6.12.1 和当前工作区比例修复，先在 `/tmp/minimax-proxy-ratio-fix.1aoLVq/` 完成 `onedir` / `.app` 构建及隔离冒烟，通过后更新仓库 `dist/MiniMaxDesignLocalProxy/` 与 `dist/MiniMax Design Local Proxy.app/`。内置 `config.yaml` 已核对包含新枚举和 `ratio_dimensions`；签名为 ad hoc，`codesign --verify --strict` 通过，不代表正式签名、公证或净机验收。
+- 冻结包冒烟使用 `scripts/smoke_frozen.py --executable <临时 App 可执行文件>`，结果为 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。随后确认旧代理 PID `24827` 的启动时间为 09:29:10、仍在运行修复前构建，并在活动任务为 0 时停止旧控制台 PID `24819` 和该代理；10:01 启动新包后，健康检查确认新代理 PID `34121`、启动时间为 10:01:38。未执行 Design 客户端画布验收；比例提交校验、后续真实生成及未验证边界见 [公共记录](VERIFICATION.md#h3-image-比例枚举与极端比例提交校验2026-12-11)。
+- 同日为 Image Edit 增加 `4K=16 MP` 后，使用同一 Python/PyInstaller 环境重新执行 `python -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec`，并对仓库 `dist/MiniMaxDesignLocalProxy/` 默认入口再次运行 `scripts/smoke_frozen.py`，上述冻结冒烟通过。App 内置 `Contents/Resources/config.yaml` 已核对包含 Edit `1K=1`、`2K=4`、`4K=16`，`codesign --verify --strict` 通过。12:16 重新启动仓库 `.app`，健康接口返回代理 PID `51405`、进程启动令牌 `Fri Dec 11 12:16:48 2026`、`active_tasks=0`，三个 ComfyUI 实例的全部生产工作流预检均为 `passed`。这不是 Edit 4K 真实生成或 Design GUI 验收，相关未验证边界见[公共记录](VERIFICATION.md#未验证)。
 
 #### macOS 全量测试门禁（2026-12-04）
 
