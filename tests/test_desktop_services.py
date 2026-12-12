@@ -37,6 +37,12 @@ class DesktopSettingsTests(unittest.TestCase):
             path = Path(temp) / "config.user.yaml"
             self.assertEqual(load_desktop_settings(path, False), default_desktop_settings(False))
             self.assertTrue(default_desktop_settings(True).auto_start)
+            self.assertTrue(default_desktop_settings(False).multi_shot_local)
+            self.assertTrue(default_desktop_settings(False).relight_local)
+            self.assertFalse(default_desktop_settings(False).storyboard_local)
+            self.assertTrue(default_desktop_settings(False).redraw_local)
+            self.assertTrue(default_desktop_settings(False).erase_local)
+            self.assertTrue(default_desktop_settings(False).outpaint_local)
             path.write_text(
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
@@ -48,12 +54,24 @@ class DesktopSettingsTests(unittest.TestCase):
                 ("http://127.0.0.1:8188", "https://comfy.example/prefix"),
                 "output",
                 True,
+                False,
+                False,
+                True,
+                False,
+                False,
+                False,
             )
             save_desktop_settings(path, settings)
             self.assertEqual(load_desktop_settings(path, True), settings)
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
             self.assertEqual(data["cloud"]["max_concurrent_requests"], 2)
             self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
+            self.assertFalse(data["desktop"]["multi_shot_local"])
+            self.assertFalse(data["desktop"]["relight_local"])
+            self.assertTrue(data["desktop"]["storyboard_local"])
+            self.assertFalse(data["desktop"]["redraw_local"])
+            self.assertFalse(data["desktop"]["erase_local"])
+            self.assertFalse(data["desktop"]["outpaint_local"])
 
     def test_invalid_settings_are_rejected(self) -> None:
         invalid_urls = (
@@ -94,6 +112,24 @@ class DesktopSettingsTests(unittest.TestCase):
             ).encode("utf-8"),
             "auto_start": yaml.safe_dump(
                 {"desktop": {"auto_start": "yes"}}
+            ).encode("utf-8"),
+            "multi_shot_local": yaml.safe_dump(
+                {"desktop": {"multi_shot_local": "yes"}}
+            ).encode("utf-8"),
+            "relight_local": yaml.safe_dump(
+                {"desktop": {"relight_local": "yes"}}
+            ).encode("utf-8"),
+            "storyboard_local": yaml.safe_dump(
+                {"desktop": {"storyboard_local": "yes"}}
+            ).encode("utf-8"),
+            "redraw_local": yaml.safe_dump(
+                {"desktop": {"redraw_local": "yes"}}
+            ).encode("utf-8"),
+            "erase_local": yaml.safe_dump(
+                {"desktop": {"erase_local": "yes"}}
+            ).encode("utf-8"),
+            "outpaint_local": yaml.safe_dump(
+                {"desktop": {"outpaint_local": "yes"}}
             ).encode("utf-8"),
             "section": yaml.safe_dump({"comfyui": []}).encode("utf-8"),
         }

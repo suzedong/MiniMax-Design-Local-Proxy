@@ -1,0 +1,142 @@
+{
+  "1": {
+    "inputs": {
+      "unet_name": "flux1-fill-dev-fp8.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {"title": "FLUX.1 Fill dev fp8"}
+  },
+  "2": {
+    "inputs": {
+      "clip_name1": "clip_l.safetensors",
+      "clip_name2": "t5xxl_fp16.safetensors",
+      "type": "flux"
+    },
+    "class_type": "DualCLIPLoader",
+    "_meta": {"title": "FLUX 双文本编码器"}
+  },
+  "3": {
+    "inputs": {
+      "text": "",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "正向提示词（扩图指令）"}
+  },
+  "4": {
+    "inputs": {
+      "text": "",
+      "clip": ["2", 0]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "空负向提示词"}
+  },
+  "5": {
+    "inputs": {
+      "conditioning": ["4", 0]
+    },
+    "class_type": "ConditioningZeroOut",
+    "_meta": {"title": "负向条件归零"}
+  },
+  "6": {
+    "inputs": {
+      "conditioning": ["3", 0],
+      "guidance": 30
+    },
+    "class_type": "FluxGuidance",
+    "_meta": {"title": "Flux guidance"}
+  },
+  "7": {
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {"title": "FLUX VAE"}
+  },
+  "8": {
+    "inputs": {
+      "image": "outpaint_canvas.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {"title": "扩图画布（代理上传）"}
+  },
+  "9": {
+    "inputs": {
+      "image": "outpaint_mask.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {"title": "扩展区 mask（代理上传）"}
+  },
+  "10": {
+    "inputs": {
+      "image": ["9", 0],
+      "channel": "red"
+    },
+    "class_type": "ImageToMask",
+    "_meta": {"title": "mask 灰度转 MASK"}
+  },
+  "11": {
+    "inputs": {
+      "positive": ["6", 0],
+      "negative": ["5", 0],
+      "vae": ["7", 0],
+      "pixels": ["8", 0],
+      "mask": ["10", 0],
+      "noise_mask": false
+    },
+    "class_type": "InpaintModelConditioning",
+    "_meta": {"title": "画布与扩展区条件"}
+  },
+  "12": {
+    "inputs": {
+      "model": ["1", 0]
+    },
+    "class_type": "DifferentialDiffusion",
+    "_meta": {"title": "按 mask 逐像素去噪"}
+  },
+  "13": {
+    "inputs": {
+      "model": ["12", 0],
+      "seed": 0,
+      "steps": 20,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "positive": ["11", 0],
+      "negative": ["11", 1],
+      "latent_image": ["11", 2],
+      "denoise": 1.0
+    },
+    "class_type": "KSampler",
+    "_meta": {"title": "采样"}
+  },
+  "14": {
+    "inputs": {
+      "samples": ["13", 0],
+      "vae": ["7", 0]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {"title": "VAE 解码"}
+  },
+  "15": {
+    "inputs": {
+      "destination": ["8", 0],
+      "source": ["14", 0],
+      "x": 0,
+      "y": 0,
+      "resize_source": false,
+      "mask": ["10", 0]
+    },
+    "class_type": "ImageCompositeMasked",
+    "_meta": {"title": "仅取扩展区并回贴原画布"}
+  },
+  "16": {
+    "inputs": {
+      "images": ["15", 0],
+      "filename_prefix": "outpaint"
+    },
+    "class_type": "SaveImage",
+    "_meta": {"title": "保存扩图结果"}
+  }
+}

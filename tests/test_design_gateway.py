@@ -619,6 +619,7 @@ class DesignGatewayTests(TestCase):
         self.assertEqual(command[:2], ["/usr/bin/open", "-n"])
         self.assertIn(f"CLOUD_GATEWAY_BASE_URL={design_gateway.PROXY_URL}", command)
         self.assertIn(f"HILO_LOCAL_CLOUD_GATEWAY_BASE_URL={design_gateway.PROXY_URL}", command)
+        self.assertIn(f"HILO_VIBE_BASE_URL={design_gateway.PROXY_URL}", command)
         saved = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual(saved["pid"], 4321)
         self.assertEqual(saved["process_start_token"], token)

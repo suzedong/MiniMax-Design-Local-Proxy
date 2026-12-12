@@ -461,6 +461,7 @@ class WindowsGatewayTests(unittest.TestCase):
         self.assertNotIn("ELECTRON_RUN_AS_NODE", environment)
         self.assertEqual(environment["CLOUD_GATEWAY_BASE_URL"], gateway.PROXY_URL)
         self.assertEqual(environment["HILO_LOCAL_CLOUD_GATEWAY_BASE_URL"], gateway.PROXY_URL)
+        self.assertEqual(environment["HILO_VIBE_BASE_URL"], gateway.PROXY_URL)
         record = json.loads(self.record_path.read_text(encoding="utf-8"))
         self.assertEqual(record["pid"], 2468)
         self.assertEqual(record["process_start_filetime"], token)

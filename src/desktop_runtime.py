@@ -2406,14 +2406,36 @@ class ConsoleSession:
             self._emit_state()
             return
         was_blocked = not self.desktop_ready
+        previous = self.settings
+        restart_required = (
+            was_blocked
+            or previous is None
+            or previous.comfyui_urls != settings.comfyui_urls
+            or previous.output_dir != settings.output_dir
+        )
         self.settings = settings
         self.settings_error = None
         if was_blocked:
             self.desktop_ready = True
             self.auto_start_pending = settings.auto_start
-        self.log_event("桌面设置已保存；用户配置将在下次代理启动时生效。")
+        if restart_required:
+            self.log_event("桌面设置已保存；ComfyUI 或生成目录变更需要重启代理后生效。")
+        elif previous is not None and previous.multi_shot_local != settings.multi_shot_local:
+            self.log_event("多角度接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.relight_local != settings.relight_local:
+            self.log_event("重打光接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.storyboard_local != settings.storyboard_local:
+            self.log_event("Storyboard 接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.redraw_local != settings.redraw_local:
+            self.log_event("重绘接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.erase_local != settings.erase_local:
+            self.log_event("擦除接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.outpaint_local != settings.outpaint_local:
+            self.log_event("扩图接管设置已保存，对新任务立即生效，无需重启代理。")
+        else:
+            self.log_event("桌面设置已保存，无需重启代理。")
         self._enqueue_refresh()
-        if self.health_state.online:
+        if restart_required and self.health_state.online:
             self.restart_pending = True
             self._notify("restart_requested")
         self._emit_state()

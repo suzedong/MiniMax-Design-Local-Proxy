@@ -395,6 +395,8 @@ def launch(
         f"CLOUD_GATEWAY_BASE_URL={PROXY_URL}",
         "--env",
         f"HILO_LOCAL_CLOUD_GATEWAY_BASE_URL={PROXY_URL}",
+        "--env",
+        f"HILO_VIBE_BASE_URL={PROXY_URL}",
         str(installation.app),
     ]
     try:

@@ -192,6 +192,7 @@ class RequestLifecycleTests(unittest.IsolatedAsyncioTestCase):
             "/api/v1/video/minimax-v3/generate",
             "/api/v1/video/minimax-v3/continuation/generate",
             "/api/v2/image/minimax/generate",
+            "/api/v1/image/nano_banana/generate",
             "/api/v2/audio/music/minimax",
         ]
         for path in generation_paths:

@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-11。
+> **核对日期**：2026-12-12。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。
@@ -36,17 +36,39 @@
 - 2026-11-30，三并发 T2I `H3OPT-CONC-20261130-D/E/F` 分别固定到 `8001`、`8002`、`8000`；采样时各有 1 条运行且无排队积压，约 43 秒完成，三张 1024×1024 PNG 内容均符合提示。
 - 多轮 R2V 抽帧确认主体和主要构图稳定并有目标动作，但部分木牌小字发生模型生成漂移，另有一轮末帧变为近景推进；不保证参考图小字逐字一致或构图绝对不变。
 
-#### OpenAI、Qwen、Seedream 与云端边界
+#### SeedVR2 直接代理真实放大（2026-12-12）
 
-- 2026-12-01，以下直接代理 API 用例严格串行完成，均为真实 ComfyUI 生成；提示词、seed、history、任务查询、下载与本地哈希、完整解码及人工查看通过，但不代表对应 Design GUI 入口可用：
+- 权重部署后，对 `8000`、`8001`、`8002` 复查 `/object_info`：`UNETLoader` 与 `VAELoader` 均列出 `seedvr2_3b_int8_convrot.safetensors` 和 `seedvr2_ema_vae_fp16.safetensors`，所需 SeedVR2 与 `ResizeImageMaskNode` 节点均存在。使用代表性 enhance payload 调用 `WorkflowManager.spec_for()` 和 `compatibility_errors()`，三个实例均无兼容性错误；提交前各实例队列的 running、pending 均为 0。预检本身不计为真实生成。
+- 使用临时配置、临时 SQLite 和端口 `18787` 启动生产 `src/proxy.py`，通过临时 HTTP 素材服务提交新绘制的 `1344×768` PNG。`POST /api/v2/image/enhance/generate` 同时携带 `2688×1536` 目标宽高和 `multiple=2`，按当前优先级实际验证目标宽高分支。任务 `comfy_c9c387b8259c4193a0112a7d6afcf013` 固定到 `http://10.203.3.52:8000` 并成功，ComfyUI prompt 为 `4eacba86-057d-4abd-926a-d13c0cc7d20c`；任务创建后轮询至成功约 `12.062` 秒。
+- 对应 history 确认两个权重名，以及 `resize_type=scale dimensions`、`width=2688`、`height=1536`。代理下载的 `generated_files/seedvr2-validation-20261212/seedvr2_enhance_comfy_c9c387b8259c4193a0112a7d6afcf013.png` 为 `2688×1536`、RGBA、2,327,502 字节，SHA-256 为 `c6b0871a5192f71874509431aa6e30bc3faa85d91b90a4938a614014fae23711`，Pillow 校验及重新打开均通过；同目录 JSON 保存任务、实例、耗时和 history 摘要。
+- 输入是程序绘制的简单测试图，未做真实照片画质评价。本次不是 Design GUI 验收，也不覆盖 `multiple` 倍数分支、4K/8K、显存峰值、长稳、另外两个实例的实际执行或其他目标尺寸。
 
-| 用例 | 本地任务 / 实例 | 真实输出 |
-| --- | --- | --- |
-| OpenAI 图片 | `comfy_392dc7d9ddeb4a97a466c2c864a657f3` / `8001` | 1024×1024 PNG |
-| Qwen 图片 | `comfy_84f3b83be2ce4884b783a4a1e612798a` / `8002` | 1024×1024 PNG |
-| Seedream 图片 | `comfy_7cff086297c34614b328744a9174a183` / `8000` | 1024×1024 PNG |
+#### BiRefNet V2 直接 ComfyUI 抠图（2026-12-12）
 
-- 2026-11-29，`seedream-5-layer-decompose`、`seedream-layer-decompose-small` 的大小写/下划线归一化云端透传测试通过，普通 Seedream 重绘、擦除仍创建本地任务；未提交真实云端图层拆分任务，此项仅为路由与模拟透传证据。
+- 已校验并上传 `birefnet_v2_dis5k_bf16.safetensors`，本地及官方 HF API SHA-256 为 `173c6334faa6e6622a08fbc7ecc69187ccf797323006be9cd51aae31d85a18e1`，624,812,706 字节。共享模型目录中的实际 loader 文件名为 `dd1b2aa11350f0294100c9cac371b2f6f9c7026ad2b40a445c1a19febdc25a1c.safetensors`；`8000`、`8001`、`8002` 的 `/models/background_removal` 和 `LoadBackgroundRemovalModel` 选项均可见。可见性不等于真实执行。
+- 在 `8000` 队列为空时直接调用 ComfyUI `/prompt`，输入为远端已有 `coastal_smiling_woman.png`，`RemoveBackground.resolution=1024`。首次 prompt `2ee0c9f6-fc3d-4c3e-a078-f390fe0c969b` 成功，执行起止时间戳差为 4.592 秒；按官方模板在 `JoinImageWithAlpha` 前加入 `InvertMask` 后，修正 prompt `3cff90f2-0dc2-42e4-bbd8-7d0b091c9ce4` 成功。第二次复用了相同的模型与 mask 节点缓存，不把其约 0.272 秒执行段记为一次完整推理耗时。
+- 最终下载的 `birefnet-v2-cutout-correct_00001_.png` 为 `1024×1024` RGBA、1,539,212 字节，SHA-256 为 `6c665ccb7b3e3c4db5cf2f6cba993a8a73cab8e066609e6bc606314a5db6278c`。alpha 范围为 `0..254`，背景采样点为 0、人物主体采样点为 254，目视检查人物边缘和透明背景正常；mask 也已输出并检查。首次未反相的接线产生“人物透明、背景不透明”的错误 alpha，不能作为可用 cutout。
+- 本次仅覆盖 `8000` 的一张人物照片和直接 ComfyUI API；`8001`、`8002` 只核验文件与 loader 可见。未评估发丝、透明物体、多主体、复杂背景、批量、并发、长稳和质量分布，也该次直接 API 验证本身未修改代理路由、`config.yaml` 或生产工作流；后续代理接入与直接代理证据见下文，本次直接 ComfyUI 记录仍不代表 Design GUI 端到端通过。当前路由以 [README](README.md#21-minimax-design-图片工具路由) 为准。
+
+#### Qwen-Image-Layered 直接 ComfyUI 图层拆分（2026-12-12）
+
+- 已上传并校验 `qwen_image_layered_fp8mixed.safetensors`：20,533,591,821 字节，官方 SHA-256 `e68c406b1bc08c97382a46dce6ed46699bc18a0f50422d97952ee4e8b63ad50a`；assets asset ID 为 `2f68acee-162b-42bd-a5f8-50e63f04bf93`，共享目录 loader 名为 `042891f27e1dd9f6e496f4568c34b859e2c05396b818b703a6fdb8aff25716a1.safetensors`。Qwen layered VAE 的 loader 名为 `da11b935e19ef9fceb8a59e4bb5956ea78198bd21921041b4eb7e3ecf99261f2.safetensors`，原始文件 SHA-256 为 `c5320595fc61859ccdd0282184208f7b781c983b8ce4c6bc3e7723a807d3d28d`。文本编码器复用三台已有的 `qwen_2.5_vl_7b_fp8_scaled.safetensors`，未重复上传。
+- `8000`、`8001`、`8002` 均已列出 Qwen 主模型，UNETLoader/VAELoader 选项可见，所需 Qwen、ReferenceLatent、LatentCut/LatentCutToBatch 等节点均存在。提交前除故意使用不存在的主模型占位值外，其余节点参数通过 `/prompt` 校验；该预期 HTTP 400 不计为生成。
+- 在 `8000` 队列为空时提交直接 API 工作流，prompt ID `55819483-3de0-4de3-9306-bc5fa4825529`，输入 `coastal_smiling_woman.png` 并缩至最长边 640，`layers=2`、`batch_size=1`、seed `20261212`、**4 steps**、CFG 2.5、`euler`/`simple`、denoise 1。history 状态为 success，执行起止时间戳差约 29.677 秒；该数值只是首次单任务记录，不是稳定耗时、并发能力或显存峰值结论。
+- 节点 `21` 输出 1 张完整图，节点 `17` 输出 2 张图层，共 3 张，均在 ComfyUI 输出目录 `deployment-check/` 且为 `640×640` RGBA。完整图 alpha 为 `244..255`；`qwen-layered-layers_00001_.png` 是补全人物原区域后的背景层，alpha 为 `252..255`，基本不透明；`qwen-layered-layers_00002_.png` 是人物层，alpha 为 `0..255`，按 `<10` 与 `>245` 阈值统计的全透明像素为 75.531%、不透明像素为 18.829%，其余为半透明边缘。目视检查背景层、人物层和完整图对应关系成立。三个输出 SHA-256 依次为 `f83fbf9b7787c83a76d48a375bfcf256a88f79bd8ba5b6e218ba7e61e98b3175`（full）、`c5d0843ca60012c92e7a347831b18ee907d459e296edbd751c822bef6e0b00f5`（layer 1）、`f2885b44b25a324368baec854c645dc9cf68f5bbe0a4ac17247e2123dd82c757`（layer 2）。
+- 本次只覆盖 `8000`、一张照片、`layers=2` 和 4-step 冒烟参数，**不是官方 20-step 或生产默认参数的画质验收**，也未验证 `layers>2`、非方形/其他尺寸、复杂多主体、文字/透明物体、图层顺序稳定性、另外两个实例的真实执行、显存峰值、长稳、并发和批量。该次直接 API 验证本身未修改代理路由、`config.yaml` 或生产工作流，也未转换 Design 图层响应；后续 20-step 生产模板、响应转换和直接代理证据见下文，本记录不代表 Design GUI 端到端通过。当前路由以 [README](README.md#21-minimax-design-图片工具路由) 为准。
+
+#### BiRefNet 与 Qwen Layered 直接代理接入（2026-12-12）
+
+- 在三台实例队列均为 0 时，使用临时 SQLite、临时输出目录和端口 `8799` 启动生产代理；两个请求均以同一张人物照片的 data URL 提交。`WorkflowManager.spec_for()` 能选择两个新 provider，真实配置渲染通过，三台实例对当时全部 14 个工作流的只读兼容性预检通过；预检不计为真实生成。
+- 去背景任务 `comfy_0300122b6c5a498eabc97457dc535c00` 固定到 `8000`，prompt `9eb1fdbb-0e56-49a2-bfee-f7b23c0c47ce` 成功。V2 提交和任务查询均返回本地身份，下载文件 `comfy_file_3eb9ab1944484ed789422416bed1bcd3` 为 `1024×1024`、PNG color type 6（RGBA）；从 POST 到输出下载约 6.2 秒，文件 GET 返回 200。
+- 图层任务 `comfy_4baf80ad79644254bca0eeb137462863` 固定到 `8001`，prompt `a3a1f733-2039-4cc2-9dc0-b0a03e443e54` 成功，使用生产 20-step 参数。从 POST 到三张输出全部下载约 40.4 秒，history 执行段约 38.172 秒；完整图文件为 `comfy_file_3212d7add53f4ce9be14f8409f3ae260`，两个图层依次为 `comfy_file_b98a2a3d88dc400e9b6c55ed7de9cf12`、`comfy_file_10b4590ca2d94f79989b528abf225ebc`。HTTP 响应只含 1 个 `base_image_url` 和 2 个 layers，`z_index=[0,1]`，`size` 与 `bounding_box` 为空字符串；三个下载文件均为 `640×640` RGBA，人工查看完整图、背景层和人物层的对应关系成立。
+- 首次真实脚本在响应后关闭代理时暴露同步路由的 `BackgroundTasks` 被再次执行：同一任务二次进入 `process_task()` 并尝试提交，最终被 `mark_running()` 的 prompt 绑定检查阻断。共享等待函数随后改为接管并清空原任务列表，使路由内执行过的任务不会由 Starlette 在响应后重跑；新增 `test_sync_image_background_tasks_only_run_once`。修复后上述去背景和图层完整复测均未再出现二次上传、提交或 `mark_running` 异常，正常关闭。该修复同时作用于共用同步等待的 Nano Banana 扩图路由，但未因此取得 Nano 真实 GPU 验收。
+- 这两次只覆盖一张人物照片、去背景 `8000`、图层 `8001`、最长边 640、固定 2 层及单次执行；不覆盖 Design GUI 提交/画布回写、图层前后景顺序和尺寸框等价、`layers>2`、其他主体与尺寸、另外实例的真实执行、并发、长稳、显存、耗时分布或云端画质等价。当前协议和兜底规则见 [README](README.md#21-minimax-design-图片工具路由)。
+
+#### 图片云端边界
+
+- 2026-11-29，`seedream-5-layer-decompose`、`seedream-layer-decompose-small` 的大小写/下划线归一化云端透传测试通过；未提交真实云端图层拆分任务，此项仅为路由与模拟透传证据。
 
 #### Music-3.0 与云端音频
 
@@ -87,7 +109,7 @@
 
 2026-11-29 至 2026-12-01 的历史回归按类型归并如下，不累计各轮测试数：
 
-- **工作流渲染与绑定**：H3 各模式的渲染、参数注入、三实例轮询、单图 R2V 第二输入裁剪及真实 FFmpeg 末帧提取通过；T2I `1K/2K/4K`、Edit `1K/2K`（含小写）通过 `minimax`、`seedream` 路由渲染，写入节点分别为 `14`、`56`。这些渲染、绑定和本地处理结果不等于真实生成。
+- **工作流渲染与绑定**：H3 各模式的渲染、参数注入、三实例轮询、单图 R2V 第二输入裁剪及真实 FFmpeg 末帧提取通过；T2I `1K/2K/4K`、Edit `1K/2K`（含小写）的渲染与绑定通过，写入节点分别为 `14`、`56`。这些渲染、绑定和本地处理结果不等于真实生成。
 - **持久化与调度**：覆盖 SQLite 重启往返、活动指纹去重、终态释放、完成幂等、提交响应丢失后的只读对账和仅一次 `/prompt`、恢复取消、队列/history 对账、负载选择、提交前预检失败切换及提交后不故障转移，以及轮询错误宽限、任务消失、共享对账预算、history 降频、待执行项清理、空输出保护和指标计数。
 - **请求与文件**：覆盖定长/chunked/虚假长度、413 零 SQLite 副作用、资产限额、增量 data URL、控制视频与续片共同计量、输出类型过滤、声明/实际大小边界、重试、断流、302/307、`.part` 清理、共享墙钟预算及云端二进制流式透传。当前行为见[任务与产物](README.md#52-任务与产物)和[请求体与输入资产限制](README.md#53-请求体与输入资产限制)。
 - **控制台与可观测性**：覆盖健康闪断、重复操作、乱序事件、旧退新启、PID/启动令牌身份、日志截断与滚动、指标和最近任务、云端并发许可释放、启动来源及分阶段耗时；相关 Python 和脚本另做编译或语法检查。
@@ -232,9 +254,86 @@
 - 使用修复后的完整 T2I API Format 工作流向当前 ComfyUI 提交 12 个探测：8 个预设比例各 `1K`，以及 `3:1`、`1:3` 各 `1K` 和 `4K`，均通过 `/prompt` 校验并返回 HTTP 200。探测未等待出图，已中断并清理本轮队列；这不是真实生成、最终输出尺寸或模型画质验收，也不是 Design GUI 端到端证据。当前行为见 [输入与节点绑定](README.md#四输入与节点绑定)。
 - 同日 10:08–10:10，重启后的代理完成两个极端比例的真实 T2I：`3:1` 任务 `comfy_09c14b915e4449f1af11804bee0a600f` 在 `8000` 成功，代理下载的 PNG `comfy_file_e7f0deaddf4849f897f23de8e4548282` 经 macOS `sips` 读取为 `1728×576`；`1:3` 首次任务 `comfy_91adb90895e445909540b5b9e59fcfb5` 在 `8001` 的文本编码器阶段因 `comfy_aimdo.model_vbar` 的 `Fault failed: 2` 失败，history 确认节点 `23:5` 输入为 `576×1728` 且不包含节点 `14`，随后新任务 `comfy_4412c461643147e093e72930f8f9c59b` 在 `8002` 成功，下载 PNG `comfy_file_0be4b0ad601a4d73b012a24e0dc585c5` 为 `576×1728`。该失败不是比例枚举或尺寸计算错误；未人工评估极端比例的画面质量，也未核验 Design 画布显示。
 
+#### 图片执行错误诊断与有界重试回归（2026-12-12）
+
+- 新增 3 项隔离回归：空消息的 `httpx.ConnectTimeout("")` 在错误摘要中保留 `ConnectTimeout`；图片任务首次等待抛出 `Fault failed: 2` 时在同一实例重新提交一次并可成功，第二次提交前任务为 `submitting` 且旧 `prompt_id` 已清空；其他执行错误不重试。全量执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 通过，`Ran 459 tests in 29.500s`，结果 `OK`，退出码为 0。
+- 这些结果使用 Fake 客户端、MockTransport 和临时 SQLite，只验证代理错误分类、状态流转和重试边界；未向真实 ComfyUI 注入执行故障，也未等待自然复现。生产日志与数据库的失败分类见 [Windows 核验记录](VERIFICATION-WINDOWS.md)，当前行为见 [ComfyUI 调度、预检与执行预算](README.md#comfyui-调度预检与执行预算)。
+
+#### SeedVR2 高清增强模拟接入（2026-12-12）
+
+- 新增 3 项隔离回归，覆盖目标宽高规范化及无效/缺失参数云端透传、目标宽高优先于 `multiple` 的模板裁剪、倍数模式、任务尺寸摘要，以及模拟 `/prompt`、history 成功后的文件记录和 enhance 查询响应。生产 `config.yaml` 可加载并渲染 `image.enhance`；模拟执行只提交一次，目标模式保留宽高/crop 且删除 multiplier，倍数模式反之。
+- 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 462 tests in 28.750s`，结果 `OK`。这些结果使用假 ComfyUI 客户端、MockTransport、临时 SQLite 和本地渲染，不消耗真实 GPU，也不证明模型预检、权重加载、输出画质或 Design GUI 已通过。
+- 2026-12-12 权重部署前对 `8000`、`8001`、`8002` 只读查询 `/object_info`：`SeedVR2Preprocess`、`SeedVR2Conditioning`、`SeedVR2PostProcessing` 和 `ResizeImageMaskNode` 均存在，但三个实例的 `UNETLoader` / `VAELoader` 可用模型列表当时均不含 `seedvr2_3b_int8_convrot.safetensors` 与 `seedvr2_ema_vae_fp16.safetensors`，因此当时未提交真实 SeedVR2 `/prompt`。同日稍后权重已由用户部署，三实例复查及一次真实生成见 [SeedVR2 直接代理真实放大](VERIFICATION.md#seedvr2-直接代理真实放大2026-12-12)。当前模型文件名、目录和下载来源见 [README](README.md#31-实际模板)。
+
+#### 图片 provider 入口收紧（2026-12-12）
+
+- 该轮模拟回归确认非 `minimax` 图片生成 provider（含移除的兼容别名及未知 provider）均在读取请求体前转发云端，`enhance` 的有效缩放参数仍进入 SeedVR2，旧本地任务仍按 kind、provider 匹配查询。其中“`seedream` 一律云端”的当日结论已被下一节的已知重绘白名单取代；其他 provider 规则见 [README 请求接管规则](README.md#二请求接管规则)。
+- 实际执行 `scripts/check_quality.py`：Ruff 通过，全量 **484 项** unittest 通过（25.357 秒）。该轮 provider 收紧回归未提交真实 ComfyUI 生成、Design GUI、云端图层拆分或高清增强任务，不将本次模拟回归记为上述验收。
+
+#### Seedream 重绘与 Nano 扩图白名单回归（2026-12-12）
+
+- 新增隔离测试覆盖：真实形态 Seedream 5.0 Pro 单图重绘进入本地调度；固定擦除提示词、无 bbox、非法坐标、错误模型和 3 图请求均云端转发；Nano Banana V1 扩图白名单经实际 ASGI 路由调用完成本地任务等待、JSON 序列化和文件 URL 返回，普通提示词云端兜底；同步等待的任务失败映射 502、超时映射 504；生成请求生命周期包含 Nano V1 路径。
+- 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 487 tests in 28.608s`，结果 `OK`。测试使用临时 SQLite、假任务/文件记录和 Mock 转发，不提交真实 ComfyUI 或云端生成，也不验证 Design 客户端显示。
+- 当前白名单、同步等待和 H3 近似边界见 [README 图片工具路由](README.md#21-minimax-design-图片工具路由)；真实协议证据见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-重绘擦除与扩图协议及本地边界)。该记录中的“擦除专用工作流缺口”“重绘仅按提示词近似”和“Nano 扩图只做普通 H3 近似”已分别由下文擦除、重绘及 Nano outpaint 专用工作流更新，不再代表当前代码。
+
+#### Seedream 擦除专用工作流模拟回归（2026-12-12）
+
+- 新增 `tests/test_image_erase.py`，覆盖多框解析与边界、非擦除前缀/无框/非法坐标/残缺或额外标签/超过 100 框拒绝、PNG 逐像素矩形编码，以及使用生产配置渲染 `seedream_erase`：mask 先于原图上传、提示词移除标签、`38.inputs.latent_image` 接入 `203`、原图尺寸合成和保存节点 `9` 接入 `208`。
+- 路由测试确认有效擦除请求以 `workflow_provider=seedream_erase` 调度，非法坐标、双图和损坏 bbox 继续云端；`process_task()` 回归确认内部 mask 在渲染前注入、原请求字典不被修改，任务提供方仍为 `seedream`。
+- 对在线 `http://10.203.3.52:8000` 只读查询 `/object_info` 并用生产 spec 检查节点、输入及模型引用，实际输出 `erase workflow compatibility OK`；未向该实例提交擦除 prompt。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 498 tests in 28.517s`，结果 `OK`。该数量包含此前既有测试；临时配置和 Fake ComfyUI 不替代真实生成。当前规则见 [README](README.md#21-minimax-design-图片工具路由)；真实 GPU 抽验见 [Windows 核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12)，未验收范围见下文[未验证项](#未验证)。
+
+#### Seedream 重绘独立工作流模拟回归（2026-12-12）
+
+- 新增 `redraw_render_payload()` 的提示词保留、bbox 清理、mask 生成及非法/擦除前缀拒绝测试；生产配置渲染覆盖 `seedream_redraw` 的两张参考图上传与绑定、首图合成底图、用户指令写入节点 `43`、`38` 接入 `203`、保存节点 `9` 接入 `208`，以及原请求字典不被修改。
+- 为重绘和擦除 spec 补齐全部 16 组可选图片链声明；回归断言擦除单图删除第 2–16 组、重绘双图保留前两组并删除第 3–16 组，同时移除 `32`、`34` 中对应 conditioning 输入。路由测试确认重绘以 `workflow_provider=seedream_redraw` 调度，`process_task()` 测试确认 mask 在渲染前注入且任务 provider 仍为 `seedream`。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 502 tests in 31.067s`，结果 `OK`。当时未提交真实 GPU 生成；2026-12-12 后续真实抽验见 [Windows 核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12)。当前规则见 [README](README.md#21-minimax-design-图片工具路由)，未验收范围见下文[未验证项](#未验证)。
+- 随后对 [config.yaml](config.yaml) 中 `8000`、`8001`、`8002` 三台实例执行只读 `/object_info` 检查。生产 `seedream_redraw` spec 的完整模板共 77 个节点、24 种 `class_type`，三台均通过 `WorkflowManager.compatibility_errors()` 的节点类和模型引用检查；另行按返回 schema 核对普通输入、必填项、嵌套控件、动态图片输入、源节点及连接输出序号，未发现未知普通输入、缺失必填输入、悬空源节点或输出序号越界。未调用 `/prompt`、未上传图片、未提交任务，因此不证明输入值类型、实际采样或生成输出正确。
+
+#### Nano 扩图几何恢复最小闭环模拟回归（2026-12-12）
+
+- 新增 `tests/test_image_outpaint.py` 5 项测试，覆盖缩放/未缩放合成画布的原图几何恢复、mask 黑白区域、原 payload 不变、内容不匹配与纯白/异常宽高比拒绝，以及真实 [config.yaml](config.yaml) 渲染 `nano_outpaint` 时的画布和 mask 绑定、seed、megapixels、节点 `208` 合成与可选参考图裁剪。
+- `tests/test_proxy_state.py` 新增 3 项代理回归：成功路径注入 mask 且不改变任务指纹/参数摘要和原 payload；分析图下载失败、几何不可靠两种情况均回退普通 H3 Edit；无 `org_input`、空值或多图时不选择 `nano_outpaint`。
+- 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 521 tests in 27.247s`，结果 `OK`，退出码 0。测试使用合成图片、临时 SQLite 和 Fake ComfyUI，不消耗真实 GPU，也不覆盖真实客户端压缩图片的配准效果。
+- 对 `8000`、`8001`、`8002` 三台实例只读查询 `/object_info`，按生产 `nano_outpaint` 完整 77 节点模板核对节点类、模型引用、输入名/动态输入父键、源节点及输出槽，三台均返回 PASS。未调用 `/prompt`、未上传图片或提交任务；该结果不证明值类型、必填项完整性、实际采样、latent 尺寸、mask 质量、原图保持或最终输出正确。当前规则见 [README](README.md#21-minimax-design-图片工具路由)。
+
+#### 去背景、图层拆分与同步任务调度回归（2026-12-12）
+
+- 新增去背景路由测试，覆盖 `image_path` 到 `image_paths` 的规范化、`remove-background` 任务身份与查询，以及空/缺失/非字符串图片字段的云端转发。
+- 新增图层路由测试，覆盖完整图与两个图层按实际保存文件名分类、`base_image_url`、顺序 `z_index`、空尺寸字段及不支持参数的云端转发；真实主配置渲染测试覆盖两个 provider 的单图上限、BiRefNet 反相 mask、Qwen prompt/seed、固定层数、步数和输出前缀。
+- 新增 `test_sync_image_background_tasks_only_run_once`，验证同步等待会接管并清空原 `BackgroundTasks`，响应后的再次调用不会重复执行 worker。
+- 最终在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 513 tests in 30.932s`，结果 `OK`，退出码为 0。测试使用临时配置、Fake ComfyUI 和 offscreen QML，不替代真实 GPU 或 Design GUI 验收；真实直接代理证据见上文。
+
+#### ComfyUI 模板索引只读复核（2026-12-12）
+
+- 对三个外部 ComfyUI 实例只读查询系统信息和 `/templates/index.json`，三份索引均成功取得。版本、候选模板名称及其适用边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-三实例版本与候选模板索引)。本轮未做全量 `object_info`、权重或鉴权核验，未提交这些候选工作流的真实生成。
+
+#### 多角度 Vibe Qwen 引擎模板回归（2026-12-12）
+
+- 新增 `workflows/api_image_qwen_edit_2511_multiangle.json`：从官方 `template_qwen_multiangle.app` 的 Qwen-Image-Edit-2511 子图展开为 API Format，固定 Lightning 4-step、CFG 1、`euler`/`simple`，并把 `<sks>` 视角短语绑定到正向提示词节点 `13`；`config.yaml` 新增 `image.multi_shot_qwen` 与 `desktop.multi_shot_engine: qwen`，设为 `h3` 时回退 `image.default.edit`。
+- `DesignVibeTests` 新增三项：Qwen 模板离线渲染（提示词、上传图、4 steps、CFG 1、`SaveImage`）、`h3` 引擎仍选择 H3 Image Edit 模板、`multi_shot_engine()` 从用户 YAML 即时重读且非字符串值不生效。执行 `-k multi_shot` 的 4 项测试通过；Ruff 对 `src`、`tests`、`workflows` 全通过。本轮未执行完整 `check_quality.py`，也未提交真实 `/prompt`。
+- 用真实 `http://10.203.3.52:8000/object_info` 预检新模板：`CameraAngle`、`FluxKontextImageScale`、`TextEncodeQwenImageEditPlus`、`FluxKontextMultiReferenceLatentMethod`、`CFGNorm`、`UNETLoader` 等节点均存在；缺失项仅为 `qwen_image_edit_2511_int8_convrot.safetensors`、`qwen_image_vae.safetensors`、`qwen-image-edit-2511-multiple-angles-lora.safetensors` 和 `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors`。因此当前三实例不能执行该工作流，预检会拒绝提交。
+- 权重通过 ModelScope 下载到本机 `D:\comfy-models-staging`（UNet 约 19.09 GB、VAE 约 0.24 GB、两个 LoRA 约 1.06 GB），由用户手动复制到 ComfyUI 主机的 `models/diffusion_models`、`models/vae` 和 `models/loras`；代理不负责分发。该步骤不构成权重校验或真实生成验收。
+
+#### 多角度 Vibe H3 接管自动化回归（2026-12-12）
+
+- 新增 `DesignVibeTests` 及桌面设置/QML、桌面运行时和双平台启动环境回归，覆盖 CameraAngle 边界、三个数值的指纹与任务摘要、用户 YAML 即时重读、开关开闭、提交与轮询映射、未知 run 及其他 `/vibe/` 路径的 Vibe 上游透传、排空门禁、设置保存无需重启，以及 `HILO_VIBE_BASE_URL` 启动环境。
+- 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 473 tests in 28.151s`，结果 `OK`，退出码为 0。测试使用 MockTransport、假 ComfyUI 客户端、临时 SQLite 和 offscreen QML，不消耗真实 GPU，也不代表真实 Design 或 Vibe 服务已验收。当前行为与限制见 [README](README.md#多角度-vibe-dag)。
+
+### 重打光 Vibe H3 生产接管自动化回归（2026-12-12）
+
+- 在 Windows 开发环境执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **484 项测试通过**。新增或扩展的回归覆盖重打光默认值与参数校验、`45°` 角度字符串原样进入提示词、提交/查询处理器及 `relight_image_v4`、开关覆盖与关闭后的云端转发、SQLite `vibe_dag_id` 迁移和重开持久化、桌面设置/QML 双向同步，以及真实 `config.yaml` 下 H3 Image Edit 节点 `43`、`45`、`100` 的提示词和双参考图渲染。
+- 这些测试使用模拟任务、Fake ComfyUI、临时 SQLite 配置及 offscreen QML；生产模板渲染测试会调用真实 `WorkflowManager` 和主配置，但不提交 GPU。它们不构成真实 Design GUI、真实出站 HTTP 客户端、生产 ComfyUI 提交/重启查询或云端等价性验收。此前 3 次真实 ComfyUI 生成由独立探针直接提交，证据见 [Windows 分册](VERIFICATION-WINDOWS.md#重打光-relight-协议静态核对2026-12-12)，不能记为生产路由生成。
+
+### Storyboard `2×2` DAG 模拟接管（2026-12-12）
+
+- 新增 `tests/test_storyboard_dag.py` 共 7 项测试，覆盖合法输入规范化、空提示词/非法 JSON/非 `2×2`/布尔行列/不可 hash `cell_ratio` 等边界、生产 H3 Image Edit 四参考图渲染、默认关闭时云端转发、用户 YAML 开关即时重读与排空门禁，以及一个父任务内四次 submit/wait、四个 prompt id、四次参考图上传、客户端关闭、SQLite 成功终态和唯一总图。
+- 端到端用例保留真实 `run_vibe_dag()`、`schedule_generation()`、后台 `process_task()`、`TaskStore` 和 `query_vibe_dag()`，仅将 ComfyUI 客户端替换为写有效 PNG 的 Fake；拼版调用真实 FFmpeg，并把 `CELL_MAX_SIDE` 临时降为 32，验证 `1:1` 输出为 `64×64`，查询键为 `storyboard_image`。
+- 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 509 tests in 32.085s`，结果 `OK`，退出码 0。该结果不消耗真实 GPU，也不证明真实 ComfyUI 提交、Design GUI 切分/回写、跨镜一致性、画面质量、云端等价或重启续跑；当前行为与限制见 [README](README.md#storyboard-vibe-dag实验性)。
+
 ## 未验证
 
-截至 2026-12-11，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
+截至 2026-12-12，本文件只列公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。以下项目不得由源码测试、静态检查、offscreen 测试或当前机器上的隔离运行替代：
 
 - 真实 Python 3.10 解释器运行及 GitHub Actions 上的 Windows/macOS 工作流尚未验收；依赖解析和 wheel 兼容 dry-run 不等同于实际运行测试。
 - 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
@@ -243,6 +342,17 @@
 - 真实 4.0.19（或更早版本）安装升级到 4.0.20（或更新版本）、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验；真实多 App 共存、外部安装器与补丁/恢复同时运行的升级并发也未覆盖。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；写入前故障注入只覆盖复核时已经观察到的变化，不构成原子互斥。也未验证其他旧版本安装包。
 - H3 Image T2I 的 `3:1`、`1:3` 已完成上述真实生成、下载文件和尺寸核验，但尚未人工评估画面质量，也未在 Design GUI 核验画布显示。Image Edit 的 `3:1`、`1:3` 复用既有比例缩放路径，本轮未做真实生成。Edit `4K=16 MP` 于同日补充映射，保留 `1K=1 MP`、`2K=4 MP` 和未指定时的模板默认 `4 MP`；新增的 16 图渲染广播回归已通过，尚未做 Edit 4K 真实生成、性能或显存验收。
 - H3 Image Edit 的真实 MiniMax Design GUI 多图端到端、显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
+- `Fault failed: 2` 的 ComfyUI 内部根因尚未定位；特定图片执行错误的一次同实例重新提交仅通过 Fake 客户端回归，尚未经真实故障注入、自然复现或打包程序验证实际重试成功率。
+- 多角度 Vibe H3 接管尚未进行真实 Design GUI/Vibe DAG 提交轮询、画布显示和关闭后的官方回退验收；已有直接 H3 Image Edit 真实生成、输出下载、4 组提示词 × 3 个 seed 的同整图对照，以及 4 类非网格图 × 3 个 seed 的小样本；这些不覆盖上述端到端链路，也不证明任意图片的角度精度、身份或物体数量保持、空间一致性及云端等价。Windows/macOS 的真实 Design GUI、安装与启动适配范围见各自分册。
+- 多角度 Qwen 引擎（`image.multi_shot_qwen`）只完成派生模板、离线渲染、单元回归和缺失权重预检；三实例尚未安装 2511 UNet、`qwen_image_vae` 与两个 LoRA，未提交任何真实 `/prompt`，也没有 Design GUI 提交轮询、画布显示、开关关闭回退、耗时/显存、角度服从度、身份与布局保持及云端等价证据。复制权重后仍需重新预检并做真实生成，才能判断是否替换或保留 H3 引擎。
+- 重打光生产接管尚未进行真实 Design GUI/出站 HTTP、真实 ComfyUI 调度、服务重启后查询、开关关闭后的官方回退和画布显示验收；自动化覆盖及边界见上文“重打光 Vibe H3 生产接管自动化回归”。独立探针的 3 次真实生成不证明生产路由、真实 3D 灯光语义、精确光照、结构和细节保持、稳定性或云端等价性。
+- Storyboard 本地实验仅完成 Fake ComfyUI 路由/调度、真实 FFmpeg 拼版模拟及 offscreen QML 开关回归，尚未进行真实桌面窗口人工交互、真实 GPU 四镜生成、真实 ComfyUI 提交/等待/下载、Design GUI 提交与普通切分、画布回写、服务重启恢复及开关关闭后的真实官方回退验收。四镜共享提示词和参考图，不保证自动拆镜、剧情、人物身份或跨镜连续性；`2×2` 之外网格、每镜独立提示/状态和完整提交对账均未实现。
+- SeedVR2 enhance 已在 `8000` 完成一次 `1344×768 → 2688×1536` 目标宽高模式的直接代理 API 真实生成、history 核对及输出下载；除此之外，1K/2K/4K/8K 面板档位、真实 `multiple=2/4` 分支、任意目标宽高、24 GiB 显存峰值、长稳与耗时分布、真实照片画质、另外两个实例的实际执行和 Windows Design GUI 均未验收。单次结果不得外推为这些项目通过，模拟回归和预检也不能替代真实 GUI。Windows Design GUI 入口的专属边界见 [Windows 分册](VERIFICATION-WINDOWS.md#未验证)。
+- BiRefNet V2 已在 `8000` 完成单张人物照片的直接 ComfyUI 抠图，并通过一次直接代理 HTTP 请求、任务查询和 RGBA 下载；另外两个实例的实际执行、复杂主体与批量质量、并发长稳、Design GUI 提交及画布回写均未验证，不能据此声称所有输入或客户端链路已验收。
+- Qwen-Image-Layered 已在 `8000` 完成 4-step 直接 API 冒烟，并在 `8001` 完成一张人物照片、最长边 640、固定 2 层、20-step 的直接代理生成及 Design 图层响应转换；另外实例的实际执行、`layers>2`、其他尺寸与多主体/文字/透明物体、图层前后景顺序稳定性、生产画质、尺寸框与语义字段、耗时/显存峰值、并发长稳、Design GUI 提交和画布回写均未验证。当前空尺寸框和顺序 `z_index` 只满足已核对的客户端读取方式，不代表官方完整图层协议、定位或合成效果等价。
+- Nano V1 扩图已完成协议核对、合成图片几何/mask 单元测试、ASGI/任务处理模拟回归、生产模板渲染和三台只读预检；尚未通过真实 Design GUI 提交、真实 ComfyUI 生成、输出下载、画布显示和开关关闭后的真实官方回退，也未验证其他客户端版本或完整真实扩图 HAR。几何算法尚未用真实客户端图片验证 JPEG/缩放色差、取整、复杂白边、透明图、极端位移或近白内容；恢复失败会回退没有原图保护的普通 H3 Edit。即使合成图测试通过，也不证明实际生成的扩展区质量、原图区域逐像素保持、边缘羽化、画布尺寸、云端等价或冻结包运行。Nano 同步等待的实际耗时、840 秒超时和失败提示未经真实长任务验证。此前普通 H3 重绘记录只属于独立 `seedream_redraw` 接入前的历史证据。
+- Seedream 重绘和擦除已分别完成坐标/mask 单元测试、假 ComfyUI 任务处理、生产模板渲染和 ASGI 路由回归；重绘已对 `8000`、`8001`、`8002` 完成上述只读节点/模型及结构检查，擦除只对 `8000` 完成只读节点/模型兼容检查，其 `8001`、`8002` 在线兼容未单独核验。2026-12-12 已通过源码代理提交 15 个真实 GPU 任务（重绘 3、擦除单框 9、擦除多框 2、单框自然语言诊断 1；`8000`/`8001`/`8002` 均有执行，按模板默认 `4 MP`）：重绘框内显著重绘且框外逐像素不变；多框擦除移除目标但留下方形残影；单框固定提示词连续 7 次未移除目标，原因是剥离 `<bbox>` 后缺少被擦对象语义。证据与指标见 [Windows 核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12)。仍未验证：Design GUI 回写、开关关闭后的真实官方回退、云端等价性、其他客户端版本与完整 HAR、重绘第二参考图语义、多框不同区域指令、`8002` 上的擦除执行、长稳与画质分布；真实擦除的单框可用性取决于提示词改写，当前生产提示词转换未修改。模拟测试和只读兼容检查不得写成真实重绘或擦除生成通过。
+- 本轮模板索引中的 Qwen Image 2.1 Background Removal、RMBG-3、Qwen Relight、Flux/BRIA Outpaint、SeedVR2 视频放大及 `api_minimax_h3_*` 等候选，均未完成全量节点、权重、外部鉴权/计费、参数映射和真实生成核验；索引存在不代表可本地运行或满足免费接入原则。BiRefNet V2 与 Qwen-Image-Layered 已完成上文所列部署和单次直接 API 验证，不再计入“未真实生成”的候选，但其未验证边界分别单独列出。
 
 历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
 

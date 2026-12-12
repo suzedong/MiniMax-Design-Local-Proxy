@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
@@ -1145,6 +1146,65 @@ class ConsoleStateTests(TestCase):
         console.respond_restart(True)
         self.assertTrue(console.restart_after_stop)
         console.stop_proxy.assert_called_once_with()
+
+    def test_desktop_and_takeover_settings_do_not_require_restart(self) -> None:
+        previous = desktop_runtime.DesktopSettings(
+            ("http://127.0.0.1:8188",), "generated_files", True, True
+        )
+        updated = desktop_runtime.DesktopSettings(
+            previous.comfyui_urls, previous.output_dir, False, False
+        )
+        console = self.console()
+        console.settings = previous
+        console.first_run = False
+        console.desktop_ready = True
+        console.restart_pending = False
+        console.restart_after_stop = False
+        console.stop_proxy = MagicMock()
+        console.log_event = MagicMock()
+        console.enqueue_refresh = MagicMock()
+
+        console.settings_finished(updated, False)
+
+        self.assertEqual(console.settings, updated)
+        self.assertFalse(console.restart_pending)
+        self.assertFalse(console.restart_after_stop)
+        console.stop_proxy.assert_not_called()
+        console.log_event.assert_called_with(
+            "多角度接管设置已保存，对新任务立即生效，无需重启代理。"
+        )
+
+        storyboard_enabled = desktop_runtime.DesktopSettings(
+            updated.comfyui_urls,
+            updated.output_dir,
+            updated.auto_start,
+            updated.multi_shot_local,
+            updated.relight_local,
+            True,
+        )
+        console.settings = updated
+        console.settings_finished(storyboard_enabled, False)
+
+        self.assertEqual(console.settings, storyboard_enabled)
+        console.log_event.assert_called_with(
+            "Storyboard 接管设置已保存，对新任务立即生效，无需重启代理。"
+        )
+
+        current = storyboard_enabled
+        for field, label in (
+            ("redraw_local", "重绘"),
+            ("erase_local", "擦除"),
+            ("outpaint_local", "扩图"),
+        ):
+            changed = replace(current, **{field: False})
+            console.settings = current
+            console.settings_finished(changed, False)
+            self.assertEqual(console.settings, changed)
+            self.assertFalse(console.restart_pending)
+            console.log_event.assert_called_with(
+                f"{label}接管设置已保存，对新任务立即生效，无需重启代理。"
+            )
+            current = changed
 
     def test_cancelled_first_run_allows_later_settings_without_auto_start(self) -> None:
         console = self.console()

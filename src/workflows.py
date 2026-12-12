@@ -49,7 +49,9 @@ _CONFIG_SECTION_KEYS = {
             "output_download_retry_backoff_seconds",
         }
     ),
-    "cloud": frozenset({"base_url", "timeout_seconds", "max_concurrent_requests"}),
+    "cloud": frozenset({
+        "base_url", "vibe_base_url", "timeout_seconds", "max_concurrent_requests",
+    }),
     "server": frozenset(
         {
             "host",
@@ -73,7 +75,18 @@ _CONFIG_SECTION_KEYS = {
             "cleanup_orphan_files",
         }
     ),
-    "desktop": frozenset({"auto_start"}),
+    "desktop": frozenset(
+        {
+            "auto_start",
+            "multi_shot_local",
+            "multi_shot_engine",
+            "relight_local",
+            "storyboard_local",
+            "redraw_local",
+            "erase_local",
+            "outpaint_local",
+        }
+    ),
 }
 _WORKFLOW_SPEC_KEYS = frozenset(
     {
@@ -105,12 +118,13 @@ _REFERENCE_FIELDS = (
     "image_urls",
     "images",
     "reference_image_urls",
+    "image_url",
     "image",
 )
 
 
 def _payload_dimensions(payload: dict[str, Any]) -> tuple[int, int] | None:
-    """从 size（对象或“宽x高”字符串）或顶层宽高推导请求像素尺寸。"""
+    """从 size、顶层宽高或 enhance 目标宽高推导请求像素尺寸。"""
     context = dict(payload)
     size = payload.get("size")
     if isinstance(size, dict):
@@ -123,6 +137,9 @@ def _payload_dimensions(payload: dict[str, Any]) -> tuple[int, int] | None:
             context.setdefault("height", int(match.group(2)))
     width = context.get("width")
     height = context.get("height")
+    if not width or not height:
+        width = payload.get("target_width")
+        height = payload.get("target_height")
     if not width or not height:
         return None
     width, height = int(width), int(height)
@@ -204,6 +221,15 @@ def request_parameters(kind: str, payload: dict[str, Any]) -> str:
     seed = payload.get("seed")
     if isinstance(seed, (int, str)) and not isinstance(seed, bool):
         parts.append(f"seed {seed}")
+    if all(key in payload for key in ("horizontal_angle", "vertical_angle", "zoom")):
+        parts.append(
+            f"H{payload['horizontal_angle']}° / V{payload['vertical_angle']}° "
+            f"/ Z{payload['zoom']}"
+        )
+    if isinstance(payload.get("relight_light_count"), int):
+        parts.append(f"重打光 · {payload['relight_light_count']} 灯")
+        if payload.get("relight_background") not in (None, "default"):
+            parts.append(str(payload["relight_background"]))
     if kind == "video":
         if payload.get("duration") is not None:
             parts.append(f"{payload['duration']}s")
@@ -718,7 +744,7 @@ class WorkflowManager:
         references: list[Any],
         upload_image: Callable[[Any], Awaitable[str]],
     ) -> None:
-        for key in ("first_frame_image", "last_frame_image"):
+        for key in ("first_frame_image", "last_frame_image", "erase_mask"):
             if not context.get(key):
                 continue
             if key not in bindings:
@@ -854,6 +880,22 @@ class WorkflowManager:
                 if spec.get("ratio_crop"):
                     context["image_resize"] = "scale dimensions"
                 context["image_width"], context["image_height"] = target
+
+        if "target_width" in bindings and "multiple" in bindings:
+            if (
+                context.get("target_width") is not None
+                and context.get("target_height") is not None
+            ):
+                context["image_resize"] = "scale dimensions"
+                context.pop("multiple", None)
+            elif context.get("multiple") is not None:
+                context["image_resize"] = "scale by multiplier"
+                context.pop("target_width", None)
+                context.pop("target_height", None)
+            else:
+                raise WorkflowError(
+                    "高清增强需要同时提供 target_width/target_height，或提供 multiple"
+                )
 
         fps = payload.get("fps", spec.get("fps"))
         if fps is not None:

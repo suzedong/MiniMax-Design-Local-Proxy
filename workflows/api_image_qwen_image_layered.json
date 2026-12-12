@@ -1,0 +1,172 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "__IMAGE__"
+    }
+  },
+  "2": {
+    "class_type": "ImageScaleToMaxDimension",
+    "inputs": {
+      "image": ["1", 0],
+      "upscale_method": "lanczos",
+      "largest_size": 640
+    }
+  },
+  "3": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "da11b935e19ef9fceb8a59e4bb5956ea78198bd21921041b4eb7e3ecf99261f2.safetensors"
+    }
+  },
+  "5": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "042891f27e1dd9f6e496f4568c34b859e2c05396b818b703a6fdb8aff25716a1.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "6": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "model": ["5", 0],
+      "shift": 1.0,
+      "sampling": "flow"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["3", 0],
+      "text": ""
+    }
+  },
+  "8": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["3", 0],
+      "text": ""
+    }
+  },
+  "9": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["2", 0],
+      "vae": ["4", 0]
+    }
+  },
+  "10": {
+    "class_type": "ReferenceLatent",
+    "inputs": {
+      "conditioning": ["7", 0],
+      "latent": ["9", 0]
+    }
+  },
+  "11": {
+    "class_type": "ReferenceLatent",
+    "inputs": {
+      "conditioning": ["8", 0],
+      "latent": ["9", 0]
+    }
+  },
+  "12": {
+    "class_type": "EmptyQwenImageLayeredLatentImage",
+    "inputs": {
+      "width": ["22", 0],
+      "height": ["22", 1],
+      "layers": 2,
+      "batch_size": 1
+    }
+  },
+  "13": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["6", 0],
+      "positive": ["10", 0],
+      "negative": ["11", 0],
+      "latent_image": ["12", 0],
+      "seed": 20261212,
+      "steps": 20,
+      "cfg": 2.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0
+    }
+  },
+  "14": {
+    "class_type": "LatentCut",
+    "inputs": {
+      "samples": ["13", 0],
+      "dim": "t",
+      "index": 1,
+      "amount": 16384
+    }
+  },
+  "15": {
+    "class_type": "LatentCutToBatch",
+    "inputs": {
+      "samples": ["14", 0],
+      "dim": "t",
+      "slice_size": 1
+    }
+  },
+  "16": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["15", 0],
+      "vae": ["4", 0]
+    }
+  },
+  "17": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["16", 0],
+      "filename_prefix": "proxy/qwen-layered-layers"
+    }
+  },
+  "18": {
+    "class_type": "LatentCut",
+    "inputs": {
+      "samples": ["13", 0],
+      "dim": "t",
+      "index": 0,
+      "amount": 1
+    }
+  },
+  "19": {
+    "class_type": "LatentCutToBatch",
+    "inputs": {
+      "samples": ["18", 0],
+      "dim": "t",
+      "slice_size": 1
+    }
+  },
+  "20": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["19", 0],
+      "vae": ["4", 0]
+    }
+  },
+  "21": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["20", 0],
+      "filename_prefix": "proxy/qwen-layered-full"
+    }
+  },
+  "22": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": ["2", 0]
+    }
+  }
+}

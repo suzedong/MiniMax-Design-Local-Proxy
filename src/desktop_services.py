@@ -45,6 +45,12 @@ class DesktopSettings:
     comfyui_urls: tuple[str, ...]
     output_dir: str
     auto_start: bool
+    multi_shot_local: bool = True
+    relight_local: bool = True
+    storyboard_local: bool = False
+    redraw_local: bool = True
+    erase_local: bool = True
+    outpaint_local: bool = True
 
 
 def default_desktop_settings(packaged: bool) -> DesktopSettings:
@@ -103,11 +109,39 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             raise DesktopError("comfyui.base_urls 必须是字符串数组。")
         output_dir = storage.get("output_dir", defaults.output_dir)
         auto_start = desktop.get("auto_start", defaults.auto_start)
+        multi_shot_local = desktop.get("multi_shot_local", defaults.multi_shot_local)
+        relight_local = desktop.get("relight_local", defaults.relight_local)
+        storyboard_local = desktop.get("storyboard_local", defaults.storyboard_local)
+        redraw_local = desktop.get("redraw_local", defaults.redraw_local)
+        erase_local = desktop.get("erase_local", defaults.erase_local)
+        outpaint_local = desktop.get("outpaint_local", defaults.outpaint_local)
         if not isinstance(output_dir, str) or not output_dir.strip() or "\x00" in output_dir:
             raise DesktopError("storage.output_dir 必须是非空路径。")
         if not isinstance(auto_start, bool):
             raise DesktopError("desktop.auto_start 必须是布尔值。")
-        return DesktopSettings(validate_comfyui_urls(raw_urls), output_dir.strip(), auto_start)
+        if not isinstance(multi_shot_local, bool):
+            raise DesktopError("desktop.multi_shot_local 必须是布尔值。")
+        if not isinstance(relight_local, bool):
+            raise DesktopError("desktop.relight_local 必须是布尔值。")
+        if not isinstance(storyboard_local, bool):
+            raise DesktopError("desktop.storyboard_local 必须是布尔值。")
+        if not isinstance(redraw_local, bool):
+            raise DesktopError("desktop.redraw_local 必须是布尔值。")
+        if not isinstance(erase_local, bool):
+            raise DesktopError("desktop.erase_local 必须是布尔值。")
+        if not isinstance(outpaint_local, bool):
+            raise DesktopError("desktop.outpaint_local 必须是布尔值。")
+        return DesktopSettings(
+            validate_comfyui_urls(raw_urls),
+            output_dir.strip(),
+            auto_start,
+            multi_shot_local,
+            relight_local,
+            storyboard_local,
+            redraw_local,
+            erase_local,
+            outpaint_local,
+        )
     except InvalidUserConfig:
         raise
     except DesktopError as exc:
@@ -177,6 +211,12 @@ def save_desktop_settings(
     data["comfyui"]["base_urls"] = list(urls)
     data["storage"]["output_dir"] = output_dir
     data["desktop"]["auto_start"] = bool(settings.auto_start)
+    data["desktop"]["multi_shot_local"] = bool(settings.multi_shot_local)
+    data["desktop"]["relight_local"] = bool(settings.relight_local)
+    data["desktop"]["storyboard_local"] = bool(settings.storyboard_local)
+    data["desktop"]["redraw_local"] = bool(settings.redraw_local)
+    data["desktop"]["erase_local"] = bool(settings.erase_local)
+    data["desktop"]["outpaint_local"] = bool(settings.outpaint_local)
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
     try:
         _atomic_write(path, serialized)

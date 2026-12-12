@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import hashlib
 import ipaddress
+import json
 import logging
 import os
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,17 +15,30 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+import yaml
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 
+import design_vibe
+import storyboard
 from app_version import APP_VERSION
 from comfy import (
+    ComfyFile,
     ComfyUIClient,
     ComfyUIError,
+    ComfyUIExecutionError,
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
     _ComfyBudgetExceeded,
 )
+from image_erase import (
+    ERASE_PROMPT_PREFIX,
+    MAX_ERASE_BOXES,
+    erase_render_payload,
+    parse_bboxes,
+    redraw_render_payload,
+)
+from image_outpaint import prepare_outpaint_payload
 from process_identity import process_start_token
 from proxy_guards import LoopbackRequestGuardMiddleware, normalize_origin
 from proxy_logging import (
@@ -40,11 +56,71 @@ if os.environ.get(PROXY_MANAGED_LOGS_ENV) == "1":
     configure_proxy_logs(RUNTIME.paths.logs_dir)
 BASE_DIR = RUNTIME.paths.resource_dir
 CONFIG_PATH = RUNTIME.config_path
+USER_CONFIG_PATH = RUNTIME.user_config_path or RUNTIME.paths.user_config
 manager = WorkflowManager(
     CONFIG_PATH,
     user_config_path=RUNTIME.user_config_path,
     storage_base_dir=RUNTIME.storage_base_dir,
 )
+
+
+def _local_takeover_switch(name: str, default: bool) -> bool:
+    configured = manager.config.get("desktop", {}).get(name, default)
+    if type(configured) is not bool:
+        configured = default
+    try:
+        document = yaml.safe_load(USER_CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return configured
+    except (OSError, yaml.YAMLError):
+        return configured
+    if isinstance(document, dict):
+        desktop = document.get("desktop")
+        if isinstance(desktop, dict) and type(desktop.get(name)) is bool:
+            return desktop[name]
+    return configured
+
+
+def multi_shot_local_enabled() -> bool:
+    return _local_takeover_switch("multi_shot_local", True)
+
+
+def multi_shot_engine() -> str:
+    """读取多角度本地引擎：qwen（Qwen-Image-Edit-2511）或 h3（默认工作流）。"""
+    configured = manager.config.get("desktop", {}).get("multi_shot_engine", "qwen")
+    if not isinstance(configured, str):
+        configured = "qwen"
+    try:
+        document = yaml.safe_load(USER_CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return configured
+    except (OSError, yaml.YAMLError):
+        return configured
+    if isinstance(document, dict):
+        desktop = document.get("desktop")
+        if isinstance(desktop, dict) and isinstance(desktop.get("multi_shot_engine"), str):
+            return desktop["multi_shot_engine"]
+    return configured
+
+
+def relight_local_enabled() -> bool:
+    return _local_takeover_switch("relight_local", True)
+
+
+def storyboard_local_enabled() -> bool:
+    return _local_takeover_switch("storyboard_local", False)
+
+
+def redraw_local_enabled() -> bool:
+    return _local_takeover_switch("redraw_local", True)
+
+
+def erase_local_enabled() -> bool:
+    return _local_takeover_switch("erase_local", True)
+
+
+def outpaint_local_enabled() -> bool:
+    return _local_takeover_switch("outpaint_local", True)
 
 
 def storage_path(name: str, default: str) -> Path:
@@ -108,14 +184,91 @@ HOP_BY_HOP = {
 GENERATION_ROUTES = {
     ("POST", "/api/v1/video/minimax-v3/generate"),
     ("POST", "/api/v1/video/minimax-v3/continuation/generate"),
+    ("POST", "/api/v1/image/nano_banana/generate"),
+    ("POST", "/api/v1/image/seedream/layer-decompose"),
     ("POST", "/api/v2/audio/music/minimax"),
 }
+
+SEEDREAM_REDRAW_MODEL = "doubao-seedream-5-0-pro-260628"
+# Design 4.0.18 旧链路与 4.0.22 当前安装的 Nano Banana 扩图使用固定提示词。
+NANO_BANANA_OUTPAINT_PROMPT_SHA256 = (
+    "2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d"
+)
+SYNC_IMAGE_WAIT_SECONDS = 840.0
+SYNC_IMAGE_POLL_SECONDS = 1.0
+def _valid_seedream_images(payload: dict[str, Any], maximum: int) -> bool:
+    if str(payload.get("model", "")).lower() != SEEDREAM_REDRAW_MODEL:
+        return False
+    image_paths = payload.get("image_paths")
+    return (
+        isinstance(image_paths, list)
+        and 1 <= len(image_paths) <= maximum
+        and all(isinstance(item, str) and item for item in image_paths)
+    )
+
+
+def is_seedream_redraw_payload(payload: dict[str, Any]) -> bool:
+    """识别已知 Seedream 重绘；擦除使用独立 mask 工作流。"""
+    if not _valid_seedream_images(payload, 2):
+        return False
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str) or prompt.startswith(ERASE_PROMPT_PREFIX):
+        return False
+    return parse_bboxes(prompt) is not None
+
+
+def is_seedream_erase_payload(payload: dict[str, Any]) -> bool:
+    if not _valid_seedream_images(payload, 1):
+        return False
+    if len(payload["image_paths"]) != 1:
+        return False
+    return (
+        parse_bboxes(
+            payload.get("prompt"), erase_only=True, max_boxes=MAX_ERASE_BOXES
+        )
+        is not None
+    )
+
+
+def is_nano_banana_outpaint_payload(payload: dict[str, Any]) -> bool:
+    if str(payload.get("model_name", "")).lower() != "nano_banana_2":
+        return False
+    image_paths = payload.get("image_paths")
+    if not isinstance(image_paths, list) or not image_paths:
+        return False
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return False
+    return (
+        hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        == NANO_BANANA_OUTPAINT_PROMPT_SHA256
+    )
+
+
+def is_layer_decompose_payload(payload: dict[str, Any]) -> bool:
+    image = payload.get("image")
+    if not isinstance(image, str) or not image.strip():
+        return False
+    if not isinstance(payload.get("prompt", ""), str):
+        return False
+    return (
+        payload.get("size", "auto") == "auto"
+        and payload.get("output_format", "png") == "png"
+        and payload.get("optimize_mode", "standard") == "standard"
+        and payload.get("watermark", False) is False
+    )
 
 
 def is_generation_request(method: str, path: str) -> bool:
     method = method.upper()
     if (method, path) in GENERATION_ROUTES:
         return True
+    if method == "POST" and path == f"/vibe/dag/{design_vibe.DAG_ID}/run":
+        return multi_shot_local_enabled()
+    if method == "POST" and path == f"/vibe/dag/{design_vibe.RELIGHT_DAG_ID}/run":
+        return relight_local_enabled()
+    if method == "POST" and path == f"/vibe/dag/{storyboard.DAG_ID}/run":
+        return storyboard_local_enabled()
     segments = path.strip("/").split("/")
     return (
         method == "POST"
@@ -673,6 +826,7 @@ async def forward(
     path: str | None = None,
     *,
     reason: str = "no_local_route",
+    upstream_base: str | None = None,
 ) -> Response:
     started = time.monotonic()
     semaphore = getattr(request.app.state, "cloud_request_semaphore", None)
@@ -682,8 +836,12 @@ async def forward(
         await semaphore.acquire()
         acquired = True
     try:
-        cloud_base = str(
-            manager.config.get("cloud", {}).get("base_url", "https://design.minimax.cn")
+        cloud_base = (
+            upstream_base
+            if upstream_base is not None
+            else str(manager.config.get("cloud", {}).get(
+                "base_url", "https://design.minimax.cn"
+            ))
         ).rstrip("/")
         route = request.url.path if path is None else "/" + path.lstrip("/")
         log_path = safe_log_path(route)
@@ -1168,6 +1326,10 @@ async def recover_task(task_id: str) -> None:
     task = store.get(task_id)
     if not task or task.status not in {"submitting", "running", "unknown"}:
         return
+    if task.vibe_dag_id == storyboard.DAG_ID:
+        store.fail(task_id, "实验性 Storyboard 任务不支持重启续跑，请重新提交")
+        _count_terminal_metric(task_id)
+        return
     initial_status = task.status
     selected_url: str | None = None
     deadline = time.monotonic() + _max_wait_seconds(task.kind)
@@ -1297,6 +1459,60 @@ async def _select_instance(
     raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
 
 
+async def _process_storyboard_task(
+    task_id: str,
+    kind: str,
+    selected: ComfyUIClient,
+    spec: dict[str, Any],
+    payload: dict[str, Any],
+) -> None:
+    plan = payload["_storyboard"]
+    shot_payload = {key: value for key, value in payload.items() if key != "_storyboard"}
+    prompt_ids: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="h3-storyboard-") as temp_dir:
+        work_dir = Path(temp_dir)
+        sources: list[Path] = []
+        for index in range(storyboard.SHOT_COUNT):
+            if index == 0:
+                store.mark_submitting(task_id)
+            else:
+                store.mark_retry_submitting(task_id)
+            client = selected
+            if index > 0:
+                client = ComfyUIClient(_instance_settings(selected.base_url, kind))
+                client.task_id = task_id
+            try:
+                workflow = await manager.render(
+                    spec,
+                    shot_payload,
+                    client.upload_image,
+                    client.upload_video,
+                    upload_audio=client.upload_audio,
+                )
+                deadline = time.monotonic() + _max_wait_seconds(kind)
+                prompt_id = await client.submit(workflow, task_id, deadline=deadline)
+                prompt_ids.append(prompt_id)
+                store.mark_running(task_id, prompt_id, client.base_url)
+                files = await client.wait_for_result(
+                    prompt_id, kind, work_dir, deadline=deadline
+                )
+                if not files:
+                    raise ComfyUIError(f"镜头 {index + 1} 没有输出文件")
+                sources.append(files[0].path)
+            finally:
+                if index > 0:
+                    await client.aclose()
+
+        grid_path = work_dir / "storyboard.png"
+        await asyncio.to_thread(storyboard.build_grid, sources, grid_path, plan)
+        grid_file = ComfyFile(
+            filename="storyboard.png", path=grid_path, media_type="image/png"
+        )
+        store.complete(
+            task_id, [grid_file], provider_task_id=",".join(prompt_ids)
+        )
+
+
 async def process_task(
     task_id: str,
     kind: str,
@@ -1306,6 +1522,7 @@ async def process_task(
 ) -> None:
     selected: ComfyUIClient | None = None
     prepare_started = time.monotonic()
+    is_storyboard = kind == "image" and isinstance(payload.get("_storyboard"), dict)
     try:
         try:
             comfy = await _select_instance(task_id, kind, spec)
@@ -1315,13 +1532,58 @@ async def process_task(
                 payload["first_frame_image"] = await comfy.extract_last_frame(
                     payload.get("video_url")
                 )
-            workflow = await manager.render(
-                spec,
-                payload,
-                comfy.upload_image,
-                comfy.upload_video,
-                upload_audio=comfy.upload_audio,
-            )
+            elif kind == "image" and provider == "seedream":
+                if is_seedream_erase_payload(payload):
+                    payload = erase_render_payload(payload)
+                elif is_seedream_redraw_payload(payload):
+                    payload = redraw_render_payload(payload)
+            elif (
+                kind == "image"
+                and provider == "nano_banana"
+                and len(payload.get("image_paths") or []) == 1
+                and isinstance(payload.get("org_input"), str)
+                and payload["org_input"]
+            ):
+                try:
+                    canvas_bytes = await comfy.fetch_image_bytes(
+                        payload["image_paths"][0]
+                    )
+                    original_bytes = await comfy.fetch_image_bytes(
+                        payload["org_input"]
+                    )
+                    prepared = await asyncio.to_thread(
+                        prepare_outpaint_payload,
+                        payload,
+                        canvas_bytes,
+                        original_bytes,
+                    )
+                    if prepared is None:
+                        raise ValueError("无法可靠恢复原图位置")
+                    payload, geometry = prepared
+                except Exception as exc:
+                    logger.warning(
+                        "Nano outpaint 几何恢复失败，回退普通 H3 Edit task=%s: %s",
+                        task_id,
+                        safe_log_detail(exc),
+                    )
+                    spec = manager.spec_for("image", "minimax", payload)
+                else:
+                    logger.info(
+                        "Nano outpaint 已恢复画布几何 task=%s x=%s y=%s w=%s h=%s",
+                        task_id,
+                        geometry.x,
+                        geometry.y,
+                        geometry.width,
+                        geometry.height,
+                    )
+            if not is_storyboard:
+                workflow = await manager.render(
+                    spec,
+                    payload,
+                    comfy.upload_image,
+                    comfy.upload_video,
+                    upload_audio=comfy.upload_audio,
+                )
         except BaseException as exc:
             _record_timing(
                 task_id,
@@ -1338,50 +1600,75 @@ async def process_task(
             "success",
             instance_url=comfy.base_url,
         )
+        if is_storyboard:
+            await _process_storyboard_task(task_id, kind, comfy, spec, payload)
+            return
         deadline = time.monotonic() + _max_wait_seconds(kind)
         store.mark_submitting(task_id)
-        submit_started = time.monotonic()
-        try:
-            prompt_id = await comfy.submit(workflow, task_id, deadline=deadline)
-        except ComfyUISubmissionUnknown as exc:
+        for attempt in range(2):
+            submit_started = time.monotonic()
+            try:
+                prompt_id = await comfy.submit(workflow, task_id, deadline=deadline)
+            except ComfyUISubmissionUnknown as exc:
+                _record_timing(
+                    task_id,
+                    "submit",
+                    time.monotonic() - submit_started,
+                    "unknown",
+                    instance_url=comfy.base_url,
+                )
+                await _reconcile_submission(
+                    task_id, kind, comfy, str(exc), deadline=deadline
+                )
+                return
+            except BaseException as exc:
+                _record_timing(
+                    task_id,
+                    "submit",
+                    time.monotonic() - submit_started,
+                    "cancelled"
+                    if isinstance(exc, asyncio.CancelledError)
+                    else "failed",
+                    instance_url=comfy.base_url,
+                )
+                raise
             _record_timing(
                 task_id,
                 "submit",
                 time.monotonic() - submit_started,
-                "unknown",
+                "success",
                 instance_url=comfy.base_url,
+                prompt_id=prompt_id,
             )
-            await _reconcile_submission(
-                task_id, kind, comfy, str(exc), deadline=deadline
-            )
-            return
-        except BaseException as exc:
-            _record_timing(
+            store.mark_running(task_id, prompt_id, comfy.base_url)
+            logger.info(
+                "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
                 task_id,
-                "submit",
-                time.monotonic() - submit_started,
-                "cancelled" if isinstance(exc, asyncio.CancelledError) else "failed",
-                instance_url=comfy.base_url,
+                comfy.base_url,
+                prompt_id,
             )
-            raise
-        _record_timing(
-            task_id,
-            "submit",
-            time.monotonic() - submit_started,
-            "success",
-            instance_url=comfy.base_url,
-            prompt_id=prompt_id,
-        )
-        store.mark_running(task_id, prompt_id, comfy.base_url)
-        logger.info(
-            "任务 %s 已提交到 ComfyUI %s，prompt_id=%s",
-            task_id,
-            comfy.base_url,
-            prompt_id,
-        )
-        await _wait_and_complete(
-            task_id, kind, comfy, prompt_id, deadline=deadline
-        )
+            try:
+                await _wait_and_complete(
+                    task_id, kind, comfy, prompt_id, deadline=deadline
+                )
+                return
+            except ComfyUIExecutionError as exc:
+                if (
+                    attempt == 1
+                    or kind != "image"
+                    or "Fault failed: 2" not in str(exc)
+                    or time.monotonic() >= deadline
+                ):
+                    raise
+                logger.warning(
+                    "任务 %s 的 prompt %s 出现符合重试条件的执行错误，"
+                    "将在同一实例重试一次：%s",
+                    task_id,
+                    prompt_id,
+                    exc,
+                )
+                # 清除旧 prompt，确保第二次提交期间停止后按“提交未知”恢复。
+                store.mark_retry_submitting(task_id)
     except asyncio.CancelledError:
         _handle_worker_cancellation(task_id)
         raise
@@ -1456,6 +1743,8 @@ def schedule_generation(
     background_tasks: BackgroundTasks,
     *,
     request: Request | None = None,
+    vibe_dag_id: str | None = None,
+    workflow_provider: str | None = None,
 ):
     request_path = safe_log_path(request.url.path) if request is not None else "-"
     request_method = request.method if request is not None else "-"
@@ -1465,7 +1754,7 @@ def schedule_generation(
             content={"base_resp": base_resp(503, "代理正在停止，不再接受新任务")},
         )
     try:
-        spec = manager.spec_for(kind, provider, payload)
+        spec = manager.spec_for(kind, workflow_provider or provider, payload)
     except WorkflowError as exc:
         metrics["rejected"] += 1
         logger.warning(
@@ -1480,7 +1769,10 @@ def schedule_generation(
         return JSONResponse(
             status_code=503, content={"base_resp": base_resp(503, str(exc))}
         )
-    fingerprint = request_fingerprint(kind, provider, payload)
+    fingerprint_payload = (
+        {**payload, "vibe_dag_id": vibe_dag_id} if vibe_dag_id else payload
+    )
+    fingerprint = request_fingerprint(kind, provider, fingerprint_payload)
     max_active = int(manager.config.get("server", {}).get("max_active_tasks", 3))
     prompt = payload.get("prompt")
     params = request_parameters(kind, payload)
@@ -1491,6 +1783,7 @@ def schedule_generation(
         max_active=max_active,
         prompt=prompt if isinstance(prompt, str) else None,
         params=params or None,
+        vibe_dag_id=vibe_dag_id,
     )
     if task is None:
         metrics["rejected"] += 1
@@ -1521,6 +1814,7 @@ def schedule_generation(
             max_active=max_active,
             prompt=prompt if isinstance(prompt, str) else None,
             params=params or None,
+            vibe_dag_id=vibe_dag_id,
         )
         if task is None:
             return JSONResponse(
@@ -1737,13 +2031,165 @@ async def retrieve_video_file(file_id: str, request: Request):
     }
 
 
+async def await_sync_image_result(
+    task_id: str, background_tasks: BackgroundTasks, request: Request
+) -> Any:
+    """在 V1 同步图片接口内等待已有任务，并返回客户端要求的 image_url。"""
+    # 路由内主动等待时先接管任务列表，避免响应返回后 Starlette 再执行一次。
+    scheduled_tasks = BackgroundTasks(background_tasks.tasks)
+    background_tasks.tasks.clear()
+    runner = asyncio.create_task(scheduled_tasks()) if scheduled_tasks.tasks else None
+    deadline = time.monotonic() + SYNC_IMAGE_WAIT_SECONDS
+    while True:
+        task = store.get(task_id)
+        if task is not None:
+            if task.status == "failed":
+                message = task.error or "本地图片任务失败"
+                return JSONResponse(
+                    status_code=502,
+                    content={
+                        "base_resp": base_resp(502, message),
+                        "base": {"message": message, "user_message": message},
+                    },
+                )
+            if task.status == "success" and task.file_ids:
+                public_base = str(
+                    manager.config.get("server", {}).get("public_base_url")
+                    or request.base_url
+                ).rstrip("/")
+                urls = [
+                    f"{public_base}/__proxy/files/{file_id}"
+                    for file_id in task.file_ids
+                ]
+                return {
+                    "status": "success",
+                    "task_id": task_id,
+                    "image_url": urls[0],
+                    "image_urls": urls,
+                    "base_resp": base_resp(0, "success"),
+                }
+        if time.monotonic() >= deadline:
+            if runner is not None and not runner.done():
+                runner.add_done_callback(
+                    lambda done: None if done.cancelled() else done.exception()
+                )
+            return JSONResponse(
+                status_code=504,
+                content={
+                    "base_resp": base_resp(504, "本地图片任务等待超时"),
+                    "task_id": task_id,
+                },
+            )
+        await asyncio.sleep(SYNC_IMAGE_POLL_SECONDS)
+
+
+@app.post("/api/v1/image/nano_banana/generate")
+async def generate_nano_banana_outpaint(
+    request: Request, background_tasks: BackgroundTasks
+):
+    try:
+        payload = await read_payload(request)
+    except WorkflowError:
+        return await forward(request, reason="nano_outpaint_invalid_json")
+    if not is_nano_banana_outpaint_payload(payload):
+        return await forward(request, reason="nano_non_outpaint")
+    if not outpaint_local_enabled():
+        return await forward(request, reason="nano_outpaint_local_disabled")
+    workflow_provider = None
+    if (
+        len(payload["image_paths"]) == 1
+        and isinstance(payload.get("org_input"), str)
+        and payload["org_input"]
+    ):
+        workflow_provider = "nano_outpaint"
+    submission = schedule_generation(
+        "image",
+        "nano_banana",
+        payload,
+        background_tasks,
+        request=request,
+        workflow_provider=workflow_provider,
+    )
+    if not isinstance(submission, dict) or not submission.get("task_id"):
+        return submission
+    return await await_sync_image_result(
+        submission["task_id"], background_tasks, request
+    )
+
+
+@app.post("/api/v1/image/seedream/layer-decompose")
+async def generate_layer_decompose(
+    request: Request, background_tasks: BackgroundTasks
+):
+    try:
+        payload = await read_payload(request)
+    except WorkflowError:
+        return await forward(request, reason="layer_decompose_invalid_json")
+    if not is_layer_decompose_payload(payload):
+        return await forward(request, reason="layer_decompose_unsupported_payload")
+
+    image = payload["image"]
+    local_payload = {**payload, "image_paths": [image]}
+    submission = schedule_generation(
+        "image", "layer-decompose", local_payload, background_tasks, request=request
+    )
+    if not isinstance(submission, dict) or not submission.get("task_id"):
+        return submission
+    task_id = submission["task_id"]
+    result = await await_sync_image_result(task_id, background_tasks, request)
+    if not isinstance(result, dict) or result.get("status") != "success":
+        return result
+
+    task = store.get(task_id)
+    if task is None:
+        return JSONResponse(
+            status_code=502,
+            content={"base_resp": base_resp(502, "图层任务记录不存在")},
+        )
+    base_image_url = None
+    layers: list[dict[str, Any]] = []
+    for file_id, url in zip(task.file_ids, result["image_urls"], strict=True):
+        stored = store.get_file(file_id)
+        filename = stored.filename if stored is not None else ""
+        if filename.startswith("qwen-layered-full"):
+            if base_image_url is None:
+                base_image_url = url
+        elif filename.startswith("qwen-layered-layers"):
+            layers.append(
+                {
+                    "image_url": url,
+                    "z_index": len(layers),
+                    "size": "",
+                    "bounding_box": "",
+                }
+            )
+
+    # 当前生产模板固定输出一个完整图和两个图层，缺任意一张都不能按成功响应返回。
+    if base_image_url is None or len(layers) != 2:
+        message = "图层任务输出不完整"
+        return JSONResponse(
+            status_code=502,
+            content={
+                "base_resp": base_resp(502, message),
+                "base": {"message": message, "user_message": message},
+            },
+        )
+    return {
+        "base_image_url": base_image_url,
+        "layers": layers,
+        "base_resp": base_resp(0, "success"),
+    }
+
+
 @app.post("/api/v2/image/{provider}/generate")
 async def generate_image(provider: str, request: Request, background_tasks: BackgroundTasks):
-    if provider not in {"minimax", "openai", "qwen", "seedream"}:
+    if provider not in {"minimax", "enhance", "seedream", "remove-background"}:
         return await forward(request, reason="unsupported_image_provider")
     try:
         payload = await read_payload(request)
     except WorkflowError as exc:
+        if provider in {"seedream", "remove-background"}:
+            return await forward(request, reason=f"{provider}_invalid_json")
         logger.warning(
             "Design 拒绝 method=%s path=%s status=400 reason=invalid_json detail=%s",
             request.method,
@@ -1753,11 +2199,65 @@ async def generate_image(provider: str, request: Request, background_tasks: Back
         return JSONResponse(
             status_code=400, content={"base_resp": base_resp(400, str(exc))}
         )
-    model = str(payload.get("model", "")).lower().replace("_", "-")
-    if provider == "seedream" and "layer-decompose" in model:
-        return await forward(request, reason="seedream_layer_decompose")
+    if provider == "remove-background":
+        image_path = payload.get("image_path")
+        if not isinstance(image_path, str) or not image_path.strip():
+            return await forward(
+                request, reason="remove_background_unsupported_payload"
+            )
+        payload = {**payload, "image_paths": [image_path]}
+
+    workflow_provider = None
+    if provider == "seedream":
+        if is_seedream_erase_payload(payload):
+            if not erase_local_enabled():
+                return await forward(
+                    request, reason="seedream_erase_local_disabled"
+                )
+            workflow_provider = "seedream_erase"
+        elif is_seedream_redraw_payload(payload):
+            if not redraw_local_enabled():
+                return await forward(
+                    request, reason="seedream_redraw_local_disabled"
+                )
+            workflow_provider = "seedream_redraw"
+        else:
+            return await forward(request, reason="seedream_unsupported_edit")
+    if provider == "enhance":
+        target_width = payload.get("target_width")
+        target_height = payload.get("target_height")
+        multiple = payload.get("multiple")
+        if target_width is not None and target_height is not None:
+            try:
+                target_width = int(target_width)
+                target_height = int(target_height)
+            except (TypeError, ValueError):
+                return await forward(request, reason="enhance_invalid_target")
+            if target_width <= 0 or target_height <= 0:
+                return await forward(request, reason="enhance_invalid_target")
+            # 普通面板会同时携带 multiple 与目标宽高，此时以显式目标尺寸为准。
+            payload = {
+                **payload,
+                "target_width": target_width,
+                "target_height": target_height,
+            }
+        elif multiple is not None:
+            try:
+                multiple = float(multiple)
+            except (TypeError, ValueError):
+                return await forward(request, reason="enhance_invalid_multiple")
+            if multiple <= 0:
+                return await forward(request, reason="enhance_invalid_multiple")
+            payload = {**payload, "multiple": multiple}
+        else:
+            return await forward(request, reason="enhance_without_resize")
     return schedule_generation(
-        "image", provider, payload, background_tasks, request=request
+        "image",
+        provider,
+        payload,
+        background_tasks,
+        request=request,
+        workflow_provider=workflow_provider,
     )
 
 
@@ -1796,6 +2296,113 @@ async def query_image_task(provider: str, task_id: str, request: Request):
         "provider_task_id": task.provider_task_id,
         "base_resp": base_resp(),
     }
+
+
+def vibe_cloud_base() -> str:
+    return str(
+        manager.config.get("cloud", {}).get("vibe_base_url", "https://hailuoai.com")
+    ).rstrip("/")
+
+
+@app.post("/vibe/dag/{dag_id}/run")
+async def run_vibe_dag(
+    dag_id: str, request: Request, background_tasks: BackgroundTasks
+):
+    if dag_id == design_vibe.DAG_ID and multi_shot_local_enabled():
+        converter = design_vibe.multi_shot_image_request
+        workflow_provider = (
+            "multi_shot_qwen" if multi_shot_engine() == "qwen" else None
+        )
+    elif dag_id == design_vibe.RELIGHT_DAG_ID and relight_local_enabled():
+        converter = design_vibe.relight_image_request
+        workflow_provider = None
+    elif dag_id == storyboard.DAG_ID and storyboard_local_enabled():
+        converter = storyboard.image_request
+        workflow_provider = None
+    else:
+        return await forward(
+            request, reason="vibe_dag_cloud", upstream_base=vibe_cloud_base()
+        )
+    try:
+        payload = await request.json()
+        image_request = converter(payload)
+    except (
+        json.JSONDecodeError,
+        UnicodeDecodeError,
+        design_vibe.VibeRequestError,
+        storyboard.StoryboardRequestError,
+    ) as exc:
+        return JSONResponse(content=design_vibe.error(str(exc), 400))
+
+    result = schedule_generation(
+        "image",
+        "minimax",
+        image_request,
+        background_tasks,
+        request=request,
+        vibe_dag_id=dag_id,
+        workflow_provider=workflow_provider,
+    )
+    if isinstance(result, JSONResponse):
+        try:
+            body = json.loads(result.body)
+            detail = body.get("detail") or body.get("base_resp", {}).get("status_msg")
+        except (json.JSONDecodeError, AttributeError):
+            detail = None
+        return JSONResponse(content=design_vibe.error(
+            str(detail or "本地 H3 任务提交失败"), result.status_code
+        ))
+    return JSONResponse(
+        content=design_vibe.success({"run_id": str(result["task_id"])})
+    )
+
+
+@app.get("/vibe/dag/run/{run_id}")
+async def query_vibe_dag(run_id: str, request: Request):
+    task = store.get(run_id)
+    if not task or task.kind != "image" or task.provider != "minimax":
+        return await forward(
+            request, reason="unknown_vibe_run", upstream_base=vibe_cloud_base()
+        )
+    result = await query_image_task("minimax", run_id, request)
+    if isinstance(result, JSONResponse):
+        return result
+    if result.get("status") == "success":
+        urls = result.get("image_urls") or []
+        if not urls:
+            return JSONResponse(content=design_vibe.success({
+                "run_id": run_id,
+                "status": "failed",
+                "error_message": "H3 任务成功但没有输出图片",
+            }))
+        if task.vibe_dag_id == design_vibe.RELIGHT_DAG_ID:
+            output_key = design_vibe.RELIGHT_OUTPUT_KEY
+        elif task.vibe_dag_id == storyboard.DAG_ID:
+            output_key = storyboard.OUTPUT_KEY
+        else:
+            output_key = "image_1"
+        return JSONResponse(content=design_vibe.success({
+            "run_id": run_id,
+            "status": "finished",
+            "asset_outputs": [{
+                "key": output_key,
+                "status": "finished",
+                "url": urls[0],
+            }],
+        }))
+    if result.get("status") == "failed":
+        base_resp = result.get("base_resp") or {}
+        message = base_resp.get("status_msg") or result.get("error") or "H3 任务失败"
+        return JSONResponse(content=design_vibe.success({
+            "run_id": run_id,
+            "status": "failed",
+            "error_message": str(message),
+        }))
+    return JSONResponse(content=design_vibe.success({
+        "run_id": run_id,
+        "status": "running",
+        "asset_outputs": [],
+    }))
 
 
 @app.post("/api/v2/audio/music/minimax")
@@ -1883,6 +2490,14 @@ async def serve_generated_file(file_id: str):
     include_in_schema=False,
 )
 async def passthrough(path: str, request: Request):
+    route = "/" + path.lstrip("/")
+    if route == "/vibe" or route.startswith("/vibe/"):
+        return await forward(
+            request,
+            path,
+            reason="vibe_cloud_passthrough",
+            upstream_base=vibe_cloud_base(),
+        )
     return await forward(request, path)
 
 

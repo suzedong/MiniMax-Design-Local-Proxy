@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-10。
+> **核对日期**：2026-12-12。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -21,19 +21,24 @@
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属真实客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
+| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入方案评审稿：节点模型、能力过滤、配置样例、路由映射、恢复策略与测试计划；**尚未实现**，不代表当前行为 |
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 当前界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
-| `docs/h3-console-settings-design.svg` | 截至 `4153497` 的设置窗口 QML 当前界面静态设计基线；采用 `1120×1360` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
-| `src/proxy.py` | FastAPI 路由、官方云端转发、本地任务调度与文件下载 |
+| `docs/h3-console-settings-design.svg` | 截至 2026-12-12 工作树的设置窗口 QML 当前界面静态设计基线，包含多角度、重打光、故事板、重绘、擦除和扩图六个接管开关；采用 `1120×1411` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
+| `src/proxy.py` | FastAPI 路由、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含特定图像执行错误的一次同实例重试）与文件下载 |
+| `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（含多角度 LoRA 的 `<sks>` 触发词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
+| `src/storyboard.py` | 实验性 Storyboard `2×2` DAG 请求校验/转换，以及四图尺寸归一和 FFmpeg 无间隙拼版；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
+| `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到 PNG mask 的编码，以及提示词清理和内部 `erase_mask` 准备；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
+| `src/image_outpaint.py` | Nano 扩图画布与 `org_input` 的解码、非白内容几何估计、小范围位置配准及扩展区保护 mask 准备；不可靠时返回失败以回退普通 H3 Edit，不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
 | `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
-| `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验和上传、续片末帧提取、有界错误读取、执行与输出下载 |
-| `src/tasks.py` | SQLite 任务状态与参数摘要、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
+| `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
+| `src/tasks.py` | SQLite 任务状态、Vibe DAG 标识与参数摘要、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
 | `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
 | `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |
@@ -48,9 +53,11 @@
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
 | `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟；不替代真实 GUI 或净机验收 |
+| `scripts/probe_h3_relight.py` | 独立的 H3 Image Edit 重打光近似效果探针：复用 `design_vibe` 的生产校验和提示词转换，读取 Design relight 请求或手动灯参数，离线渲染或提交单个 ComfyUI 实例，并归档请求、工作流、prompt id 和输出；不是生产路由本身或等价性证明 |
+| `scripts/probe_storyboard_shots.py` | 独立的 Storyboard 逐镜生成与本地拼版原型：读取显式镜头清单，逐镜调用生产 H3 图片工作流，使用现有 FFmpeg 统一单元格尺寸并按顺序叠加为总图，归档工作流、原图、单元格和 manifest；不接 Storyboard DAG、自动拆镜或生产任务调度，与 `src/storyboard.py` 的实验性 DAG 适配器相互独立 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
-| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版和 H3 Image 1–16 图编辑版 |
+| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版、H3 Image 1–16 图编辑版、Seedream 独立重绘版、单图多框擦除版、FLUX.1 Fill fp8 扩图版（按 mask 局部重绘并回贴原画布）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图双层拆分版和 Qwen-Image-Edit-2511 多角度版 |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |

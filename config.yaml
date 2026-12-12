@@ -47,6 +47,8 @@ cloud:
   # 同时在途的官方云端透传请求数；0 或负数表示不限制。
   max_concurrent_requests: 4
   base_url: "https://design.minimax.cn"
+  # Vibe DAG 与 cloudGateway 是不同的官方上游；关闭多角度本地接管时使用。
+  vibe_base_url: "https://hailuoai.com"
   timeout_seconds: 120
 
 server:
@@ -74,6 +76,21 @@ storage:
   retention_check_interval_seconds: 3600
   # 是否在启动时删除未被 SQLite 索引的 comfy_file_* 文件；默认关闭，避免误删启用 SQLite 前的历史产物。
   cleanup_orphan_files: false
+
+desktop:
+  # 仅控制新的 Design 多角度 DAG 提交；已提交的本地任务仍可轮询完成。
+  multi_shot_local: true
+  # 多角度本地引擎：qwen 使用 Qwen-Image-Edit-2511 + 多角度 LoRA 的 camera_prompt；
+  # h3 回退到 image.default.edit 的 H3 提示词近似。未知值按 qwen 处理。
+  multi_shot_engine: "qwen"
+  # 仅控制新的 Design 重打光 DAG 提交；本地 H3 方案是提示词近似，不是精确灯光控制。
+  relight_local: true
+  # 设置窗口“故事板”；实验性四镜顺序生成与本地拼版，不支持自动拆镜和重启续跑。
+  storyboard_local: false
+  # 设置窗口“重绘”“擦除”“扩图”；只控制匹配的本地 Seedream 重绘、多框擦除和 Nano Banana 扩图请求。
+  redraw_local: true
+  erase_local: true
+  outpaint_local: true
 
 # ComfyUI ResolutionSelector 使用的选项，与三个在线实例的实际节点定义一致。
 value_maps:
@@ -224,7 +241,56 @@ workflows:
         first_frame_image: "114.inputs.image"
 
   image:
-    # H3 Image 的 /minimax/* 以及此前接管的 openai/qwen/seedream 均使用此默认映射。
+    # 多角度：Qwen-Image-Edit-2511、多角度 LoRA 与 4-step Lightning；desktop.multi_shot_engine
+    # 为 h3 时改用 image.default.edit，不再读取本块。
+    multi_shot_qwen:
+      template: "workflows/api_image_qwen_edit_2511_multiangle.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        camera_prompt: "13.inputs.prompt"
+        seed: "15.inputs.seed"
+        reference_images:
+          - "1.inputs.image"
+
+    # 高清增强：目标宽高优先；仅有 multiple 时按倍数缩放。两种模式由 optional_inputs 删除无关动态字段。
+    enhance:
+      template: "workflows/api_image_seedvr2_upscale.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        reference_images:
+          - "1.inputs.image"
+        seed: "54.inputs.seed"
+        image_resize: "57.inputs.resize_type"
+        target_width: "57.inputs.resize_type.width"
+        target_height: "57.inputs.resize_type.height"
+        multiple: "57.inputs.resize_type.multiplier"
+      optional_inputs:
+        target_width:
+          - ["57.inputs.resize_type.width", "57.inputs.resize_type.height", "57.inputs.resize_type.crop"]
+        multiple:
+          - ["57.inputs.resize_type.multiplier"]
+
+    remove-background:
+      template: "workflows/api_image_birefnet_remove_background.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        reference_images:
+          - "1.inputs.image"
+
+    layer-decompose:
+      template: "workflows/api_image_qwen_image_layered.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        reference_images:
+          - "1.inputs.image"
+        prompt: "7.inputs.text"
+        seed: "13.inputs.seed"
+
+    # H3 Image 的 /minimax/* 及路由层已放行的 seedream 重绘、nano_banana 扩图使用此默认映射；其他请求不进入本地图片生成。
     default:
       t2i:
         template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json"
@@ -335,6 +401,125 @@ workflows:
             - ["136", "137", "138"]
             - ["139", "140", "141"]
             - ["142", "143", "144"]
+
+    # Seedream 重绘：保留用户指令，bbox 转 mask；首图为画布，第二张仅作参考。
+    seedream_redraw:
+      template: "workflows/api_image_minimax_h3_seedream_redraw.json"
+      resolution_megapixels:
+        "1K": 1
+        "2K": 4
+        "4K": 16
+      min_reference_images: 1
+      max_reference_images: 2
+      bindings:
+        prompt: "43.inputs.value"
+        seed: "38.inputs.seed"
+        megapixels: "56.inputs.resize_type.megapixels"
+        reference_images:
+          - "45.inputs.image"
+          - "100.inputs.image"
+        erase_mask: "200.inputs.image"
+      optional_inputs:
+        reference_images:
+          - ["32.inputs.images.image_1", "34.inputs.images.image1"]
+          - ["32.inputs.images.image_2", "34.inputs.images.image2"]
+          - ["32.inputs.images.image_3", "34.inputs.images.image3"]
+          - ["32.inputs.images.image_4", "34.inputs.images.image4"]
+          - ["32.inputs.images.image_5", "34.inputs.images.image5"]
+          - ["32.inputs.images.image_6", "34.inputs.images.image6"]
+          - ["32.inputs.images.image_7", "34.inputs.images.image7"]
+          - ["32.inputs.images.image_8", "34.inputs.images.image8"]
+          - ["32.inputs.images.image_9", "34.inputs.images.image9"]
+          - ["32.inputs.images.image_10", "34.inputs.images.image10"]
+          - ["32.inputs.images.image_11", "34.inputs.images.image11"]
+          - ["32.inputs.images.image_12", "34.inputs.images.image12"]
+          - ["32.inputs.images.image_13", "34.inputs.images.image13"]
+          - ["32.inputs.images.image_14", "34.inputs.images.image14"]
+          - ["32.inputs.images.image_15", "34.inputs.images.image15"]
+          - ["32.inputs.images.image_16", "34.inputs.images.image16"]
+      optional_nodes:
+        reference_images:
+          - ["45", "56", "48"]
+          - ["100", "101", "102"]
+          - ["103", "104", "105"]
+          - ["106", "107", "108"]
+          - ["109", "110", "111"]
+          - ["112", "113", "114"]
+          - ["115", "116", "117"]
+          - ["118", "119", "120"]
+          - ["121", "122", "123"]
+          - ["124", "125", "126"]
+          - ["127", "128", "129"]
+          - ["130", "131", "132"]
+          - ["133", "134", "135"]
+          - ["136", "137", "138"]
+          - ["139", "140", "141"]
+          - ["142", "143", "144"]
+
+    # 单图 Seedream 擦除：bbox 由代理生成像素 mask，潜空间局部重绘后在原图尺寸下合成。
+    seedream_erase:
+      template: "workflows/api_image_minimax_h3_seedream_erase.json"
+      resolution_megapixels:
+        "1K": 1
+        "2K": 4
+        "4K": 16
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        prompt: "43.inputs.value"
+        seed: "38.inputs.seed"
+        megapixels: "56.inputs.resize_type.megapixels"
+        reference_images:
+          - "45.inputs.image"
+        erase_mask: "200.inputs.image"
+      optional_inputs:
+        reference_images:
+          - ["32.inputs.images.image_1", "34.inputs.images.image1"]
+          - ["32.inputs.images.image_2", "34.inputs.images.image2"]
+          - ["32.inputs.images.image_3", "34.inputs.images.image3"]
+          - ["32.inputs.images.image_4", "34.inputs.images.image4"]
+          - ["32.inputs.images.image_5", "34.inputs.images.image5"]
+          - ["32.inputs.images.image_6", "34.inputs.images.image6"]
+          - ["32.inputs.images.image_7", "34.inputs.images.image7"]
+          - ["32.inputs.images.image_8", "34.inputs.images.image8"]
+          - ["32.inputs.images.image_9", "34.inputs.images.image9"]
+          - ["32.inputs.images.image_10", "34.inputs.images.image10"]
+          - ["32.inputs.images.image_11", "34.inputs.images.image11"]
+          - ["32.inputs.images.image_12", "34.inputs.images.image12"]
+          - ["32.inputs.images.image_13", "34.inputs.images.image13"]
+          - ["32.inputs.images.image_14", "34.inputs.images.image14"]
+          - ["32.inputs.images.image_15", "34.inputs.images.image15"]
+          - ["32.inputs.images.image_16", "34.inputs.images.image16"]
+      optional_nodes:
+        reference_images:
+          - ["45", "56", "48"]
+          - ["100", "101", "102"]
+          - ["103", "104", "105"]
+          - ["106", "107", "108"]
+          - ["109", "110", "111"]
+          - ["112", "113", "114"]
+          - ["115", "116", "117"]
+          - ["118", "119", "120"]
+          - ["121", "122", "123"]
+          - ["124", "125", "126"]
+          - ["127", "128", "129"]
+          - ["130", "131", "132"]
+          - ["133", "134", "135"]
+          - ["136", "137", "138"]
+          - ["139", "140", "141"]
+          - ["142", "143", "144"]
+
+    # Flux Fill fp8 扩图：代理从烘焙画布恢复原图几何并生成扩展区 mask，模型只重绘扩展区并回贴原画布。
+    nano_outpaint:
+      template: "workflows/api_image_flux_fill_outpaint.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        prompt: "3.inputs.text"
+        seed: "13.inputs.seed"
+        reference_images:
+          - "8.inputs.image"
+        erase_mask: "9.inputs.image"
 
   audio:
     default:

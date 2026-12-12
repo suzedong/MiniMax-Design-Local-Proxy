@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1360" viewBox="0 0 1120 1360" role="img" aria-labelledby="settings-title settings-desc">
-  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口当前界面设计（截至 4153497）</title>
-  <desc id="settings-desc">截至 4153497 的 SettingsWindow.qml 界面快照，展示档案目录展开和导入预览状态。为在一张图中完整呈现默认隐藏区域，采用 1120×1360 的可调整窗口高度；默认窗口仍为 1120×820、最小 860×600，较矮窗口中的内容区纵向滚动，底部操作固定。窗口使用 Qt.ApplicationModal，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是 HUD 主面板，设置网格以内容宽度 720 为双栏阈值。画面包含 ComfyUI 服务地址、生成目录与启动双栏，只读资源与模板、应用数据目录、用户配置三类路径，连接检查，DESIGN 网关档案目录，以及导入差异预览；底部提供生成补丁文件、替换当前安装、档案目录、导入网关档案、取消和保存设置。检查不会提交生成任务。所有路径、版本、哈希和状态均为静态演示，实际值由 settings draft 提供。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1411" viewBox="0 0 1120 1411" role="img" aria-labelledby="settings-title settings-desc">
+  <title id="settings-title">MiniMax Design H3 本地代理控制台设置窗口当前界面设计（截至 2026-12-12 工作树）</title>
+  <desc id="settings-desc">截至 2026-12-12 工作树 的 SettingsWindow.qml 界面快照，展示档案目录展开和导入预览状态。为在一张图中完整呈现默认隐藏区域，采用 1120×1411 的可调整窗口高度；默认窗口仍为 1120×820、最小 860×600，较矮窗口中的内容区纵向滚动，底部操作固定。窗口使用 Qt.ApplicationModal，原生标题按状态显示“首次设置”或“设置”。品牌栏下方是 HUD 主面板，设置网格以内容宽度 720 为双栏阈值。画面包含 ComfyUI 服务地址、生成目录与启动双栏，以及多角度、重打光、故事板、重绘、擦除、扩图六个接管开关；另展示只读资源与模板、应用数据目录、用户配置三类路径，连接检查，DESIGN 网关档案目录，以及导入差异预览；底部提供生成补丁文件、替换当前安装、档案目录、导入网关档案、取消和保存设置。检查不会提交生成任务。所有路径、版本、哈希和状态均为静态演示，实际值由 settings draft 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -91,11 +91,11 @@
   </defs>
 
   <!-- 独立设置 ApplicationWindow 的内容区；不叠加主窗口遮罩 -->
-  <rect class="bg" x="0" y="0" width="1120" height="1360"/>
-  <rect x="0" y="0" width="1120" height="1360" fill="url(#settingsGrid)"/>
+  <rect class="bg" x="0" y="0" width="1120" height="1411"/>
+  <rect x="0" y="0" width="1120" height="1411" fill="url(#settingsGrid)"/>
   <ellipse cx="157" cy="82" rx="470" ry="300" fill="url(#settingsCyanAura)"/>
-  <ellipse cx="1008" cy="1282" rx="448" ry="300" fill="url(#settingsMagentaAura)"/>
-  <rect x="0" y="0" width="1120" height="1360" fill="url(#settingsScanlines)" opacity=".32"/>
+  <ellipse cx="1008" cy="1333" rx="448" ry="300" fill="url(#settingsMagentaAura)"/>
+  <rect x="0" y="0" width="1120" height="1411" fill="url(#settingsScanlines)" opacity=".32"/>
 
   <!-- BrandBar：MINIMAX DESIGN / SETTINGS -->
   <path class="panel" d="M46 20 H1074 L1088 34 V70 L1074 84 H46 L32 70 V34 Z"/>
@@ -112,9 +112,9 @@
   <text class="brand-code" x="959" y="57" text-anchor="middle">LOCAL CONFIG / 8787</text>
 
   <!-- 主 HudPanel：64 像素标题、可滚动内容、72 像素固定底部操作 -->
-  <path class="panel" d="M52 96 H1068 L1088 116 V1320 L1068 1340 H52 L32 1320 V116 Z"/>
-  <path class="corner" d="M32 124 V116 L52 96 H120 M1000 96 H1068 L1088 116 V124 M32 1312 V1320 L52 1340 H96 M1000 1340 H1068 L1088 1320 V1312"/>
-  <path class="magenta-line" d="M938 1340 H1068 L1088 1320"/>
+  <path class="panel" d="M52 96 H1068 L1088 116 V1371 L1068 1391 H52 L32 1371 V116 Z"/>
+  <path class="corner" d="M32 124 V116 L52 96 H120 M1000 96 H1068 L1088 116 V124 M32 1363 V1371 L52 1391 H96 M1000 1391 H1068 L1088 1371 V1363"/>
+  <path class="magenta-line" d="M938 1391 H1068 L1088 1371"/>
   <text class="section" x="56" y="134">设置</text>
   <text class="panel-subtitle" x="1064" y="132" text-anchor="end">LOCAL RUNTIME / GATEWAY PROFILES</text>
   <line class="divider" x1="56" y1="160" x2="1064" y2="160"/>
@@ -123,8 +123,8 @@
   <text class="body" x="56" y="179">地址每行一个，按顺序参与负载选择；保存后沿用原健康检查、预检和实例调度规则。</text>
 
   <!-- GridLayout 左栏：01 / COMFYUI 服务地址 -->
-  <path class="subpanel" d="M68 194 H542 L554 206 V358 L542 370 H68 L56 358 V206 Z"/>
-  <path class="corner" d="M56 218 V206 L68 194 H120 M490 194 H542 L554 206 V218 M56 346 V358 L68 370 H112 M490 370 H542 L554 358 V346"/>
+  <path class="subpanel" d="M68 194 H542 L554 206 V409 L542 421 H68 L56 409 V206 Z"/>
+  <path class="corner" d="M56 218 V206 L68 194 H120 M490 194 H542 L554 206 V218 M56 397 V409 L68 421 H112 M490 421 H542 L554 409 V397"/>
   <text class="section" x="68" y="216">01 / COMFYUI 服务地址</text>
   <text class="panel-subtitle" x="542" y="215" text-anchor="end">ONE URL PER LINE</text>
   <line class="divider" x1="68" y1="230" x2="542" y2="230"/>
@@ -136,9 +136,9 @@
   <text class="caption" x="68" y="351">每行一个实例 · HTTP(S) · 支持同端口多个工作流</text>
 
   <!-- GridLayout 右栏：02 / 生成目录与启动 -->
-  <path class="subpanel" d="M578 194 H1052 L1064 206 V358 L1052 370 H578 L566 358 V206 Z"/>
-  <path class="corner" d="M566 218 V206 L578 194 H630 M1000 194 H1052 L1064 206 V218 M566 346 V358 L578 370 H622 M1000 370 H1052 L1064 358 V346"/>
-  <path class="magenta-line" d="M914 370 H1052 L1064 358"/>
+  <path class="subpanel" d="M578 194 H1052 L1064 206 V409 L1052 421 H578 L566 409 V206 Z"/>
+  <path class="corner" d="M566 218 V206 L578 194 H630 M1000 194 H1052 L1064 206 V218 M566 397 V409 L578 421 H622 M1000 421 H1052 L1064 409 V397"/>
+  <path class="magenta-line" d="M914 421 H1052 L1064 409"/>
   <text class="section" x="578" y="216">02 / 生成目录与启动</text>
   <text class="panel-subtitle" x="1052" y="215" text-anchor="end">STORAGE &amp; AUTOSTART</text>
   <line class="divider" x1="578" y1="230" x2="1052" y2="230"/>
@@ -151,7 +151,26 @@
   <path d="M581 317 L586 322 L595 311" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   <text class="check-label" x="606" y="322">控制台启动后自动启动或安全接管本实例代理</text>
   <text class="micro" x="578" y="354">自动启动只执行一次；安全接管前仍核验项目、实例与进程身份。</text>
+  <rect class="raised" x="578" y="372" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M581 382 L586 387 L595 376" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="602" y="387">多角度</text>
+  <rect class="raised" x="658" y="372" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M661 382 L666 387 L675 376" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="682" y="387">重打光</text>
+  <rect class="raised" x="738" y="372" width="20" height="20" rx="5" stroke="#25465C"/>
+  <text class="check-label" x="762" y="387">故事板</text>
+  <rect class="raised" x="818" y="372" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M821 382 L826 387 L835 376" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="842" y="387">重绘</text>
+  <rect class="raised" x="898" y="372" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M901 382 L906 387 L915 376" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="922" y="387">擦除</text>
+  <rect class="raised" x="978" y="372" width="20" height="20" rx="5" stroke="#36F1FF"/>
+  <path d="M981 382 L986 387 L995 376" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="check-label" x="1002" y="387">扩图</text>
+  <text class="micro" x="578" y="409">关闭后新任务走云端；故事板仅 2×2、不自动拆镜，其余仅接管已知格式。</text>
 
+  <g id="settings-below-takeover-row" transform="translate(0 51)">
   <!-- 路径信息：三个 ReadOnlyPath 行，标签宽 140，值可选择但只读 -->
   <path class="panel" d="M68 382 H1052 L1064 394 V534 L1052 546 H68 L56 534 V394 Z"/>
   <path class="corner" d="M56 406 V394 L68 382 H120 M1000 382 H1052 L1064 394 V406 M56 522 V534 L68 546 H112 M1000 546 H1052 L1064 534 V522"/>
@@ -260,4 +279,5 @@
   <text class="button-label" x="888" y="1291">取消</text>
   <path class="button-primary" d="M960 1270 H1056 L1064 1278 V1294 L1056 1302 H960 L952 1294 V1278 Z"/>
   <text class="button-primary-label" x="1008" y="1291">保存设置</text>
+  </g>
 </svg>

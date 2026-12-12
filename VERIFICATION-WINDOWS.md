@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-10。
+> **核对日期**：2026-12-12。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 Windows 安装或客户端验收。
 
@@ -326,10 +326,144 @@
 - 停止阶段 `CTRL_BREAK_EVENT` 未使 windowed 代理在 15 秒内退出，脚本随后调用 `process.terminate()` 并等待退出，因此本结果只证明受控强制清理和进程退出，不证明信号式优雅停止、排空或退出码 0。PyInstaller 另输出 `qmlassetdownloaderprivateplugin.dll does not exist!` 和 `Hidden import "tzdata" not found!` 警告；本次构建、资源检查和 QML 冒烟通过，但未专项验证这些警告涉及的可选功能。
 - 全量质量门禁首次运行时，`test_settings_gateway_profile_catalog_refresh_and_remove_dialog` 在固定 50 ms 等待后出现 `contentY == -0.0` 断言失败；单独运行整个 `test_desktop_qt.py` 35 项通过。测试随后改为最多约 1 秒的内容滚动条件等待，未修改生产滚动逻辑，最终全量 438 项连续通过；没有证据证明真实用户可见滚动故障，本项不记为原生 GUI 缺陷复现或修复。公共测试范围见 [2026-12-10 公共核验](VERIFICATION.md#2026-12-10-可靠性安全与发布工程回归)。
 
+#### 生产日志中的图片执行失败与连接异常（2026-12-12）
+
+- 只读检查打包数据目录中的代理日志和 `proxy_state.sqlite3`。2026-12-11 四次 H3 Image T2I 失败均为 `ComfyUI 执行失败：节点 23:5: Fault failed: 2`，具体记录如下：
+
+| 时间 | 参数 | 实例 | prompt_id |
+| --- | --- | --- | --- |
+| 18:49:26 | `3:4 · 2K` | `8000` | `4687ca01-8be1-4a61-8288-b8bf49f529b1` |
+| 19:44:04 | `3:4 · 2K` | `8000` | `7c0aed1e-e914-4c3f-9225-315498c63f09` |
+| 20:53:43 | `3:4 · 1K` | `8002` | `8c20cd82-de10-4658-b01e-35b1b930378c` |
+| 21:38:04 | `3:4 · 1K` | `8001` | `f6fdad37-b488-4815-a6d3-f8e5a4a9f5f7` |
+
+- 数据库中相同提示词均有之后的成功记录，包括同实例稍后成功或其他实例成功，说明该提示词或比例并非在所有运行中必然失败，并支持做一次有界重试；但这些任务的 seed、排队和实例状态可能不同，不能仅凭现有记录断定根因就是实例本身。当前再查询这些 `/history/{prompt_id}` 已无法取得完整异常，不能确认 `Fault failed: 2` 在 ComfyUI 内部的确切含义，也不能断言实例重启或 history 清空发生的时间。
+- 2026-12-12 早上预检和直连 `/system_stats` 曾出现三台实例不可达，底层包含 `WinError 10060`；随后有界复查时三台均已恢复响应。现有证据不能确定当时是 VPN、局域网、主机还是 ComfyUI 服务环节异常。`/__proxy/health` 只返回进程内预检缓存，不主动请求 ComfyUI，因此缓存失败不能单独证明当前仍离线。旧日志中部分网络错误冒号后为空，是异常消息为空导致的显示问题，本轮已补充异常类型。
+- 另有两次 `3:4 · 4K · 3 图` 任务因 900 秒图片总预算超时而失败，以及两条早期 `aspect_ratio` 枚举不匹配错误；它们与上述执行错误不是同一原因。比例枚举已在后续配置和代码中修正，本轮未调整 4K 超时或重试策略。
+- 本轮源码修复和 459 项全量测试见 [公共核验记录](VERIFICATION.md#图片执行错误诊断与有界重试回归2026-12-12)。本轮未重建或重启 Windows 打包程序，因此这些修复尚未在当前打包版本生效，真实打包自动重试也未验收。
+
+#### 多角度 Vibe Multi-Shot 协议与链路核对（2026-12-12）
+
+- 对 Design `4.0.22.184` 的 `app.asar` 和网关 `main.js` 做只读静态调用链核对，确认单图输入、角度范围、九个预设、固定 DAG `522773312714575872`、提交/查询字段及 `image_1` 输出解析；完整结构和参数表见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多角度-multi-shot-协议与代理链路)。本轮未修改客户端安装或代理代码。
+- `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 记录了一次真实云端多角度任务：北京时间约 12:26:31 收到 `/api/v3/execute`，素材经 `8787` 上传，12:26:32 提交官方 Vibe DAG，随后直接轮询 `https://hailuoai.com/vibe/dag/run/{run_id}`，约 12:27:16 完成。日志中的参数长度和 SHA-256 与 `horizontal_angle="0"`、`vertical_angle="60"`、`zoom="0"` 一致，但没有明文预设 ID、完整请求体或 `asset_outputs` 响应体。
+- 上述日志中的素材 CDN URL 已实际下载并目视核对，确为整张 `2560×1440` 四格接触表。用户后续补充的该次正确结果为 `1672×936` PNG，与日志记录的输出尺寸一致；画面是高位斜俯视并伴随明显方位变化，不是严格垂直俯视或平面图。
+- 同一时段本地代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`，与独立 `vibe.baseUrl` 的静态代码一致，证明这次 DAG 提交和查询未经过 `8787`。完整 `/api/v3/execute` 外层 JSON 当时尚未还原，多角度 DAG 协议适配和实际接管当时尚未实现；后续程序接入及模拟回归见[公共记录](VERIFICATION.md#多角度-vibe-h3-接管自动化回归2026-12-12)，不代表真实 GUI 已验收。
+- 同日通过 `POST /api/v2/image/minimax/generate` 及任务查询直接测试 H3 Image Edit，未经过 Design 多角度 GUI 或 Vibe DAG。输入为用户四格原图和裁出的左上 `1280×720` 单格，均使用 `resolution="2K"`、`seed=20261212`。三组任务均成功并下载为 `2720×1536` PNG；ComfyUI `/history/{prompt_id}` 均确认节点 `43` 是对应提示词、节点 `38` 的 seed 为 `20261212`，节点 `45` 已加载参考图。
+
+| 输入与提示 | 本地任务 / 实例 / prompt_id | 视觉检查 |
+| --- | --- | --- |
+| 整张四格，房间保持/防拼图长提示，末尾包含 `front view high-angle shot wide shot`，并非仅视角短语；与官方任务同输入 | `comfy_f5e3ecd44b484d11b5e397ab1787aa4a`；`8001`；`27e0dc8f-78c8-4647-ab03-56b790054381` | 生成单张高角度内景而非四宫格；与官方正确结果一样将窗户和书桌转到左侧，但床、门、柜体的组合及空间结构不同，未复现官方布局。是否混合其他分格未证实 |
+| 左上 `1280×720` 单格，相同高角度提示；非官方同输入对照 | `comfy_b59bfd8d0e0e42c5b93095cc06c2457e`；`8002`；`48fa9caf-dc40-4422-a165-6fe13d196a43` | 保留左侧床铺、窗下书桌和右侧门等主要关系，但家具比例与细节变化；窗户仍在后方，视角和方位不同于官方整图结果 |
+| 左上同一单格，额外明确“正上方垂直向下 / top-down overhead” | `comfy_b792ed1216284cc1a93e6f6edb0f8813`；`8000`；`7c7c8b81-5d85-4ab5-b00d-233eb41397c7` | 俯视角度更陡，但仍可见墙面、门板和床架侧面；这是额外提示词探针，不用于判定官方 `(0,60,0)` 的等价性 |
+
+- 官方输入副本和 H3 测试产物位于 `%TEMP%\multiangle-h3-test\official-input.png`、`result-whole.png`、`result-single-top-left.png` 和 `result-single-overhead.png`；官方正确结果由用户补充。本次复用正在运行的现有打包代理，未重建或重启程序；这些结果不包含上一任务尚未打包的图像执行重试修复，也不构成 Design 多角度入口端到端或云端等价验收。
+- 2026-12-12 后续固定同一张 `2560×1440` 原始整图，从已执行 history 恢复同一 H3 Image Edit workflow，只改变提示词、seed、上传图片名和每任务输出前缀；全部有效任务固定在 `8000` 串行执行，`resolution="2K"`，输出均为 `2720×1536`。矩阵为 P0 房间保持/防拼图长提示、P1 纯视角短语、P2“四格是同一房间”说明加 P0、P3“同一物体只能出现一次”说明加 P2，分别使用 seed `20261212/20261213/20261214`。12 个 PNG 均完整可解码且 SHA-256 互不相同；逐项 history 审计确认节点 `43` 的提示词和节点 `38` 的 seed 与 `results.json` 一致。
+- 目视对照中，seed 明显改变床位、方位、家具数量和材质，提示词也改变构图与重复物体表现。P0 在三个 seed 下均出现重复床或明显空间重构；P1 的部分样本减少重复床，但丢失柜体或后方床等内容；P2 未稳定消除重复；P3/`20261212` 为一床、一组柜和一门，是该组较干净样本，但 P3 其他 seed 仍出现重复床或门，且该样本未复现官方空间关系。所有结果仍是高位斜俯视并可见墙面、门或家具侧面，不能据此认定 `vertical=60` 的精确几何位姿。本轮未得到跨 seed 稳定的结构保持方案，生产 `camera_prompt()` 未修改。P2/P3 的四格、房间和物体计数措辞仅用于当前诊断，不得视为通用提示；本轮没有测试非四格、非室内或其他主体图片，不能外推到任意输入。实验 seed 未固化，生产多角度未指定 seed 时仍按通用工作流规则随机生成，普通图片 API 的显式 seed 继续有效。该结论只适用于当前图片、模板、实例和轮次，不是成功率或角度误差统计。
+- 证据当时保存在 `generated_files/multiangle-prompt-seed-20261212/`：`contact-matrix.jpg` 为 4 行提示词 × 3 列 seed 联系表，另含原始整图、12 张完整 PNG、`manifest.json`、`results.json` 和 12 份 history。临时原始目录为 `%TEMP%\multiangle-h3-test\matrix-direct\`。
+- 首轮经代理提交的 3 个矩阵探针中，`p0-long`/seed `20261212`（本地任务 `comfy_b7befd6e0ef84ab09c42fd9392422847`，prompt `75cae33d-246e-4fd5-9ad2-5b893ec90982`，`8002`）与 `p2-sheet-clarify`/seed `20261212`（`comfy_936408f95f4b41bbb2f8d0729e9fcb97`，prompt `9f460bc2-9f63-47f8-bd7f-385cab1e2693`，`8001`）的 history 均指向 `image_minimax_h3_image_edit_00140_.png`，下载文件字节相同且无法完整解码，因此这两个样本不计入上述 12 个有效结果。实际观察仅限不同实例/端口返回同名、同字节输出；共享输出目录或命名空间是待查可能原因，尚未直接检查服务器文件系统。后续改用唯一 `filename_prefix` 并重新生成全部有效样本。
+- 2026-12-12 继续非四格小样本验证：从公开 Unsplash 图片选取客厅、人物肖像、手表产品和山景各 1 张，均为完整单图而非宫格；来源 URL、原始尺寸与 SHA-256 见当时的 `manifest.json`。直接使用当前 `config.yaml` 的 Image Edit 配置经 `WorkflowManager` 渲染单参考图工作流，在 `8000` 串行执行；所有样本均为 `front view high-angle shot wide shot`，seed 分别为 `20261212/20261213/20261214`，未显式设置比例或分辨率，history 节点 `56` 为 `4.0 MP`，每任务使用唯一 SaveImage 前缀。12/12 成功并完整解码：客厅 `2720×1536`，肖像和山景 `1664×2496`，手表 `2400×1728`；12 个输出 SHA-256 互不相同。独立审计还核对了输入回读哈希、history 中提示词、seed、单图节点、前缀及输出文件，见当时的 `audit.json`。这是直接 ComfyUI 研究，不是代理 API 或 Design GUI/Vibe DAG 验收。
+- 逐张视觉检查结果：客厅三张均呈更高俯视，但家具、挂饰、门窗和空间关系被重绘；人物保留深发、红衣和笑容等总体特征，但面部、背景、姿态和景别随 seed 改变，不能认定为同一身份的一致新视角；原图中的两块或正背两只手表在三张结果中都只剩一只；山景保留层叠山峦和暖调天空，但山脊、雾层、植被与色调被重绘，且缺少可核验的相机几何参照。因此“不假设图片内容”只成立于输入接收和通用提示生成，不能外推为任意图片的视角、身份、数量或空间一致性通过。seed 提供候选变化而非稳定保持；生产 `camera_prompt()` 和缺省随机 seed 规则未修改。本轮只覆盖一个视角短语、4 张图和 3 个固定 seed，未测其他角度、zoom、提示词策略或更多主体，不是成功率和角度误差统计。联系表 `contact-matrix.jpg`、逐类视觉记录 `review.json`、完整 PNG、results 和 history 当时均保存在 `generated_files/multiangle-nongrid-20261212/`。本轮未修改生产代码；文档更新前实际运行 `python scripts/check_quality.py`，Ruff 通过，478 项 unittest 全部通过（33.672 秒）。上述 `multiangle-prompt-seed-20261212` 与 `multiangle-nongrid-20261212` 目录在同日后续检查时均已不在当前工作树，原始文件现无法打开复核；以上数值和视觉结论仅保留当时记录。
+- 2026-12-12 程序接入时再次只读检查同一安装版 `main.js`：`VibeDagService` 仅要求 `data.run_id` 为非空字符串，随后 encodeURIComponent 拼接查询路径，没有 UUID 格式校验；轮询从 `asset_outputs` 查找 `image_1`，直接采用其中的 `url`。因此 `comfy_<hex>` 本地任务 ID 和 `/__proxy/files/` 绝对 URL 未发现客户端格式障碍。该结论只是静态代码复核，未验证 Node 实际下载、画布显示或任何真实 DAG 响应。
+
+#### Seedream 重绘与 Nano 扩图协议核对（2026-12-12）
+
+- 对 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 只读核对 Seedream body 构造和 Nano Banana V1 扩图同步响应；该文件 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日其他协议核对一致。字段、提示词哈希和 H3 语义边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-重绘擦除与扩图协议及本地边界)。
+- `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 的一次 `generate_image:redraw` 记录与 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy\proxy_state.sqlite3` 相互印证：该请求使用 Seedream 5.0 Pro、一张原图和 bbox 提示词，V2 路由创建过本地任务 `comfy_73263883d51348ef9fc2a0d92981fd1b`。这只证明当时请求进入旧的通用本地链路及用于还原协议，不证明生成成功、区域保持或本次新白名单已通过真实 GUI/GPU 验收。
+- 2026-12-12 继续只读追踪 Nano 扩图静态调用链：`app.asar` 内 `out/renderer/assets/connector-reference-kgywtqKY.js` 的 `rectToPixelParams()`、`compositeOutpaintCanvas()` 和确认逻辑将归一化画布矩形转换为目标宽高及原图偏移，生成白色画布后按偏移绘制原图；`CanvasAreaV3-B0KAYvdu.js` 将导出的 `outpaint-input.png` 放在引用首位并保留原版本引用。网关 `main.js` 的 `submitCloud()` 最终发送 `prompt`、`model_name=nano_banana_2`、仅含烘焙画布图的 `image_paths`、可选 `org_input`、`aspect_ratio` 和 `resolution`；`org_input` 准备失败只记录日志并省略，`aspect_ratio` 由 `snapAspectRatio()` 吸附到最近预设。`PROMPT_OUTPAINT` 的 SHA-256 为 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`，与代理白名单一致。本轮 `main.js`、`CanvasAreaV3-B0KAYvdu.js`、`connector-reference-kgywtqKY.js` 的 SHA-256 分别为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`、`96b7de963349030cfe4f2216bc6ecc1b7a8cd7775d6176a7e29b21d9864257f3`、`8f64327c8bc7303a204594c21252327fa46ff161b8c0d6d53e162e7787e18fb3`。该证据只确认静态请求构造，不代表运行时 HAR、实际压缩结果或生成效果。
+- 本轮没有提交真实擦除或 Nano 扩图任务，也没有取得这两类请求的完整 HAR；未修改 Design 安装。新路由的自动化测试和共同未验证边界见公共核验记录。
+
+#### 重绘与擦除真实 GPU 验收（2026-12-12）
+
+- 同日后续通过源码代理 `http://127.0.0.1:8787` 的 `POST /api/v2/image/seedream/generate` 提交 15 个真实任务，走生产白名单、bbox 转 mask、素材上传、ComfyUI 执行和输出下载完整链路；未修改代码、配置或 Design 安装。提示词采用客户端真实形态，擦除模板取自当前 `app.asar` 的 `compileSeedreamErasePrompt()`；请求体固定 `model=doubao-seedream-5-0-pro-260628`、`size=1K`、单张 data URL 图片和比例。真实客户端只发送 `size`，代理不读取该键，因此全部任务按模板默认 `4 MP` 渲染，与 [README 第四节](README.md#四输入与节点绑定)一致。
+- 15 个任务全部成功，单任务耗时 60.4–84.4 秒，实例 `8000`、`8001`、`8002` 均有执行；输出尺寸与输入一致（1024×1024、1280×720）。逐任务 history 审计确认 mask 载入节点 `200`、原图 `45`、`resize_type.megapixels=4.0`，节点 `43` 提示词已剥离 `<bbox>`，详见归档 `audit.json`。
+- 以下指标为输出与输入逐像素 RGB 最大通道差的 mask 内/外统计（mask 由同一 bbox 按 1000 归一化坐标还原）：
+
+| 场景 | 样本 | mask 内平均差 | 内 >48 差异占比 | mask 外最大差 | 结论 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 重绘：框内蓝方改向日葵 | 3 | 183.6–188.9 | 94.6%–95.8% | 0 | 框内显著重绘，框外逐像素不变 |
+| 擦除单框：客户端固定提示词（合成图红圆） | 4 | 7.0–9.1 | 1.1%–1.6% | 0 | 目标未被移除 |
+| 擦除单框：同一固定提示词（1280×720 房间椅子） | 5 | 6.7–14.3 | 0.1%–2.8% | 0 | 目标未被移除 |
+| 擦除多框：合成图 2 框 | 2 | 154.0–154.7 | 81.5%–81.7% | 0 | 两个目标均被移除 |
+| 诊断探针：单框 + “左上角的红色圆形”自然语言 | 1 | 134.5 | 71.1% | 0 | 目标被移除 |
+
+- 目视结论：重绘在框内生成向日葵，框外网格、红圆和文字完全保持；框内背景不延续原网格，边缘可见方形色块接缝。多框擦除移除了红圆和蓝方，但每个框内留下浅色带、残余轮廓和一块白色伪影，未还原背景纹理。单框固定提示词的输出几乎等同原图，仅框边缘有轻微纹理变化。
+- 单框失败已定位到提示词而非链路：客户端单框提示词为“请编辑图1，仅擦除 `<bbox>` 区域，并用周围环境自然补全。区域外内容保持不变。”，代理剥离标签后只剩“请编辑图1，仅擦除 区域……”，缺少被擦对象语义；多框提示词保留“以下 2 个区域”仍可执行。对同一 bbox 把描述改写为“左上角的红色圆形”后单框擦除成功。该改写仅用于诊断，未修改生产提示词转换逻辑。
+- 证据保存在 `generated_files/redraw-erase-acceptance-20261212/`：两张输入图、15 个输出、各场景“原图/输出/差异热力图/mask”对比图、`results*.json`、`audit.json`、`manifest.json`（含全部文件 SHA-256）及 4 个运行脚本。任务 ID 与 ComfyUI prompt id 在 `audit.json` 中逐条记录。
+- 边界：固定 2 张输入、单次随机 seed、每场景 1–5 次，不含 Design GUI 或官方云端对照，不构成成功率、跨图片泛化或官方效果等价结论；代理与模板未因本次验收修改。
+
+#### 高清增强 enhance 协议静态核对（2026-12-12）
+
+- 对真实安装的 Windows Design `4.0.22.184` 渲染层和 `resources/gateway/dist/main.js` 做只读静态调用链核对，确认 enhance 提交、目标宽高/倍数输入及查询后读取单数 `image_url` 的结构；协议结论见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-高清增强-enhance-协议与代理链路)。本轮未修改客户端安装，也未从普通高清面板或宫格 HD 子动作提交真实任务。
+- 代理侧的目标优先渲染、云端兜底、模拟 `/prompt` 和查询回归，以及全量 462 项测试，见[公共核验记录](VERIFICATION.md#seedvr2-高清增强模拟接入2026-12-12)；这些不替代 Windows GUI 或真实 GPU 验收。
+
+#### 重打光 relight 协议静态核对（2026-12-12）
+
+- 对 Windows Design `4.0.22.184` 只读核对重打光渲染层、Agent connector 和网关提交服务，确认双参考图、三路 JSON 灯参数、DAG ID 及输出键；结论见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-重打光-vibe-dag-输入协议静态核对)。
+- 核验文件 SHA-256：`resources/gateway/dist/main.js` 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，`out/renderer/v3/assets/CanvasPage-CPjUMVMe.js` 为 `0b5843d3b8f6c0607fbacc49c570ebef2a6307d99b071f88f3af63a1dfced37e`（后者取自既有同版本 ASAR 解包目录）。未修改客户端安装；该静态核对阶段未提交真实重打光任务，也未取得运行时请求样本。后续 H3 探针生成见下。
+- 2026-12-12 新增 H3 近似探针 `scripts/probe_h3_relight.py` 及 5 个聚焦单元测试，覆盖 Design 请求解析、必填灯参数校验、本地图片 data URL、生产双参考 Edit 模板渲染和下载临时文件改名。验证命令和输出边界见 [README](README.md#h3-重打光近似探针)。最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 全部通过，全量 **478 项测试通过**（25.239 秒）。
+- 同日使用同一房间原图、seed `20261212`、`1K`、`background=default` 完成 3 次真实 ComfyUI 生成；请求由独立探针直接提交到单个实例，未经过生产 relight 路由，也未提交官方云端。
+
+| 场景 | 实例 | ComfyUI prompt id | 队列执行 | 输出 |
+| --- | --- | --- | ---: | --- |
+| 暖光单图：聚光灯、强度 8.0、方位角 90、仰角 45、3200 K | `8000` | `1348d47c-63ef-4a89-9940-b82edd58bba9` | 约 67.2 秒 | `generated_files/relight-probe/20261212T072056Z-seed20261212-53d36ab8/warm-right.png` |
+| 冷光单图：平行光、强度 6.0、方位角 -90、仰角 30、9000 K | `8001` | `3a642423-cbfb-48c7-89cc-d53518de63a5` | 约 54.1 秒 | `generated_files/relight-probe/20261212T072058Z-seed20261212-aa125345/cool-left.png` |
+| 双参考：同一原图加上述暖光结果作为第二参考，灯参数同暖光单图 | `8002` | `1f690777-813f-4151-ad80-e4f2b7bc43d5` | 约 76.1 秒 | `generated_files/relight-probe/20261212T072454Z-seed20261212-0316c2f5/image_minimax_h3_image_edit_00143_.png` |
+
+- 人工目视仅作定性观察：暖光和冷光结果均出现明显的整体色温、墙面/地面受光和阴影变化，说明灯参数与意图提示能显著影响画面；但右侧或左侧方位并不等同于精确物理方向，原图书桌台灯的暖光仍有残留，冷光图存在混合色温和左上区域过曝。三张图大体保留房间视角与布局，同时可见家具、门窗、床品、纹理或椅子细节被重绘，不能视为逐像素结构保持。双参考结果接近暖光风格并仍有细节变化；第二张是同场景生成图而非真正的 3D 灯光参考，因此不能据此认定模型理解了参考图的灯光语义。以上为每场景单次样本，不代表成功率、角度误差或质量分布。
+- 前两次下载受 `ComfyFile.path` 指向隐藏 `.part` 临时文件影响，人工改为上述 PNG 文件名并同步各自 `result.json`；随后探针新增 `finalize_outputs()`，第三次运行自动保留原始 PNG 文件名并写入结果 JSON，对应改名回归已包含在上述 478 项测试中。
+
+#### 多宫格 Storyboard 协议静态核对（2026-12-12）
+
+- 对 Windows Design `4.0.22.184` 只读检查 `resources/gateway/dist/main.js` 和 `resources/app.asar` 渲染层，确认 `generate_image:storyboard` 的默认网格、参数白名单、最终 DAG 输入、`508770976364388360` 提交路径、`storyboard_image` 输出及 `data.outputs.image` 兜底。`main.js` SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日重打光静态核对的文件一致。完整协议和 ComfyUI 方案边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对)。
+- 同步只读检查本仓库通用 Vibe 路由：未识别 DAG 的新提交转发官方，未知 run 查询在本地无任务时回官方。该结论是代码路径核对，不是真实 GUI 云端链路验收。该静态核对阶段未修改客户端或代理代码，未提交官方 Storyboard 或其他 GPU 生成任务；同日稍后的 H3 直接生成探针单独记录如下。
+- 首轮 H3 整图探针于 2026-12-12 完成，直接调用 `10.203.3.52:8000/8001/8002`，未经过本地代理或官方 Storyboard DAG。三组均使用同一 `reference.jpg` 房间单图、相同角色文字设定、seed `20261212`、`resolution=2K` 和现有 H3 Image Edit 模板；运行根目录为 `generated_files/storyboard-probe/20261212T101338Z-seed20261212/`，各变体保存 `request.json`、`workflow.json`、`result.json` 和 PNG，根目录另有 `manifest.json`、`summary.json` 与 `probe_driver.py`。三组 `result.json` 均为 `succeeded`。
+
+| 变体子目录 | 实例 | ComfyUI prompt ID | 输出 PNG 与实际尺寸 |
+| --- | --- | --- | --- |
+| `3x3-16x9` | `8000` | `e225a2e9-b5cd-43ab-a052-1381bc90e3ac` | `image_minimax_h3_image_edit_00144_.png`，`2560×1440` |
+| `2rowsx3cols-16x9` | `8001` | `07d0c36f-ec16-4c0e-a6d4-fba15cb11d45` | `image_minimax_h3_image_edit_00146_.png`，`2560×1440` |
+| `3rowsx2cols-4x3` | `8002` | `34c87dc9-68af-4e69-b981-c54536e1a197` | `image_minimax_h3_image_edit_00145_.png`，`2304×1728` |
+
+- 目视检查：三张图分别形成 9、6、6 个面板，行列排列正确，无编号、字幕或额外面板；同一房间、黑色齐肩发、米色／深色服装的人物基调大体连续。`3×3` 的动作和视角较丰富，但部分书写镜头相近；`2×3` 前两格进入房间／停下的动作近似重复，后续有近景、窗边和离开等镜头；`3×2` 的人物上衣颜色和视角受光线影响，仍有细节漂移。该结论仅来自上述单 seed 样本的整图目视检查，不是身份相似度、手部细节或镜头语义的量化验收。
+- 使用 Pillow 对灰度列／行均值做边界检查：`3×3` 的白色分隔线峰值位于 `x=852/1704`、`y=478/958`，`2×3` 位于 `x=851/1702`、`y=717`，与等分边界相差约 1–5 px；`3×2` 未检测到高亮白槽，目视可见深色细分界；其等分坐标为 `x=1152`、`y=576/1152`，未对深色分界做亚像素定位。这证明输出在几何上接近等大网格，但未实际调用 Design 普通切分，不能确认客户端的裁切、去边和保存结果。
+- 本轮没有补跑第二 seed，也没有测试多人物、多参考图、复杂产品或任意分镜；没有修改生产路由、配置或模板。非默认布局的单格像素比例与提示词几何冲突及后续路线判断见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-storyboard-的-comfyui-实现边界)。
+- 同日新增 `scripts/probe_storyboard_shots.py` 和 `tests/test_storyboard_shots_probe.py`，覆盖清单默认值、相对参考图、非法输入与提示词长度边界、首 N 镜选择、T2I/Edit 工作流离线渲染，以及真实 FFmpeg 三图归一和叠加。两镜带固定房间参考图的 CLI `--dry-run` 成功；合成图测试核对了 `324×184` 画布、镜头顺序、间距、末行空白及 `contain` 补边。该轮未连接 ComfyUI、未提交 GPU、未调用官方云端，使用方式和产物边界见 [README](README.md#storyboard-逐镜生成与本地拼版原型)。
+- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 全部通过，全量 **498 项测试通过**（29.769 秒）。首次全量运行中既有 `test_status_panel_keeps_gateway_detail_lines_at_supported_sizes` 在 1440 宽下出现一次次要文本高度 `12 != 18`；该测试单独复跑通过，后续全量复跑也通过，本次未修改 QML 或该测试。
+- 同日为实验路径增加桌面设置项“故事板 2×2”，默认关闭，与“H3 多角度”“H3 重打光”并列。桌面服务测试覆盖默认值、YAML 往返和非布尔值拒绝；桌面会话测试覆盖保存后的 `desktop.storyboard_local` 状态及“对新任务立即生效”日志；offscreen QML 测试实际定位并点击该复选框，验证草稿写入和外部草稿变更后的反向同步，同时确认默认设置尺寸无需滚动、目录及保存控件保持 32 px，QML warnings 为空。设置说明保留“仅 2×2、不自动拆镜”限制。
+- 开关改动完成后再次执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 输出 `All checks passed!`，全量 **512 项测试通过**（26.817 秒），结果 `OK`，退出码 0。该结果只覆盖临时配置、桌面状态和 offscreen QML；尚未进行可见原生设置窗口人工操作、真实 GPU 四镜生成或冻结包重建，当前使用方式见 [README](README.md#storyboard-vibe-dag实验性)。
+
+#### 重绘、擦除与扩图接管开关（2026-12-12）
+
+- 设置窗口补齐“重绘”“擦除”“扩图”三个独立开关，默认均开启；与默认关闭的“故事板”及默认开启的“多角度”“重打光”共同组成六项。桌面服务覆盖 YAML 往返和非布尔值拒绝，桌面会话覆盖保存状态及即时生效日志，代理回归确认关闭后分别以 `seedream_redraw_local_disabled`、`seedream_erase_local_disabled`、`nano_outpaint_local_disabled` 转发云端且不进入本地调度。当前规则见 [README 图片工具路由](README.md#21-minimax-design-图片工具路由)。
+- 再次执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 513 tests`，结果 `OK`，退出码 0。代理测试额外覆盖三个新键从用户 YAML 重新读取及非法值回退；offscreen QML 测试定位全部六个复选框，逐一验证初始状态、鼠标点击写入草稿和外部草稿反向同步，并检查默认宽窗同排、900 px 与 860 px 窄窗三列两行、控件宽度不小于隐式宽度、路径与保存按钮保持 32 px 以及 QML warnings 为空。
+- 本轮未操作可见原生设置窗口，未重建冻结包；关闭后的真实官方云端请求、结果和 Design 画布回写仍未验收，相关共同边界见[公共未验证项](VERIFICATION.md#未验证)。上述全量结果对应当次六开关改动；随后工作区出现的并行扩图重构及 `test_image_outpaint.py` 不属于本轮。并行改动后又单独重跑桌面持久化、桌面会话、QML、YAML 重读、Seedream 与 Nano 开关相关用例，结果均通过；进行中的其他扩图测试未计入本次验收。
+
+#### 统一能力目录与 H3 提交协议静态复核（2026-12-12）
+
+- 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
+- 本轮未修改客户端安装，未逐模型抓取全部真实出站请求，也未提交 H3 Max、首末帧、多参考视频或其他新工具的真实任务。目录中的 Design 内置本地工作流全部为 missing，不能据此记为已安装、可选择或已接入外部 ComfyUI。
+
+#### Design 图片工具入口结构与出站请求取证（2026-12-12）
+
+- 目的：确认 4.0.22 图片工具条的入口结构，并补抓扩图、多宫格、全景图的真实出站请求。做法是用 CDP `Input.dispatchMouseEvent` 投递真实指针事件操作画布（脚本对 `[data-action-ui-id="canvas.image-node"]` 的 `.click()` 无效），并把 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 与 `HILO_VIBE_BASE_URL` 同时指向本地记录代理 `generated_files/design-request-capture-20261212/record_proxy.py`（监听 `127.0.0.1:8899`，扩图和多宫格逐请求写 `capture.jsonl`，全景图写 `capture-panorama.jsonl`；非目标请求转发 `8787`）。记录代理是验收工具且为 **Mock 下游**：目标请求只记录不转发，返回合成任务标识。
+- 取得扩图真实请求 `POST /api/v1/image/nano_banana/generate`。原始捕获共有同一 `X-Client-Task-Id=tsk_d4e291a410c7` 的 `:generate:0:1` 与 `:generate:0:2` 两个 POST，`Content-Length` 均为 `8,925,539`；第一条被旧记录器截断在 4 MiB，第二条完整，现有证据不能区分自动重试与再次提交。以下字段来自完整的 `:2` 样本：体键 `prompt`/`model_name`/`image_paths`/`org_input`/`aspect_ratio`/`resolution`，`model_name=nano_banana_2`、`aspect_ratio=16:9`、`resolution=2K`；`prompt` 1304 字符、SHA-256 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`（与静态记录一致）；`image_paths` 为 1 张 `data:image/webp` 烘焙画布图（895,676 字节），`org_input` 为 5,797,371 字节原图 data URL，请求体 8.9 MB。脱敏归档 `outpaint-request-20261212.json`。
+- 取得多宫格真实请求 `POST /vibe/dag/508770976364388360/run` 两次：`inputs.grid_setting` 分别为 `{"rows":3,"cols":3,"cell_ratio":"16:9"}` 与 `{"rows":2,"cols":2,"cell_ratio":"16:9"}`，`aspect_ratio` 均为 `16:9`，`reference_image_2..4` 为空字符串，`reference_image_1` 来自前置 `POST /api/v1/files/upload`（体键 `file_data`、`file_prefix`）返回的 CDN 地址。脱敏归档 `storyboard-requests-20261212.json`。
+- 全景图改用一张已成功加载的普通 PNG 节点后，取得一次真实 `POST /api/v2/image/openai/generate`：`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`，带 1 张完整未截断的 PNG data URL；随后观察到 `/api/v2/image/openai/tasks/cap-image-0001` 轮询。生成与轮询均被 Mock 拦截，脱敏归档 [panorama-request-20261212.json](generated_files/design-request-capture-20261212/panorama-request-20261212.json)。早期两次未出现生成 POST 的现象及 `referenceNotReady` 静态解释见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-本地网关与图片工具入口结构cdp-真实指针取证)，不能据此排除其他模型或输入分支。
+- 排障记录：以 `HILO_BODY_DEBUG=1` 启动时，网关在 `formatBodyDebugLine` 抛 `TypeError: Cannot read properties of undefined (reading 'length')`，扩图提交等 POST 被吞掉且客户端无提示；去掉该变量后同一操作才产生上述请求。
+- 边界：上述三类目标生成/DAG 请求均已取得真实 Design GUI 提交，请求体是真实客户端发出的出站请求；已观察的生成/DAG 轮询同样被 Mock 拦截，**没有**真实云端计费、生成结果、Design 画布回写或质量验收。全景 `openai` 请求也未实际穿过 `8787`，不能记为通用透传已到达官方云端；本轮未修改客户端安装、代理路由或生产配置。
+- 2026-12-12 对本轮文档和取证执行验收复核：`scripts/check_quality.py` 实际运行 Ruff 与全量 unittest，**524 项全部通过**；临时只读脚本重新解析两个原始 JSONL，核对全景图片 SHA-256、UTF-8 请求体长度与 `Content-Length`、扩图两条 POST 的关系，以及多宫格 `3×3`/`2×2` 提交和轮询计数；三份脱敏 JSON 均可解析，README、能力调研和本记录的 143 个相对文件链接目标均存在（未逐一验证 Markdown 锚点 slug），`git diff --check` 通过。测试作用于整个当前工作树，不只覆盖本轮文档；这些结果不扩展真实云端、GPU、Design 回写或冻结包验收范围。
+
 ## 未验证
 
 以下为 Windows 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 
+- 尚未逐模型抓取统一生成入口到旧 provider 路由的真实出站请求；H3 Max、首末帧、参考源视频与多参考视频，以及视频增强/超分/擦字幕、语音隔离和媒体转写的真实 Design GUI、轮询和结果回写均未验收。到达旧 H3 endpoint 后的静态代码行为不等于对应界面模型实际走该路径。
+- 多角度的 Design GUI 提交/轮询、开关关闭后的官方回退和画布显示尚未验收；精确角度语义、其他水平角/zoom、成功率、角度精度和跨图一致性均未验证。当前已有[一次官方整图结果、三组首轮 H3 直接 API 样本、12 组同整图有效矩阵及程序接入后的模拟回归](VERIFICATION.md#多角度-vibe-h3-接管自动化回归2026-12-12)，但这些不替代上述 GUI 和通用性验收。
+- 重打光已有静态协议核对、H3 离线渲染、3 次模拟灯光参数的独立探针真实 ComfyUI 生成，以及生产转换/路由处理器的模拟回归；尚未取得真实 Design GUI/代理请求或真正的 3D 灯光参考图，也未验证生产 HTTP 提交、真实 ComfyUI 调度与重启查询、关闭后的官方回退、H3 对真实灯参数和第二张灯光参考图的理解、精确光照与结构保持、多次生成稳定性、Design 画布回写及与云端结果的等价性。
+- 多宫格 Storyboard 已取得真实 Design GUI 的 `3×3`、`2×2` 提交及轮询请求，但生成与轮询被 Mock 拦截；尚未取得真实云端或本地完成、总图显示、普通切分和宫格 HD 样本，官方云端真实生成/返回及通用透传实际到达官方云端均未验收。H3 整图近似已有首轮 3 个真实直接 ComfyUI 样本，但未接入生产；多种子、多参考图、多人物和复杂提示词下的稳定性、官方 `cell_ratio` 语义、跨格身份一致性及 Design 实际切分均未验收。生产代理已有默认关闭的 `2×2` 四镜顺序生成与拼版实验路径，但只完成 Fake ComfyUI、临时 SQLite 和真实 FFmpeg 的模拟回归，真实 ComfyUI 调度及本地 run 在 Design 画布中的结果映射/显示仍未验收，见[公共记录](VERIFICATION.md#storyboard-22-dag-模拟接管2026-12-12)。独立的逐镜生成＋本地拼版命令行原型已完成离线渲染和合成图片验证，未做真实逐镜 GPU 生成、跨镜身份连续性、镜头语义、失败续跑或 Design 结果回写验收。新增“故事板 2×2”桌面开关仅完成 offscreen QML 点击、同步和保存回归，尚未在可见原生设置窗口人工操作，也未重建包含该开关的冻结包。
+- Seedream 重绘与擦除已完成经源码代理的真实 GPU 抽验（见[本节记录](#重绘与擦除真实-gpu-验收2026-12-12)），但 Windows Design GUI 提交与画布回写、开关关闭后的官方回退、云端等价性、`8002` 上的擦除执行及画质分布仍未验收；单框擦除因生产提示词在剥离 `<bbox>` 后失去被擦对象语义而在抽验中连续失败，提示词改写方案与重新验收尚未实施。
+- 高清增强的普通面板和宫格 HD 子动作尚未从 Windows Design GUI 真实提交；静态协议核对不覆盖画布交互、客户端轮询和结果显示。直接代理 API 已完成的单次真实 GPU 放大及剩余倍数模式、4K/8K 等边界见[公共核验记录](VERIFICATION.md#seedvr2-直接代理真实放大2026-12-12)和[公共未验证项](VERIFICATION.md#未验证)。
+- 两次 `3:4 · 4K · 3 图` 任务在 900 秒图片总预算后失败的具体耗时环节尚未定位；没有证据将其归因为 `Fault failed: 2`，本轮也未通过真实任务验证 4K 超时优化。
 - windowed 冻结包的 CTRL_BREAK/信号式优雅停止尚未确认，本次仅以 `terminate()` 完成冒烟清理，详见 [最终构建记录](#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 - Windows 4.0.20 真实 GUI 已完成一次 H3 Image 文生图、任务查询、结果下载和画布展示，但视频、H3 Image Edit 多图、音乐及其他能力的真实 Design GUI 入口仍未逐一核验；积分扣费前后数值和流水也未取得。多图并发、长稳及模型质量继续按[公共未验证项](VERIFICATION.md#未验证)保留。
 - Windows 4.0.20 已通过真实 GUI 完成“生成补丁文件”的原生保存及“替换当前安装”的确认/替换/回读/恢复；恶意/错误档案的导入拒绝和预览取消不落盘也已在真实 GUI 覆盖。构造的合法未知 Build 档案已完成“确认写入”、重启读取和本地条目移除，见[合法未知 Build 档案确认写入与本地条目移除（2026-12-10）](#合法未知-build-档案确认写入与本地条目移除2026-12-10)；有效旧平铺清单复用、同 Build 另一原版哈希的隔离写入和缺字段旧清单的拒绝覆盖已在真实 GUI 完成，见[旧格式清单与跨 Build 备份隔离写保护（2026-12-10）](#旧格式清单与跨-build-备份隔离写保护2026-12-10)；但真实未知 Build 的打补丁、替换、启动和恢复仍未执行，实际多版本安装共存和升级并发也未覆盖；临时副本测试和自动化测试不替代这些范围。

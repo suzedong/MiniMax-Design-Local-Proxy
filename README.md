@@ -2,13 +2,14 @@
 
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地代理及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-11。
+> **核对日期**：2026-12-12。
 
 | 我想…… | 直接查看 |
 | --- | --- |
 | 第一次启动 | [快速开始](#快速开始) |
 | 判断请求走本地还是云端 | [二、请求接管规则](#二请求接管规则) |
 | 查模板、模式选择或输入参数 | [三、当前工作流](#三当前工作流)、[四、输入与节点绑定](#四输入与节点绑定) |
+| 试验 Storyboard 2×2 本地接管或逐镜拼版 | [DAG 实验流程](#storyboard-vibe-dag实验性) · [逐镜原型](#storyboard-逐镜生成与本地拼版原型) |
 | 启动桌面版、无界面代理或构建包 | [5.1 桌面应用与源码入口](#51-桌面应用与源码入口) |
 | 查任务恢复、文件清理、日志或指标 | [5.2 任务与产物](#52-任务与产物) |
 | 查请求体、素材和输出限额 | [5.3 请求体与输入资产限制](#53-请求体与输入资产限制) |
@@ -64,10 +65,10 @@ MiniMax Design
   │    → 将 /view 输出流式下载到 generated_files/
   │
   └─ 其他请求
-       → 转发到 https://design.minimax.cn
+       → 按路由转发 Design 或 Vibe 官方云端
 ```
 
-节点和模型预检、模拟协议回归不等于真实生成已经验收。H3 enhancement 等未接管请求仍会透传云端。
+节点和模型预检、模拟协议回归不等于真实生成已经验收。未命中上述接管规则的其他请求仍会透传云端。
 
 ## 二、请求接管规则
 
@@ -80,36 +81,87 @@ MiniMax Design
 | `POST /api/v1/files/upload` | 不在本地保存通用资产，继续透传官方云端；返回的音频 URL 可供本地 H3 R2V 消费 |
 | `POST /api/v2/audio/music/minimax` | 仅接管普通 Music-3.0 音乐生成；其他模型及不支持的参考音频、人声无歌词请求透传云端 |
 | `GET /api/v2/audio/music/minimax/tasks/{task_id}` | 本地存在对应 `audio/minimax` 任务时返回本地状态；否则转发云端 |
-| `POST /api/v2/image/{provider}/generate` | `minimax`、`openai`、`qwen`、`seedream` 本地接管；`seedream` 的图层拆分模型请求透传云端；其余 provider 转发云端 |
+| `POST /api/v2/image/{provider}/generate` | `minimax` 创建 H3 Image 任务；`seedream` 仅已知重绘或擦除 payload 创建 H3 Image 任务，其余转发云端；`enhance` 见下行；`remove-background` 仅接受单数 `image_path` 并由 BiRefNet 本地抠图；`openai`、`qwen` 等其他 provider 直接转发云端 |
+| `POST /api/v2/image/enhance/generate` | 携带有效目标宽高或正数 `multiple` 时由 SeedVR2 本地放大；缺少或传入无效缩放参数时透传云端。查询仍走下面的普通图片任务路径 |
+| `POST /api/v1/image/nano_banana/generate` | 仅已知 Nano Banana 2 扩图 payload 创建 H3 Image 任务并同步等待结果；恰好 1 张画布图且提供非空 `org_input` 时先尝试 `nano_outpaint` 几何恢复、扩展区 mask 与原画布合成，失败则回退普通 H3 Edit；其他 Nano 请求转发云端 |
+| `POST /api/v1/image/seedream/layer-decompose` | 仅已知参数形态的单图请求由 Qwen-Image-Layered 拆分，同步等待并返回 `base_image_url` 与两个图层；其他请求转发云端 |
 | `GET /api/v2/image/{provider}/tasks/{task_id}` | 任务存在且 kind、provider 均匹配时返回本地状态；否则转发云端 |
+| `POST /vibe/dag/522773312714575872/run` | `desktop.multi_shot_local` 开启时将 Design Multi-Shot 输入转换为 H3 Image Edit 任务；关闭时保留原始请求并转发 Vibe 官方云端。 |
+| `POST /vibe/dag/510954878823452675/run` | `desktop.relight_local` 开启时将 Design Relight 输入转换为 H3 Image Edit 任务；关闭时保留原始请求并转发 Vibe 官方云端。 |
+| `POST /vibe/dag/508770976364388360/run` | `desktop.storyboard_local` 开启时仅将合法的 `2×2` Storyboard 请求转换为一个四镜顺序生成、本地拼版的 H3 父任务；关闭时转发 Vibe 官方云端，开启后的不合法请求返回 Vibe 参数错误而不回退云端。 |
+| `GET /vibe/dag/run/{run_id}` | 本地已知任务映射为 Vibe `finished` 状态和 `asset_outputs`：Multi-Shot 使用 `image_1`，Relight 使用 `relight_image_v4`，Storyboard 使用 `storyboard_image`；未知 run 始终转发 Vibe 官方云端。 |
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
 | `GET /__proxy/health` | 返回配置地址、版本、代理进程信息、持久化/活动任务数、worker 与 HTTP 在途/排空状态、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
-| 其他路径 | 通过兜底路由转发官方云端 |
+| 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
-`minimax` 是 H3 Image 路由；`openai`、`qwen`、`seedream` 是兼容接管路由，除 `seedream` 图层拆分模型透传外，当前同样映射到 H3 Image 官方模板，不能根据 URL 推断云端原始模型。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其 GUI、模型下载和生成不纳入本项目代理验收；`qwen` API 路由名不代表该入口。
+当前 `minimax` 图片生成进入 H3 Image；`seedream` 只有已知重绘和擦除白名单进入 H3 Image，并分别使用独立 mask 工作流；Nano Banana 只有已知 V1 扩图白名单进入 H3 Image，其中满足单图和 `org_input` 条件的任务优先使用独立 `nano_outpaint` 工作流；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。其余 `seedream`、`nano_banana`、`openai`、`qwen` 等请求继续转发云端，不创建本地任务。界面模型名称不等于本代理已适配的模型，也不能据此声称 H3 Image Highspeed、Design Image 2.5/2.6 或 Seedream 普通生图已完成独立适配。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其 GUI、模型下载和生成不纳入本项目代理验收。
 
-### 2.1 MiniMax Design 图片工具路由（基于 4.0.18 静态核对）
+视频旧版 H3 endpoint 也没有按 `model` 排除 H3 Max 的专用分支；请求一旦到达，仍按请求内容选择标准 H3 模板。H3 Max 的实际客户端出站路径、参数兼容和生成结果尚未核对或验收，不能记为已支持。2026-12-12 统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
 
-以下结论来自对 4.0.18 客户端 `resources/app.asar` 内 V3 `CanvasPage` 工具分发和 `resources/gateway/dist/main.js` 实际网关路由的静态调用链核对，不是按工具名称推测，也未逐工具提交真实生成。4.0.19–4.0.22 未重新核对工具路由；这些版本上的实际接管结果以本表规则和请求日志为准，调研背景见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
+### 2.1 MiniMax Design 图片工具路由
+
+以下结论主要来自对 4.0.18 客户端 `resources/app.asar` 内 V3 `CanvasPage` 工具分发和 `resources/gateway/dist/main.js` 实际网关路由的静态调用链核对，不是按工具名称推测；静态核对不等于逐工具真实生成，直接代理验证范围另见[公共核验记录](VERIFICATION.md)。除多角度、全景图、高清增强、重绘/擦除/扩图及统一能力目录的本次复核外，4.0.19–4.0.22 的其他工具路由未逐一重新核对；多角度在 4.0.22 上的协议和实际云端链路见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多角度-multi-shot-协议与代理链路)。统一目录中的工具参数不等于本代理已实现其专用语义，新目录与当前路由的逐项差异见[能力对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。这些版本上的实际接管结果以本表规则和请求日志为准。
 
 | 截图工具 | 当前 V3 主链 | 本地代理结果 |
 | --- | --- | --- |
-| 重绘、擦除 | `POST /api/v2/image/seedream/generate`，携带原图 `image_paths` | 选择 H3 Image Edit |
-| 图层拆分 | 同一 Seedream 生成路径，但请求带 `model=seedream-5-layer-decompose` | 识别图层拆分模型并透传官方云端；不创建本地任务，后续查询也透传 |
-| 全景图 | 由动态模型目录和当前模型选择决定 | 受支持 provider 且带参考图时选择 Edit；无参考图时选择 T2I；其他 provider 透传云端 |
-| 高清 | `POST /api/v2/image/enhance/generate` | 透传云端 |
-| 扩图 | `POST /api/v2/image/nano_banana/generate` | 透传云端 |
-| 去背景 | `POST /api/v2/image/remove-background/generate` | 透传云端 |
-| 多角度、重打光、多宫格 | `POST /vibe/dag/{DAG_ID}/run` 等专用 Vibe DAG 请求 | 透传云端 |
+| 重绘 | `POST /api/v2/image/seedream/generate`，携带原图 `image_paths`、用户提示词和 `<bbox>` 区域标记 | 已知 Seedream 5.0 Pro、1–2 图、有效 bbox 且非固定擦除提示词的请求进入 `seedream_redraw` 专用模板；bbox 转成像素 mask，保留其余重绘指令，并以首图作为画布和最终合成底图。其他请求透传云端；2026-12-12 真实 GPU 抽验 3/3 框内显著重绘、框外逐像素不变，但框内背景不延续、边缘可见方形接缝，见[核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12) |
+| 擦除 | 同一 Seedream 生成路径，使用固定擦除提示词和 `<bbox>` 区域标记 | 已知 Seedream 5.0 Pro、恰好 1 张原图、1–100 个有效 bbox 且使用固定擦除前缀的请求进入 `seedream_erase` 专用模板；bbox 转成像素 mask，并按原图尺寸合成。其他擦除形态透传云端；2026-12-12 真实 GPU 抽验：多框 2/2 移除目标但留下方形残影，单框固定提示词 7/7 未移除目标（剥离 `<bbox>` 后只剩“仅擦除 区域”，缺少被擦对象语义），同一 bbox 改用自然语言指令后 1/1 成功，见[核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12) |
+| 图层拆分 | 已知当前路径为 `POST /api/v1/image/seedream/layer-decompose`，body 使用单数 `image`；旧版生成路径仍可能存在 | 已知单图、`size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false` 请求由 Qwen-Image-Layered 本地处理，同步返回一张完整图和两个 RGBA 图层；其他参数形态及旧版路径透传云端，Design 画布端到端未验收 |
+| 全景图（4.0.22 单样本与静态分支） | 本次从已加载 PNG 节点提交时为 `POST /api/v2/image/openai/generate`，随后轮询 `/api/v2/image/openai/tasks/{task_id}`；样本为 `gpt-image-2`、`2880x1440`、`quality=low`、`n=1`、1 张 PNG data URL 和客户端自动组合的固定英文全景提示词 | `openai` 不在本地图片 provider 白名单，按当前代码应透传云端；本次记录代理已 Mock 拦截，尚未实际穿过 `8787` 或完成云端生成。静态代码中的 `minimax` 参考图 Edit／无参考图 T2I 分支仍可能按动态目录和模型选择出现，不能认定所有全景请求均走 `openai`；其他模型、无参考图和多参考图形态未核实 |
+| 高清 | `POST /api/v2/image/enhance/generate` | 满足第四节缩放参数时由 SeedVR2 接管；缺失或无效参数透传云端 |
+| 扩图（4.0.18 与 4.0.22 静态核对） | 已知主链为 `POST /api/v1/image/nano_banana/generate`，使用 `model_name=nano_banana_2`、`image_paths` 和固定扩图提示词，同步读取顶层 `image_url` | 模型、图片列表和完整提示词哈希均匹配时进入本地 Flux Fill 任务；恰好 1 张画布图且有非空 `org_input` 时，先恢复原图在画布中的位置和尺寸，生成“扩展区白、原图区黑”的 mask，由 FLUX.1 Fill dev 只重绘扩展区，再按同一 mask 回贴原画布。下载、解码、几何估计或配准不可靠时回退普通 H3 Edit；其他请求及未识别版本透传云端。`org_input` 只用于几何恢复，不作为第二张参考图；真实图片配准、原图保持和 Flux Fill 生成效果尚未验收 |
+| 去背景 | `POST /api/v2/image/remove-background/generate`，已知请求使用单数 `image_path` | 非空 `image_path` 由 BiRefNet V2 本地抠图，沿用 V2 异步任务查询；缺失字段或无效 JSON 透传云端。仅完成直接代理单图验证，Design 画布端到端未验收 |
+| 多角度（4.0.22 已核对） | 本地 `POST /api/v3/execute` 后，由网关请求 `POST /vibe/dag/522773312714575872/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 Qwen-Image-Edit-2511 多角度 LoRA 接管，`desktop.multi_shot_engine: h3` 可改用 H3 提示词近似；关闭“多角度”开关后新提交回退官方 Vibe。启动环境同时覆盖独立 Vibe base URL；权重需手动准备，见 [3.1](#31-实际模板) |
+| 重打光（4.0.22 已静态核对） | 网关请求 `POST /vibe/dag/510954878823452675/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 H3 提示词近似接管，可独立关闭并回退官方 Vibe；真实 GUI 和生产端到端未验收 |
+| 多宫格／Storyboard（4.0.22 已静态核对） | `POST /vibe/dag/508770976364388360/run`，轮询 `/vibe/dag/run/{run_id}`；完成输出键为 `storyboard_image` | 默认按通用 Vibe DAG 转发官方云端；`desktop.storyboard_local` 开启后仅接管 `2×2` 请求，四镜共享提示词和参考图并在本地拼版，不自动拆镜。真实 GPU、GUI 切分和画布回写未验收；当前行为见[实验流程](#storyboard-vibe-dag实验性)，协议与网格限制见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对) |
 | 裁剪、水印、调色、旋转、标注、编辑工具栏 | 本地画布或图片处理 | 不提交生成任务 |
-| 宫格切分 | 普通切分为本地处理；可选“生成高清图片”走 `enhance` | 普通切分不生成；高清子动作透传云端 |
+| 宫格切分 | 普通切分为本地处理；可选“生成高清图片”走 `enhance` | 普通切分不生成；高清子动作与普通高清入口使用相同的本地接管及云端兜底规则 |
+
+接管开关：设置窗口提供“多角度”“重打光”“故事板”“重绘”“擦除”“扩图”六项，分别对应 `desktop.multi_shot_local`、`relight_local`、`storyboard_local`、`redraw_local`、`erase_local`、`outpaint_local`。多角度、重打光、重绘、擦除和扩图默认开启，故事板默认关闭。关闭后，对应类型的新提交走官方云端；重绘、擦除和扩图的未识别格式仍按原有白名单规则透传。保存后对新提交立即生效，无需重启代理，已提交任务的后台执行和状态查询不受影响。多角度的本地引擎（`desktop.multi_shot_engine`，`qwen` 或 `h3`）是配置项，不在设置窗口提供切换，修改后需重启代理生效。
 
 接管边界：
 
-- 重绘的原图已占一个参考图输入；再附加一张参考图时总计两张，仍进入 H3 Image Edit，不会因多图而转走 T2I。数量上限见第 3.2 节。
+- 重绘白名单要求最终 JSON 使用 `model=doubao-seedream-5-0-pro-260628`、1–2 个非空 `image_paths`、至少一个有效且归一化坐标合法的 `<bbox>`，并排除以固定擦除前缀开头的提示词。擦除要求同一模型、恰好 1 张原图、以 `请编辑图1，仅擦除` 开头，并有 1–100 个完整有效的 bbox；坐标为 `0..1000`，且必须满足 `x1 < x2`、`y1 < y2`。未命中重绘或擦除白名单时按 `seedream_unsupported_edit` 等原因云端兜底；命中后仍走 V2 异步任务查询，任务提供方和状态查询身份保持 `seedream`。
+- 重绘与擦除分别进入 `seedream_redraw`、`seedream_erase` 独立模板，不再把 bbox 仅作为普通 H3 Edit 的提示词。两者都将框选区域转为像素 mask，并以首图为底进行局部采样和原图尺寸合成；重绘保留其余用户指令且可带 1–2 张图，擦除固定为 1 张图。多框并集、第二张参考图及节点细节见 [4.1 素材来源、顺序与容量](#41-素材来源顺序与容量)。2026-12-12 真实 GPU 抽验确认 mask 外逐像素保持不变（由原图合成保证），但 H3 对噪声 mask 的响应不足：单框固定提示词未执行擦除、多框留下方形残影，边缘融合和背景还原仍不等价官方效果，详见[核验记录](VERIFICATION-WINDOWS.md#重绘与擦除真实-gpu-验收2026-12-12)。
+- Nano V1 扩图请求在代理内每秒轮询一次，最多等待 840 秒；成功后返回顶层 `image_url`、`image_urls` 和 `task_id`，任务失败返回 502，等待超时返回 504 且不取消后台任务。任务 provider 仍为 `nano_banana`，`nano_outpaint` 只用于选择模板 spec，不改变任务查询身份。客户端首图已按目标画布烘焙原图位置与白色扩展区，并可另传 `org_input`。仅当 `image_paths` 恰好 1 张且 `org_input` 为非空字符串时，任务先选择 `nano_outpaint`：代理分别读取两图，按白色背景、EXIF 方向和透明通道规范化，利用非白内容边界估计缩放与位置，再在初始位置附近做小范围配准；恢复成功后生成画布同尺寸 mask，原图矩形外扩 2 像素作为保护区，FLUX.1 Fill dev 依据该 mask 只重绘扩展区，输出尺寸等于画布尺寸，随后按同一 mask 以原画布为底回贴，原图区保持原像素。纯白或近纯白原图、内容过小、宽高比或缩放不一致、配准误差过大、原图覆盖整幅画布等无法可靠恢复的情况，以及分析图下载或解码失败，都会记录原因并回退普通 H3 Edit；回退路径没有上述 mask 和原图合成保护。`org_input` 不会追加到参考图列表，内部 mask 也不进入任务指纹或参数摘要。该链路不是已验证等价于官方 outpainting，真实客户端图片的几何恢复和 Flux Fill 生成质量仍待验收。未识别的 V2 Nano 或其他版本请求继续云端。
+- 去背景接收非空字符串 `image_path`（可为 data URL），代理将其转换为单图 `image_paths` 后交给 BiRefNet V2，并按 `remove-background` provider 创建 V2 异步任务；成功结果为一张带透明通道的 PNG。缺失或无效 `image_path`、非 JSON 对象及无法解析的请求体继续云端兜底，任务查询也要求 provider 匹配。当前未核验其他去背景模型、多图输入或官方全部可选参数。
+- 图层拆分仅接管非空 `image`、字符串 `prompt`（缺省为空），且 `size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false` 的请求；其他参数形态和无效 JSON 云端兜底。代理把单数 `image` 转为单图输入，固定生成一张完整图和两个图层，最多等待 840 秒、每秒查询一次；失败返回 502，超时返回 504 且不取消后台任务，输出数量或角色不完整返回 502。成功响应顶层包含 `base_image_url`、`layers` 和 `base_resp`，每个图层提供 `image_url`、从 0 开始的顺序 `z_index` 以及空的 `size`、`bounding_box`；base 不重复加入 layers。当前不支持请求其他层数，也未恢复官方尺寸框、语义名称、描述及已验证的前后景顺序，因此不能视为云端图层协议或画布合成完全等价。
+- 多宫格的 `grid_setting` 包含 `rows`、`cols`、`cell_ratio`，但 H3 Image Edit 没有确定性的网格布局输入；即使把这些参数写进提示词，也不能保证单次整图生成指定格数或可直接切分。当前另有默认关闭的实验性 `2×2` DAG 接管：四镜共享同一提示词和参考图，逐镜生成后由 FFmpeg 拼版，不自动拆镜；完整边界见[下文](#storyboard-vibe-dag实验性)。独立的[逐镜生成＋本地拼版命令行原型](#storyboard-逐镜生成与本地拼版原型)仍保留。首轮单 seed 的三种整图布局探针均形成目标行列，但尚未证明多种子稳定性、官方 `cell_ratio` 语义或 Design 实际切分兼容性，详见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-storyboard-的-comfyui-实现边界)。
+- 多角度只接收一张参考图，DAG 输入为 `image_url`、`horizontal_angle`、`vertical_angle`、`zoom`；没有自由提示词或预设 ID。H3 转换、开关和状态映射见下文。
+- 重打光使用 `input_img` 和可选 `reference_img`；本地 H3 方案只把灯参数、背景、效果和意图写成提示词，并按“源图、可选灯光参考图”的顺序附加参考图，不是精确几何灯光或真正的 3D 灯光控制。
 - 客户端包内还并存旧 `/api/edit/*-banana` 调用代码，但不属于本次截图对应的 V3 主链，不能与上述当前路由混为一谈。
 - MiniMax Design 文生图提供 `1K`、`2K`、`4K`；4.0.18 静态核对的 Image Edit 相关工具提供 `1K`、`2K`。代理的 T2I/Edit API 均接受不区分大小写的 `1K`、`2K`、`4K`，具体节点映射见第四节；Edit 是否在客户端界面提供 `4K` 取决于客户端版本和工具。
+
+#### 多角度 Vibe DAG
+
+- 固定 DAG `522773312714575872` 由本地工作流接管。桌面设置项“多角度”对应 `desktop.multi_shot_local`，默认 `true`；保存后对新提交立即生效，无需重启代理。用户覆盖配置会在每次 DAG 提交时重新读取。
+- 本地引擎由配置 `desktop.multi_shot_engine` 选择：默认 `qwen`，使用 Qwen-Image-Edit-2511 int8、多角度 LoRA 和 4-step Lightning 的 `image.multi_shot_qwen` 模板；设为 `h3` 时改用 `image.default.edit` 的 H3 Image Edit 提示词近似。两者都只在 `multi_shot_local` 开启时生效，关闭后新提交回退官方 Vibe；权重准备见[3.1 实际模板](#31-实际模板)。
+- 水平角必须为整数，代理接受 `-180..360`；垂直角必须为整数，范围 `-30..60`；`zoom` 必须为 `0..10` 的有限数值。Design UI 实际提交前通常已把水平角规范化为 `0..359`，且只提供 zoom `0 / 5 / 10`。缺失图片 URL、非数值、非有限值或越界值返回 HTTP 400 和非零 `base_resp`，不创建任务；调度失败时保留对应 HTTP 状态并包装为 Vibe 错误响应。
+- 三个数值转换为英文视角短语：水平按以正前方为中心的 45° 八扇区；垂直 `< -15` 为 low-angle、`< 15` 为 eye-level、`< 45` 为 elevated，其余为 high-angle；zoom `<2` 为 wide、`<6` 为 medium，其余为 close-up。例如 `(0,60,0)` 为 `front view high-angle shot wide shot`。Qwen 引擎在其前加 LoRA 要求的 `<sks>` 触发词写入节点 `13`，H3 引擎写入节点 `43`；两者都是粗粒度提示词条件，不是精确相机矩阵或几何位姿控制。
+- 原始角度和 zoom 保留在转换后的本地请求、任务参数摘要和完整请求指纹中；同一提示词桶内的不同数值不会被错误去重，最近任务显示 `H水平° / V垂直° / Z缩放`。不额外设置比例或分辨率：Qwen 引擎由 `FluxKontextImageScale` 决定输出尺寸，H3 引擎沿用输入图和 H3 模板默认值；成功时只把第一张输出映射为 `image_1`。
+- 输入始终是单个 `image_url`，代理不检测、不拆分四格或其他宫格，也不假设房间、家具等画面内容；在现有图片格式、大小和数量限制内，非拼图、人物、产品、风景等任意内容都走同一输入路径。视角提示只由角度和 zoom 生成，不包含针对特定图片的房间保持、防重复或物体数量约束。2026-12-12 的 H3 样本出现空间重绘、人物面部与背景变化以及手表数量丢失；Qwen 引擎只完成离线渲染和缺失权重预检，尚无真实生成样本，两者都不代表任意图片上的视角、身份、物体数量或结构保持效果已验收，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)。
+- 多角度转换不指定 seed，实际按[输入与节点绑定的通用规则](#四输入与节点绑定)生成随机 seed；Qwen 模板的 `seed` 绑定到节点 `15`，H3 模板按其原有 seed 节点。普通图片生成 API 的显式 seed 仍照常生效，实验 seed 不会固化到多角度流程。
+- 本地提交返回 `run_id`，查询复用现有图片任务状态、SQLite、输出下载和 `/__proxy/files/` 文件 URL。只有生成成功且已有输出 URL 时才返回 `finished`；失败返回 `failed` 和错误信息，其余状态继续映射为 `running`。关闭开关只影响新提交，已知本地 run 即使开关关闭仍查询本地；其他 DAG、未知 run 和其他 `/vibe/` 请求始终透传。
+- Vibe 透传上游由 `cloud.vibe_base_url` 配置，默认 `https://hailuoai.com`，与普通 Design 上游 `cloud.base_url=https://design.minimax.cn` 分开。通过 Windows/macOS 网关适配器启动 Design 时会设置 `HILO_VIBE_BASE_URL=http://127.0.0.1:8787`；接入前已经启动的 Design 需完全退出后重新由适配器启动。真实 Design GUI 提交、轮询、关闭后回退和画布显示尚未完成端到端验收。
+
+#### 重打光 Vibe DAG
+
+- 固定 DAG `510954878823452675` 默认由本地 H3 Image Edit 接管。桌面设置项“重打光”对应 `desktop.relight_local`，默认 `true`，与 `desktop.multi_shot_local` 相互独立；保存后对新提交立即生效，无需重启代理，用户覆盖配置会在每次提交时重新读取。关闭开关只让新提交回退官方 Vibe 云端，已知本地 run 仍查询本地。
+- `inputs.input_img` 必须是非空字符串（图片地址）；`reference_img` 可为空，存在时作为第二张参考图。`light1/2/3` 缺省、`null` 或空白字符串视为未设置，非空值必须是 JSON 对象；`lightType` 仅支持 `spotlight`、`rectAreaLight`、`directionalLight`，且 `lightness`、`azimuth`、`elevation` 必须是字符串。代理不把角度强制转换为数字，因此 `"45°"` 等官方网关可接受的字符串会原样进入提示词；`kelvin`、`color` 仅在真值时写入提示词。结构、JSON、灯型或必需字段类型错误返回 HTTP 400 和非零 `base_resp`，不创建任务。
+- `background` 仅接受 `default`、`black`、`white`，缺失或 `null` 归一为 `default`，其他空白或非法值返回 400；`effect` 必须为字符串，缺失、`null` 或空白归一为 `default`。用户意图依次读取 `params.user_intent`、`inputs.user_intent`、顶层 `prompt`、`inputs.prompt`、`params.prompt`，缺失或空白使用 `Relight`。
+- 提示词要求只改变照明与阴影、保留主体和构图并禁止增删物体或分屏；有第二张图时仅把它称为 3D 灯光参考，没有时明确只能依据粗粒度灯参数。转换结果使用 `reference_images=[源图]`，有灯光参考图时再追加该图，并附带灯数及背景摘要。它不执行法线、深度、遮光、灯光矩阵或重新打光渲染，因此不保证方向精确、原阴影完全消除、材质/细节保持或第二张图的 3D 语义。
+- 本地任务复用现有 H3 Image Edit 调度、SQLite、输出下载和文件 URL；最近任务显示“重打光 · N 灯”，非默认背景追加到摘要。查询成功时映射为 Vibe `finished`，第一张输出写入 `asset_outputs` 的 `relight_image_v4`；任务记录持久化 `vibe_dag_id`，旧数据库启动时自动增加该列，服务重启后仍能选择正确输出键。真实 Design GUI、生产 HTTP/GPU 调度、重启查询和关闭回退尚未完成端到端验收。
+
+#### Storyboard Vibe DAG（实验性）
+
+- 固定 DAG `508770976364388360` 的本地接管默认关闭。桌面设置项“故事板”对应 `desktop.storyboard_local`，也可手工设置该键；保存后对新提交立即生效，代理每次提交时重新读取用户覆盖配置。关闭时该 DAG 继续转发官方 Vibe 云端；开启后只接受下列 `2×2` 请求，参数错误返回非零 Vibe `base_resp`，不创建本地任务，也不自动回退云端。
+- `inputs.user_prompt` 去除首尾空白后必须非空且不超过 5000 字符；`reference_image_1..4` 中的空字符串跳过，其余必须是非空字符串，最终至少 1 张、最多 4 张。`grid_setting` 必须是 JSON 字符串，解析后 `rows`、`cols` 必须都是整数 `2`（布尔值不接受）；`cell_ratio` 仅接受 `16:9`、`9:16`、`4:3`、`3:4`、`1:1`。`aspect_ratio` 不参与转换，分辨率固定为 `1K`。
+- 四镜使用同一份提示词和同一组参考图，不自动拆分剧本、不生成每镜独立提示，也不添加镜头位置或上一镜输出引用；每镜按普通 H3 规则独立随机 seed。因此该流程只保证四次生成被排列成 `2×2`，不保证剧情拆分、跨镜身份或连续性。
+- 一个 DAG run 只创建一个图片父任务并占用一个 ComfyUI 活动名额，四镜在首次选中的同一实例上顺序执行，每镜分别渲染、提交、等待并计算独立的图片等待预算；四个 prompt id 以逗号连接保存。任一镜失败即停止后续生成并将父任务置为失败，不回退云端。四镜内部尚未接入普通单任务的提交未知只读对账、特定 `Fault failed: 2` 一次重试和六阶段耗时日志。
+- 每镜输出先按目标比例 `scale` 放大/缩小并居中裁剪，再叠加到白色画布；单元格长边为 960 px，无格间距和外边距。`1:1` 总图为 `1920×1920`，`16:9` 为 `1920×1080`，`9:16` 为 `1080×1920`，`4:3` 为 `1920×1440`，`3:4` 为 `1440×1920`。四次原始图和归一化单元格只保存在临时目录，最终仅 `storyboard.png` 登记为父任务输出文件。
+- 成功查询沿用本地图片任务状态，并按持久化的 `vibe_dag_id` 将唯一总图映射为 Vibe `storyboard_image`；关闭开关只影响新提交，已知本地 run 仍可查询。服务重启后不支持从已完成镜头或当前镜头续跑：启动恢复会将未完成的 Storyboard 任务终止或标记失败，需要重新提交。
+- 自动化验证使用假 ComfyUI 客户端走完真实路由、后台调度、SQLite 状态与查询，并调用真实 FFmpeg 完成四图归一和拼版；另核验生产 H3 模板接受四参考图。未进行真实 GPU 四镜生成、Design GUI 提交/切分/画布回写或重启续跑验收，不能据此认定官方 Storyboard 语义和画面质量等价，详见[公共核验记录](VERIFICATION.md#storyboard-22-dag-模拟接管2026-12-12)。
 
 ### 2.2 Music-3.0 音乐生成
 
@@ -132,11 +184,52 @@ MiniMax Design
 | `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
 | `image.default.t2i` | `api_image_minimax_h3_image_t2i.json` | H3 Image 文生图 |
 | `image.default.edit` | `workflows/api_image_minimax_h3_image_edit_16.json` | H3 Image 1–16 张参考图编辑；移除未使用的尾部图片链与输入 |
+| `image.seedream_redraw` | `workflows/api_image_minimax_h3_seedream_redraw.json` | 1–2 图重绘：首图作为画布，bbox 生成 mask，H3 inpaint latent，最终按首图原图尺寸羽化合成 |
+| `image.seedream_erase` | `workflows/api_image_minimax_h3_seedream_erase.json` | 单图多框擦除：原图与 `erase_mask` 上传、mask 缩放、H3 inpaint latent、原图尺寸缩放及羽化合成 |
+| `image.nano_outpaint` | `workflows/api_image_flux_fill_outpaint.json` | Nano 单图画布扩图：`org_input` 仅用于恢复原图几何，生成同尺寸扩展区 mask；FLUX.1 Fill dev fp8 按 mask 局部重绘扩展区，再以原画布为底回贴 |
+| `image.multi_shot_qwen` | `workflows/api_image_qwen_edit_2511_multiangle.json` | 多角度默认引擎：Qwen-Image-Edit-2511 int8 + 多角度 LoRA + 4-step Lightning，`camera_prompt` 直接写入正向提示词 |
+| `image.enhance` | `workflows/api_image_seedvr2_upscale.json` | 单图 SeedVR2 高清放大；目标宽高优先，也支持按倍数缩放 |
+| `image.remove-background` | `workflows/api_image_birefnet_remove_background.json` | 单图 BiRefNet V2 抠图，反转 mask 后与原图合成 RGBA |
+| `image.layer-decompose` | `workflows/api_image_qwen_image_layered.json` | 单图 Qwen-Image-Layered 拆分；固定 2 个图层，分别保存完整图和图层输出 |
 | `audio.default.music` | `api_audio_minimax_music_3.json` | Music-3.0 普通音乐生成；绑定提示词、歌词和共享 SeedNode |
 
-其余 H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。R2V 与 H3 Image Edit 使用 `workflows/` 下的代理派生模板，官方参考件不修改。
+其余 H3 文件位于 `_ref_官方模板/H3/API/`，Music3 文件位于 `_ref_官方模板/Music3/API/`。R2V、H3 Image Edit、Seedream 重绘/擦除、Flux Fill 扩图、SeedVR2、BiRefNet、Qwen-Image-Layered 与多角度 Qwen 使用 `workflows/` 下的代理派生模板，官方参考件不修改。多角度模板从官方 `template_qwen_multiangle.app` 的 Qwen-Image-Edit-2511 子图展开为 API Format，并固定 Lightning 4-step 分支。重绘与擦除 JSON 相互独立，当前额外要求在线实例提供 `ImageToMask`、`ResizeImageMaskNode`、`VAEEncodeForInpaint`、`FeatherMask` 和 `ImageCompositeMasked` 等节点；扩图模板改用 FLUX.1 Fill dev，要求 `DifferentialDiffusion`、`InpaintModelConditioning`、`ImageToMask` 和 `ImageCompositeMasked`。节点存在不等于生成质量已验收。打包 spec 会从生效配置收集全部 `template` 路径，因此新增生产模板无需另加资源清单。
 
-实例选择、预检、提交和故障转移规则见 [ComfyUI 调度、预检与执行预算](#comfyui-调度预检与执行预算)。核心约束是：上传、提交、轮询和结果下载固定使用同一实例；预检失败可在上传和提交前尝试其他实例，提交后不转移，恢复任务不重新预检或重新 POST。
+`image.nano_outpaint` 还要求实例准备以下 FLUX 权重；代理不自动下载或分发模型：
+
+- [`flux1-fill-dev-fp8.safetensors`](https://huggingface.co/1038lab/FLUX.1-Fill-dev_fp8)（约 11.09 GB）放入 `models/diffusion_models`；当前使用社区 fp8 转换件，不是 BFL 官方 bf16 原始权重。
+- `clip_l.safetensors` 与 `t5xxl_fp16.safetensors` 放入 `models/text_encoders`，`ae.safetensors` 放入 `models/vae`。
+
+模板固定 20 steps、CFG 1、`euler`/`normal`、Flux guidance 30；输出尺寸等于客户端烘焙画布，不做二次缩放，`InpaintModelConditioning.noise_mask` 为 false，由 `DifferentialDiffusion` 按 mask 逐像素去噪。预检只确认节点与字面量模型名可被 `/object_info` 识别，真实 GPU 生成尚未验收。
+
+`image.enhance` 还要求 ComfyUI 已安装 SeedVR2 及 `ResizeImageMaskNode` 对应节点，并在 ComfyUI 模型目录准备以下两个权重；代理不自动下载或分发模型：
+
+- [`seedvr2_3b_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors)（约 3.22 GB）放入 `models/diffusion_models`。
+- [`seedvr2_ema_vae_fp16.safetensors`](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors)（约 478 MB）放入 `models/vae`。
+
+两项合计约 3.7 GB。预检只确认节点和字面量模型名可被 `/object_info` 识别，不代表每次生成都会成功；已完成的真实生成仅覆盖[公共核验记录](VERIFICATION.md#seedvr2-直接代理真实放大2026-12-12)中的一组目标宽高和实例，不证明 4K/8K、`multiple` 倍数模式或 Design GUI 已验收，其余边界见[未验证项](VERIFICATION.md#未验证)。
+
+`image.remove-background` 要求实例提供 `LoadBackgroundRemovalModel`、`RemoveBackground`、`InvertMask` 和 `JoinImageWithAlpha`，并在 `models/background_removal` 准备 BiRefNet V2 DIS5K 权重。当前配置中的 loader 文件名为 `dd1b2aa11350f0294100c9cac371b2f6f9c7026ad2b40a445c1a19febdc25a1c.safetensors`，对应已校验的 `birefnet_v2_dis5k_bf16.safetensors`；`RemoveBackground.resolution=1024`。
+
+`image.layer-decompose` 要求实例提供 Qwen Image Layered、`ReferenceLatent`、`LatentCut`、`LatentCutToBatch`、`GetImageSize` 等节点及以下模型；当前配置使用共享模型目录中的哈希文件名，代理不自动下载或分发模型：
+
+- UNet：`042891f27e1dd9f6e496f4568c34b859e2c05396b818b703a6fdb8aff25716a1.safetensors`，对应 `qwen_image_layered_fp8mixed.safetensors`，放入 `models/diffusion_models`。
+- VAE：`da11b935e19ef9fceb8a59e4bb5956ea78198bd21921041b4eb7e3ecf99261f2.safetensors`，对应 `qwen_image_layered_vae.safetensors`，放入 `models/vae`。
+- 文本编码器：`qwen_2.5_vl_7b_fp8_scaled.safetensors`，复用现有 Qwen 文本编码器。
+
+模板先把输入缩至最长边 640，固定 `layers=2`、20 steps、CFG 2.5、`euler`/`simple` 和 denoise 1；完整图与两个图层均由同一任务下载并持久化。预检通过不等于这些模型或节点已在每台实例真实执行，验证范围见[去背景与图层直接代理记录](VERIFICATION.md#birefnet-与-qwen-layered-直接代理接入2026-12-12)。
+
+`image.multi_shot_qwen` 要求实例提供 `FluxKontextImageScale`、`TextEncodeQwenImageEditPlus`、`FluxKontextMultiReferenceLatentMethod`、`CFGNorm` 等节点，并准备以下约 20.4 GB 权重；代理不自动下载或分发模型：
+
+- UNet：[`qwen_image_edit_2511_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors)（约 19.09 GB）放入 `models/diffusion_models`。
+- VAE：[`qwen_image_vae.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors)（约 0.24 GB）放入 `models/vae`。
+- 多角度 LoRA：[`qwen-image-edit-2511-multiple-angles-lora.safetensors`](https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors)（约 0.27 GB）放入 `models/loras`；提示词必须带 `<sks>` 触发词。
+- 4-step Lightning LoRA：[`Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors`](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors)（约 0.79 GB）放入 `models/loras`。
+- 文本编码器复用现有 `qwen_2.5_vl_7b_fp8_scaled.safetensors`。
+
+模板固定 4 steps、CFG 1、`euler`/`simple`、denoise 1，`FluxKontextImageScale` 决定输出尺寸；三台实例均未安装上述权重时，预检会逐项报告缺失模型，不会提交任务。当前只完成模板离线渲染、单元回归和真实 `/object_info` 的缺失权重预检，尚无真实 GPU 生成、Design GUI 或与官方云端结果的等价性验收。
+
+实例选择、预检、提交和故障转移规则见 [ComfyUI 调度、预检与执行预算](#comfyui-调度预检与执行预算)。核心约束是：上传、提交、轮询和结果下载固定使用同一实例；预检失败可在上传和提交前尝试其他实例，提交后不跨实例转移，特定图像执行错误的一次同实例重试见下文；恢复任务不重新预检或重新 POST。
 
 ### 3.2 选择规则
 
@@ -157,9 +250,27 @@ kind=video，provider=minimax_v3
 kind=video，provider=continuation
   → continuation
 
-kind=image，provider=minimax / openai / qwen / seedream
+kind=image，provider=seedream 且命中重绘白名单
+  → seedream_redraw（1–2 张原图；内部生成 erase_mask，首图为画布）
+
+kind=image，provider=seedream 且命中擦除白名单
+  → seedream_erase（恰好 1 张原图；内部生成 erase_mask）
+
+kind=image，provider=nano_banana，恰好 1 张 image_paths 且 org_input 为非空字符串
+  → 初始选择 nano_outpaint；处理阶段几何恢复失败后改为 edit（普通 H3 Edit）
+
+kind=image，provider=minimax，或未进入上条专用分支的已放行 nano_banana
   ├─ 含参考图 → edit（1–16 张）
   └─ 无参考图 → t2i
+
+kind=image，provider=enhance
+  → enhance（1 张参考图；缩放参数须符合第四节，否则已在提交前透传云端）
+
+kind=image，provider=remove-background
+  → remove-background（路由先把单数 image_path 转为 image_paths；固定 1 图）
+
+kind=image，provider=layer-decompose
+  → layer-decompose（路由先把单数 image 转为 image_paths；固定 1 图、2 个图层）
 
 kind=audio，provider=minimax
   → music（仅第 2.2 节允许的普通 Music-3.0 请求）
@@ -171,13 +282,15 @@ kind=audio，provider=minimax
 | --- | --- |
 | `prompt` | 按当前模板的 `bindings` 写入文本节点；未提供时保留模板原值 |
 | `size` | 支持 `{ "width": ..., "height": ... }`、`1024x1024`、`1024*1024`；也可直接传 `width` / `height`；用于推导比例和 `megapixels`，与可识别的 `resolution` 同传时，后者覆盖 `megapixels`，但保留尺寸推导的比例 |
-| `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I 与 Image Edit 均映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，不区分大小写。Edit 未传可识别分辨率且没有显式像素尺寸时，保留模板默认 `4 MP` |
+| `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I、Image Edit、Seedream 重绘/擦除均映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，不区分大小写。Nano outpaint 不再读取该字段，输出尺寸等于客户端烘焙画布；Edit/重绘/擦除未传可识别分辨率且没有显式像素尺寸时，保留模板默认 `4 MP` |
+| `target_width`、`target_height`、`multiple` | 仅 enhance 绑定。目标宽高均为非空且可转换为正整数时，优先使用 `scale dimensions`，同时携带的 `multiple` 不写入模板；未形成完整目标宽高时，可使用正数 `multiple` 进入 `scale by multiplier`，并移除宽高字段。目标宽高同时存在但无效、`multiple` 无效或缺少可用缩放参数时，请求在创建本地任务前透传云端。代理不按面板的 1K/2K/4K/8K 或倍数另设上限，最终尺寸、显存和执行结果由 ComfyUI 与节点决定；目标宽高还用于最近任务的比例、分辨率和 MP 摘要 |
 | `duration`、`fps` | H3 视频时长直接按秒写入时长节点，默认 `fps=24`，不再使用 Wan 示例的 `4n+1` 帧数换算 |
 | `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
 | `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
 | `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
-| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张，H3 Image Edit 支持 1–16 张 |
+| `erase_mask` | `seedream_redraw`、`seedream_erase` 与 `nano_outpaint` 共用的内部字段名，由代理分别根据已接受的 bbox 或恢复出的原图几何生成并覆盖，不从客户端请求读取；上传后写入当前模板的 mask 节点（重绘/擦除为 `200`，Flux Fill 扩图为 `9`），不计入参考图数量、请求指纹或任务参数摘要 |
+| `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image_url`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张，H3 Image Edit 支持 1–16 张，Seedream 重绘支持 1–2 张，擦除、Nano outpaint、enhance、remove-background 和 layer-decompose 固定 1 张；Nano 的 `org_input` 仅用于几何分析，不进入参考图列表；`image_path` 只在去背景路由专有规范化后计入，不是所有图片路由的通用别名 |
 | `reference_mode` | 可选 `auto`（默认）、`reference_to_video`、`multiframe_reference`；`auto` 下 4 图且无独立音频走多时间点，其余参考图请求走 R2V，4 图带独立音频也走 R2V |
 | `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
 | `lyrics` | Music3 写入 `37:13.inputs.lyrics`；器乐强制为空，人声必须为非空字符串才本地接管 |
@@ -189,6 +302,8 @@ kind=audio，provider=minimax
 - **来源格式**：图片、控制视频和参考音频支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；`reference_audios` 也接受单个字符串或对象并按一项处理。不支持直接填写本机文件路径或 `asset://`。
 - **H3 R2V**：参考图片和音频按请求顺序上传，第 N 项分别绑定 `ref_images.ref_image_N-1`、`ref_audios.ref_audio_N-1`。调用方需按相同顺序在提示词中使用 `<Picture N>`、`<Audio N>`，代理不改写提示词语义。未使用的尾部连接和 `LoadImage` / `LoadAudio` 节点会移除，不上传空图片、空音频或静音占位。第 10 张图片、第 4 段音频或绑定容量不足时，会在任何资产上传前失败。
 - **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，分别连接节点 `32` 的 `images.image_N` 与节点 `34` 的 `images.imageN`，不能合并为单个 IMAGE batch。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`，所有保留图片链使用同一 `megapixels`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
+- **Seedream 重绘与擦除**：重绘接受 1–2 张图，擦除只接受 1 张原图；两类 bbox 均使用 0–1000 归一化坐标，矩形右、下边界为排他边界，擦除最多 100 个框，重绘未设置独立框数上限。代理将多个框取并集，在内部生成同一张 1000×1000 灰度 mask 的白色矩形，并先于参考图上传到所选实例；提示词只移除 bbox 标签并压缩空白，保留擦除前缀和其余重绘指令。首图始终是节点 `45` 的画布，重绘第 2 张图只进入 H3 条件链；两套独立模板均沿用首图比例，不应用通用 Edit 的请求比例裁剪、pad 或纯色填充。节点 `202` 将 mask 对齐生成尺寸，`205` 对齐首图原图尺寸，`206` 羽化，`207` 将生成结果缩回首图尺寸，最终由 `208` 以首图为底合成。多个框共用同一段全局提示词；若各框分别对应不同区域指令，当前不等价于官方的逐区域指令绑定。mask 注入发生在任务指纹和参数摘要计算之后，因此 PNG data URL 不会进入 SQLite 摘要；执行重试复用同一已准备 payload。
+- **Nano outpaint 几何恢复与合成**：只接受 1 张烘焙画布作为节点 `45` 的参考图；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。两图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时放弃专用链路。成功 mask 与画布同尺寸，白色为待生成扩展区、黑色为原图保护区，原图矩形外扩 2 像素；节点 `202` 将 mask 对齐生成尺寸，`203` 使用 `VAEEncodeForInpaint`，`205` 对齐画布尺寸，`206` 四边羽化 8 像素，`207` 将生成结果缩回画布尺寸，最终 `208` 以节点 `45` 的原画布为底合成。该模板不使用通用 Edit 的 `ratio_crop`、pad 或中心裁剪，最终输出保持烘焙画布宽高。两次内部分析下载仍执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数。分析临时文件读取后删除，mask 不进入任务指纹或参数摘要。
 - **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-01-h3-r2v-参考音频来源与代理消费链路调研)。
 
 ### 4.2 模板绑定规则
@@ -210,7 +325,7 @@ kind=audio，provider=minimax
 - 源码控制台入口为 Windows `.\scripts\start_console.ps1`、macOS `./scripts/start_console.command`。启动器创建或复用项目 `.venv`，检查 Python 3.10+，安装 `requirements-desktop.txt` 并核验 QtQml、QtQuick、QtQuickControls2，然后打开 `src/proxy_client.py`。Windows 使用 `pythonw.exe`；源码模式默认不自动启动代理，也不修改 Design 客户端。
 - GUI 统一使用 PySide6 + Qt Quick/QML，不提供 `--tk` 或 QML 失败后的隐式 Tk 回退。`--proxy-child`、`--design-gateway` 在导入 Qt 前分派，是内部子进程入口，不是普通用户入口。
 - 打包应用不依赖系统 Python、项目 `.venv`、pip、PowerShell 或源码脚本。Windows 通过内部 `--proxy-child` 启动 FastAPI 子进程并直接调用 `windows_gateway`；macOS 通过内部 `--design-gateway` 子进程调用适配器。
-- 打包应用首次启动进入设置页，保存 ComfyUI 地址、生成目录和“自动启动”选项后，再按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例；源码控制台默认手动启动。
+- 打包应用首次启动进入设置页，保存 ComfyUI 地址、生成目录、“自动启动”及六项本地接管选项后，再按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例；源码控制台默认手动启动。
 - Windows `onedir` 入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`，必须保留整个目录，不能只复制 EXE，也不使用 `onefile`。macOS 目标为 `dist/MiniMax Design Local Proxy.app`。两者都不是已签名、公证或带安装程序的正式发行；实际验收范围见 [Windows 核验记录](VERIFICATION-WINDOWS.md) 和 [macOS 核验记录](VERIFICATION-MACOS.md)。
 - 默认配置、生产模板、QML、图标和 FFmpeg 位于只读资源目录；可写数据位置及配置覆盖规则见 [5.4](#54-运行路径与配置覆盖)。首轮不迁移源码模式的配置、数据库、任务或产物。
 
@@ -230,7 +345,7 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 
 - **无效覆盖配置**：`config.user.yaml` 无法解析、编码非法、顶层不是映射或桌面字段无效时，设置页载入可编辑的默认草稿并显示错误，非首次启动也自动打开设置；普通读取或权限错误只报错，不提供覆盖草稿。
 - **修复与保留**：保存前先验证新设置。若原覆盖层无效且无法保留高级值，桌面会再次明确提示重建范围；确认后才先备份为同目录 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入，取消则不修改原文件。可解析配置中的高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。保存成功后清除错误，并按“自动启动”选项启动或接管代理。取消非首次修复不会恢复自动启动；首次设置取消仍可进入主界面。
-- **重启与停止**：设置保存后若代理在线，会询问是否安全重启；活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
+- **重启与停止**：修改 ComfyUI 地址或生成目录后，若代理在线会询问是否安全重启；“自动启动”以及六个本地接管开关保存后即时生效，不要求重启代理。各开关相互独立，影响范围和默认值见[图片工具路由](#21-minimax-design-图片工具路由)。活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
 - **代理关闭排空**：进程收到可处理的退出信号并进入 ASGI 正常关闭后，先标记 `draining` 并拒绝新的本地生成请求（HTTP 503），同时等待已进入的 HTTP 请求完成；`GET /__proxy/health` 不进入在途计数，`draining` 期间仍可访问。其他请求的计数在最终响应 body 发送后结束，不把响应后的后台生成 worker 算作 HTTP 在途。等待上限为 `server.shutdown_grace_seconds`（默认 10 秒），超时后取消 worker。尚未提交的 `pending` 任务安全失败；`submitting/running/unknown` 或已有 prompt id 的任务保留为 `unknown` 及实例/prompt 信息，供下次启动或后台对账，不会盲目重新提交。Windows 桌面直接调用 `terminate()` 的强制结束路径不保证经过该排空；windowed 冻结包的 CTRL_BREAK/信号式优雅退出尚未验收，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 - **恢复客户端**：要求 Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查（门禁见[Design 客户端启动与网关适配](#design-客户端启动与网关适配)）。恢复后若网关仍为修改状态，客户端可能无法联网。
 - **导出诊断**：递归脱敏运行时数据、用户配置和日志根目录、当前及常见用户目录（含 JSON 转义路径）、内网主机、URL 凭据与查询参数、令牌字段；损坏 URL 也不会中断导出，任务错误详情不包含在报告中。
@@ -240,7 +355,7 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 #### 窗口布局
 
 - 主控制台默认 `1440×900`，最小 `900×560`。高度低于 650 时最近任务压缩为一行，宽度低于 1040 时隐藏路由说明；管理操作、状态、双日志和任务表仍保留。
-- 设置窗口默认 `1120×820`，最小 `860×600`，品牌栏和底部操作固定。档案目录默认折叠；展开后中部滚动并定位到目录，小窗口同样保留滚动。
+- 设置窗口默认 `1120×820`，最小 `860×600`，品牌栏和底部操作固定。六个接管开关在宽窗口排成一行，较窄窗口改为三列两行；档案目录默认折叠，展开后中部滚动并定位到目录，小窗口同样保留滚动。
 - 字体族按平台选择，控件字号由 QML 主题集中定义。
 
 #### 构建桌面包（开发/发布机器）
@@ -295,10 +410,67 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 - 补丁会使 App 原始代码签名校验预期失效。适配器不重签，不使用 `sudo`，也不关闭或绕过 Gatekeeper；权限不足时停止并保留原文件。
 - 若 App 目录可写，但创建同目录临时文件时出现 `Operation not permitted`，需在“系统设置 → 隐私与安全性 → App 管理”中允许实际启动控制台的宿主应用。该权限不随终端继承；授权并重启宿主后，源码运行需从已授权终端重新执行 `./scripts/start_console.command`，打包应用需重新打开，再重试操作。不要通过 `sudo`、重签或关闭 Gatekeeper 绕过。
 
+##### H3 重打光近似探针
+
+`scripts/probe_h3_relight.py` 是独立的效果验证和单实例提交工具，不是生产路由本身。它复用 `design_vibe.relight_image_request()` / `parse_relight_lights()` / `relight_prompt()`，把 Design `relight` 请求中的原图、可选灯光参考图、最多三路灯参数、背景、效果和用户意图转换为 H3 Image Edit 提示词；灯光数值只作为粗粒度文本条件，不具备专用几何灯光控制，也不保证第二张图被理解为 3D 灯光设置。
+
+在仓库根目录执行，可直接读取 Design `/vibe/dag/.../run` 的请求 JSON（顶层含 `inputs`，或直接为 `inputs`）：
+
+```bash
+# 只校验参数并用生产模板离线渲染；不上传、不提交
+python scripts/probe_h3_relight.py --request relight-request.json --dry-run
+
+# 实际上传并提交到 config.yaml 的第一个 ComfyUI 实例
+python scripts/probe_h3_relight.py --request relight-request.json
+```
+
+也可用 `--source`、可选 `--reference`、重复 `--light`、`--background`、`--effect`、`--intent` 和 `--seed` 手动构造输入；`--light` 必须是 JSON 字符串，重复时覆盖请求中的三路配置。本地图片会转为 data URL，HTTP(S) 素材沿用代理的来源与大小校验；`--base-url` 可指定其他 ComfyUI 地址。真实任务把请求摘要、渲染后的工作流、prompt id、结果 JSON 和下载图片保存到 `generated_files/relight-probe/`（可用 `--output-dir` 修改）。离线渲染通过不代表节点模型、GPU 执行或重打光质量已验证；脚本不会向官方云端提交任务。
+
+##### Storyboard 逐镜生成与本地拼版原型
+
+`scripts/probe_storyboard_shots.py` 是独立的最小效果与排版验证工具，不是 Storyboard 生产适配器。它只读取显式 `shots` 列表，每镜提交一次 H3 T2I/Edit，再用项目现有 FFmpeg 统一为相同单元格并按镜头顺序拼版；不会自动拆分剧本或网格，不会把上一镜输出自动作为下一镜参考，也不提供 Design run 的一对多状态映射。
+
+镜头清单示例：
+
+```json
+{
+  "reference_images": ["reference.jpg"],
+  "prompt_prefix": "Same character, room, wardrobe and cinematic style.",
+  "ratio": "16:9",
+  "resolution": "1K",
+  "seed": 20261212,
+  "columns": 3,
+  "cell_width": 960,
+  "cell_height": 540,
+  "gap": 8,
+  "background": "white",
+  "fit": "cover",
+  "shots": [
+    {"id": "enter", "prompt": "She enters the room and looks toward the desk."},
+    {"id": "close-up", "prompt": "Close-up of her opening the laptop.", "seed": 20261213}
+  ]
+}
+```
+
+`reference_images` 可省略，最多 16 张，并附加到每个镜头；本地相对路径以清单所在目录为基准。`prompt_prefix` 会置于每镜提示词之前。`ratio` 接受 `16:9`、`9:16`、`4:3`、`3:4`、`1:1`，`resolution` 接受 `1K/2K/4K`。`shots` 为 1–16 项，`id` 唯一且可省略；每镜提示词与 `prompt_prefix` 合并后最多 5000 字符。未指定单镜 `seed` 时，从顶层 `seed` 开始按序号递增，顶层也省略则随机生成。`columns` 为 1–4，单元格边长为 64–4096，`gap` 为 0–64；行数按镜头数向上取整，末行空位保留 `background`，默认没有外边距。`fit=cover` 居中裁剪填满单元格，`fit=contain` 完整缩放后以背景色补边。
+
+```bash
+# 校验全部镜头并离线渲染生产工作流；不读取图片内容上传、不提交 GPU
+python scripts/probe_storyboard_shots.py shots.json --dry-run
+
+# 只真实生成第一镜，便于先检查单镜效果和成本
+python scripts/probe_storyboard_shots.py shots.json --limit 1
+
+# 顺序生成清单中的全部镜头并拼版
+python scripts/probe_storyboard_shots.py shots.json
+```
+
+真实任务使用 `config.yaml` 的第一个 ComfyUI 实例，也可用 `--base-url` 指定；每镜独立计算输出限额和等待预算，失败即停止后续提交。每次运行新建目录，默认在 `generated_files/storyboard-shots-probe/`（可用 `--output-dir` 修改），保存 `manifest.json`、每镜 `workflow.json` 和原始输出、`cells/NNN.png` 以及最终 `storyboard.png`。`--limit` 只选择前 N 镜，不会复用旧运行目录或自动续跑；离线渲染和合成测试通过不代表逐镜身份一致性、镜头语义、实际 GPU 质量或 Design 回写已验收。
+
 #### 状态、任务与日志显示
 
 - **状态卡片**：代理卡显示运行状态、任务与活动指标及地址；环境卡显示实例负载和预检、完成、失败、拒绝指标；Design 卡显示运行结论、接管来源或处理建议，以及版本/Build、文件状态、档案来源、转换器和备份状态。空间不足时省略文本，悬停可查看完整内容。
-- **最近任务**：显示最近 8 条任务的时间、类型、提供方、参数、状态和错误摘要；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量以及 seed 或时长/fps，失败标红、成功标绿。
+- **最近任务**：显示最近 8 条任务的时间、类型、提供方、参数、状态和错误摘要；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量、多角度水平/垂直/zoom 原始值、重打光灯数/背景以及 seed 或时长/fps，失败标红、成功标绿。
 - **运行日志**：显示运行事件及指标变化汇总，包括接收、复用、拒绝、请求体超限、完成、失败和实例切换；预检详细错误也进入运行日志。
 - **请求分类**：关键日志标注“接收 / 出站 / 取回 / 下载 / 运行 / 错误”，规范 `INFO:` 后的对齐空白。入站行显示客户端来源和监听地址，出站行保留实际目标 URL；ComfyUI `/view` 取回与客户端 `GET /__proxy/files/` 下载分别标注。健康检查、任务轮询和普通 HTTP 请求默认隐藏。
 - **颜色与缓冲**：真实失败标红；“标准错误：”文件标签及成功诊断说明不会被误标为错误。两个日志视图各保留最新 2000 行，UI 每轮最多处理 100 个事件，其余下轮处理，不阻塞写入或丢弃控制事件。
@@ -316,7 +488,7 @@ Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核�
 
 #### Design 客户端启动与网关适配
 
-- 两端启动前都请求 `{proxy}/__proxy/health`，代理未就绪直接报错；随后向 Design 及其子进程设置 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 为 `http://127.0.0.1:8787`。
+- 两端启动前都请求 `{proxy}/__proxy/health`，代理未就绪直接报错；随后向 Design 及其子进程设置 `CLOUD_GATEWAY_BASE_URL`、`HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 和 `HILO_VIBE_BASE_URL` 为 `http://127.0.0.1:8787`。前两个变量覆盖普通 cloud gateway，最后一个覆盖独立 Vibe 上游；只修改前者不能接管 Multi-Shot。
 - 普通启动前自动补丁、状态检测和恢复要求 Design 已退出，并重新发现安装、复核版本/Build 和安装路径，再按版本/Build 与当前文件 SHA-256 选择档案、核验代码特征。未知 Build、未知哈希、档案冲突、版本读取失败或安装结构变化都会停止，不猜测替换位置；补丁、显式替换和恢复在备份或备份校验完成后、原子写入前还会再次复核当前安装身份及待替换文件内容。该检查只能阻止复核时已经发现的变化，不是与外部升级安装器之间的原子互斥，不能消除最后一次检查到写入之间的全部并发窗口；设置页显式“生成补丁文件”和“替换当前安装”的独立边界见下文。
 - Windows 使用 `src/windows_gateway.py`，`scripts\start_design.ps1` 仅作开发诊断/恢复入口；控制台启动与独立适配器共用 `windows_gateway.launch`。启动后有界确认进程存活并复核启动时间，提前退出会明确失败并触发安全恢复；启动前从 Design 及其子进程环境移除 `ELECTRON_RUN_AS_NODE`，控制台自身环境不变。macOS 使用 `src/design_gateway.py`，时限和权限见上文。
 - 控制台仅在 `patched_ready + backup available` 时允许恢复，并在确认后再次检查。恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。命令行恢复分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`。
@@ -431,9 +603,9 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 #### 持久化、提交对账与重启恢复
 
 - 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions` 表，旧记录的 `prompt` 为空；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
-- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。
+- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。Storyboard 父任务内部的四次提交不经过这套普通单任务对账机制，其未完成任务也不按本节恢复。
 - `unknown` 任务按 `comfyui.unknown_retry_seconds`（默认 60 秒）延迟再次只读对账，代理重启后也会恢复；已保存 prompt id 和实例的任务直接在原实例续查。确认不存在不会自动重新 POST，仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。活动 fingerprint 对应的孤儿记录若没有存活 worker，会在安全条件下重建 pending 执行或安排恢复，避免任务一直占用去重名额。
-- 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。
+- 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。实验性 Storyboard 任务是例外：`submitting/running/unknown` 直接失败并提示重新提交，不续查或下载已有镜头。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
 - 总预算耗尽时任务以“ComfyUI 任务总等待时间已超时”失败，不会再于预算外调用 `cancel_pending()` 或向 `/queue` 发送删除请求，也不会创建后台清理任务；代理只记录未执行队列删除，避免清理请求本身突破总等待上限。
 - 恢复或提交后对账调用 `find_prompt_id` 时，每轮都查 `/queue`，全量 `/history` 只在首轮和之后每 3 轮查询一次，降低 history 较大时多实例轮询的开销；命中仍需 `client_id` 匹配。
@@ -455,23 +627,24 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 #### ComfyUI 调度、预检与执行预算
 
 - 实例选择按 `ComfyUIInstancePool` 记录的活动任务数升序，负载相同时按 `8000 → 8001 → 8002 → 8000` 的轮询起点顺序；任务在预检通过并写入固定实例后 `acquire`，`process_task` 与 `recover_task` 结束时 `release`。实例选择成功后创建的 HTTP 客户端在素材下载、末帧提取、工作流渲染、提交、等待、失败和取消路径统一 `aclose`，活动计数只释放一次；释放采用向下取整，重复释放不会让计数低于 0。
-- 启动时并行预检三个实例的全部生产模板，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；失败时按轮询顺序尝试其他实例，全部失败才终止。提交后不换实例，恢复任务不重新预检或重新 POST。
+- 启动时并行预检三个实例的全部生产模板，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；失败时按轮询顺序尝试其他实例，全部失败才终止。提交后不跨实例转移，仅下述特定图像执行错误会在同一实例重新提交一次；恢复任务不重新预检或重新 POST。
 - 同一实例的并发检查共享一次 `/object_info`。成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒）；失败不作成功缓存，失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）仅作用于整实例失败或对应模板失败，同实例其他已通过模板仍可使用自己的成功缓存。缓存过期后重新确认；模板读取或兼容性计算异常记为 `failed` 并返回明确错误，不停留在 `checking`。
 - 预检 `passed` 只表示节点和字面量模型的静态兼容性通过，不证明显存、权重加载或真实生成已就绪。
-- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、`/history`/`/queue` 结果轮询以及全部 `/view` 输出下载和重试退避；未知提交的只读对账使用独立窗口，不受这份旧 deadline 截断。
+- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。普通新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、`/history`/`/queue` 结果轮询以及全部 `/view` 输出下载和重试退避；未知提交的只读对账使用独立窗口，不受这份旧 deadline 截断。Storyboard 父任务按每一镜分别建立和计算预算，不是四镜共享一份图片预算。
+- 图片任务在原实例收到 history 执行失败，且错误摘要包含 `Fault failed: 2` 时，会使用同一渲染工作流和 `client_id` 在原实例额外重新提交一次；两次提交共用上述总执行 deadline，不增加预算。第二次 `/prompt` 前任务清空旧 `prompt_id` 并回到 `submitting`，因此此期间停止或重启后按无 prompt id 的提交未知任务处理，不会继续跟踪旧失败 prompt。该重试仅一次且不跨实例；视频、其他执行错误、提交未知、网络轮询、prompt 消失、总预算和输出下载错误均不自动重新 POST，恢复任务也不因此重新提交。Storyboard 四镜循环不执行这次额外重试。
 - 多实例对账共享一个局部窗口，不逐实例重置。找到 prompt 后，若原执行预算尚未耗尽则沿用剩余时间；若已被对账窗口耗尽，则从命中时重新获得一份按任务类型计算的完整结果等待预算。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测及后续轮询、下载；没有 prompt id 的多实例对账仍使用独立窗口，不持久化跨重启绝对 deadline。
 - 输入资产下载/上传、实例预检和 FFmpeg 末帧提取不计入这份预算；异步网络等待受预算约束，但本地线程写盘、SQLite 等不可抢占操作不保证硬实时截止。
 
 #### 健康状态、阶段指标与请求日志
 
 - `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，除 `GET /__proxy/health` 外，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成；健康检查始终可用于排空状态观测，不会阻止空闲代理停止。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
-- 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。
+- 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。Storyboard 父任务目前只记录实例选择/预检等外层准备，四镜内部的渲染、提交、轮询和下载尚未接入上述逐阶段日志与聚合；父任务完成/失败终态计数仍正常记录。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 
 #### 结构化请求日志
 
 - 请求决策和 ComfyUI 调用使用结构化文本日志。`Design 接管`、`Design 复用`、`Design 本地查询`、`Design 本地文件信息`、`Design 本地文件下载`、`Design 云端转发` 和 `Design 拒绝` 记录 method、path、适用的 `task_id`、决策原因、状态和耗时；`ComfyUI API` 记录 `task_id`、实例、method、path、HTTP 状态、耗时和异常类型，可通过 `task_id` 与已有 `prompt_id` 日志关联。`/queue`、`/history` 和 `/history/{prompt_id}` 轮询日志为 DEBUG，普通 API 成功为 INFO，非轮询 HTTP/网络失败为 WARNING；`/view` 在收到响应头时记录，不代表整个文件已下载完成。
-- Uvicorn access log 已关闭，HTTPX 自身日志保持 WARNING，避免重复记录每个请求及完整 URL。新增请求日志不记录 query、请求 payload、Authorization、资产内容或 data URL；Host/Origin 拒绝日志仅记录来源校验所需的 Host 和规范化 Origin，错误摘要会去除换行。桌面控制台将普通云端转发、文件下载、ComfyUI 调用和接管/复用分别显示为 `[透传]`、`[下载]`、`[ComfyUI]` 和 `[接收]`，拒绝与失败仍显示为 `[错误]`。
+- Uvicorn access log 已关闭，HTTPX 自身日志保持 WARNING，避免重复记录每个请求及完整 URL。新增请求日志不记录 query、请求 payload、Authorization、资产内容或 data URL；Host/Origin 拒绝日志仅记录来源校验所需的 Host 和规范化 Origin，错误摘要会去除换行。桌面控制台将普通云端转发、文件下载、ComfyUI 调用和接管/复用分别显示为 `[透传]`、`[下载]`、`[ComfyUI]` 和 `[接收]`，拒绝与失败仍显示为 `[错误]`。history 执行错误会附带节点类型和异常类型；ComfyUI 返回 traceback 时，代理另记录截断后的末尾 12,000 字符。HTTPX 异常消息为空时，错误摘要保留异常类型（如 `ConnectTimeout`），不再只留下空冒号。
 
 ### 5.3 请求体与输入资产限制
 

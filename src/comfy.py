@@ -47,12 +47,20 @@ class ComfyUIError(RuntimeError):
     pass
 
 
+class ComfyUIExecutionError(ComfyUIError):
+    pass
+
+
 class ComfyUISubmissionUnknown(ComfyUIError):
     pass
 
 
 class _ComfyBudgetExceeded(ComfyUIError):
     pass
+
+
+def _exception_detail(exc: BaseException) -> str:
+    return str(exc).strip() or type(exc).__name__
 
 
 @dataclass(slots=True)
@@ -420,7 +428,9 @@ class ComfyUIClient:
             finally:
                 await response.aclose()
         except httpx.HTTPError as exc:
-            raise ComfyUIError(f"请求 ComfyUI 失败（{self.base_url}）：{exc}") from exc
+            raise ComfyUIError(
+                f"请求 ComfyUI 失败（{self.base_url}）：{_exception_detail(exc)}"
+            ) from exc
 
     async def object_info(self) -> dict[str, Any]:
         response = await self._request("GET", "/object_info")
@@ -592,7 +602,9 @@ class ComfyUIClient:
         media_type = response.headers.get("content-type", "").split(";", 1)[0]
         return media_type, written
 
-    async def _fetch(self, source: Any, asset_kind: str) -> ComfyFile:
+    async def _fetch(
+        self, source: Any, asset_kind: str, *, count_asset: bool = True
+    ) -> ComfyFile:
         label, default_media_type, default_extension, _ = self._asset_profile(
             asset_kind
         )
@@ -609,7 +621,8 @@ class ComfyUIClient:
                 default_media_type,
                 default_extension,
             )
-            self._asset_bytes += written
+            if count_asset:
+                self._asset_bytes += written
             return file
 
         if source.startswith("//"):
@@ -654,7 +667,8 @@ class ComfyUIClient:
                     file = ComfyFile(
                         filename=filename, path=path, media_type=media_type
                     )
-                    self._asset_bytes += written
+                    if count_asset:
+                        self._asset_bytes += written
                     return file
             except httpx.HTTPError as exc:
                 last_error = str(exc)
@@ -675,6 +689,14 @@ class ComfyUIClient:
             await asyncio.sleep(self.input_download_retry_backoff * (attempt + 1))
 
         raise ComfyUIError(f"下载{label}失败：{last_error}")
+
+    async def fetch_image_bytes(self, source: Any) -> bytes:
+        """读取图片用于代理内部分析；后续上传仍按原素材计入总限额。"""
+        asset = await self._fetch(source, "image", count_asset=False)
+        try:
+            return await asyncio.to_thread(asset.path.read_bytes)
+        finally:
+            await asyncio.to_thread(self._discard_input, asset.path)
 
     async def extract_last_frame(self, source: Any) -> str:
         asset = await self._fetch(source, "video")
@@ -737,11 +759,17 @@ class ComfyUIClient:
                 f"/prompt 超过任务总等待预算，提交结果未知：{exc}"
             ) from exc
         except httpx.TimeoutException as exc:
-            raise ComfyUISubmissionUnknown(f"/prompt 请求超时，提交结果未知：{exc}") from exc
+            raise ComfyUISubmissionUnknown(
+                f"/prompt 请求超时，提交结果未知：{_exception_detail(exc)}"
+            ) from exc
         except httpx.ConnectError as exc:
-            raise ComfyUIError(f"无法连接 ComfyUI /prompt：{exc}") from exc
+            raise ComfyUIError(
+                f"无法连接 ComfyUI /prompt：{_exception_detail(exc)}"
+            ) from exc
         except httpx.HTTPError as exc:
-            raise ComfyUISubmissionUnknown(f"/prompt 响应中断，提交结果未知：{exc}") from exc
+            raise ComfyUISubmissionUnknown(
+                f"/prompt 响应中断，提交结果未知：{_exception_detail(exc)}"
+            ) from exc
 
         if response.status_code >= 500:
             raise ComfyUISubmissionUnknown(
@@ -886,7 +914,7 @@ class ComfyUIClient:
                     status = entry.get("status", {})
                     status_name = str(status.get("status_str", "")).lower()
                     if status_name == "error":
-                        raise ComfyUIError(self._history_error(status))
+                        raise ComfyUIExecutionError(self._history_error(status))
                     if (
                         status.get("completed")
                         or status_name == "success"
@@ -1033,8 +1061,23 @@ class ComfyUIClient:
             if message[0] == "execution_error" and isinstance(message[1], dict):
                 error = message[1]
                 node = error.get("node_id", "?")
+                node_type = error.get("node_type")
                 text = error.get("exception_message") or str(error)
-                details.append(f"节点 {node}: {text}")
+                exception_type = error.get("exception_type")
+                if exception_type:
+                    text = f"{text}（{exception_type}）"
+                location = f"节点 {node}"
+                if node_type:
+                    location += f"（{node_type}）"
+                details.append(f"{location}: {text}")
+                traceback = error.get("traceback")
+                if isinstance(traceback, list) and traceback:
+                    logger.error(
+                        "ComfyUI prompt=%s 节点 %s 执行异常栈：\n%s",
+                        error.get("prompt_id", "?"),
+                        node,
+                        "".join(str(line) for line in traceback)[-12000:],
+                    )
         return "ComfyUI 执行失败：" + ("；".join(details) if details else str(status))
 
     async def _download_outputs(

@@ -1,7 +1,7 @@
 # macOS 核验记录
 
 > **所属平台**：macOS。
-> **核对日期**：2026-12-11。
+> **核对日期**：2026-12-12。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 > **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、公证/打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 macOS 安装或客户端验收。
 
@@ -13,12 +13,6 @@
 
 - 2026-11-30 至 2026-12-01，macOS MiniMax Design 4.0.18.174 项目 `macOS真机验收-20261130` 完成 H3 T2I 和 I2V。T2I 任务 `comfy_8d710b0f9394414d8d1775f5e8961175` 在客户端展示橘猫、红围巾、雪景窗台及指定木牌文字，`generated_files/comfy_file_014226a34d234b4aa25ec056822efb65.png` 实为 1024×1024 JPEG；I2V 任务 `comfy_7aabeaac2b20417c861397c68e2925f0` 输出 `generated_files/comfy_file_bd8e86f95fa94c109032865764b72828.mp4`，为 H.264/AAC、1024×1024、24 fps、107 帧、4.458333 秒。两项均由 `8000` 执行，客户端资产、项目文件、代理下载与本地文件一致，完整解码和人工查看通过。
 - 同项目完成 H3 高清放大真实云端透传：客户端任务 `tsk_016e26dca58d`、云端任务 `838mGe0JDJ0m`，请求为 `provider=qwen_edit`、`model=minimax-h3-image`、`scale=2`，最终为 2048×2048 PNG；不计为 Qwen 图片入口验收。
-
-#### OpenAI、Qwen、Seedream 与云端边界的 macOS GUI 证据
-
-- **OpenAI GUI 通过**：2026-12-01，macOS Design 任务 `tsk_6dba8e6677e8` 为 `completed`，输入为 `backend=openai`、`modelId=gpt-image-2.6-flare`、`resolution=1k`；代理任务 `comfy_31dbcd9667aa4bf681053fb81ed94a31` 在 `8000` 成功，history 记录实际英文改写提示词、seed `474227944351139` 和 `megapixels=1.05`。`generated_files/comfy_file_73525745241345f1813cfd20d7c461ec.png`、项目 `store/ver_8ce9dede2337.png` 与代理 HTTP 下载的大小和 SHA-256 一致；实际为 1056×1056、RGB24 PNG，完整解码和人工查看通过，杯身完整显示 `GUI-OPENAI-20261201-A`，并非 1024×1024。
-- **Qwen GUI 未通过**：带 `GUI-QWEN-20261201-B` 的误提交任务 `tsk_5947816256ba` 实际为 `provider=nano_banana`、`modelId=nano_banana_2_flash`，不计为 Qwen 验收。`@qwen` 无结果，本地模型条目仍要求下载且“我的本地模型”为空；静态映射中的 `General Image 2` / `General Image Pro` 也均指向 `nano_banana_2_flash`，本轮没有 Qwen 代理生成任务。
-- **Seedream GUI 按限制跳过**：`@seedream` 和 `GUI-SEEDREAM-20261201-C` 只得到当前会话未启用及需手动启用重发的提示，没有生成或代理任务；按要求不继续尝试确定依赖云端的服务，不记为通过。
 
 ### 桌面控制台、Design 启动/恢复与部署
 
@@ -160,5 +154,6 @@
 
 以下为 macOS 专属待核验边界；真实跨 Build 升级、多图并发与长稳、真实 Design 多图入口和回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
+- 新增的多角度 Vibe H3 接管仅通过公共自动化和启动参数回归，尚未在 macOS Design GUI 验证 `HILO_VIBE_BASE_URL` 实际生效、DAG 提交/轮询、开关关闭后的官方回退及画布显示；当前也没有 macOS 真实 H3 多角度生成证据。
 - macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图；4.0.22.184 仅验证补丁管理、启动接管、配置请求和技能页导航，未提交真实生成。其他生成类型、视频/音频、批量任务及打包控制台内的真实 GUI 链路未逐一核验；多图编辑的 macOS 真实生成及打包多图链路也未单独核验。
 - 2026-12-08 多版本档案与设置页自动化回归未重建包；尚未核验迁移后的 4.0.18/4.0.19 多哈希变体及设置页导入/删除的真实原生操作。

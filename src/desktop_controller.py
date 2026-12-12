@@ -354,6 +354,12 @@ class SettingsDraft(QObject):
     urlsTextChanged = Signal()
     outputDirChanged = Signal()
     autoStartChanged = Signal()
+    multiShotLocalChanged = Signal()
+    relightLocalChanged = Signal()
+    storyboardLocalChanged = Signal()
+    redrawLocalChanged = Signal()
+    eraseLocalChanged = Signal()
+    outpaintLocalChanged = Signal()
     firstRunChanged = Signal()
     loadWarningChanged = Signal()
     checkingChanged = Signal()
@@ -373,6 +379,12 @@ class SettingsDraft(QObject):
         self._urls_text = ""
         self._output_dir = ""
         self._auto_start = False
+        self._multi_shot_local = True
+        self._relight_local = True
+        self._storyboard_local = False
+        self._redraw_local = True
+        self._erase_local = True
+        self._outpaint_local = True
         self._settings: DesktopSettings | None = None
         self._first_run: bool | None = None
         self._load_warning = ""
@@ -410,6 +422,12 @@ class SettingsDraft(QObject):
         self.urlsText = "\n".join(settings.comfyui_urls)
         self.outputDir = settings.output_dir
         self.autoStart = settings.auto_start
+        self.multiShotLocal = settings.multi_shot_local
+        self.relightLocal = settings.relight_local
+        self.storyboardLocal = settings.storyboard_local
+        self.redrawLocal = settings.redraw_local
+        self.eraseLocal = settings.erase_local
+        self.outpaintLocal = settings.outpaint_local
         self._set_first_run(first_run)
         self._set_check_state("idle")
         self._set_check_text("尚未检查；检查不会提交生成任务。")
@@ -441,6 +459,60 @@ class SettingsDraft(QObject):
         if value != self._auto_start:
             self._auto_start = value
             self.autoStartChanged.emit()
+
+    def _get_multi_shot_local(self) -> bool:
+        return self._multi_shot_local
+
+    def _set_multi_shot_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._multi_shot_local:
+            self._multi_shot_local = value
+            self.multiShotLocalChanged.emit()
+
+    def _get_relight_local(self) -> bool:
+        return self._relight_local
+
+    def _set_relight_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._relight_local:
+            self._relight_local = value
+            self.relightLocalChanged.emit()
+
+    def _get_storyboard_local(self) -> bool:
+        return self._storyboard_local
+
+    def _set_storyboard_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._storyboard_local:
+            self._storyboard_local = value
+            self.storyboardLocalChanged.emit()
+
+    def _get_redraw_local(self) -> bool:
+        return self._redraw_local
+
+    def _set_redraw_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._redraw_local:
+            self._redraw_local = value
+            self.redrawLocalChanged.emit()
+
+    def _get_erase_local(self) -> bool:
+        return self._erase_local
+
+    def _set_erase_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._erase_local:
+            self._erase_local = value
+            self.eraseLocalChanged.emit()
+
+    def _get_outpaint_local(self) -> bool:
+        return self._outpaint_local
+
+    def _set_outpaint_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._outpaint_local:
+            self._outpaint_local = value
+            self.outpaintLocalChanged.emit()
 
     def _get_first_run(self) -> bool:
         return bool(self._first_run)
@@ -486,6 +558,42 @@ class SettingsDraft(QObject):
     urlsText = Property(str, _get_urls_text, _set_urls_text, notify=urlsTextChanged)
     outputDir = Property(str, _get_output_dir, _set_output_dir, notify=outputDirChanged)
     autoStart = Property(bool, _get_auto_start, _set_auto_start, notify=autoStartChanged)
+    multiShotLocal = Property(
+        bool,
+        _get_multi_shot_local,
+        _set_multi_shot_local,
+        notify=multiShotLocalChanged,
+    )
+    relightLocal = Property(
+        bool,
+        _get_relight_local,
+        _set_relight_local,
+        notify=relightLocalChanged,
+    )
+    storyboardLocal = Property(
+        bool,
+        _get_storyboard_local,
+        _set_storyboard_local,
+        notify=storyboardLocalChanged,
+    )
+    redrawLocal = Property(
+        bool,
+        _get_redraw_local,
+        _set_redraw_local,
+        notify=redrawLocalChanged,
+    )
+    eraseLocal = Property(
+        bool,
+        _get_erase_local,
+        _set_erase_local,
+        notify=eraseLocalChanged,
+    )
+    outpaintLocal = Property(
+        bool,
+        _get_outpaint_local,
+        _set_outpaint_local,
+        notify=outpaintLocalChanged,
+    )
     resourceDir = Property(str, lambda self: str(RUNTIME.paths.resource_dir), constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
     configPath = Property(str, lambda self: str(USER_CONFIG_PATH), constant=True)
@@ -975,6 +1083,12 @@ class SettingsDraft(QObject):
                 validate_comfyui_urls(self._urls_text.splitlines()),
                 self._output_dir.strip(),
                 self._auto_start,
+                self._multi_shot_local,
+                self._relight_local,
+                self._storyboard_local,
+                self._redraw_local,
+                self._erase_local,
+                self._outpaint_local,
             )
         except DesktopError as exc:
             self.messageRequested.emit("无法保存设置", str(exc), "error")

@@ -90,6 +90,7 @@ from comfy import (  # noqa: E402
     MAX_INPUT_REDIRECTS,
     ComfyFile,
     ComfyUIError,
+    ComfyUIExecutionError,
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
 )
@@ -110,6 +111,7 @@ __all__ = [
     "SRC",
     "AsyncChunks",
     "ComfyUIError",
+    "ComfyUIExecutionError",
     "ComfyUIInstancePool",
     "ComfyUISubmissionUnknown",
     "FakeComfyUIClient",

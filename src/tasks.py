@@ -31,6 +31,7 @@ class TaskRecord:
     fingerprint: str = ""
     instance_url: str | None = None
     updated_at: float | None = None
+    vibe_dag_id: str | None = None
 
 
 @dataclass(slots=True)
@@ -252,7 +253,8 @@ class TaskStore:
                     provider_task_id TEXT,
                     error TEXT,
                     prompt TEXT,
-                    params TEXT
+                    params TEXT,
+                    vibe_dag_id TEXT
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS tasks_active_fingerprint
                     ON tasks(fingerprint)
@@ -281,6 +283,8 @@ class TaskStore:
                 self._conn.execute("ALTER TABLE tasks ADD COLUMN prompt TEXT")
             if "params" not in columns:
                 self._conn.execute("ALTER TABLE tasks ADD COLUMN params TEXT")
+            if "vibe_dag_id" not in columns:
+                self._conn.execute("ALTER TABLE tasks ADD COLUMN vibe_dag_id TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -331,6 +335,7 @@ class TaskStore:
             fingerprint=row["fingerprint"],
             instance_url=row["instance_url"],
             updated_at=row["updated_at"],
+            vibe_dag_id=row["vibe_dag_id"],
         )
 
     def _get(self, task_id: str) -> TaskRecord | None:
@@ -370,6 +375,7 @@ class TaskStore:
         max_active: int = 0,
         prompt: str | None = None,
         params: str | None = None,
+        vibe_dag_id: str | None = None,
     ) -> tuple[TaskRecord | None, bool]:
         task_id = f"comfy_{uuid.uuid4().hex}"
         now = time.time()
@@ -400,10 +406,14 @@ class TaskStore:
                 self._conn.execute(
                     """
                     INSERT INTO tasks(
-                        id, kind, provider, status, created_at, updated_at, fingerprint, prompt, params
-                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+                        id, kind, provider, status, created_at, updated_at, fingerprint,
+                        prompt, params, vibe_dag_id
+                    ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
                     """,
-                    (task_id, kind, provider, now, now, fingerprint, prompt, params),
+                    (
+                        task_id, kind, provider, now, now, fingerprint, prompt, params,
+                        vibe_dag_id,
+                    ),
                 )
                 self._conn.execute("COMMIT")
             except Exception:
@@ -419,6 +429,14 @@ class TaskStore:
 
     def mark_unknown(self, task_id: str, error: str) -> None:
         self._set_fields(task_id, status="unknown", error=error)
+
+    def mark_retry_submitting(self, task_id: str) -> None:
+        self._set_fields(
+            task_id,
+            status="submitting",
+            provider_task_id=None,
+            error=None,
+        )
 
     def mark_running(self, task_id: str, prompt_id: str, instance_url: str) -> None:
         with self._lock:
