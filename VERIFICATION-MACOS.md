@@ -3,7 +3,7 @@
 > **所属平台**：macOS。
 > **核对日期**：2026-12-13。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
-> **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、公证/打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试不替代真实 macOS 安装、升级与原生平台操作证据。
+> **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试可覆盖对应模拟行为；真实 macOS 证据只用于安装、升级、权限、网关和原生操作等无法完全模拟的平台边界，不要求通过 Design 发起生成或代理请求。
 
 ## 已核验
 
@@ -37,12 +37,12 @@
 
 #### macOS 当前源码控制台真实网关回归与模拟升级记录（2026-12-08）
 
-- 4.0.19 验收环境为 macOS、源码 revision `02572ca`、Python 3.12 临时虚拟环境和原生 Qt/QML；仅用临时 `/tmp` 应用包装帮助辅助功能定位及 TCC 归属，包装在收尾时删除，不代表 `dist` 包、正式签名或公证验收。Design 初始及最终均为 4.0.19 / Build `4.0.19.176`，Bundle ID `com.minimax.hub`；全程未点击客户端的“重启升级”，未安装或运行真实 4.0.20。
+- 4.0.19 验收环境为 macOS、源码 revision `02572ca`、Python 3.12 临时虚拟环境和原生 Qt/QML；仅用临时 `/tmp` 应用包装帮助辅助功能定位及 TCC 归属，包装在收尾时删除。Design 初始及最终均为 4.0.19 / Build `4.0.19.176`，Bundle ID `com.minimax.hub`；全程未点击客户端的“重启升级”，未安装或运行真实 4.0.20。
 - 控制台实际显示 `original_ready`、`builtin`、`cloud_gateway_env_v1`、`backup=not_needed` 和无进程错误；“检测详情”可打开。点击“备份目录”后，Finder 实际打开 `/Users/szd/Library/Application Support/MiniMaxDesignLocalProxy`，可见历史 `4.0.18-4.0.18.174` 与 `4.0.19-4.0.19.176` 目录。
 - 18:34 的首次真实补丁被 macOS 权限阻断，日志记录 `Operation not permitted` 和临时文件 `.main.js.qt7qp8ff`；复核原件未改变且无临时残留。在“App 管理”授权并完全重启实际控制台宿主后，18:41 真实补丁和启动成功，Design 主进程 PID 为 41407；当时启动记录的 PID 与 `process_identity.process_start_token(41407)` 一致，控制台显示“运行中 · 已由控制台接管”。未通过该客户端发起真实代理请求或生成。
 - Design 退出后，18:46 从控制台手动恢复成功，随后状态为 `original_ready`、`backup=not_needed`。最终当前 `main.js` 与本轮使用的旧平铺备份 `4.0.19-4.0.19.176/main.js.original` 的 SHA-256 均为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，dist 目录无 `.main.js.*` 临时残留；这同时验证了旧平铺备份的真实恢复路径。手动恢复不会自动删除启动记录，本轮最后删除的是源码模式 `$TMPDIR` 下的测试记录，未触碰打包模式历史数据。
 - 另将真实记录的 `pending_restore` 受控改为 `4.0.18 / 4.0.18.174`，刷新后实际写入 `restore_state=restore_blocked_upgrade` 和 `restore_block`，并出现原生“Design 旧版本恢复已阻断”弹窗、完整运行日志及“旧版自动恢复已阻断”档案摘要，检测详情对话框可打开。当时“启动 MiniMax Design”仍可用，“恢复客户端”因 `original_ready` 且无备份而禁用；未点击启动，也未发起跨 Build 写入。删除模拟记录并重新检测后，粘性摘要和弹窗状态清除。此项是**受控模拟记录验证**，不是真实客户端升级，也不等于已经触发真实 4.0.20 的执行前写入阻断。
-- 收尾通过界面停止代理并选择“停止并退出”，控制台 PID 41275、代理 PID 41333 均退出，8787 无监听；临时应用包装和截图已删除。本轮未重建或验证桌面包，未做 Windows、干净机器或正式签名/公证验收。
+- 收尾通过界面停止代理并选择“停止并退出”，控制台 PID 41275、代理 PID 41333 均退出，8787 无监听；临时应用包装和截图已删除。本轮未重建或验证桌面包。
 
 #### macOS 4.0.20 档案适配与真实补丁/启动/恢复（2026-12-08）
 
@@ -52,12 +52,12 @@
 - 用户选择仅继续离线适配后，核验真实文件中 `CLOUD_GATEWAY_ENV` 目标特征唯一，`cloud_gateway_env_v1` 替换结果的 SHA-256 为 `49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1`，与 Windows 4.0.20 已登记值一致。当时尚未提交的工作区已加入 macOS 4.0.20.178 精确档案及识别/哈希断言；使用真实 `Info.plist`、`main.js` 和可执行文件占位构造临时 App 副本，完整通过 `original_ready → 补丁写入与备份 → patched_ready → 恢复 → original_ready`，未触碰真实安装或真实备份目录。随后真实安装的只读检测为 `original_ready`、`profile_source=builtin`、`transform_id=cloud_gateway_env_v1`、`backup_state=missing`。65 个网关相关测试通过，Ruff 和全量 342 个 `unittest` 测试通过；这些离线结果与下条真实客户端生命周期分别计算，均不替代真实生成验收。
 - 同日 19:59，在用户明确授权后通过当前源码临时控制台执行真实回归。启动前再次核对版本、原始哈希、无 Design 进程和 8787 空闲；点击“启动 MiniMax Design”后，在按原始哈希隔离的真实备份目录 `4.0.20-4.0.20.178/d4ae9c66…dae2d/` 创建 manifest 和原版 `main.js.original`，随后写入补丁并得到 `49e0e14c…d9b1`。Design 主进程 PID 为 **66883**，19:59:37 的源码启动记录包含该 PID、`process_start_token`、`proxy_url=http://127.0.0.1:8787`、`launch_source=console` 和 `pending_restore=4.0.20 / 4.0.20.178`；控制台显示“运行中 · 已由控制台接管”。代理 PID 66458 的启动健康与项目身份检查通过，独立健康请求返回 `status=ok`、`active_tasks=0`，ComfyUI `8000/8001/8002` 预检正常。Design 窗口完整加载已有项目，未见权限错误或升级阻断弹窗；未点击生成或提交任务，因此没有取得 4.0.20 真实 Design 业务请求经代理或生成成功的证据。
 - 20:01 通过 Cmd+Q 和原生“退出”确认框退出 Design；20:02:51 控制台从上述备份恢复成功。最终真实 `main.js` 与备份 `main.js.original` 的 SHA-256 均为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`，manifest 保留版本、Build、Bundle ID 和双哈希，dist 目录无 `.main.js.*` 临时文件。恢复后检测为 `original_ready / builtin / backup=not_needed`；`not_needed` 表示原版状态下不选择恢复候选，备份目录和文件仍保留，并非备份已删除。启动记录按现有手动恢复语义保留，未据此声称已验证跨 Build 调和。
-- 收尾通过“停止代理”停止 PID 66458，并确认 8787 无监听；临时控制台的 Cmd+Q 未使其退出，随后仅对明确的 PID 66414 发送 SIGTERM，确认进程退出并删除 `/tmp` 应用包装。未重建或验证桌面包，未执行真实跨 Build 升级记录调和、Windows 新功能回归或正式签名/公证/净机验收。
+- 收尾通过“停止代理”停止 PID 66458，并确认 8787 无监听；临时控制台的 Cmd+Q 未使其退出，随后仅对明确的 PID 66414 发送 SIGTERM，确认进程退出并删除 `/tmp` 应用包装。未重建或验证桌面包，未执行真实跨 Build 升级记录调和或 Windows 新功能回归。
 
 #### macOS 4.0.20 真实 GUI 图片链路与受控跨 Build 复核（2026-12-08）
 
 - 环境仍为真实 4.0.20.178 和上述当时尚未提交的工作区，使用独立临时 Qt 控制台及隔离 `TMPDIR=/tmp/minimax-gui-cross-tmp`；代理监听 `127.0.0.1:8787`，任务写入源码模式 `data/proxy_state.sqlite3`。经用户另行授权，只在 Design GUI 提交一次本地 H3 Image 1K、1:1 文生图，没有视频、批量或云端付费生成。测试项目 `H3-4.0.20-GUI-20261208-A` 和输出图片保留，未通过 GUI 删除项目。
-- GUI Agent 改写了提示词。最终任务 `comfy_5d23397233474d57adaa0db4a2e38ec7` 在数据库中为 `kind=image`、`provider=minimax`、`status=success`，ComfyUI prompt ID 为 `b6aca974-6714-4edb-bd72-8104bb0a0b1e`，实例为 `http://10.203.3.52:8000`。运行日志记录 `prepare`、`submit`、`queue_execute`、`output_download` 成功及图片任务查询 200；控制台显示接收 1、完成 1，Design 显示“生成 1 张图片（已完成）”和作品图片。未取得带 HTTP 状态码的 POST access log，因此不把该访问日志作为独立证据；任务创建、ComfyUI 提交和后续查询由持久记录、prompt ID 及执行日志交叉证实。
+- GUI Agent 改写了提示词。最终任务 `comfy_5d23397233474d57adaa0db4a2e38ec7` 在数据库中为 `kind=image`、`provider=minimax`、`status=success`，ComfyUI prompt ID 为 `b6aca974-6714-4edb-bd72-8104bb0a0b1e`，实例为 `http://10.203.3.52:8000`。运行日志记录 `prepare`、`submit`、`queue_execute`、`output_download` 成功及图片任务查询 200；控制台显示接收 1、完成 1，Design 显示“生成 1 张图片（已完成）”和作品图片。任务创建、ComfyUI 提交和后续查询由持久记录、prompt ID 及执行日志交叉证实。
 - ComfyUI `/history/{prompt_id}` 返回成功和一张输出图。输出文件 ID 为 `comfy_file_6f0ead43fd7c46739c3bc5919b26c88e`，库内 PNG 为 626,946 字节、1024×1024；文件下载返回 HTTP 200、`image/png`，下载内容与库内文件 SHA-256 一致。GUI 还显示查看模型能力、作品类型、读取文件和思考等规划阶段；未审计这些阶段的云端请求，因此结论只覆盖最终本地图片任务，不代表整个 GUI 会话没有云端调用。
 - **受控旧 Build 记录**：先以当前 4.0.20.178 参数调用调和函数，返回 `changed=False`、无警告，真实控制台等待后也未改写同 Build 记录。随后仅把隔离启动记录的 `pending_restore` 改为 `4.0.19 / 4.0.19.176`，模拟旧版本身份；这不是真实旧版本运行后自然升级。20:39:23 真实控制台写入 `restore_state=restore_blocked_upgrade`、`restore_block.reason=client_upgraded` 和期望/当前版本字段，并显示“Design 旧版本恢复已阻断”弹窗及日志。关闭弹窗并手动“重新检测”后，记录逐字节不变，未重复弹窗或新增重复警告。
 - 为核验磁盘持久性而重启临时控制台后，20:50:51 新进程从同一记录再次显示阻断弹窗和警告，记录仍逐字节不变。另用真实当前安装对象执行同 Build `_revalidate_installation`，复核通过；以 `dataclasses.replace` 构造旧 `4.0.19 / 4.0.19.176` 期望身份，并传入空的临时备份根调用真实 `design_gateway.restore()`，在任何备份写入前得到 `restore_blocked_upgrade`，当前 `main.js` 保持补丁 SHA-256 `49e0e14c…d9b1`。空备份根确保即使复核失效也不会覆盖真实安装，异常被明确断言为升级阻断而非备份缺失。
@@ -70,9 +70,13 @@
 - 初次显式准备被已知 Build 门禁拒绝，随后已修复为经平台安装发现和结构校验后执行唯一代码特征检查；普通检测、启动前补丁、实际替换及恢复的已知档案门禁未放宽。手动“重新检测”原先因快照相同而不写完成摘要，修复后 16:50:19 实际出现“Design 网关重新检测：版本=4.0.22，build=4.0.22.184，文件=unsupported_build…”，按钮和状态均能结束本次重检。
 - 真实原生保存 sheet 标题为“保存完整已补丁 main.js”，默认文件名为 `main-4.0.22.184-patched.js`；点击“保存补丁”后导出 `/tmp/minimax-4.0.22-acceptance/main-4.0.22.184-patched.js`，大小 18,418,136 字节、权限 `0600`，SHA-256 与上述补丁值一致。替换前确认面板实际展示版本/Build、App、可执行文件、网关路径、档案计划及原版/补丁双哈希；首次计划为“新增 1”，后续准备显示“一致/重复 1、新增 0、更新 0”，覆盖本地档案幂等路径。
 - 前两次真实写入在 `/Applications` 同目录临时文件创建处返回 `Operation not permitted`，其中一次由关闭 Trae 命令沙箱的宿主启动，原版文件均未改变，已登记档案按设计保留。改由已获“App 管理”权限的 Terminal 宿主运行 `start_console.command` 后，17:01:35 替换及回读成功；该现象与权限归属实际 GUI 宿主一致，不能仅归因于 shell 沙箱。备份位于 `~/Library/Application Support/MiniMaxDesignLocalProxy/4.0.22-4.0.22.184/0b568b7a…b9452/`，`manifest.json` 和 `main.js.original` 均存在，备份 SHA-256 为原版值，目录中无 `.main.js.*` 临时残留。
-- 17:02:53 代理启动，PID **39477**，监听 `127.0.0.1:8787`，健康及身份检查通过，ComfyUI `8000/8001/8002` 连接正常，每实例 9 个工作流预检均为 `passed`。17:03:17 真实 Design 启动，PID **39538**，控制台显示“运行中 · 已由控制台接管”；启动环境包含 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`，均指向本地代理。已有项目“安妮的夏天”成功加载，`/api/v1/config` 经本地代理转发并返回 HTTP 200；一次真实鼠标点击落在“技能·插件”，技能商店页面随后加载，因此只记为该导航点击通过，不声称点击了“项目库”。未提交生成任务，未核验生成端点、积分扣费、ComfyUI 生成或模型输出。
+- 17:02:53 代理启动，PID **39477**，监听 `127.0.0.1:8787`，健康及身份检查通过，ComfyUI `8000/8001/8002` 连接正常，每实例 9 个工作流预检均为 `passed`。17:03:17 真实 Design 启动，PID **39538**，控制台显示“运行中 · 已由控制台接管”；启动环境包含 `CLOUD_GATEWAY_BASE_URL` 和 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`，均指向本地代理。已有项目“安妮的夏天”成功加载，`/api/v1/config` 经本地代理转发并返回 HTTP 200；一次真实鼠标点击落在“技能·插件”，技能商店页面随后加载，因此只记为该导航点击通过，不声称点击了“项目库”。未提交生成任务。
 - Design 经 Cmd+Q 和原生退出确认框点击“退出”，17:05:36 控制台显示未运行。17:06:29 在主窗口点击“恢复客户端”并在确认框点击“确认恢复”，随后显示备份恢复及复核成功；最终 `main.js` 回到上述原版 SHA-256，CLI 为 `file_state=original_ready`、`errors=[]`，备份目录和文件保留，`backup_state=not_needed` 不表示备份被删除。记录收尾时源码控制台 PID **39190** 和代理 PID **39477** 仍运行，8787 处于监听状态，Design 已退出。
-- 本轮代理 stderr 再次出现 `ValueError: I/O operation on closed log stream`、`proxy_logging.py:66` 和 ASGI 异常栈，即使健康检查、预检及 `/api/v1/config` 成功也不能认定结构化日志链路通过。当时根因尚未定位；同日已确认并修复源码入口重复导入，见下条。本轮未重建或验证桌面包，未做 Windows 4.0.22、其他未知 Build、真实跨 Build 升级、正式签名/公证、净机或干净 Mac 验收。
+- 本轮代理 stderr 再次出现 `ValueError: I/O operation on closed log stream`、`proxy_logging.py:66` 和 ASGI 异常栈，即使健康检查、预检及 `/api/v1/config` 成功也不能认定结构化日志链路通过。当时根因尚未定位；同日已确认并修复源码入口重复导入，见下条。本轮未重建或验证桌面包，未做 Windows 4.0.22、其他未知 Build 或真实跨 Build 升级验收。
+
+#### macOS 多哈希档案与设置页原生操作复核（2026-12-13）
+
+- 据用户实际操作反馈，迁移后的 4.0.18/4.0.19 多哈希变体以及设置页档案导入、删除均已验证，未发现问题。该结论只覆盖用户实际操作的上述 macOS 档案范围，不扩写为其他版本、真实跨 Build 自然升级或多版本共存验收。
 
 ### 桌面控制台、日志与运行生命周期
 
@@ -81,17 +85,17 @@
 - 初次完整 unittest 回归 195 项中有 6 项失败：5 项将 macOS 临时目录的 `/var` / `/tmp` 形式与规范化后的 `/private/var` / `/private/tmp` 直接比较，1 项在本身没有 `ctypes.WinDLL` 的环境无条件删除该属性。仅在 `tests/test_proxy_state.py` 和 `tests/test_windows_gateway.py` 修正测试平台假设，未改生产源码；从仓库外工作目录、清除 `PYTHONPATH` 后重跑，**195 项全部通过**，耗时 5.111 秒。
 - `src/*.py` 与 `tests/*.py` 通过 `py_compile`，3 个 macOS `.command` 均通过 `zsh -n`，`scripts/start_design.command --help` 正常退出。本轮只核验 Design 入口帮助，未执行真实补丁、启动或恢复。
 - 使用隔离配置和数据目录，从仓库外实际执行 `scripts/start_proxy.command` 与 `scripts/start_console.command`：独立代理在 18787 监听，控制台经键盘操作成功启动内部代理并在 8787 监听；health 返回的 `project_root` 为仓库根、`data_dir` 为规范化后的隔离目录。ComfyUI 均指向 `127.0.0.1:9`，9 个工作流预检连接失败符合离线测试预期，未访问真实 ComfyUI。
-- 隔离 SQLite 的 `PRAGMA integrity_check` 为 `ok`、任务数为 0，测试控制台、子代理及监听端口均已清理。本轮未提交真实生成，未修改真实 MiniMax Design，也未重新构建或验证 macOS 桌面包、签名或公证。
+- 隔离 SQLite 的 `PRAGMA integrity_check` 为 `ok`、任务数为 0，测试控制台、子代理及监听端口均已清理。本轮未提交真实生成，未修改真实 MiniMax Design，也未重新构建或验证 macOS 桌面包。
 - 最终代码实际执行 `.venv/bin/python -m unittest discover -s tests -v`，**199 项全部通过**，耗时 5.176 秒；`src/*.py` 与 `tests/*.py` 随后全部通过 `py_compile`。本轮仍未提交真实生成、修改真实 MiniMax Design 或重新构建桌面包。
 
 #### PySide6 + QML 控制台迁移与 macOS 打包（2026-12-02）
 
 - 最终执行 `.venv/bin/python -m unittest discover -s tests -v`，**214 项全部通过**，耗时 5.623 秒；`src`、`tests` 的 `compileall` 和 3 个 macOS `.command` 的 `zsh -n` 通过。`pyside6-qmllint` 返回成功，但仍有未限定上下文属性、内联组件/单例遮蔽及一条 `qmlimportscanner` 提示；当前环境没有 `pwsh`，本轮未执行 PowerShell 语法或 Windows QML 实机验收。
 - macOS 原生源码及打包界面核验覆盖默认/最小窗口、Retina 中文与日志显示、SplitView、设置滚动和固定底栏、键盘焦点/复制/目录选择、单实例、取消关闭及忙碌关闭提示。使用隔离的合成活动任务确认界面显示“活动任务仍在运行”并保留控制台和代理；暂停本次测试代理后，第二次 Cmd+W 显示“操作正在进行”，停止超时显示失败且窗口保留，恢复代理后可正常停止。合成任务随后对账为失败，不是真实生成。
-- 使用 Python 3.14.10、PyInstaller 6.22.3 在 macOS 26.2 arm64 上从 `packaging/MiniMaxDesignLocalProxy.spec` 全新构建 `/tmp/minimax-qml-final.MPag4S/dist/MiniMax Design Local Proxy.app`。`codesign --verify --deep --strict` 通过仅表示本地构建完整性检查，不是发布签名或公证；包内配置、生产模板、QML 和 arm64 FFmpeg 均已核对。打包 `--design-gateway --help` 退出码为 0，未初始化 Qt，也未修改真实客户端。
+- 使用 Python 3.14.10、PyInstaller 6.22.3 在 macOS 26.2 arm64 上从 `packaging/MiniMaxDesignLocalProxy.spec` 全新构建 `/tmp/minimax-qml-final.MPag4S/dist/MiniMax Design Local Proxy.app`。`codesign --verify --deep --strict` 通过仅表示本地构建完整性检查；包内配置、生产模板、QML 和 arm64 FFmpeg 均已核对。打包 `--design-gateway --help` 退出码为 0，未初始化 Qt，也未修改真实客户端。
 - 同日继续按用户截图移除默认设置页的多余垂直空白：双面板由 214 降为 176 px、ComfyUI 地址区由 112 降为 96 px、连接检查面板由 128 降为 96 px。离屏实测默认 1120×820 窗口的设置内容高 501 px、可视区高 544 px，内容完整且无需滚动；高度缩至 600 px 时仍按预期启用滚动。新增 `test_settings_default_size_fits_without_scrolling`，全量 **216 项测试通过**；重新构建的应用已核对上述四处 QML 尺寸、签名及 H3 图标引用。
 - 同日按用户实机截图收紧设置控件：输出目录输入/浏览行、连接检查、取消和保存按钮的首选及最大高度均设为 32 px，修复父布局把原 40 px 输出行拉伸到 63 px 的问题。新增 `test_settings_controls_use_compact_height`；离屏渲染实测输入框与浏览按钮均为 32 px，全量 **215 项测试通过**。重新构建仓库 `dist` 应用后，包内四处尺寸约束均已核对，签名、H3 图标引用及内部网关帮助入口检查通过；本轮视觉预览为离屏渲染，不记为新的原生交互验收。
-- 同日修复 macOS 图标未替换：`BUNDLE` 现显式使用 `assets/h3_proxy.icns`，该文件由现有 1024×1024 H3 PNG 生成并包含完整 Retina 尺寸。重新构建仓库 `dist/MiniMax Design Local Proxy.app` 后，`CFBundleIconFile=h3_proxy.icns`，包内 ICNS 与源文件逐字节一致，不再包含 PyInstaller 默认 `icon-windowed.icns`；`codesign --verify --deep --strict` 通过并已刷新 LaunchServices 注册。本项是包结构与图标资源核验，不是发布签名或公证。
+- 同日修复 macOS 图标未替换：`BUNDLE` 现显式使用 `assets/h3_proxy.icns`，该文件由现有 1024×1024 H3 PNG 生成并包含完整 Retina 尺寸。重新构建仓库 `dist/MiniMax Design Local Proxy.app` 后，`CFBundleIconFile=h3_proxy.icns`，包内 ICNS 与源文件逐字节一致，不再包含 PyInstaller 默认 `icon-windowed.icns`；`codesign --verify --deep --strict` 通过并已刷新 LaunchServices 注册。本项是包结构与图标资源核验。
 - 打包 GUI 使用隔离用户配置和数据目录实际启动内部代理；health 确认仅访问 `http://127.0.0.1:1`，资源根位于 App 的 `Contents/Resources`，实例 ID 基于稳定的 `Contents/MacOS`，数据目录为 `/private/tmp/minimax-qml-final.MPag4S/runtime`，任务和活动任务均为 0，离线预检按预期失败。选择停止并退出后主程序、内部代理均终止，8787 释放，日志记录“控制台已关闭；代理进程已停止。”最终隔离运行未访问真实 ComfyUI；整个迁移验收未提交真实生成，亦未启动、补丁或恢复真实 MiniMax Design。
 - 同日完成状态面板三卡两行正文布局的离屏核验：在 1440×900、1280×760、900×560 下检查实际行高、单行省略和完整文本保留，并以模拟健康数据核对在线、离线、检查中、忙碌、控制台接管、外部启动和来源未确认状态。完整 unittest 共 **217 项**通过（6.537 秒），Python 编译、QML lint 和 `git diff --check` 通过；`Main.qml` 仅有既有未限定上下文属性警告。重新构建 `dist/MiniMax Design Local Proxy.app` 后，`codesign --verify --deep --strict` 通过，包内 `ProxyStatusPanel.qml`、`Main.qml` 与源码一致，`CFBundleIconFile=h3_proxy.icns` 且 ICNS 与源文件一致，内部 `--design-gateway --help` 退出码为 0。本轮未启动真实代理或 Design，未执行补丁、恢复或真实生成；当前行为见[桌面应用与源码入口](README.md#51-桌面应用与源码入口)。
 
@@ -119,24 +123,24 @@
 - **修复与自动化回归**：桌面探测的健康和最近任务请求改用独立的无代理 opener，停止流程原有的监听 PID、期望 PID、健康项目/实例身份、进程启动令牌、两次相同身份复核和活动任务为 0 的检查均未放宽。新增真实随机端口本机 HTTP 服务回归，在全局 opener 指向未监听代理且 `proxy_bypass=False` 时验证两个探测仍成功。最终清理诊断插桩后执行 `.venv/bin/python scripts/check_quality.py`，Ruff 通过，**292 项 unittest 全部通过**（8.387 秒），`git diff --check` 通过。
 - **真实打包 QML 复验**：修复后的临时诊断包在隔离数据目录中完成 4 次自有代理停止，代理 PID 依次为 37025、40262、40345、43185；事件均包含第一次和第二次身份复核及发送停止信号阶段，未再因失效代理在信号前失败。最后一轮通过关闭窗口后的“停止并退出”结束，控制台 PID 37001 与代理 PID 43185 均退出，8787 释放；这不是仅以单元测试或 offscreen 结果替代的原生 GUI 验收。
 - **外部实例保护**：另启动源码外部代理 PID 44036 和临时打包控制台 PID 44143，两者实例 ID 不同。分别点击“停止代理”和“停止并退出”均在发送信号前因实例身份不符被拒绝，外部代理保持健康；随后选择“保留代理”只退出控制台，外部代理仍存活。测试结束后按已核验的精确 PID 44036 发送 SIGTERM 清理，未将该外部实例作为本临时包自有代理停止。
-- **边界**：上述 GUI 证据来自带临时诊断事件的修复后包；验证完成后仅移除诊断事件和调试变量，最终源码通过全量自动化检查，但当时未重新构建包或再次执行原生 GUI 冒烟。后续无诊断插桩的当前工作区候选包只重复了启动、自动启动代理和健康检查，未重复本节的停止按钮或“停止并退出”对话框复验，见下节。4 次停止也不构成所有代理环境变化或长期运行的稳定性保证；本轮未执行真实 ComfyUI 生成、Design 客户端链路、签名、公证或净机启动。
+- **边界**：上述 GUI 证据来自带临时诊断事件的修复后包；验证完成后仅移除诊断事件和调试变量，最终源码通过全量自动化检查，但当时未重新构建包或再次执行原生 GUI 冒烟。后续无诊断插桩的当前工作区候选包只重复了启动、自动启动代理和健康检查，未重复本节的停止按钮或“停止并退出”对话框复验，见下节。4 次停止也不构成所有代理环境变化或长期运行的稳定性保证；本轮未执行真实 ComfyUI 生成或 Design 客户端操作。
 
 ### 构建、打包与质量门禁
 
 #### macOS 图片比例修复包构建与冒烟（2026-12-11）
 
-- 使用 Python 3.14.11、PyInstaller 6.22.3、PySide6 6.12.1 和当前工作区比例修复，先在 `/tmp/minimax-proxy-ratio-fix.1aoLVq/` 完成 `onedir` / `.app` 构建及隔离冒烟，通过后更新仓库 `dist/MiniMaxDesignLocalProxy/` 与 `dist/MiniMax Design Local Proxy.app/`。内置 `config.yaml` 已核对包含新枚举和 `ratio_dimensions`；签名为 ad hoc，`codesign --verify --strict` 通过，不代表正式签名、公证或净机验收。
+- 使用 Python 3.14.11、PyInstaller 6.22.3、PySide6 6.12.1 和当前工作区比例修复，先在 `/tmp/minimax-proxy-ratio-fix.1aoLVq/` 完成 `onedir` / `.app` 构建及隔离冒烟，通过后更新仓库 `dist/MiniMaxDesignLocalProxy/` 与 `dist/MiniMax Design Local Proxy.app/`。内置 `config.yaml` 已核对包含新枚举和 `ratio_dimensions`；签名为 ad hoc，`codesign --verify --strict` 通过。
 - 冻结包冒烟使用 `scripts/smoke_frozen.py --executable <临时 App 可执行文件>`，结果为 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。随后确认旧代理 PID `24827` 的启动时间为 09:29:10、仍在运行修复前构建，并在活动任务为 0 时停止旧控制台 PID `24819` 和该代理；10:01 启动新包后，健康检查确认新代理 PID `34121`、启动时间为 10:01:38。未执行 Design 客户端画布验收；比例提交校验、后续真实生成及未验证边界见 [公共记录](VERIFICATION.md#h3-image-比例枚举与极端比例提交校验2026-12-11)。
 - 同日为 Image Edit 增加 `4K=16 MP` 后，使用同一 Python/PyInstaller 环境重新执行 `python -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec`，并对仓库 `dist/MiniMaxDesignLocalProxy/` 默认入口再次运行 `scripts/smoke_frozen.py`，上述冻结冒烟通过。App 内置 `Contents/Resources/config.yaml` 已核对包含 Edit `1K=1`、`2K=4`、`4K=16`，`codesign --verify --strict` 通过。12:16 重新启动仓库 `.app`，健康接口返回代理 PID `51405`、进程启动令牌 `Fri Dec 11 12:16:48 2026`、`active_tasks=0`，三个 ComfyUI 实例的全部生产工作流预检均为 `passed`。这不是 Edit 4K 真实生成验收，相关未验证边界见[公共记录](VERIFICATION.md#未验证)。
 
 #### macOS 全量测试门禁（2026-12-04）
 
 - 在 macOS（aarch64）使用独立 Python 3.12.12 虚拟环境安装 `requirements-dev.txt`，执行 `python -m unittest discover -s tests`，**289 项全部通过**，耗时 22.006 秒，结果为 `OK`，无失败或跳过。测试包含 offscreen QML；字体和 `raise()` 平台提示未构成失败。
-- 本轮只验证源码与临时目录中的自动化测试，未重建 macOS 包，未执行真实 Design 补丁、启动或恢复、真实生成、签名、公证或净机启动；相关限制保留在下方未验证清单。
+- 本轮只验证源码与临时目录中的自动化测试。
 
 #### macOS 打包网关权限、备份、启动与恢复（2026-12-04）
 
-- 验收对象为 HEAD `07ec959` 的临时 PyInstaller `onedir` 包，位于 `/tmp/h3-macos-gateway-acceptance/`，仅作本机候选；签名为 ad hoc，`codesign --verify --deep --strict` 通过，不代表正式签名、公证或净机部署。真实客户端为 MiniMax Design `4.0.19`（build `4.0.19.176`，bundle `com.minimax.hub`）。启动前通过健康信息中的 `project_root`、控制台及代理进程路径确认其属于该临时包，后续接管和恢复也在同一控制台实例中完成，未混用仓库 `dist` 旧包。
+- 验收对象为 HEAD `07ec959` 的临时 PyInstaller `onedir` 包，位于 `/tmp/h3-macos-gateway-acceptance/`，仅作本机候选；签名为 ad hoc，`codesign --verify --deep --strict` 通过。真实客户端为 MiniMax Design `4.0.19`（build `4.0.19.176`，bundle `com.minimax.hub`）。启动前通过健康信息中的 `project_root`、控制台及代理进程路径确认其属于该临时包，后续接管和恢复也在同一控制台实例中完成，未混用仓库 `dist` 旧包。
 - 权限拒绝按两个实际方向分别记录：2026-12-03 仓库打包控制台诊断记录了原始态启动时应用补丁失败，临时文件 `.main.js.hvf7yi7x` 创建返回 `Operation not permitted`，并报告“原始文件未改变”；2026-12-04 本隔离包在 09:50:01 将补丁态恢复为原始态时，于 `.main.js.721f23v1` 创建处被拒，随后确认 `main.js` 仍为补丁 SHA-256 `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`，无残留临时文件。两次失败均发生在 [gateway_common.py](src/gateway_common.py) 的同目录临时文件创建阶段，尚未执行 `os.replace`；其中 12 月 4 日直接核对了失败后的补丁哈希，未把该方向冒充为原始态补丁拒绝。
 - 授予“App 管理”并重新打开宿主后，09:54:30 恢复成功。为验证新建备份，先将已有 `4.0.19-4.0.19.176` 备份目录移至临时位置保留；12 月 4 日 01:55:13 UTC 生成新 manifest，备份 `main.js.original` 为 18,468,870 字节，SHA-256 为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，manifest 的版本、bundle 和双哈希匹配。
 - 09:55:13 控制台完成补丁并启动 Design，主进程 PID 8008；启动记录中的 PID、进程启动令牌和 `launch_source=console` 匹配，控制台显示“运行中 · 已由控制台接管”，真实 Design 窗口出现。启动时网关已变为上述补丁哈希 `e0b7a67b…45008`。09:59 通过 Cmd+Q 和原生确认框“退出”正常退出，09:59:56 控制台显示未运行，进程检查未再发现 Design 主进程。
@@ -146,15 +150,13 @@
 #### macOS 发布候选构建与隔离启动冒烟（2026-12-04）
 
 - 使用 Python 3.14.10、PyInstaller 6.22.3 和当时工作区（HEAD `07ec959`，含当时的未提交修改）成功构建临时 `onedir` / `.app`，产物位于 `/tmp/h3-release-20261204.2A29qL/`，仅作本机候选。构建日志有 1 条 PySide6 `Qt/labs/assetdownloader` 插件二进制不存在的 WARNING；当前 QML 未引用该模块，未将构建描述为零警告。
-- `codesign --verify --deep --strict` 通过，但签名为 `Signature=adhoc`、`TeamIdentifier=not set`，`spctl -a -vvv -t exec` 返回 rejected（退出码 3）。本机代码签名身份数量为 0，且未取得已确认可用的 notarytool 凭据，因此未提交公证或 stapler；按用户决定暂不继续正式签名、公证，本包不是正式发行包。
+- `codesign --verify --deep --strict` 通过，但签名为 `Signature=adhoc`、`TeamIdentifier=not set`，本包不是正式发行包。
 - 冒烟由系统 `/usr/bin/python3` 驱动，App 与工作目录均在项目仓库外，使用独立 HOME、`H3_PROXY_DATA_DIR` 和仅含 `HOME`、`PATH`、`LANG`、`H3_PROXY_DATA_DIR` 的最小环境，不传入 `VIRTUAL_ENV`、`PYTHONPATH` 或 `PYTHONHOME`。ComfyUI 指向未使用的 `127.0.0.1:9`，未执行真实生成。
 - `--proxy-child` 和正常启动的原生 QML 控制台均通过健康及最近任务请求；校验非法 Host 返回 400、9 个生产模板存在、`project_root` 位于 App 内、数据目录已隔离，`lsof` 未发现代理或控制台打开项目仓库文件。SQLite `PRAGMA integrity_check` 为 `ok`，内置 FFmpeg 可执行并报告 9.0，`--design-gateway --help` 返回 0；控制台进程存活，其自动启动的代理父 PID 与控制台 PID 一致。
-- 收尾仅按本轮记录的精确 PID 发送 SIGTERM，并确认 8787 释放；这不是正常窗口关闭或“停止并退出”点击验收。本轮未执行真实 Design、ComfyUI 或云端链路。运行环境仍是同一台构建机，不是干净 Mac/VM，不能证明全新系统、隔离下载 quarantine、Gatekeeper 首次打开或无既有系统依赖条件下的部署；当时正式签名、公证和净机验收仍保留在开发计划；该发行验收已于 2026-12-10 取消，当前计划见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
+- 收尾仅按本轮记录的精确 PID 发送 SIGTERM，并确认 8787 释放；这不是正常窗口关闭或“停止并退出”点击验收。本轮未执行真实 Design、ComfyUI 或云端链路。运行环境仍是同一台构建机。
 
 ## 未验证
 
-以下为 macOS 专属待核验边界；真实跨 Build 升级、多图并发与长稳、回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
+截至 2026-12-13，当前没有可主动执行的 macOS 专属待补证事项。旧 Build 自然升级后的启动记录与提示、外部安装器并发升级缺少可信旧版安装包，而 Design 采用自动升级，因此不列为待办；未来自动升级发生时可顺带观察，不能用受控修改的启动记录冒充自然升级。共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，后续若出现本机问题再跟踪到 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
-- 多角度 Vibe 接管已由公共模拟回归和启动参数回归覆盖 `HILO_VIBE_BASE_URL` 注入、DAG 提交/轮询与开关关闭后的官方回退；当前默认使用 Qwen 引擎，H3 为可选引擎，尚无 macOS 真实多角度生成样本。
-- macOS 4.0.20.178 只完成一次源码控制台中的本地 H3 Image 1K 文生图；4.0.22.184 仅验证补丁管理、启动接管、配置请求和技能页导航。真实 GPU 样本与画质范围仍有限，不据此推断其他生成类型的 macOS 画质或打包 GPU 行为；其他链路的模拟、模板或直接代理证据不因未逐一从 Design GUI 操作而失效。
-- 尚未核验迁移后的 4.0.18/4.0.19 多哈希变体及设置页导入/删除的真实原生操作。
+macOS 的真实生成与客户端样本范围保留在上文：4.0.20.178 的一次 H3 Image 1K 文生图和 4.0.22.184 的补丁、启动及导航证据均只代表对应版本和环境，不据此推断其他生成类型、画质或打包 GPU 行为。

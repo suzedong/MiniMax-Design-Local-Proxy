@@ -1,10 +1,12 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
+> **项目定位**：程序按本地自用项目维护，不计划发布；不主动推进公开分发、签名、公证或发布前净机验收。现有打包配置仅作可选的本地运行与开发资产。
+> **Design 实例边界**：Windows 和 macOS 上的 MiniMax Design 不会出现两个版本并存，程序不允许，也不可能多开；不得把多版本安装、多 App 共存或多开列为兼容/验收目标。多版本网关档案仅用于顺序升级、版本哈希识别和备份隔离。Design 通过自动升级更新，没有旧版安装包；真实低版本拒绝、自然跨 Build 升级和安装器并发不能主动安排，不列为待办，只能在未来自动升级时顺带观察，不得用受控修改的启动记录冒充自然升级。
 > **核对日期**：2026-12-13。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
-> **调研与对照**：MiniMax Design 端、ComfyUI 端及候选 tela 运行时调研、能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
+> **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
 ## 一、文件职责
@@ -19,9 +21,9 @@
 | `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
 | [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) | Windows 专属 Design 客户端、桌面、打包、平台测试证据及未验证项 |
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
-| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design、ComfyUI 与候选 tela 调研结论、四类能力—代理对照和代表模板候选；tela 章节仅为静态调研与候选可行性，**尚未接入**；能力对照表只写结论，验收明细维护在 VERIFICATION 系列 |
+| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design、ComfyUI 与 tela 调研结论、四类能力—代理对照和代表模板候选；tela 章节保留静态调研与候选可行性，仅普通 minimax `image.t2i` 执行器已接入，真实服务启动、模型预检及 1K、4MP、16MP 和一组双任务并发调度已有 Windows 证据，性能和画质仍只有少量样本，其余候选能力未接入；能力对照表只写结论，验收明细维护在 VERIFICATION 系列 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及已确认的首个 `image.t2i` 实施切片：资格过滤、参数映射、同池调度、任务恢复、配置、后续路由与测试计划；**尚未实现**，不代表当前行为 |
+| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及首个 `image.t2i` 切片：资格过滤、参数映射、独立容量调度、提交后不回退、任务恢复、配置、后续路由与测试计划；首版模拟协议、调度和状态链路已实现，真实服务预检及 1K、4MP、16MP 单次出图和一组并发调度已验证，其余尺寸、长稳、资源风险与后续能力仍未验证或未实施；当前行为以 README 为准 |
 | [docs/project-memory.md](docs/project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
 | `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片及必要摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
@@ -30,7 +32,7 @@
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 2026-12-13 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方是独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1484` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`，两栏面板高度收回到内容所需，较矮窗口滚动内容；演示数据不代表运行状态 |
-| `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
+| `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i` 分支、tela 历史任务恢复/取消分流、特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
 | `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（多角度 LoRA 的 `<sks>` 触发词；重打光默认输出 2509 Relight LoRA 的描述式提示词与 `重新照明,` 触发词，显式选择 H3 引擎或存在非空灯光参考图时使用参数式 H3 提示词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
 | `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示组装（`1–5` 行列且总格数至少 2、按句分配各格、固定景别与连续性要求、按最大边长选 1K/2K/4K）；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |
 | `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到原图尺寸 PNG mask 与框内涂黑画布的编码、内部 `erase_mask`、`inpaint_canvas` 和区域约束提示词准备，以及框内输出是否仍为涂黑画布的自检；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
@@ -39,24 +41,23 @@
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
-| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径 |
+| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供 tela t2i 的请求模式判断及复用比例/分辨率规则的只读参数解析 |
+| `src/tela.py` | 默认关闭的 tela 普通文生图资格判断、节点 URL/API key 校验、独立活动容量与预检缓存、OpenAI 风格图片生成和同源下载、提交未知错误；不负责 HTTP 路由、SQLite 任务存储、ComfyUI 调度或其他能力 |
 | `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
-| `src/tasks.py` | SQLite 任务状态、Vibe DAG 标识与参数摘要、活动请求指纹、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
+| `src/tasks.py` | SQLite 任务状态、Vibe DAG 标识与参数摘要、活动请求指纹、`task_executors` 执行器旁路记录、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
 | `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
-| `config.yaml` | ComfyUI、云端、监听地址、存储目录和工作流绑定配置 |
+| `config.yaml` | ComfyUI、可选 tela 文生图执行器、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6，仅桌面控制台启动和构建需要 |
 | `requirements-dev.txt` | 引用桌面测试依赖并增加 Ruff，供开发质量门禁使用 |
-| `requirements.lock` | 完整运行与桌面依赖的可复现锁定解析，供 CI 和发布构建核验；直接依赖范围仍以 requirements*.txt 为准 |
+| `requirements.lock` | 完整运行与桌面依赖的可复现锁定解析，供本地测试与构建核验；直接依赖范围仍以 requirements*.txt 为准 |
 | `requirements-dev.lock` | 在 `requirements.lock` 基础上锁定 Ruff 的开发质量环境 |
 | `requirements-build.in` / `requirements-build.txt` | PyInstaller 构建直接输入及包含运行/桌面依赖的完整锁定构建环境 |
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
-| `.github/workflows/ci.yml` | Windows/macOS Python 3.12 的 Ruff 与全量单元测试 CI；实际运行状态以 GitHub Actions 为准 |
-| `.github/workflows/release.yml` | 手动触发的双平台冻结包构建与冒烟 workflow，不包含签名、公证或干净机器验收 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
 | `scripts/sync_project_memory.py` | 把本项目的 TRAE 项目记忆单向覆盖写入 `docs/project-memory.md`：按项目目录名自动定位记忆文件，可用 `--source` 指定；不回写记忆、不做校验或合并 |
-| `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟；不替代真实 GUI 或净机验收 |
+| `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟 |
 | `scripts/probe_h3_relight.py` | 独立的 H3 Image Edit 重打光近似效果探针：复用 `design_vibe` 的生产校验和提示词转换，读取 Design relight 请求或手动灯参数，离线渲染或提交单个 ComfyUI 实例，并归档请求、工作流、prompt id 和输出；不是生产路由本身或等价性证明 |
 | `scripts/probe_storyboard_shots.py` | 独立的 Storyboard 逐镜生成与本地拼版原型：读取显式镜头清单，逐镜调用生产 H3 图片工作流，使用现有 FFmpeg 统一单元格尺寸并按顺序叠加为总图，归档工作流、原图、单元格和 manifest；不接 Storyboard DAG、自动拆镜或生产任务调度，与 `src/storyboard.py` 的实验性 DAG 适配器相互独立 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
@@ -136,8 +137,8 @@
 
 ### 3.5 验收口径
 
-- 能模拟的一律用模拟验收：单元测试、ASGI 路由回归、生产配置渲染、Fake ComfyUI 以及合成指针、截图比对等，只要能覆盖对应行为，即为该功能的验收证据；模拟通过即可记为已验收。
-- 不以“未在 Design GUI 手动操作”“未取得 Design 实际出站请求”或“未做官方云端同图对照”为由，把已有模拟证据的功能列为未验收。Design 客户端只用于获取代理开发必需的协议信息（真实请求结构、字段、网关行为），其交互本身不是验收对象；擦除等图片工具在 Design 中以矩形框选（bbox）为输入，没有涂抹画笔，可按模拟画框处理。
-- 官方云端同图对照不是验收标准，不作验收门槛；如需保留只作可选参考，不改变功能状态。
+- 能模拟的一律用模拟验收：单元测试、ASGI 路由回归、模拟或直连代理 HTTP 请求、生产配置渲染、Fake ComfyUI/tela 以及合成指针、截图比对等，只要能覆盖对应行为，即为该功能的验收证据；模拟通过即可记为已验收。
+- 不通过 Design 客户端发起生成、代理请求或 GUI 端到端功能验收。Design 只用于获取无法从现有资料得到的必要协议信息（真实请求结构、字段、网关行为）；真实网关安装、替换、启动和恢复等平台操作不设主动验收待办，仅在相关代码变更、故障排查或用户明确要求时按需执行，也不借此发起生成测试。擦除等图片工具在 Design 中以矩形框选（bbox）为输入，没有涂抹画笔，可按模拟画框处理。
+- ComfyUI 和 tela 可按需直接提交真实任务，用于验证节点、模板、输出和资源表现；这些真实服务证据须注明样本范围，不得与模拟证据混同。
 - 模拟必须反映当前代码与生产配置，不得用旧模板、过期提示词或手写 payload 冒充生产行为；模拟通过只说明对应链路正确，不代表画质分布或模型泛化能力，后者仍按抽样记录描述。
 - 本节口径与 3.1“不得把模拟测试写成真实生成验收”并存：模拟可以支撑验收结论，但不得把模拟结果描述成真实 GPU 生成或真实云端返回。

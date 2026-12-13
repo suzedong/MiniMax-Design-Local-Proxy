@@ -4281,10 +4281,11 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
     ) -> None:
         for index in range(16):
             load_id, total_id, scaled_id = self.image_chain(index)
+            qwen_id = str(200 + index)
             conditioning_key = f"images.image_{index + 1}"
             text_key = f"images.image{index + 1}"
             if index >= count:
-                for node_id in (load_id, total_id, scaled_id):
+                for node_id in (load_id, total_id, scaled_id, qwen_id):
                     self.assertNotIn(node_id, workflow)
                 self.assertNotIn(conditioning_key, workflow["32"]["inputs"])
                 self.assertNotIn(text_key, workflow["34"]["inputs"])
@@ -4304,10 +4305,16 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
                 workflow[scaled_id]["inputs"]["input"], [total_id, 0]
             )
             self.assertEqual(
+                workflow[qwen_id]["inputs"]["input"], [scaled_id, 0]
+            )
+            self.assertEqual(
+                workflow[qwen_id]["inputs"]["resize_type.megapixels"], 1
+            )
+            self.assertEqual(
                 workflow["32"]["inputs"][conditioning_key], [scaled_id, 0]
             )
             self.assertEqual(
-                workflow["34"]["inputs"][text_key], [scaled_id, 0]
+                workflow["34"]["inputs"][text_key], [qwen_id, 0]
             )
 
         self.assertEqual(workflow["50"]["inputs"]["image"], ["48", 0])

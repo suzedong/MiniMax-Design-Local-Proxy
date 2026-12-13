@@ -51,6 +51,11 @@ class DesktopSettingsTests(unittest.TestCase):
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
                     "comfyui": {"poll_interval_seconds": 0.2},
+                    "tela": {
+                        "enabled": True,
+                        "base_urls": ["http://127.0.0.1:8765"],
+                        "model": "h3-image",
+                    },
                 }),
                 encoding="utf-8",
             )
@@ -74,6 +79,14 @@ class DesktopSettingsTests(unittest.TestCase):
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
             self.assertEqual(data["cloud"]["max_concurrent_requests"], 2)
             self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
+            self.assertEqual(
+                data["tela"],
+                {
+                    "enabled": True,
+                    "base_urls": ["http://127.0.0.1:8765"],
+                    "model": "h3-image",
+                },
+            )
             self.assertFalse(data["desktop"]["multi_shot_local"])
             self.assertFalse(data["desktop"]["relight_local"])
             self.assertTrue(data["desktop"]["storyboard_local"])
@@ -180,6 +193,11 @@ class DesktopSettingsTests(unittest.TestCase):
                         "cleanup_orphan_files": True,
                     },
                     "desktop": {"auto_start": "yes", "custom_value": 7},
+                    "tela": {
+                        "enabled": True,
+                        "base_urls": ["http://127.0.0.1:8765"],
+                        "model": "h3-image",
+                    },
                 }
             ).encode("utf-8")
             path.write_bytes(original)
@@ -199,6 +217,14 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
             self.assertTrue(data["storage"]["cleanup_orphan_files"])
             self.assertEqual(data["desktop"]["custom_value"], 7)
+            self.assertEqual(
+                data["tela"],
+                {
+                    "enabled": True,
+                    "base_urls": ["http://127.0.0.1:8765"],
+                    "model": "h3-image",
+                },
+            )
 
     def test_repair_invalid_yaml_starts_from_empty_overlay(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

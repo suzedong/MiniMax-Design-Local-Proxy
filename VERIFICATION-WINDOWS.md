@@ -1,9 +1,9 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-13（已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，并完成真实 4.0.22 网关替换、启动、恢复及入口异常核验；未提交新的 Design 生成或 GPU 任务）。
+> **核对日期**：2026-12-13（已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
-> **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#35-验收口径)均可作为验收证据；Windows 真实安装与客户端操作只用于获取平台专属协议或安装信息，不作为功能验收门槛。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
+> **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#35-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
 ## 已核验
 
@@ -23,7 +23,7 @@
 - 人工查看上述联系表，只能确认主要颜色和部分数字大体可见；多档出现漏数字、数字变形或拼贴分区不完整，例如 7 图接近单一绿色、13 图接近单一橙色。因此这些记录只证明请求、节点绑定和输出文件完整，**不证明语义一致性、数字保留率、画质或模型质量通过**，也不覆盖多次生成的质量分布。
 
 - 源码控制台安全接管已运行的源码代理。逐档真实生成期间，请求接收、逐路上传、提交与查询、输出下载和任务完成日志按同一任务增量出现；日志视图持续自动滚动到底部，任务状态、活动数和实例负载同步更新。该证据覆盖真实 Windows 源码 QML 控制台，不覆盖 MiniMax Design GUI 发起请求。
-- 使用当前工作区源码实际完成干净 PyInstaller `onedir` 构建，退出码为 0。包内 `config.yaml`、`workflows/api_image_minimax_h3_image_edit_16.json` 和 `src/qml/Main.qml` 与当前源码的 SHA-256 均一致；随包 `imageio_ffmpeg` 可执行文件实际运行 `-version`，输出 9.0.2。构建产物位于本轮临时验收目录，未作为安装包或净机验收。
+- 使用当前工作区源码实际完成干净 PyInstaller `onedir` 构建，退出码为 0。包内 `config.yaml`、`workflows/api_image_minimax_h3_image_edit_16.json` 和 `src/qml/Main.qml` 与当前源码的 SHA-256 均一致；随包 `imageio_ffmpeg` 可执行文件实际运行 `-version`，输出 9.0.2。构建产物位于本轮临时验收目录。
 - 打包完整 GUI 使用隔离数据目录启动。首次设置保存三台 ComfyUI 和隔离输出目录后，GUI 自动启动打包子代理，健康与进程身份检查通过；health 的资源根、实例和数据目录均指向候选包及隔离目录，启动令牌匹配，三实例预检通过，任务结束后活动任务和三实例活动数均为 0。
 - 外部验收脚本直接请求该打包代理的 `POST /api/v2/image/minimax/generate`，完成一次独立提示词和种子的 16 图任务。任务查询 `success`，history 16 个槽位、16 路输入哈希、双路来源和尾部清理均通过独立审计；ComfyUI、代理隔离输出目录及 HTTP 下载文件一致，图片为 1024×1024 且完整解码通过。隔离 SQLite `integrity_check=ok`，任务状态、prompt ID 和实例一致。
 - 打包 GUI 实时显示上传、提交、队列执行、输出下载和任务完成，日志持续滚动，指标与任务表显示成功。该证据覆盖打包 GUI/其子代理和直接 HTTP 请求，不覆盖真实 MiniMax Design GUI 经该包发起的多图操作。该张输出人工查看同样接近单一绿色且仅有少量白色笔画，不记为多图质量通过。
@@ -32,10 +32,10 @@
 
 - 以提交 `7715ebf8cf932d3405ac6825ebe3332fd14c94d5` 对应的临时 Windows `onedir` 包验收。打包 GUI 自动启动并可重启子代理，健康接口的资源根、实例、启动令牌和隔离数据目录匹配；三台 ComfyUI 地址及输出目录等用户配置跨重启保留，未复用源码 SQLite 或输出目录。
 - 补丁后的真实 MiniMax Design `4.0.20`、Build `4.0.20.178` 完成一次 `1:1`、`1K` 单图 H3 文生图。代理接管 `POST /api/v2/image/minimax/generate` 并由 `8000` 执行，日志未见云端图片生成 POST；任务成功且输出完整，Design 查询同一任务后经 `/__proxy/files/...` 下载并在画布显示。
-- 同一真实 GUI 会话中，`GET /api/v1/credit/balance` 和 `POST /api/v1/credit/calculate-cost` 均按 `no_local_route` 云端透传并返回 200。未取得生成前后的具体余额或积分流水，因此只能确认上述请求的路由和状态，不能据此认定未扣积分或给出积分变化。
+- 同一真实 GUI 会话中，`GET /api/v1/credit/balance` 和 `POST /api/v1/credit/calculate-cost` 均按 `no_local_route` 云端透传并返回 200。
 - 完成后经打包控制台“恢复客户端”恢复 Design，状态回到 `original_ready`、`profile_source=builtin`、`backup_state=not_needed`，恢复按钮禁用；实际 `main.js` 与原版 SHA-256 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d` 一致。停止并退出后 GUI 与代理进程均退出，8787 无监听。
 - 启动前 Design 曾报 `No free port found from 8001 to 8100`；当时无监听进程，而 Windows TCP 动态端口排除范围覆盖该区间。经用户授权临时停止并恢复 WinNAT 后服务保持 `Running`，Design 恢复本地端口监听。该环境处置不是应用代码修复。另一次新 Design 进程未被启动来源记录识别，控制台提示“启动来源未确认”；仅记录该现象，尚未完成根因定性，不影响后续真实请求经过本地代理的日志事实。
-- 最终 health 仅确认 `8000` 的 9 个生产工作流预检全部 `passed`；`8001`、`8002` 仍为 `failed` 且 `specs={}`，不能记为三台实例在生成时均通过完整工作流预检。这些本机临时证据不替代正式签名安装包、净机或其他能力验收。
+- 最终 health 仅确认 `8000` 的 9 个生产工作流预检全部 `passed`；`8001`、`8002` 仍为 `failed` 且 `specs={}`，不能记为三台实例在生成时均通过完整工作流预检。
 
 #### 生产日志中的图片执行失败与连接异常（2026-12-12）
 
@@ -45,6 +45,14 @@
 - 2026-12-12 早上预检和直连 `/system_stats` 曾出现三台实例不可达，底层包含 `WinError 10060`；随后有界复查时三台均已恢复响应。现有证据不能确定当时是 VPN、局域网、主机还是 ComfyUI 服务环节异常。`/__proxy/health` 只返回进程内预检缓存，不主动请求 ComfyUI，因此缓存失败不能单独证明当前仍离线。旧日志中部分网络错误冒号后为空，是异常消息为空导致的显示问题，本轮已补充异常类型。
 - 另有两次 `3:4 · 4K · 3 图` 任务因 900 秒图片总预算超时而失败，以及两条早期 `aspect_ratio` 枚举不匹配错误；它们与上述执行错误不是同一原因。比例枚举已在后续配置和代码中修正，本轮未调整 4K 超时或重试策略。
 - 本轮源码修复和 459 项全量测试见 [公共核验记录](VERIFICATION.md#图片执行错误诊断与有界重试回归2026-12-12)。本轮未重建或重启 Windows 打包程序，因此这些修复尚未在当前打包版本生效，真实打包自动重试也未验收。
+
+#### 4K 三图超时定位与 Qwen 输入降采样修复（2026-12-13）
+
+- 对历史 4K 三图 prompt `4b8bf5c3-b75f-40b0-925f-2ddde361cd56` 的只读复核确认：客户端在约 960 秒停止等待后并未取消 ComfyUI 任务，该 prompt 最终成功，`execution_start` 到 success 约 1111.7 秒；长时间进度停留在节点 `34` 的 Qwen `TextGenerateV2`，之后才进入 H3/VAE。同输入 `1K` 对照约 81.5 秒成功。由此确认这两次 900 秒超时的主要执行因素是高分辨率多参考图下 Qwen 文本扩写极慢，而不是代理提前起算 deadline、实例排队或输出下载；本次没有调大 `image_max_wait_seconds`，也没有把“总等待超时”误记为 ComfyUI 执行失败。现有证据未量化具体注意力/KV 机制，也不能据此断言发生了显存 swap 或三实例争用。
+- 单变量诊断保持 4K 输出链、H3 三图参考链和 seed 不变，仅把送入 Qwen 的三图改接低分辨率支路。诊断 prompt `e690fbba-896c-4dac-8a5a-add037b76d73` 成功，history 耗时 128.58 秒、客户端总耗时 132.88 秒，远端日志为 `Prompt executed in 126.31 seconds`，与原 4K 的约 1111.7 秒形成对照。
+- 生产模板随后为每张图增加固定 `1 MP` 的 Qwen 专用缩放节点 `200`–`215`，H3 节点 `32` 和输出链保持原分辨率。使用当前 `WorkflowManager` 与生产配置渲染同一真实 4K 三图请求并直连 `8000` `/prompt`，prompt `121a954c-87cf-4728-b6c0-9f56e343c1a4` 成功：history 耗时 135.73 秒、客户端总耗时 139.95 秒，`execution_start` 到 success 为 133.228 秒，远端日志为 `Prompt executed in 133.24 seconds`。history 中节点 `34` 的 `image1`–`image3` 分别指向 `200`/`201`/`202`，三者均为 `1 MP` 且输入来自 `48`/`102`/`105` 之后的缩放链；节点 `32` 仍直接使用 `48`/`102`/`105`。输出 PNG 为 16,969,341 字节，HTTP 下载后经 Pillow 完整验证，尺寸 `3456×4608`。
+- 该回归只覆盖 `8000`、单任务、这组输入和固定 seed，且直接提交 ComfyUI，不经过 `8787` 代理 HTTP 路由或 Design GUI；它不是三实例并发、耗时分布、显存峰值、所有图数/比例或画质验收，也不保证任意输入都能在 900 秒内完成。自动化渲染与裁剪回归见 [公共记录](VERIFICATION.md#h3-多参考-qwen-输入独立降采样回归2026-12-13)。
+- `Fault failed: 2` 与上述超时不能合并为同一已证实机制：四次历史故障均为零参考 T2I，分布在三个实例和 `1K`/`2K`，当时没有 native traceback，对应 history 现在也无法提供完整异常。静态代码只能确认 AIMDO `VBAR_FAULT_ERROR=2` 不是 `VBAR_FAULT_OOM=1`，可对应非 OOM 的 VRAM 分配失败、`vbars_free` 失败或 `three_stooges` 失败。上游 Blackwell/5060 Ti 的 `cuMemSetAccess: device not ready` 与 Windows/WDDM 修复没有本机 4090 的 native 证据，不能作为本机根因；该问题仍为 `INCONCLUSIVE`。
 
 #### 多角度 Vibe Multi-Shot 协议与链路核对（2026-12-12）
 
@@ -58,7 +66,7 @@
 - 左上 `1280×720` 单格加相同高角度提示，属于非官方同输入对照：保留左侧床铺、窗下书桌和右侧门等主要关系，但家具比例与细节变化；窗户仍在后方，视角和方位不同于官方整图结果。
 - 左上同一单格额外明确“正上方垂直向下 / top-down overhead”：俯视角度更陡，但仍可见墙面、门板和床架侧面；这是额外提示词探针，不用于判定官方 `(0,60,0)` 的等价性。
 
-- 官方输入副本和 H3 测试产物位于 `%TEMP%\multiangle-h3-test\official-input.png`、`result-whole.png`、`result-single-top-left.png` 和 `result-single-overhead.png`；官方正确结果由用户补充。本次复用正在运行的现有打包代理，未重建或重启程序；这些结果不包含上一任务尚未打包的图像执行重试修复，也不构成 Design 多角度入口端到端或云端等价验收。
+- 官方输入副本和 H3 测试产物位于 `%TEMP%\multiangle-h3-test\official-input.png`、`result-whole.png`、`result-single-top-left.png` 和 `result-single-overhead.png`；官方正确结果由用户补充。本次复用正在运行的现有打包代理，未重建或重启程序；这些结果不包含上一任务尚未打包的图像执行重试修复。
 - 2026-12-12 后续固定同一张 `2560×1440` 原始整图，从已执行 history 恢复同一 H3 Image Edit workflow，只改变提示词、seed、上传图片名和每任务输出前缀；全部有效任务固定在 `8000` 串行执行，`resolution="2K"`，输出均为 `2720×1536`。矩阵为 P0 房间保持/防拼图长提示、P1 纯视角短语、P2“四格是同一房间”说明加 P0、P3“同一物体只能出现一次”说明加 P2，分别使用 seed `20261212/20261213/20261214`。12 个 PNG 均完整可解码且 SHA-256 互不相同；逐项 history 审计确认节点 `43` 的提示词和节点 `38` 的 seed 与 `results.json` 一致。
 - 目视对照中，seed 明显改变床位、方位、家具数量和材质，提示词也改变构图与重复物体表现。P0 在三个 seed 下均出现重复床或明显空间重构；P1 的部分样本减少重复床，但丢失柜体或后方床等内容；P2 未稳定消除重复；P3/`20261212` 为一床、一组柜和一门，是该组较干净样本，但 P3 其他 seed 仍出现重复床或门，且该样本未复现官方空间关系。所有结果仍是高位斜俯视并可见墙面、门或家具侧面，不能据此认定 `vertical=60` 的精确几何位姿。本轮未得到跨 seed 稳定的结构保持方案，生产 `camera_prompt()` 未修改。P2/P3 的四格、房间和物体计数措辞仅用于当前诊断，不得视为通用提示；本轮没有测试非四格、非室内或其他主体图片，不能外推到任意输入。实验 seed 未固化，生产多角度未指定 seed 时仍按通用工作流规则随机生成，普通图片 API 的显式 seed 继续有效。该结论只适用于当前图片、模板、实例和轮次，不是成功率或角度误差统计。
 - 证据当时保存在 `generated_files/multiangle-prompt-seed-20261212/`：`contact-matrix.jpg` 为 4 行提示词 × 3 列 seed 联系表，另含原始整图、12 张完整 PNG、`manifest.json`、`results.json` 和 12 份 history。临时原始目录为 `%TEMP%\multiangle-h3-test\matrix-direct\`。
@@ -72,7 +80,7 @@
 - 该 A/B 是历史选型依据；当前多角度默认使用 `image.multi_shot_qwen`，H3 仍可作为引擎选项。样本输入为 `docs/assets/evidence/qwen-gui-verify-20261213/room-input.png`（1280×720），seed 固定 `20261213`，两组角度为 `(225, 60, 10)` 与 `(90, 15, 5)`。两侧均由生产模板渲染：H3 走 `image.default.edit`（`resolution=2K`，提示词不带 LoRA 触发词），Qwen 走 `image.multi_shot_qwen`（提示词带 `<sks>`）。
 - `(225, 60, 10)` / `back-left quarter view high-angle shot close-up`：H3 输出 2720×1536，俯视抬升但保留左侧床栏、中部书桌与右侧门，取景没有收紧；Qwen 输出 1392×752，高角度近景更明显，书桌移到画面左侧、床只剩右下角栏杆，景别贴合 close-up，但空间和物体被重绘。
 - `(90, 15, 5)` / `right side view elevated shot medium shot`：H3 输出 2720×1536，几乎沿用输入的正视机位，仅轻微抬高，没有转向右侧；Qwen 输出 1392×752，转为明显右上俯视，出现衣柜和新的窗口位置，床位、窗形态与家具比例被重构。
-- 本样本结论：H3 结构保持更好但角度与景别跟随弱，Qwen 角度与景别跟随强但会重写空间和物体，两者都不提供精确位姿；这组 H3 未出现此前矩阵里的重复床。输出尺寸和单次样本不构成统计，也未测试其他角度、zoom 或主体。该探针直接调用 ComfyUI，不经过代理 HTTP 与 Design GUI，不构成云端等价验收。
+- 本样本结论：H3 结构保持更好但角度与景别跟随弱，Qwen 角度与景别跟随强但会重写空间和物体，两者都不提供精确位姿；这组 H3 未出现此前矩阵里的重复床。输出尺寸和单次样本不构成统计，也未测试其他角度、zoom 或主体。该探针直接调用 ComfyUI，不经过代理 HTTP 路由。
 
 #### Seedream 重绘与 Nano 扩图协议核对（2026-12-12）
 
@@ -95,12 +103,12 @@
 
 - 擦除稳定性：同一输入另测 20 余组提示词、seed 与画布方案。提示词点名被擦对象（如“椅子”）时可自然移除；旧通用指令缺少对象语义，仅在部分 seed 下移除目标，其余出现目标残留或整块平面伪影；灰色画布、把原图作为第二参考图和 inpainting/英文指令均未改善。指令更新后的新旧对照见[下文](#擦除提示词-ab2026-12-13)。
 - 同日真实 Design 矩形框选提交还确认了 `<bbox>` 请求形态和成功画布回写；擦除工具没有涂抹画笔。该操作记录不作为验收门槛，当前 bbox/mask、涂黑画布与区域约束由 `image_erase` 和代理模拟回归覆盖。
-- 边界：仅 1 张输入、单实例、固定 bbox，未覆盖多框、第二参考图、真实压缩图片、官方云端对照，不能据此得出成功率或等效结论；擦除质量仍不足以认为可替代官方擦除。
+- 边界：仅 1 张输入、单实例、固定 bbox，未覆盖多框、第二参考图或真实压缩图片，不能据此得出成功率；擦除质量仍不足以认为可替代官方擦除。
 
 #### 360 全景 Design 4.0.22 GUI 端到端（2026-12-13）
 
 - 2026-12-13 真实 Windows Design 4.0.22、源码代理与 ComfyUI 的单图全景链路成功并回写画布：输出 2880×1440，项目资产与代理下载文件的 SHA-256 一致，首末列平均色差 0.00。请求转换、生产模板、模拟回归和接缝后处理统一见[公共核验记录](VERIFICATION.md#360-全景本地接管安装模拟回归与真实渲染2026-12-13)。
-- 边界：仅单张室内照片、单次任务、单实例和一个客户端版本；不代表其他图片、并发/长稳、云端等价性或画质分布，也未核对本地接管下的客户端积分显示。
+- 边界：仅单张室内照片、单次任务、单实例和一个客户端版本；不代表其他图片、并发/长稳或画质分布。
 
 #### 擦除提示词 A/B（2026-12-13）
 
@@ -119,7 +127,7 @@
 - 目视与指标一致：旧指令 3/3 的框内标准差仅 21–28，远低于源图 50–74，对应整块低纹理平面；新指令 3/3 的框内标准差回到 54–82，边沿均值由约 6.4 升至 10.8–13.7，框内出现可辨纹理与结构。两种指令的框外差值均为 0，说明区域合成链路未变。
 - 新指令的补全内容仍由模型生成，三次的桌柜长度、抽屉和阴影细节不同，不能视为真实背景恢复；也不能据此认为新指令已解决目标残留（本轮 3 个 seed 均未见残余座椅轮廓，但样本仅 1 张图、1 个 bbox）。
 - 模拟链路检查（不启动 Design）：10 项擦除相关测试通过，覆盖 bbox 解析、原图尺寸 mask 与黑块画布生成、`prepare_inpaint_payload()` 注入、`process_task()` 在渲染前注入且不改写原请求，以及生产配置的提示词和节点绑定。该检查只验证请求构造与工作流装配，不验证真实模型效果。
-- 边界：单图单框、3 个 seed、单张房间图；未覆盖多框、第二参考图、真实压缩图、开关关闭后的官方回退和云端等价性，多框另见[下文](#擦除多框直连-gpu-抽样2026-12-13)。结论仅说明指令更新改善了本次样本的整块平面伪影，不代表成功率或跨图片泛化能力。
+- 边界：单图单框、3 个 seed、单张房间图；未覆盖多框、第二参考图、真实压缩图或开关关闭后的官方回退，多框另见[下文](#擦除多框直连-gpu-抽样2026-12-13)。结论仅说明指令更新改善了本次样本的整块平面伪影，不代表成功率或跨图片泛化能力。
 
 #### 擦除多框直连 GPU 抽样（2026-12-13）
 
@@ -162,7 +170,7 @@
 
 - 结论：实拍照片中被地面、桌面和柜体包围的椅子类目标 5/5 稳定移除，框内通道标准差 76–83 与原图 74.5 相当；合成墙面 3/3 移除垃圾桶但留下偏亮平面补丁（MAE 4.9–10.0）；瓷砖地面单框 3/3 只得到平色块且无格线延续（MAE 23.5–82.4，seam 45–85）；双框时红色圆柱 2/2 出现整框黑色未覆盖或大面积平色（MAE 196–204，flat 0.93–0.99）。高对比几何纹理、小物体和多框组合仍是主要失败面，不能外推为目标移除率或画质分布。其中“整框仍是涂黑画布”已由框内未重绘自检与一次换 seed 重试兜底，见[公共核验](VERIFICATION.md#擦除框内未重绘自检与一次重试2026-12-13)。
 - 环境问题（影响抽样方法，不改变代理行为）：三台 ComfyUI 实例曾共享同一输出目录，`SaveImage` 计数器按实例各自计算，并发提交时同名文件互相覆盖；首轮并发样本因此出现重复或尺寸不符的输出，改为串行后恢复正常。代理侧随后为带 `filename_prefix` 的保存节点追加任务级唯一前缀，修复与并发复核见[公共核验](VERIFICATION.md#saveimage-输出文件名按任务隔离2026-12-13)。
-- 边界：合成场景为程序生成，纹理、光照和物体形状不代表真实照片；仅覆盖当时的 Qwen-Image-Edit-2511 + Lightning 4-step 配置、单图提交和串行抽样；未覆盖开关关闭后的云端回退及云端同图对照。抽样结果不得写成真实云端返回或成功率结论。
+- 边界：合成场景为程序生成，纹理、光照和物体形状不代表真实照片；仅覆盖当时的 Qwen-Image-Edit-2511 + Lightning 4-step 配置、单图提交和串行抽样。抽样结果不得写成真实云端返回或成功率结论。
 
 #### 高清增强 enhance 协议静态核对（2026-12-12）
 
@@ -186,7 +194,7 @@
 - 输入沿用 `docs/assets/evidence/qwen-gui-verify-20261213/room-input.png`（1280×720），seed `20261212`，单参考图、`background=default`、`effect=default`、意图 `Relight`，提示词由生产 `design_vibe.relight_prompt()` 生成。H3 侧走生产 `image.default.edit`（`resolution=1K`，输出 1344×768）；Qwen 2511 侧当时没有生产重打光模板，用多角度模板去掉 LoRA 后执行同一提示词，分别跑 Lightning 4 步（输出 1392×752）与基础模型 20 步 CFG 4。
 - `warm-right`（聚光灯、强度 8.0、方位 90、仰角 45、3200 K）：H3 右墙与门出现明显金色侧光、地面和床产生投影，房间结构与物品保持；Qwen 2511 4 步几乎不改变原图冷调照明，20 步也只有轻微右墙暖调偏移。
 - `cool-left`（平行光、强度 6.0、方位 -90、仰角 30、9000 K）：H3 整屋转冷蓝、窗光与右侧投影明显、台灯暖光被压掉；Qwen 2511 4 步与暖光版本几乎相同，20 步仍以原图光照为主。
-- 结论：在当时可用权重和同一提示词下，H3 的重打光响应明显强于 Qwen-Image-Edit-2511 通用编辑；2509 专用模板的后续抽验见下条。H3 方向仍只是提示词近似：暖光下右墙与门偏过曝、冷暖都是整体色调主导，不是精确物理布光；每组仅单样本，不构成成功率或光源方向误差统计。探针直接调用 ComfyUI，不经过代理重打光路由与 Design GUI，不构成云端等价验收。
+- 结论：在当时可用权重和同一提示词下，H3 的重打光响应明显强于 Qwen-Image-Edit-2511 通用编辑；2509 专用模板的后续抽验见下条。H3 方向仍只是提示词近似：暖光下右墙与门偏过曝、冷暖都是整体色调主导，不是精确物理布光；每组仅单样本，不构成成功率或光源方向误差统计。探针直接调用 ComfyUI，不经过代理重打光路由。
 
 #### 重打光 Qwen-Image-Edit-2509 官方模板直连抽验（2026-12-13）
 
@@ -197,7 +205,7 @@
   - 同上提示前补官方 `StringConcatenate` 的触发词 `重新照明,`：暖 +5.2、冷 -3.7，MAD 5.0，仅冷向略有增强。
   - 换用模板自带描述式措辞（twilight warm / moonlight cool）：暖 +80.9、冷 -79.4，MAD 59.3，相对原图 MAD 37.7 / 39.8，出现明确的夕照暖调与冷蓝月光、阴影软硬随之变化。
 - 结论：2509 Relight LoRA 本身有效，但对**描述式光照语言**响应强、对代理原来的参数清单提示几乎不响应；因此重打光默认引擎已切到 2509，并在 `design_vibe.relight_qwen_prompt()` 中把灯参数翻译成描述式措辞（色温→暖/冷、方位→八方向、仰角→高度、灯型→阴影软硬），前置官方触发词 `重新照明,`。
-- 生产链路复核：`WorkflowManager.spec_for("image", "relight_qwen2509", …)` 读取当前配置和生产模板并渲染提示词、seed 与参考图；一次真实提交返回右向暖光结果（右墙出现暖色投影、台灯点亮、结构与物品保持），提示词首行为 `重新照明, relight the image using warm spotlight from the right at mid height with crisp shadows.`。带 `reference_img` 的两图请求由路由回落到 H3 `image.default.edit`，因为 2509 模板只有一个图片输入槽；该回落与引擎切换由单元测试覆盖。提交、查询与开关回退由模拟回归覆盖，尚无云端等价证据，每组单样本，不构成成功率统计。
+- 生产链路复核：`WorkflowManager.spec_for("image", "relight_qwen2509", …)` 读取当前配置和生产模板并渲染提示词、seed 与参考图；一次真实提交返回右向暖光结果（右墙出现暖色投影、台灯点亮、结构与物品保持），提示词首行为 `重新照明, relight the image using warm spotlight from the right at mid height with crisp shadows.`。带 `reference_img` 的两图请求由路由回落到 H3 `image.default.edit`，因为 2509 模板只有一个图片输入槽；该回落与引擎切换由单元测试覆盖。提交、查询与开关回退由模拟回归覆盖，每组单样本，不构成成功率统计。
 
 #### 多宫格 Storyboard 协议静态核对（2026-12-12）
 
@@ -232,7 +240,7 @@
 #### 统一能力目录与 H3 提交协议静态复核（2026-12-12）
 
 - 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
-- 本轮未修改客户端安装，未逐模型抓取全部真实出站请求，也未提交首末帧、多参考视频或其他新工具的真实任务；按既定口径不验证 H3 Max 的真实出站路径。目录中的 Design 内置本地工作流全部为 missing，不能据此记为已安装、可选择或已接入外部 ComfyUI。
+- 本轮未修改客户端安装。目录中的 Design 内置本地工作流全部为 missing，不能据此记为已安装、可选择或已接入外部 ComfyUI。
 
 #### Design 图片工具入口结构与出站请求取证（2026-12-12）
 
@@ -268,7 +276,7 @@
 
 - 在源码控制台对真实安装的 MiniMax Design `4.0.20`、Build `4.0.20.178` 完成只读检测详情核验：初始为 `patched_ready`、`profile_source=builtin`、`transform_id=cloud_gateway_env_v1`、`backup_state=available`。通过控制台打开原生备份目录，实际看到 `4.0.19-4.0.19.176` 和 `4.0.20-4.0.20.178`；档案目录显示“内置 6 · 本地 0 · 生效 6”，未导入、刷新或删除档案。
 - 10:50:22 经控制台“启动 MiniMax Design”启动真实客户端 PID `20140`，状态为“已由控制台接管”。`%TEMP%\minimax_h3_proxy.design.json` 记录的 PID、`launch_source=console`、代理 URL 和待恢复版本与之匹配。代理日志记录 `/api/v1/skills/market`、`/api/v1/skills/market/whitelist` 等 GET 的 `no_local_route`、200 云端透传，控制台显示其中一次 GET 200、125 ms；这些证据不覆盖生成请求。
-- 为避免修改既有项目，新建独立 V3 项目 `H3代理验收-20261209`（`C:\Users\SZD\Movies\Hub\Projects\H3代理验收-20261209`），保持“加载用户记忆”关闭，并添加独立 H3 Image 节点。未输入提示词、未上传参考图、未点击生成；参数从 `1:1 · 4K` 改为 `1:1 · 1k` 时，界面数值由 35 变为 30，但其是否表示实际积分消耗未能确认。经用户选择“停止提交并恢复”，未提交任务，代理任务总数保持 `51`、活动任务为 `0`，新项目保留且未通过 GUI 删除。
+- 为避免修改既有项目，新建独立 V3 项目 `H3代理验收-20261209`（`C:\Users\SZD\Movies\Hub\Projects\H3代理验收-20261209`），保持“加载用户记忆”关闭，并添加独立 H3 Image 节点。未输入提示词、未上传参考图、未点击生成；参数从 `1:1 · 4K` 改为 `1:1 · 1k` 时，界面数值由 35 变为 30。经用户选择“停止提交并恢复”，未提交任务，代理任务总数保持 `51`、活动任务为 `0`，新项目保留且未通过 GUI 删除。
 - 11:30:33 通过客户端关闭确认框的“退出”正常结束 Design；11:31:23 经控制台“恢复客户端”并确认恢复，日志显示已按外部备份恢复并复核，检测结果为 `original_ready`、`backup_state=not_needed`。独立执行 `.\.venv\Scripts\python.exe src\windows_gateway.py --inspect-gateway` 得到相同状态；实际 `main.js` 为 `C:\Users\SZD\AppData\Local\Programs\MiniMax Design\current\resources\gateway\dist\main.js`，SHA-256 为 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d`，与内置 4.0.20 原版档案一致。恢复后的顶部摘要在点击“重新检测”后显示“原版就绪 / 无需备份”；仅观察到恢复日志先更新、顶部摘要需重新检测刷新，未据此认定额外功能修复。
 - 截至该次记录，源码控制台 PID `29484` 和已核验的代理 PID `29036` 保留运行，`/__proxy/health` 为 `status=ok`、`tasks=51`、`active_tasks=0`，Design 已退出。该轮仅覆盖客户端启动与 GET 云端透传，未提交生成；后续真实 GUI 图片生成和打包网关闭环见下节。
 - 本轮收尾执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **354 项** unittest 中 **1 项失败**，结果为 `FAILED (failures=1)`。唯一失败是 `QmlIntegrationTests.test_settings_gateway_profile_catalog_refresh_and_remove_dialog` 的 `assertGreater(flickable.property("contentY"), 0)`，实际为 `-0.0`；单独复跑同一用例仍稳定失败。临时离屏几何诊断显示，档案目录展开后 `contentHeight` 从 493 增至 829、滚动视口高度为 544、`panel.y=505`，但 `contentY` 持续为 `-0.0`；布局稳定后由测试侧直接设置 `contentY=493` 可正常保持。随后的一次性回调插桩确认：两层 `Qt.callLater` 均执行，但回调内 `panel.y=0`、`contentHeight=493`，小于滚动视口高度 544，因此计算并写入 `contentY=0`；回调后布局才更新为 `panel.y=505`、`contentHeight=829`，之后没有再次自动赋值。直接原因是自动滚动读取了展开前的旧几何，且当时尚无滚动范围，不是目录未展开、刷新中断、对象查找错误或 ScrollView 不能滚动。该结论仅针对当前 PySide6/Qt 6.12.1 的 offscreen 软件后端，不能据此断言真实窗口必现或属于 Qt 版本回归。诊断阶段仅临时加入并随后移除日志，未通过修改测试断言掩盖失败；首次失败不记为全量通过，同日早些时候的 354 项全量通过记录保留在上节，作为不同轮次的历史结果。
@@ -304,7 +312,7 @@
 - 有效旧平铺复用（`C:\Users\SZD\AppData\Local\Temp\h3-gateway-legacy-20261210`）：预置与默认数据目录一致的旧格式平铺备份 `design-gateway-backup/4.0.20-4.0.20.178/main.js.original`（18,469,456 字节）及清单，另放 4.0.19 平铺备份作为其他 Build 哨兵，并记录 4 个文件的 SHA-256 与 mtime。主控制台“备份目录”经 `os.startfile` 打开真实文件资源管理器到该隔离 `design-gateway-backup`，恰含上述 2 个目录，日志记录“已打开 Design 备份目录：…”。设置页“替换当前安装”→“登记并替换”后网关变为补丁哈希 `49e0e14c…`；旧平铺备份被直接复用，未生成哈希子目录，4 个预置备份文件（含 4.0.19 哨兵）的哈希、长度和 mtime ticks 均不变，检测为 `patched_ready`、`备份=available`；随后“确认恢复”使网关回到 `d4ae9c66…`，4 个文件仍不变。
 - 同 Build 另一原版哈希隔离（`…\h3-gateway-variant-20261210`）：在 `4.0.20-4.0.20.178` 平铺目录放入 4.0.19 原版网关字节（18,468,870 字节，`e2f8e1b2…`），并构造 version/build 为 4.0.20 / 4.0.20.178、原版/补丁哈希为 4.0.19 对应值的清单，另放 4.0.19 哨兵。替换后自动生成 `4.0.20-4.0.20.178/d4ae9c66…/main.js.original`（`d4ae9c66…`）与匹配清单，旧平铺和哨兵 4 个文件哈希与 mtime ticks 不变，检测为 `patched_ready`、`备份=available`；恢复从该哈希子目录回到原版，全部备份文件再次保持不变。
 - 缺字段旧清单拒绝写入（`…\h3-gateway-invalid-20261210`）：`4.0.20-4.0.20.178` 平铺清单仅保留 `schema`、`platform`、`version`、`build`。点击“登记并替换”后弹出“Design 网关替换未完成”，日志为“客户端替换未完成：备份元数据缺少必要字段 original_sha256, patched_sha256：…\design-gateway-backup\4.0.20-4.0.20.178\manifest.json”；网关保持 `d4ae9c66…`，4 个 fixture 文件不变，未生成哈希子目录或新备份。该结果只证明缺字段旧清单不被覆盖，不代表任意损坏清单的全部情形。
-- 三轮均通过“停止并退出”关闭控制台；最终无 MiniMax 进程、8787 无监听、网关复核为原版。三个目录内的 `sentinel-baseline.json`、`baseline.json`、`after-replace.json`、`after-restore.json` 记录了替换/恢复前后的文件哈希与 mtime 基线。本轮只有一台真实安装，实际多版本安装共存、真实未知 Build 的补丁/启动、真实升级并发和净机场景仍未覆盖；原版就绪时备份状态固定为“无需备份”，无效旧清单因此通过替换拒绝而非检测摘要暴露。
+- 三轮均通过“停止并退出”关闭控制台；最终无 MiniMax 进程、8787 无监听、网关复核为原版。三个目录内的 `sentinel-baseline.json`、`baseline.json`、`after-replace.json`、`after-restore.json` 记录了替换/恢复前后的文件哈希与 mtime 基线。本轮只有一台真实安装，实际多版本安装共存、真实未知 Build 的补丁/启动和真实升级并发仍未覆盖；原版就绪时备份状态固定为“无需备份”，无效旧清单因此通过替换拒绝而非检测摘要暴露。
 
 #### 真实 4.0.22 未知 Build 替换、启动、恢复与入口异常（2026-12-13）
 
@@ -323,7 +331,7 @@
 - `start_proxy.ps1` 外部启动后，真实 Tk 控制台完成接管、停止和再启动，health、项目根目录和模板预检正确，未提交生成。项目 `logs/` 内的客户端事件、stdout/stderr 均实际生成，旧临时日志停止增长；启动来源修复后，脚本外部启动记录 `command_line`，控制台启动记录 `console`，启动记录与真实进程 FILETIME 身份匹配。
 - 对 GUI、启动器和代理做 60 秒空闲采样，未见句柄或线程增长；该短期结果不能排除长期内存泄漏，也不验证日志轮转。
 - 2026-12-01，Windows 使用项目 `.venv` 运行 `python -m unittest discover -s tests -v`，共 146 项，145 项通过；唯一失败为 `DesignGatewayTests.test_patch_is_idempotent_and_never_overwrites_original_backup`，预期 `0o640`、实际 `0o666`。早期 Windows 轮次亦有同类权限位失败；不同轮次的测试数量不累计，本结果不记为全部通过。
-- 同日确认上述失败是 Windows 不模拟 POSIX mode 位的测试平台语义，未改生产原子权限逻辑，仅在非 Windows 平台断言 `0o640`。随后实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"`，含新增桌面路径用例共 **150 项全部通过**。本轮未生成或运行桌面包，也未验证真实安装目录只读、免 Python 运行、真实生成、FFmpeg、签名或公证。
+- 同日确认上述失败是 Windows 不模拟 POSIX mode 位的测试平台语义，未改生产原子权限逻辑，仅在非 Windows 平台断言 `0o640`。随后实际执行 `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"`，含新增桌面路径用例共 **150 项全部通过**。本轮未生成或运行桌面包，也未验证真实安装目录只读、免 Python 运行、真实生成或 FFmpeg。
 - `start_design.ps1` 的代理未就绪探测和补丁幂等逻辑仅有语法、模拟及临时副本证据；不可达端口真实退出码为 1，在补丁和启动前终止且未修改真实客户端。真实补丁后恢复见下述记录。
 - 同日首次确认真实 Windows MiniMax Design `4.0.18.174` 未运行，网关具有补丁签名，SHA-256 为 `B757BE048854E7933DC8CAE20794C83AB1EE4A5FD9EE0BBF3355EC3AAB9AB00B`，安装目录没有 `main.js.bak`。实际执行 `start_design.ps1 -Restore` 的退出码为 1，提示未找到备份，执行前后网关哈希相同且未生成备份；这只是缺失备份时拒绝恢复的证据。
 - 同日随后完成有效原始备份恢复：当前补丁签名唯一，逆向移除该签名所得原文 SHA-256 为 `39C21F67579C8AAB7E43E585A6FD9E9B402735A6ECAA6DB9EF4F1A370C3118F8`，与同版本已核验的 macOS 原始网关哈希完全一致；重新应用补丁的往返哈希与上述 Windows 补丁文件一致。将该原文写入 `main.js.bak` 并再次确认客户端退出后，实际执行 `start_design.ps1 -Restore` 的退出码为 0；真实网关和保留备份均为上述原始哈希，原始签名各 1 处、补丁签名均为 0。本轮未启动 Design，不记为恢复后的 GUI 或云端链路验收。
@@ -333,7 +341,7 @@
 - 同日修复 Windows QML 窗口及任务栏缺少应用图标：`proxy_client.py` 在创建 `QGuiApplication` 后设置随包 H3 PNG 为默认窗口图标，spec 同时保留 EXE 的 ICO 嵌入并收集 PNG 运行资源。使用 PyInstaller 6.22.3 实际重建 `dist/MiniMaxDesignLocalProxy`，确认 EXE 可提取内嵌图标、包内 PNG 与源文件逐字节一致且 Qt 能加载并设为默认窗口图标。全量 217 项测试中 215 项通过；失败项为 `test_desktop_qt.QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符断言，以及 `test_proxy_state.DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 上返回 0 而非测试期待的 7。两项在 4.0.19 常量修改前的基线运行中同样失败，本次未修改相关逻辑。本项未做 Windows 原生窗口或任务栏视觉验收。
 - 同日完成 Windows 真实 MiniMax Design 4.0.19（build `4.0.19.176`）适配：`windows_gateway.py` 对 18,468,870 字节网关确认原始特征 1 处、补丁特征 0 处，原始/补丁 SHA-256 分别为 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900` / `e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008`。已在应用目录外创建 `design-gateway-backup/4.0.19-4.0.19.176/main.js.original` 及 manifest，完成原子补丁、补丁后复核和真实启动；启动记录为 `%TEMP%/minimax_h3_proxy.design.json`，PID 为 15088。代理日志确认 4.0.19 客户端的 `/api/v1/credit/wallet`、`/api/v1/models/config` 和 `/api/v1/client_config` 经本地代理返回 HTTP 200。通过客户端“退出”对话框正常关闭后，恢复原网关并复核原始哈希，无残留 Design 进程。这里只证明启动和 GET 云端透传，不证明 GUI 本地生成或云端生成。
 - 同日再次重建最新 Windows `onedir` 包，包含 4.0.19 适配和上述图标修复。将已校验原始备份及 manifest 复制到打包运行时备份目录后，内部 `--design-gateway --restore` 在客户端原始状态下退出码为 0、stderr 为空，原始哈希保持不变；该项仅覆盖 frozen 适配器精确识别与幂等恢复，未由打包 GUI 重新补丁或启动客户端。
-- 同日晚些时候，实际显示并操作上述最新 Windows 包的原生 QML 主窗口和设置窗口。21:19:46 保存桌面设置；21:22:25 经确认停止复核后的自有代理 PID 18536，21:22:27 启动 PID 18592，启动后的健康与进程身份检查通过。本项证明当前包的设置保存和安全重启路径，不代表安装包或干净机器验收。
+- 同日晚些时候，实际显示并操作上述最新 Windows 包的原生 QML 主窗口和设置窗口。21:19:46 保存桌面设置；21:22:25 经确认停止复核后的自有代理 PID 18536，21:22:27 启动 PID 18592，启动后的健康与进程身份检查通过。本项证明当前包的设置保存和安全重启路径。
 - 23:14:15 通过打包 GUI 导出 `logs/diagnostic-20261202-231415.json`，JSON 可解析，包含 `schema`、`created_at`、`health`、`recent_tasks` 和 `logs`，任务列表仅保留约定状态字段。但内容复核未通过：`user_config_path` 和 `health.data_dir` 仍含 `C:\Users\SZD`，`health.comfyui`、`instances` 和 `preflight` 仍含内网主机 `10.203.3.52`。因此只能记为导出动作成功，不能按界面提示将整个报告记为完全脱敏。
 - 打包 GUI 的“启动 MiniMax Design”两次记录已启动 PID 596、17772，但客户端随即退出，状态分别立即或约 1 秒后回到“未运行”，实际进程检查也为 0；该按钮入口未通过。独立调用同一个冻结 EXE 的 `--design-gateway --launch-source console` 曾成功启动 PID 27352，仅证明独立适配器入口可用，不替代 GUI 按钮验收。23:35:08 和 23:40:31 两次通过 GUI“恢复客户端”并确认，均按外部备份恢复并复核；最终网关 SHA-256 回到 `e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900`，无真实客户端残留进程。
 - 通过独立冻结适配器启动真实 MiniMax Design 4.0.19 后，在既有项目 `H3本地代理端到端验证-20261129` 的 GUI 中提交标识 `H3GUI4019-20261202`，明确使用 MiniMax H3 Image 单张生成 1K、1:1 图片。GUI 显示生成完成且画布新增带该标识的图片；任务固定到 `http://10.203.3.52:8000`，ComfyUI history 为 `success/completed`。文件 `comfy_file_e541648171254f3bb19bdb66549be60d` 经当前打包内部代理下载返回 200，PNG 解码及 1024×1024 尺寸检查通过。本项证明真实 4.0.19 GUI 经本地代理生成，不改变上述 GUI 启动按钮未通过的结论。
@@ -509,7 +517,7 @@
 - 使用 Python 3.12.10、PyInstaller 6.22.3 和 `packaging/MiniMaxDesignLocalProxy.spec` 实际执行 `--noconfirm --clean` 构建，`dist/MiniMaxDesignLocalProxy` 为 `onedir` 主程序。产物包含 `config.yaml`、生产配置引用的 9 个模板、QML 主窗口资源和 `imageio-ffmpeg` 的 Windows FFmpeg 9.0.2；包内 FFmpeg 实际执行 `-version` 返回 `9.0.2`。
 - 在临时目录 `C:\Users\SZD\AppData\Local\Temp\h3-onedir-smoke-20261204-4b287b29` 写入独立用户配置，将 ComfyUI 指向 `http://127.0.0.1:9`，仅设置 `H3_PROXY_DATA_DIR` 启动打包 EXE 的 `--proxy-child`。健康检查通过：`status=ok`、`project_id` 匹配、PID 与启动进程一致、实例 ID 为外层 EXE 目录、资源根为包内 `_internal`、数据目录匹配、任务及活动任务均为 0、进程启动令牌存在，临时 SQLite `PRAGMA integrity_check=ok`；停止后 8787 已释放。
 - 另在 `C:\Users\SZD\AppData\Local\Temp\h3-onedir-gui-20261204-7fe4f21c` 以 `desktop.auto_start=true` 实际启动完整桌面 EXE，GUI 拉起了另一 PID 的打包子代理；健康身份、资源根、数据目录和临时 SQLite 再次通过。测试结束终止本次 GUI 与子代理，8787 已释放；未点击设置、诊断、恢复或关闭确认按钮，进程清理不写成这些 GUI 操作的验收。
-- 本轮未访问真实 ComfyUI 或真实 MiniMax Design，未执行真实生成、续片、Design 补丁/恢复、macOS 构建、签名、公证或净机启动；上述链路仍未验证。
+- 本轮未访问真实 ComfyUI 或真实 MiniMax Design，也未执行真实生成、续片或 Design 补丁/恢复。
 
 #### Windows 全量门禁中的 H3 多参考图回归（2026-12-08）
 
@@ -537,23 +545,52 @@
 
 #### windowed 冻结代理本地关闭通道修复与复验（2026-12-13）
 
-- 新增仅允许回环客户端且校验进程启动令牌的 `POST /__proxy/shutdown`；Windows 桌面在复核代理身份后优先请求该入口，旧代理返回 404/405/503 时保留原终止回退，403 等其他拒绝不强制结束。当前行为及排空边界以 [README 的代理关闭排空说明](README.md#代理关闭排空)为准。
+- 新增仅允许回环客户端且校验进程启动令牌的 `POST /__proxy/shutdown`；Windows 桌面在复核代理身份后优先请求该入口，旧代理返回 404/405/503 时保留原终止回退，403 等其他拒绝不强制结束。当前行为及排空边界以 [README 的代理关闭排空说明](README.md#设置退出与诊断)为准。
 - 修复后实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，全量 **558 项 unittest** 在 29.352 秒内通过，结果为 `OK`。随后使用 PyInstaller 6.22.3 重新完成 Windows `onedir` 构建，退出码为 0；`dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe` 的 SHA-256 为 `82E12C5906E82CB124937DBFFCF14B4EDD3A27055EFAB0E1169F34D88F1147FC`。
 - 执行 `.\.venv\Scripts\python.exe scripts\smoke_frozen.py --keep-temp`，退出码为 0，输出 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。冒烟现在要求关闭请求后进程自行退出且退出码为 0，不再接受强制终止后的成功结果。保留的隔离日志 `%TEMP%\minimax-frozen-smoke-uypj8_j8\logs\minimax_h3_proxy.stderr.log` 记录了 `Shutting down`、`Waiting for application shutdown.`、`Application shutdown complete.` 和 `Finished server process [26172]`。
 - 本次真实冻结复验只覆盖空闲代理的 ASGI 正常关闭、打包资源和 offscreen QML，不覆盖真实活动生成请求期间的冻结进程排空、Design GUI 或 GPU 生成；请求生命周期和超时分支由公共单元测试覆盖。另观察到直接源码控制台进程接收 CTRL_BREAK 后完成 ASGI 清理但退出码为 3，本轮未修改该独立的信号重抛现象，不将其记为所有启动方式的信号退出码 0。
 
+#### 真实 tela 服务启动、模型预检与代理重启（2026-12-13）
+
+- 在 Windows 11、RTX 4060 8 GB 本机，使用 `D:\Tela-H3-Studio-v0.4.11\bin\tela.exe`（`v0.5.19`）加载 `D:\Tela_Models` 中的 `minimax-h3-image-int4.safetensors`，监听 `127.0.0.1:8765`。`GET /health` 返回 `ok=true`、`ready=true`、`status=ok`，`GET /v1/models` 包含配置的精确模型 ID，生产配置对应的 tela 预检通过。该阶段只覆盖进程启动、模型列表和提交前健康/模型检查，未发送真实图片生成请求；后续真实生成见下节。
+- 工作树 `config.yaml` 已显式设为 `tela.enabled: true`、上述模型 ID 和 `quant: null`；这是本次本机部署配置，不改变代码缺省的 `enabled: false`、`model: null`。重启源码代理后 `/__proxy/health` 返回 `status=ok`，活动任务和 worker 均为 0；启动日志无配置或数据库错误，SQLite `task_executors` 表已创建。tela 健康响应同时报告 `residency.degraded_reason=host_ram_insufficient`；下方单样本生成成功，但该降级状态对成功率、资源换出和耗时的普遍影响仍不能据此排除。
+
+#### tela 真实出图、下载与性能画质抽样（2026-12-13）
+
+- 通过生产 `WorkflowManager` 将 `16:9`、`1K`、seed `20261213` 映射为 `1536×864`，经真实源码代理 HTTP 提交 1 张窗边橘猫文生图。任务 `comfy_0c3e7bfa249d4712a05455b2eda39936` 成功，tela 图片 ID 为 `img_00000015_5b10e523`；SQLite `task_executors.executor=tela`、`instance_url=http://127.0.0.1:8765`，确认没有回退 ComfyUI。
+- tela → 代理输出下载和客户端经 `/__proxy/files/comfy_file_b7dc57699d2a4052af214aa81b3214ab` 的再次下载均成功。代理存储文件与客户端下载文件均为 `2,115,428` 字节，SHA-256 均为 `f77ffd0422c95e0f1ef75511924369651bdca14619671caad349167f9655f998`；Pillow 校验为完整可解码的 RGB PNG，尺寸 `1536×864`。原始响应、阶段计时和 GPU 采样见 [acceptance-result.json](docs/assets/evidence/tela-real-t2i-20261213/acceptance-result.json)。
+- 任务 `created_at → updated_at` 为 `18.94` 秒；客户端从提交返回后轮询观察到 `success` 为 `20.25` 秒，包含文件下载的客户端总耗时为 `20.281` 秒。代理累计 `prepare=109 ms`、`submit=18,797 ms`（本次即 tela 生成 HTTP 等待）、`output_download=31 ms`，客户端经代理下载为 `31 ms`。轮询间隔为 2 秒，因此观察到任务完成的时间包含轮询粒度；这些数字仅为该任务单次样本，不是耗时分布、并发容量或其他分辨率的性能结论。
+- 生成前 GPU 基线为已用 `6,779 / 8,188 MiB`、利用率 `54%`；10 次采样峰值为 `7,303 MiB`、`74%`，相对基线显存增量 `524 MiB`。本机已有其他 GPU 负载，且 WDDM 下无法取得可靠的逐进程显存，不能把全部占用或增量归因于 tela。tela `residency.spill_bytes` 从 `241,916,928` 增至 `2,297,125,888`，`aux_evictions=1`、`heap_parks=2`；本次未失败，但主机内存降级和换出对性能的影响仍需更多样本。
+- 已实际查看下图：橘猫、木桌、白纱帘、热茶和绿植均符合提示，毛发与叶片细节较清晰，整图范围未见明显肢体或器物结构错误、文字或水印；不足是浅景深不明显、纱帘高光略溢出，右侧猫尾贴近画幅边缘。该目视评价只覆盖此提示词和 seed，不代表跨提示词稳定性、模型整体画质或 Design 画布显示。
+
+![tela 单张文生图样本：窗边橘猫，1536×864](docs/assets/evidence/tela-real-t2i-20261213/tela-t2i-cat-seed20261213.png)
+
+#### tela 4MP、16MP 与并发边界抽样（2026-12-13）
+
+- 为收口普通 `image.t2i` 的尺寸、容量和资源边界，直接请求生产配置代理，不经过 Design；4MP 档使用 `2K/16:9`，16MP 档使用 `4K/16:9`，均为同一窗边橘猫提示词、seed `20261213`。两案及并发案全部成功，没有 GPU OOM、健康检查中断、超时或下载哈希不一致。任务总耗时取 SQLite `tasks.updated_at - tasks.created_at`，包含准备、生成/排队和输出下载。
+
+| 个案 | 执行器 | 任务总耗时 | 原始 PNG |
+| --- | --- | ---: | --- |
+| 4MP，`2K/16:9` | tela `127.0.0.1:8765` | 18.045 s | `2560×1440`，5,442,940 B |
+| 16MP，`4K/16:9` | tela `127.0.0.1:8765` | 79.797 s | `5408×3040`，26,084,822 B |
+| 并发 A，`1K/16:9` | tela | 13.044 s | `1536×864`，2,115,428 B |
+| 并发 B，`1K/16:9` | ComfyUI `10.203.3.52:8000` | 40.284 s | `1376×768`，1,470,820 B |
+
+- 四个输出经代理下载均完整，字节数和 SHA-256 与库存记录一致；完整任务/provider ID、阶段耗时、哈希和逐次资源样本汇总见 [boundary-result.json](docs/assets/evidence/tela-boundary-20261213/boundary-result.json)。并发时 tela 容量固定为 1，先占用节点的任务进入 tela，另一任务在提交前发现节点忙碌并回退远程 ComfyUI，符合现有调度设计；这只验证一组双 1K 任务，不代表更高并发或多节点容量。
+- 4MP 的代理 `submit=17,844 ms`，tela 渲染 `17.82 s`（DiT `16.08 s`、VAE `0.92 s`），自身日志 `peak_mib=6666`。16MP 的代理 `submit=79,578 ms`，tela 渲染 `79.47 s`（DiT `75.86 s`、VAE `3.03 s`），`peak_mib=6617`、`streamed_blocks=28/50`。两案均远未达到图片任务 900 秒等待预算，但不能据此推导其他比例、连续任务或更高负载的耗时上限。
+- 4MP/16MP 采样期间，整卡显存基线/峰值分别为 `7218/7512 MiB`、`7232/7462 MiB`；Windows 最低可用物理内存分别约 `10.755/10.787 GiB`，最高内存负载均为 66%。`nvidia-smi` 包含桌面和其他应用负载，不能全部归因于 tela；`peak_mib` 则来自 tela 自身性能日志，两种口径不可混用。tela 的 `degraded_reason` 在成功后仍持续为 `host_ram_insufficient`，单案采样期间 `spill_bytes` 未继续增长，但这不能排除主机内存降级、换出和长稳风险。
+- 本轮未发现必须修复的失败，因此未新增 16MP 硬性上限、主机内存门禁或并发配置，也未修改生产代码。4MP 和 16MP 输出已实际查看，主体结构完整，未见明显崩坏；评价只覆盖该提示词与 seed，不代表画质分布。
+
+![4MP tela 文生图预览，原始输出 2560×1440](docs/assets/evidence/tela-boundary-20261213/tela-t2i-2560x1440-preview.jpg)
+
+![16MP tela 文生图预览，原始输出 5408×3040](docs/assets/evidence/tela-boundary-20261213/tela-t2i-5408x3040-preview.jpg)
+
 ## 未验证
 
-以下为 Windows 专属待核验边界；真实跨 Build 升级、多图并发与长稳、回环防护等共同限制见 [公共未验证项](VERIFICATION.md#未验证)，开发跟踪见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
+以下只列 Windows 专属功能与运行边界；共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，本机确实需要继续处理的事项跟踪在 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。冻结包条目仅在使用该可选运行方式时相关，不作为发布前补证要求。
 
-- 统一生成入口到旧 provider 路由的真实出站请求未逐模型抓取；按既定口径不验证 H3 Max 的真实出站路径，本地只按请求内容选标准 H3 模板，不为其他模型新增本地工作流。首末帧、参考源视频与多参考视频，以及视频增强/超分/擦字幕、语音隔离和媒体转写仍无本地接入，其真实任务与生成结果未验收。
-- 多角度当前默认 Qwen，H3 仍可切换；提交、轮询、开关关闭后的官方回退和画布显示已由模拟回归覆盖。已有[一次官方整图结果、三组首轮 H3 直接 API 样本、12 组同整图有效矩阵及程序接入后的模拟回归](VERIFICATION.md#多角度-vibe-h3-接管自动化回归2026-12-12)及 2026-12-12 Qwen 引擎真实样本（见[公共记录](VERIFICATION.md#多角度-vibe-qwen-引擎模板回归2026-12-12)）；精确角度语义、其他水平角/zoom、成功率、角度精度和跨图一致性仍未验证，Qwen 样本中的门、墙面与房间形状重绘以及布局/物体数量保持问题仍未通过。
-- 重打光当前默认 `qwen2509`，带 `reference_img` 的两图请求固定回落 H3；已有静态协议核对、真实 ComfyUI 抽样及生产转换/路由模拟回归。尚未验证真正的 3D 灯光参考图、对真实灯参数和第二张灯光参考图的理解、精确光照与结构保持、多次生成稳定性、关闭后的真实云端回退及云端等价性。
-- Storyboard 已取得真实 Design 的 `3×3`、`2×2` 提交及轮询请求，但生成与轮询被 Mock 拦截；本地整图生成与总图显示由模拟回归和直连抽样覆盖。当前默认开启，合法请求为 1–5 行、1–5 列且总格数 ≥ 2，分辨率映射与测试见[公共记录](VERIFICATION.md#storyboard-单张多格模拟回归与真实抽样2026-12-13)。当前 Storyboard 链路及默认值尚未在重建的冻结包中抽样；多种子稳定性、更多行列组合与极端比例仍待验证，真实 GPU 抽样目前仅覆盖 3×3、2×3、3×2。独立逐镜原型不属于当前生产链路，其离线合成结果不构成 Storyboard DAG 的逐镜生成或重启续跑能力。
-- 当前重绘/擦除共用 Qwen-Image-Edit-2511 inpaint 生产链路，已完成生产模板直连 GPU 抽验、单框提示词新旧 A/B、[多框抽样](#擦除多框直连-gpu-抽样2026-12-13)、多图多种子及代理完整路由抽样。重绘替换成功且框外逐像素不变；擦除框外一致，但目标残留、平面/色块补丁、接缝和复杂纹理延续仍随图片、框和 seed 变化，不能据少量样本推断成功率。第二参考图关系、真实压缩图、更多图片类型和画质分布仍待验证；开关关闭时的转发由 `test_proxy_state` 覆盖。Design 输入是矩形 bbox 而非涂抹画笔；模拟链路与抽样按[验收口径](AGENTS.md#35-验收口径)作为验收依据，GUI 与云端同图对照不是门槛。
-- 高清增强的普通面板和宫格 HD 子动作协议已静态核对并由模拟回归覆盖；直接代理 API 已完成的单次真实 GPU 放大及剩余倍数模式、4K/8K 等边界见[公共核验记录](VERIFICATION.md#seedvr2-直接代理真实放大2026-12-12)和[公共未验证项](VERIFICATION.md#未验证)。
-- 两次 `3:4 · 4K · 3 图` 任务在 900 秒图片总预算后失败的具体耗时环节尚未定位；没有证据将其归因为 `Fault failed: 2`，本轮也未通过真实任务验证 4K 超时优化。
-- 冻结包尚未在真实活动生成请求期间做排空实测；请求生命周期、等待与超时取消由公共单元测试覆盖，2026-12-13 的真实冻结关闭复验仅覆盖空闲进程，见[本地关闭通道复验](#windowed-冻结代理本地关闭通道修复与复验2026-12-13)。
-- Windows 4.0.20 真实 GUI 已完成一次 H3 Image 文生图、任务查询、结果下载和画布展示；视频、H3 Image Edit 多图、音乐及其他能力以模拟回归、生产模板渲染和直接代理抽样覆盖，积分扣费前后数值和流水未取得。多图并发、长稳及模型质量继续按[公共未验证项](VERIFICATION.md#未验证)保留。
-- tela 尚未在 Windows 安装或启动，H3-Image 的实际模型标识、普通文生图请求兼容性、图片下载、Design 画布显示、显存峰值、耗时和画质均无真实 GPU 证据；当前只有静态调研及[已确认但未实现的 `image.t2i` 实施设计](docs/tela-node-integration-plan.md#二范围与实施顺序)。后续模拟验收只能证明协议、调度和任务状态链路，不能替代上述实机边界。
-- Windows 4.0.20 已通过真实 GUI 完成“生成补丁文件”的原生保存及“替换当前安装”的确认/替换/回读/恢复；恶意/错误档案的导入拒绝和预览取消不落盘也已在真实 GUI 覆盖。构造的合法未知 Build 档案已完成“确认写入”、重启读取和本地条目移除，见[合法未知 Build 档案确认写入与本地条目移除（2026-12-10）](#合法未知-build-档案确认写入与本地条目移除2026-12-10)；有效旧平铺清单复用、同 Build 另一原版哈希的隔离写入和缺字段旧清单的拒绝覆盖已在真实 GUI 完成，见[旧格式清单与跨 Build 备份隔离写保护（2026-12-10）](#旧格式清单与跨-build-备份隔离写保护2026-12-10)；2026-12-13 已在真实 4.0.22 / 4.0.22.184 上完成未知 Build 的恢复、候选导出/替换、两种来源启动和首次档案登记，并覆盖开发入口参数及缺失网关、无效 PE 等异常环境，见[本轮真实安装记录](#真实-4022-未知-build-替换启动恢复与入口异常2026-12-13)。实际多版本安装共存、真实跨 Build 自然升级和升级并发仍未覆盖；真实低版本 Design 的 inspect、启动和恢复拒绝也仍未执行，不能用未知 Build、合成 Python 版本资源或无效 PE 替代。4.0.22 的替换和首次登记未经过本轮 QML 原生确认；临时副本测试和自动化测试不替代上述真实升级与低版本范围。
+- **`Fault failed: 2` 根因**：历史故障缺少本机 native traceback，根因仍未确认，不能直接认定为 OOM 或套用上游 Blackwell/WDDM 结论。只有取得新的复现和 native 证据才能继续定性；在此之前不盲目调整超时、重试或显存策略。
+- **冻结包运行边界**：2026-12-13 的真实冻结复验仅覆盖空闲代理关闭、打包资源和 offscreen QML，未在冻结包内执行 4K、图片工具或可选 tela 的真实生成，也未实测活动生成请求期间退出和排空。
+- **网关真机路径（按需）**：4.0.22 的替换和首次档案登记未在本轮 QML 原生确认路径复验；该路径可用当前版本执行，但不设主动待办，仅在修改网关、档案或排查实际故障时复验。真实低版本 Design 的 inspect、启动和恢复拒绝、自然跨 Build 升级及升级并发没有旧版或安装包可供主动安排；未来自动升级时可顺带观察，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
+
+tela 已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。

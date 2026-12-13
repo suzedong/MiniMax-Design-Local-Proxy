@@ -1,0 +1,327 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import proxy_state_support  # noqa: F401
+
+import tela
+
+
+class TelaNodeTests(unittest.TestCase):
+    def test_url_validation_requires_key_only_for_non_loopback(self) -> None:
+        for url in (
+            "http://127.0.0.1:8765/",
+            "http://localhost:8765/",
+            "http://[::1]:8765/",
+        ):
+            self.assertEqual(
+                tela.validate_node_url(url, None), url.rstrip("/")
+            )
+        self.assertEqual(
+            tela.validate_node_url("https://tela.example/", "secret"),
+            "https://tela.example",
+        )
+        with self.assertRaises(tela.TelaPreflightError):
+            tela.validate_node_url("https://tela.example", None)
+        for invalid_url in (
+            "ftp://127.0.0.1/tela",
+            "http://[::1",
+            "http://127.0.0.1:invalid",
+        ):
+            with self.subTest(url=invalid_url), self.assertRaises(
+                tela.TelaPreflightError
+            ):
+                tela.validate_node_url(invalid_url, None)
+
+    def test_pool_has_capacity_one_and_caches_preflight(self) -> None:
+        pool = tela.TelaPool(
+            {
+                "base_urls": ["http://tela-0.test", "http://tela-1.test"],
+                "preflight_cache_seconds": 30,
+            }
+        )
+        first = pool.candidates()[0]
+        self.assertTrue(pool.try_acquire(first))
+        self.assertFalse(pool.try_acquire(first))
+        self.assertEqual(pool.active_counts()[first], 1)
+        pool.release(first)
+        pool.release(first)
+        self.assertEqual(pool.active_counts()[first], 0)
+
+        self.assertEqual(pool.cached_preflight(first), (False, None))
+        pool.cache_preflight(first, None)
+        self.assertEqual(pool.cached_preflight(first), (True, None))
+        pool.cache_preflight(first, "model missing")
+        self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
+
+
+class TelaClientTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory(prefix="h3-tela-client-")
+        self.addCleanup(self.temp.cleanup)
+        self.output_dir = Path(self.temp.name)
+        self.settings = {
+            "api_key": "tela-secret",
+            "model": "h3-image",
+            "quant": None,
+        }
+
+    def mount(self, handler):
+        transport = httpx.MockTransport(handler)
+        real_client = httpx.AsyncClient
+
+        def factory(**kwargs):
+            kwargs["transport"] = transport
+            return real_client(**kwargs)
+
+        return patch.object(tela.httpx, "AsyncClient", side_effect=factory)
+
+    async def test_preflight_checks_health_and_exact_model(self) -> None:
+        requests = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            self.assertEqual(request.headers["authorization"], "Bearer tela-secret")
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"ok": True})
+            if request.url.path == "/v1/models":
+                return httpx.Response(
+                    200, json={"data": [{"id": "other"}, {"id": "h3-image"}]}
+                )
+            return httpx.Response(404)
+
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                await client.preflight()
+
+        self.assertEqual(
+            [request.url.path for request in requests], ["/health", "/v1/models"]
+        )
+
+        async def missing_model(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200)
+            return httpx.Response(200, json={"data": [{"id": "other"}]})
+
+        with self.mount(missing_model):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaPreflightError, "h3-image"):
+                    await client.preflight()
+
+    async def test_generate_posts_t2i_request_and_parses_relative_content_url(self) -> None:
+        requests = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "image 1",
+                            "url": "/v1/images/image%201/content",
+                            "size": "64x48",
+                        }
+                    ]
+                },
+            )
+
+        settings = {**self.settings, "quant": "int8"}
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                image = await client.generate(
+                    prompt="一只猫",
+                    width=1024,
+                    height=768,
+                    seed=0,
+                    deadline=time.monotonic() + 10,
+                )
+
+        body = json.loads(requests[0].content)
+        self.assertEqual(
+            body,
+            {
+                "model": "h3-image",
+                "prompt": "一只猫",
+                "size": "1024x768",
+                "seed": 0,
+                "response_format": "url",
+                "output_format": "png",
+                "quant": "int8",
+            },
+        )
+        self.assertEqual(image.image_id, "image 1")
+        self.assertEqual(
+            image.url, "http://tela.test/v1/images/image%201/content"
+        )
+        self.assertEqual(image.actual_size, "64x48")
+
+    async def test_generate_omits_null_quant_and_accepts_image_id(self) -> None:
+        requests = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, json={"data": [{"id": "img-2"}]})
+
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                image = await client.generate(
+                    prompt="cat",
+                    width=64,
+                    height=64,
+                    seed=7,
+                    deadline=time.monotonic() + 10,
+                )
+
+        self.assertNotIn("quant", json.loads(requests[0].content))
+        self.assertEqual(image.url, "http://tela.test/v1/images/img-2/content")
+
+    async def test_generate_rejects_non_single_or_cross_origin_response(self) -> None:
+        responses = [
+            {"data": []},
+            {"data": [{"id": "a"}, {"id": "b"}]},
+            {"data": [{"id": "a", "url": "https://evil.test/a.png"}]},
+        ]
+        for response_body in responses:
+            async def handler(request: httpx.Request, body=response_body) -> httpx.Response:
+                return httpx.Response(200, json=body)
+
+            with self.subTest(body=response_body):
+                with self.mount(handler):
+                    async with tela.TelaClient(
+                        "http://tela.test", self.settings, self.output_dir
+                    ) as client:
+                        with self.assertRaises(tela.TelaError):
+                            await client.generate(
+                                prompt="cat",
+                                width=64,
+                                height=64,
+                                seed=1,
+                                deadline=time.monotonic() + 10,
+                            )
+
+    async def test_generate_timeout_is_unknown_and_not_a_preflight_failure(self) -> None:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("read timed out", request=request)
+
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                with self.assertRaises(tela.TelaSubmissionUnknown):
+                    await client.generate(
+                        prompt="cat",
+                        width=64,
+                        height=64,
+                        seed=1,
+                        deadline=time.monotonic() + 10,
+                    )
+
+    async def test_generate_http_errors_are_not_retried(self) -> None:
+        for status in (400, 401, 429, 500):
+            with self.subTest(status=status):
+                requests: list[httpx.Request] = []
+
+                def handler(request: httpx.Request) -> httpx.Response:
+                    requests.append(request)
+                    return httpx.Response(status, json={"error": "rejected"})
+
+                with self.mount(handler):
+                    async with tela.TelaClient(
+                        "http://tela.test", self.settings, self.output_dir
+                    ) as client:
+                        with self.assertRaisesRegex(tela.TelaError, "图片生成失败"):
+                            await client.generate(
+                                prompt="cat",
+                                width=64,
+                                height=64,
+                                seed=1,
+                                deadline=time.monotonic() + 5,
+                            )
+                self.assertEqual(len(requests), 1)
+
+    async def test_download_stream_error_cleans_temp_file(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=b"partial-image")
+
+        async def broken_bytes(self: httpx.Response):
+            yield b"partial"
+            raise httpx.ReadError("stream interrupted")
+
+        with self.mount(handler), patch.object(
+            httpx.Response, "aiter_bytes", broken_bytes
+        ):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaError, "下载失败"):
+                    await client.download(
+                        tela.TelaImage(
+                            "img-1",
+                            "http://tela.test/v1/images/img-1/content",
+                            None,
+                        ),
+                        time.monotonic() + 5,
+                    )
+        self.assertEqual(list(self.output_dir.iterdir()), [])
+
+    async def test_download_enforces_single_and_total_size_limits_and_cleans_temp(self) -> None:
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=b"x" * 11)
+
+        settings = {
+            **self.settings,
+            "max_output_bytes": 10,
+            "max_total_output_bytes": 100,
+        }
+        image = tela.TelaImage("img-1", "http://tela.test/image.png", None)
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaError, "大小限制"):
+                    await client.download(image, time.monotonic() + 10)
+
+        self.assertEqual(list(self.output_dir.iterdir()), [])
+
+    async def test_download_success_returns_output_file(self) -> None:
+        content = b"png-content"
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/v1/images/img-1/content")
+            return httpx.Response(
+                200, content=content, headers={"content-length": str(len(content))}
+            )
+
+        image = tela.TelaImage(
+            "img-1", "http://tela.test/v1/images/img-1/content", None
+        )
+        settings = {**self.settings, "max_output_files": 0}
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                output = await client.download(image, time.monotonic() + 10)
+
+        self.assertEqual(output.path.read_bytes(), content)
+        self.assertEqual(output.filename, "tela-img-1.png")
+        self.assertEqual(output.media_type, "image/png")
+        output.path.unlink()
+
+
+if __name__ == "__main__":
+    unittest.main()

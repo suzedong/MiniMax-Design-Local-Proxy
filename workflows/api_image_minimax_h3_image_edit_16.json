@@ -120,22 +120,22 @@
         "35",
         0
       ],
-      "images.image1": ["48", 0],
-      "images.image2": ["102", 0],
-      "images.image3": ["105", 0],
-      "images.image4": ["108", 0],
-      "images.image5": ["111", 0],
-      "images.image6": ["114", 0],
-      "images.image7": ["117", 0],
-      "images.image8": ["120", 0],
-      "images.image9": ["123", 0],
-      "images.image10": ["126", 0],
-      "images.image11": ["129", 0],
-      "images.image12": ["132", 0],
-      "images.image13": ["135", 0],
-      "images.image14": ["138", 0],
-      "images.image15": ["141", 0],
-      "images.image16": ["144", 0],
+      "images.image1": ["200", 0],
+      "images.image2": ["201", 0],
+      "images.image3": ["202", 0],
+      "images.image4": ["203", 0],
+      "images.image5": ["204", 0],
+      "images.image6": ["205", 0],
+      "images.image7": ["206", 0],
+      "images.image8": ["207", 0],
+      "images.image9": ["208", 0],
+      "images.image10": ["209", 0],
+      "images.image11": ["210", 0],
+      "images.image12": ["211", 0],
+      "images.image13": ["212", 0],
+      "images.image14": ["213", 0],
+      "images.image15": ["214", 0],
+      "images.image16": ["215", 0],
       "system_prompt": [
         "36",
         0
@@ -718,6 +718,86 @@
     },
     "class_type": "ResizeImageMaskNode",
     "_meta": {"title": "参考图 16 对齐 32 倍数"}
+  },
+  "200": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["48", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 1（1 MP）"}
+  },
+  "201": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["102", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 2（1 MP）"}
+  },
+  "202": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["105", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 3（1 MP）"}
+  },
+  "203": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["108", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 4（1 MP）"}
+  },
+  "204": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["111", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 5（1 MP）"}
+  },
+  "205": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["114", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 6（1 MP）"}
+  },
+  "206": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["117", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 7（1 MP）"}
+  },
+  "207": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["120", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 8（1 MP）"}
+  },
+  "208": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["123", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 9（1 MP）"}
+  },
+  "209": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["126", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 10（1 MP）"}
+  },
+  "210": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["129", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 11（1 MP）"}
+  },
+  "211": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["132", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 12（1 MP）"}
+  },
+  "212": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["135", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 13（1 MP）"}
+  },
+  "213": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["138", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 14（1 MP）"}
+  },
+  "214": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["141", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 15（1 MP）"}
+  },
+  "215": {
+    "inputs": {"resize_type": "scale total pixels", "resize_type.megapixels": 1, "scale_method": "area", "input": ["144", 0]},
+    "class_type": "ResizeImageMaskNode",
+    "_meta": {"title": "Qwen 参考图 16（1 MP）"}
   },
   "61": {
     "inputs": {

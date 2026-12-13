@@ -43,7 +43,7 @@ class VersionAndPackagingTests(unittest.TestCase):
         self.assertIn('"CFBundleVersion": PROJECT_VERSION', spec)
 
 
-class DependencyAndWorkflowTests(unittest.TestCase):
+class DependencyTests(unittest.TestCase):
     @staticmethod
     def requirement_lines(path: Path) -> list[str]:
         lines = []
@@ -103,26 +103,6 @@ class DependencyAndWorkflowTests(unittest.TestCase):
         build_input = (ROOT / "requirements-build.in").read_text(encoding="utf-8")
         self.assertIn("pyinstaller", build_input)
         self.assertNotIn("pyinstaller", (ROOT / "requirements.lock").read_text().lower())
-
-    def test_ci_covers_both_desktop_platforms(self):
-        workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("windows-latest", workflow)
-        self.assertIn("macos-latest", workflow)
-        self.assertIn("requirements-dev.lock", workflow)
-        self.assertIn("python scripts/check_quality.py", workflow)
-
-    def test_manual_release_workflow_builds_and_smokes_frozen_app(self):
-        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("workflow_dispatch:", workflow)
-        self.assertIn("requirements-build.txt", workflow)
-        self.assertIn("packaging/MiniMaxDesignLocalProxy.spec", workflow)
-        self.assertIn("scripts/smoke_frozen.py", workflow)
-        self.assertIn("windows-latest", workflow)
-        self.assertIn("macos-latest", workflow)
 
     def test_gitignore_covers_config_and_profile_write_residue(self):
         ignored = set(

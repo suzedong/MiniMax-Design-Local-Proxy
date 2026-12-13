@@ -14,9 +14,28 @@ import yaml
 logger = logging.getLogger(__name__)
 
 _TOP_LEVEL_CONFIG_KEYS = frozenset(
-    {"comfyui", "cloud", "server", "storage", "value_maps", "workflows", "desktop"}
+    {
+        "comfyui",
+        "tela",
+        "cloud",
+        "server",
+        "storage",
+        "value_maps",
+        "workflows",
+        "desktop",
+    }
 )
 _CONFIG_SECTION_KEYS = {
+    "tela": frozenset(
+        {
+            "enabled",
+            "base_urls",
+            "api_key",
+            "model",
+            "quant",
+            "preflight_cache_seconds",
+        }
+    ),
     "comfyui": frozenset(
         {
             "base_url",
@@ -911,6 +930,45 @@ class WorkflowManager:
         if "seed" in bindings and context.get("seed") is None:
             context["seed"] = secrets.randbelow(2**31)
         return context
+
+    def is_text_to_image(self, payload: dict[str, Any]) -> bool:
+        return not self._reference_sources(payload)
+
+    def tela_t2i_parameters(
+        self, spec: dict[str, Any], payload: dict[str, Any]
+    ) -> tuple[int, int, int] | None:
+        """只读复用 H3 的尺寸与 seed 规则，为 tela 构造独立参数。"""
+        context_payload = dict(payload)
+        ratio = payload.get("ratio")
+        if ratio is None:
+            ratio = payload.get("aspect_ratio")
+        if ratio is None or ratio == "":
+            if _payload_dimensions(payload) is None and any(
+                payload.get(key) not in (None, "")
+                for key in ("size", "width", "height", "target_width", "target_height")
+            ):
+                return None
+            if _payload_dimensions(payload) is None:
+                context_payload["ratio"] = "16:9"
+                if context_payload.get("megapixels") is None:
+                    context_payload["megapixels"] = 4
+
+        bindings = spec.get("bindings")
+        if not isinstance(bindings, dict):
+            return None
+        context = self._context(spec, context_payload, bindings)
+        width = context.get("image_width")
+        height = context.get("image_height")
+        if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+            return None
+        seed = context.get("seed")
+        if seed is None:
+            seed = secrets.randbelow(2**31)
+        try:
+            seed = int(seed)
+        except (TypeError, ValueError):
+            return None
+        return width, height, seed
 
     @staticmethod
     def _reference_sources(payload: dict[str, Any]) -> list[Any]:

@@ -1,0 +1,151 @@
+{
+  "started_at": "2026-12-13T21:22:04+08:00",
+  "request": {
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "ratio": "16:9",
+    "resolution": "1K",
+    "seed": 20261213,
+    "n": 1
+  },
+  "proxy_url": "http://127.0.0.1:8787",
+  "tela_url": "http://127.0.0.1:8765",
+  "mapped_parameters": {
+    "width": 1536,
+    "height": 864,
+    "seed": 20261213
+  },
+  "tela_health_before": {
+    "status": "ok",
+    "ok": true,
+    "ready": true,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 40674304,
+      "preload_requested": true,
+      "spill_bytes": 241916928
+    },
+    "degraded_reason": null
+  },
+  "gpu_baseline": {
+    "memory_used_mib": 6779,
+    "memory_total_mib": 8188,
+    "utilization_pct": 54
+  },
+  "task_id": "comfy_0c3e7bfa249d4712a05455b2eda39936",
+  "submit_response": {
+    "task_id": "comfy_0c3e7bfa249d4712a05455b2eda39936",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "terminal_response": {
+    "status": "success",
+    "image_urls": [
+      "http://127.0.0.1:8787/__proxy/files/comfy_file_b7dc57699d2a4052af214aa81b3214ab"
+    ],
+    "image_url": "http://127.0.0.1:8787/__proxy/files/comfy_file_b7dc57699d2a4052af214aa81b3214ab",
+    "provider_task_id": "img_00000015_5b10e523",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "task_to_terminal_seconds": 20.25,
+  "task_info": {
+    "task_id": "comfy_0c3e7bfa249d4712a05455b2eda39936",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "error": null,
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261213",
+    "provider_task_id": "img_00000015_5b10e523",
+    "instance_url": "http://127.0.0.1:8765",
+    "file_count": 1,
+    "created_at": 1797168124.8046,
+    "updated_at": 1797168143.743503
+  },
+  "proxy_timings": {
+    "prepare": {
+      "count": 1,
+      "total_ms": 109,
+      "avg_ms": 109.0,
+      "max_ms": 109
+    },
+    "submit": {
+      "count": 1,
+      "total_ms": 18797,
+      "avg_ms": 18797.0,
+      "max_ms": 18797
+    },
+    "reconcile": {
+      "count": 0,
+      "total_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "recovery_probe": {
+      "count": 0,
+      "total_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "queue_execute": {
+      "count": 0,
+      "total_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "output_download": {
+      "count": 1,
+      "total_ms": 31,
+      "avg_ms": 31.0,
+      "max_ms": 31
+    }
+  },
+  "executor": "tela",
+  "client_download_seconds": 0.031,
+  "total_seconds_including_client_download": 20.281,
+  "download_url": "http://127.0.0.1:8787/__proxy/files/comfy_file_b7dc57699d2a4052af214aa81b3214ab",
+  "png": {
+    "path": "C:\\Users\\SZD\\AppData\\Local\\Temp\\tela-real-acceptance\\tela-real-output.png",
+    "format": "PNG",
+    "mode": "RGB",
+    "width": 1536,
+    "height": 864,
+    "bytes": 2115428,
+    "sha256": "f77ffd0422c95e0f1ef75511924369651bdca14619671caad349167f9655f998"
+  },
+  "tela_health_after": {
+    "status": "ok",
+    "ok": true,
+    "ready": true,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 40674304,
+      "preload_requested": true,
+      "spill_bytes": 2297125888
+    },
+    "degraded_reason": null
+  },
+  "outcome": "success",
+  "finished_at": "2026-12-13T21:22:25+08:00",
+  "gpu_samples": 10,
+  "gpu_peak": {
+    "memory_used_mib": 7303,
+    "memory_total_mib": 8188,
+    "utilization_pct_max": 74
+  },
+  "gpu_memory_peak_delta_from_baseline_mib": 524
+}

@@ -2358,6 +2358,7 @@ class DarwinCompatibilityTests(TestCase):
         process = MagicMock(pid=1000)
         process.poll.return_value = None
         with (
+            patch.object(desktop_runtime.sys, "platform", "darwin"),
             patch.object(
                 desktop_runtime,
                 "_proxy_listener_pid",

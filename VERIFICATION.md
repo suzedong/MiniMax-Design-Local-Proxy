@@ -3,14 +3,14 @@
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
 > **核对日期**：2026-12-13。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
-> **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与发行证据见对应分册。
+> **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理对照见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
-> **验收口径**：见 [AGENTS.md 验收口径](AGENTS.md#35-验收口径)。可模拟的链路以模拟测试为验收依据，模拟通过即记为验收；Design 客户端只用于获取开发必需的协议信息，其交互不是验收对象；官方云端同图对照不是验收标准。
+> **验收口径**：见 [AGENTS.md 验收口径](AGENTS.md#35-验收口径)。可模拟的链路以模拟测试为验收依据，模拟通过即记为验收；不通过 Design 发起生成或代理请求，ComfyUI 和 tela 可按需直接进行真实服务验证。
 
 ## 已核验
 
-以下按能力域归并公共及跨平台历史证据，日期表示证据取得时间。真实生成、模拟回归、静态检查和预检按证据类型分别记录：按[验收口径](AGENTS.md#35-验收口径)，模拟回归通过即可支撑验收，真实生成只作补充证据，Design GUI 交互与官方云端同图对照只作参考。当前路由、模板、输入绑定和运行行为见 [请求接管规则](README.md#二请求接管规则)、[当前工作流](README.md#三当前工作流)、[输入与节点绑定](README.md#四输入与节点绑定)及[启动与运行边界](README.md#五启动与运行边界)，此处不复制完整功能说明。Windows、macOS 专属记录见各自分册。
+以下按能力域归并公共及跨平台历史证据，日期表示证据取得时间。真实生成、模拟回归、静态检查和预检按证据类型分别记录：按[验收口径](AGENTS.md#35-验收口径)，模拟回归通过即可支撑验收，真实生成只作补充证据。当前路由、模板、输入绑定和运行行为见 [请求接管规则](README.md#二请求接管规则)、[当前工作流](README.md#三当前工作流)、[输入与节点绑定](README.md#四输入与节点绑定)及[启动与运行边界](README.md#五启动与运行边界)，此处不复制完整功能说明。Windows、macOS 专属记录见各自分册。
 
 ### 真实生成、图片工具与客户端链路
 
@@ -131,12 +131,24 @@
 - 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **545 项测试通过**。新增 `tests/test_image_panorama.py` 覆盖 2:1 尺寸解析、全景提示词识别、方形参考图居中投影到纯绿画布、已 2:1 参考图铺满无绿边、payload 移除 `image_paths` 并写入 `reference_images`；`tests/test_proxy_state.py` 覆盖 `openai` 全景路由的云端兜底、开关关闭转发、带参考图选择 `image.panorama.edit` 并写入 2:1 目标宽高、无参考图保留原提示词、非 data URL 参考图返回 `panorama_reference_unsupported`，以及生产 `config.yaml` 下两条模板的渲染（绿色画布绑定、LoRA 模板 25 steps、H3 T2I 写入 2880×1440 并移除 `ResolutionSelector`）。
 - 安装与预检：从 ModelScope `Comfy-Org/Qwen-Image-2.1` 与 `nomadoor/qwen-image-2.1-360-panorama-outpaint-lora` 下载到 ComfyUI 主机共享目录 `C:\Users\Lenovo\ComfyUI-Shared\models`，五个文件字节数与 HuggingFace LFS `oid` 的 SHA-256 全部一致：`qwen_image_2.1_int8_convrot.safetensors`（7,256,783,064 字节）、`qwen3vl_8b_int8_convrot.safetensors`（9,350,798,360）、`qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.safetensors`（9,471,072,252，官方提示词增强用，代理未使用）、`qwen_image_2.1_vae_bf16.safetensors`（675,509,688）和 `qwen_image_2_1_360_panorama_outpaint_lora_v0_1.safetensors`（159,435,984）。`8000`/`8001`/`8002` 的 `/api/models/*` 均列出对应文件；用真实 `/object_info` 调用 `compatibility_errors()` 对 `image.panorama.edit` 三个实例均为 0 错误。
 - 真实照片验证（2026-12-13，`8000`）：取 Design 全景捕获中的真实参考图（2560×1440，2×2 室内拼图），并裁出左上单张室内照片（1280×720）分别跑生产模板。单张照片输出 2880×1440，参考落位区与原图的灰度相关系数为 0.55，同尺寸左侧对照区为 -0.16；画面中床、窗、书桌、椅子、门和踢脚线位置基本一致，视角对应通过。2×2 拼图样本相关系数 0.19，保留较差。左右接缝：单张照片环绕接缝相邻列平均色差 5.3，普通相邻列 1.3；放大后可见地砖点阵与踢脚线在接缝处错位。拼图样本为 8.5 / 2.5。结论：视角对应基本达标，生成阶段的左右无缝未达标，接缝由下一条的后处理修复。过程中发现 `TextEncodeQwenImage21` 的 autogrow 图片输入在当前 API 格式下未被识别，参考图实际不参与生成（品红测试卡输出无品红），改用 `TextEncodeQwenImageEditPlus` + `VAEEncode` 后参考图生效（品红测试卡出现同色条纹结构）。验证图保存在 `generated_files/panorama-verification-20261213/`。
-- 2026-12-13 镜像混合接缝后处理：`image_panorama.blend_panorama_seam()` / `blend_panorama_seam_bytes()` 按输出宽度 4%（钳制 8–160 px）取左右条带，各自与对侧镜像按余弦权重（接缝列 1、带宽内侧 0）向两者均值混合。代理在 `_wait_and_complete` 中只对 `kind=image` 且 provider 为 `openai`（即本地全景）的下载输出执行，正常提交、提交对账和重启恢复三条路径一致；单张处理失败只记警告并保留原文件。模拟回归：`tests/test_image_panorama.py` 5 项覆盖带宽钳制、首末列完全一致、邻列趋同、带宽外像素不变及 PNG/RGBA 往返；`tests/test_proxy_state.py::test_panorama_output_is_seam_blended` 走真实 `process_task` 与生产模板渲染，断言 Fake 输出入库前首末列一致。`.\.venv\Scripts\python.exe scripts\check_quality.py` 通过，Ruff 通过，`Ran 551 tests`、`OK`。真实输出离线复验：对同日单张室内照片的 2880×1440 输出应用同一函数（带宽 115 px），环绕接缝相邻列平均色差 5.26 → 0.00，普通相邻列均值 1.15 不变，左右带宽外逐像素最大差为 0；产物 `single-photo-360-result-seam-blended.png` 与环绕对比 `single-photo-wrap-seam-compare.png` 保存在 `generated_files/panorama-verification-20261213/`。该步骤只保证环绕接缝处像素连续，接缝带内是两段镜像内容的均值，可能出现重影；不修复生成阶段的结构错误，也不代表主体一致性或云端等价已达标。
+- 2026-12-13 镜像混合接缝后处理：`image_panorama.blend_panorama_seam()` / `blend_panorama_seam_bytes()` 按输出宽度 4%（钳制 8–160 px）取左右条带，各自与对侧镜像按余弦权重（接缝列 1、带宽内侧 0）向两者均值混合。代理在 `_wait_and_complete` 中只对 `kind=image` 且 provider 为 `openai`（即本地全景）的下载输出执行，正常提交、提交对账和重启恢复三条路径一致；单张处理失败只记警告并保留原文件。模拟回归：`tests/test_image_panorama.py` 5 项覆盖带宽钳制、首末列完全一致、邻列趋同、带宽外像素不变及 PNG/RGBA 往返；`tests/test_proxy_state.py::test_panorama_output_is_seam_blended` 走真实 `process_task` 与生产模板渲染，断言 Fake 输出入库前首末列一致。`.\.venv\Scripts\python.exe scripts\check_quality.py` 通过，Ruff 通过，`Ran 551 tests`、`OK`。真实输出离线复验：对同日单张室内照片的 2880×1440 输出应用同一函数（带宽 115 px），环绕接缝相邻列平均色差 5.26 → 0.00，普通相邻列均值 1.15 不变，左右带宽外逐像素最大差为 0；产物 `single-photo-360-result-seam-blended.png` 与环绕对比 `single-photo-wrap-seam-compare.png` 保存在 `generated_files/panorama-verification-20261213/`。该步骤只保证环绕接缝处像素连续，接缝带内是两段镜像内容的均值，可能出现重影；不修复生成阶段的结构错误，也不保证主体一致性。
 - 2026-12-13 H3 无参考图 2:1 分支真实冒烟与后处理整链复验（Windows 源代理，临时用户配置开启 `desktop.panorama_local`，端口 `18788`）：请求 `POST /api/v2/image/openai/generate`，`model=gpt-image-2`、`size=2880x1440`、`n=1`、无 `image_paths`，提示词含 `360-degree equirectangular panorama`。任务 `comfy_7a821399a76b4c5896dd11b6793fa64f` 固定到 `http://10.203.3.52:8000`，ComfyUI prompt `4f02eec7-7524-4f0d-a648-d1b4f7fbf161`，从提交到任务成功约 51 秒；history 中节点 `23:5` latent 为 `width=2880`、`height=1440`，提示词原文写入 `23:24`。代理下载的 `h3-t2i-360-result.png` 为 2880×1440、7,834,627 字节；同文件第 0 列与第 W-1 列平均色差 0.00，普通相邻列均值 9.15，说明下载后的镜像混合在真实任务链路中生效（真实生成不会自然出现完全相同的首末列）。目视画面为海边长廊全景，左右边缘的棕榈树与白色建筑延续自然，未见硬接缝。该结果覆盖 H3 备选分支的宽高映射与后处理整链，不代表无参考图全景的画质分布、天顶/天底质量、其他提示词或另外两个实例的实际执行。证据保存在 `generated_files/panorama-verification-20261213/`。
 
 #### 图层拆分开关与桌面布局回归（2026-12-13）
 
 - 第十个开关“图层拆分”（`desktop.layer_local`，默认 `true`）已接入：`/api/v1/image/seedream/layer-decompose` 在白名单校验后检查开关，关闭时带 `layer_local_disabled` 原因转发云端且不创建本地任务。`DesktopSettings` 读写与非法类型拒绝、controller 属性与信号、offscreen QML 宽窗 10 列一行与窄窗 3 列分行、`focusTakeover` 和草稿双向同步均有测试覆盖。对应测试包括 `test_layer_decompose_takeover_switch_defaults_on_and_forwards_when_off`；当时全量 `scripts/check_quality.py` 为 `Ran 556 tests`、`OK`、Ruff 通过。
+
+#### 六类图片工具补充回归与实例抽样（2026-12-13）
+
+- 在 Windows 工作树执行 `$env:PYTHONPATH='src;tests'; .\.venv\Scripts\python.exe -m unittest test_image_erase test_image_outpaint test_image_panorama test_proxy_state`：`Ran 241 tests in 22.199s`，结果 `OK`。覆盖重绘/擦除、扩图、高清、去背景、图层和全景的路由白名单、开关与云端边界、生产配置渲染、mask/几何/接缝处理及同步响应转换；模拟结果不代表真实 GPU、Design GUI 或官方云端验收。
+- 扩图另执行 8 项合成几何矩阵：普通居中、0.75 缩放、JPEG 取整、JPEG 左上角位移、透明 PNG、边角大位移、近白内容拒绝和错图拒绝均通过。JPEG 取整项允许最大 4 px 或 1% 的尺寸误差，因为该恢复结果只用于判断扩展方向；本矩阵不覆盖扩图生成质量或 Design 真实请求。
+- 使用临时配置、SQLite、输出目录和端口 `18891` 启动当前源码代理，官方云端指向不可用的本地地址以防误透传，每个用例只保留一个目标 ComfyUI。以下成功样本均经过真实 HTTP 路由、素材上传、ComfyUI 执行、history 状态核对和下载文件 Pillow 校验；未请求真实官方云端，也未操作 Design GUI。
+- 高清 `multiple=2` 固定 `8001`：任务 `comfy_7bbb447412654bab8007d4736be943f2`，prompt `59376ad5-af0c-46b6-95e2-e4c044351032`，约 10.172 秒成功。640×360 JPEG 输入输出为 1280×720 RGBA、1,264,915 字节；history 节点 `57` 为 `scale by multiplier`、`resize_type.multiplier=2.0`，确认覆盖倍数分支而非目标宽高优先分支。
+- 去背景固定 `8002`：任务 `comfy_2f5ac8b87f534080805a313e2ed456a2`，prompt `28d9c6e9-8197-48ea-a827-a5987c4e9ec0`，约 10.125 秒成功。1280×720 房间 JPEG 输入输出为同尺寸 RGBA、920,977 字节；该样本只证明链路与文件格式，不评价主体抠图质量。
+- 三层图层拆分固定 `8002`：任务 `comfy_f66c7bb5b93846aaba69a4385ad45d32`，prompt `a474270a-0210-4249-961a-7e783cdacb9d`，约 75.656 秒成功。640×640 PNG 输入得到 1 个 `base_image_url` 和 3 个 layers（`z_index=0..2`），共 4 个 640×640 RGBA 文件；history 节点 `12.inputs.layers=3`。
+- 单框擦除 JPEG 输入固定 `8002`：任务 `comfy_92d5b2064cc34414abad19946d8b3062`，prompt `fd88a111-1c40-4244-b0fe-282729e18b23`，约 42.141 秒成功。1280×720 输入输出为同尺寸 RGB、852,793 字节，下载与 Pillow 校验通过；该单次样本不推断擦除成功率或复杂纹理质量。
+- 有参考图全景固定 `8001`：任务 `comfy_d8d2851125a74901a03724bc919aedae`，prompt `fa435d73-2751-4087-aa0c-7f441e943f27`，约 44.25 秒成功。请求 `2048x1024`，代理将参考图投影到绿色画布并改写为补全提示词，最终输出 2048×1024 RGBA、2,292,242 字节；目视未见残留绿区，但不据此认定全景几何、天顶/天底或环绕结构合格。
+- 以上均为单图、单次执行样本，不覆盖并发、长稳、显存峰值、耗时分布和跨图片质量；各能力剩余边界以下文“未验证”为准。
 
 ### 网关多版本兼容与客户端启动/恢复
 
@@ -303,6 +315,20 @@
 - 新增 3 项隔离回归：空消息的 `httpx.ConnectTimeout("")` 在错误摘要中保留 `ConnectTimeout`；图片任务首次等待抛出 `Fault failed: 2` 时在同一实例重新提交一次并可成功，第二次提交前任务为 `submitting` 且旧 `prompt_id` 已清空；其他执行错误不重试。全量执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 通过，`Ran 459 tests in 29.500s`，结果 `OK`，退出码为 0。
 - 这些结果使用 Fake 客户端、MockTransport 和临时 SQLite，只验证代理错误分类、状态流转和重试边界；未向真实 ComfyUI 注入执行故障，也未等待自然复现。生产日志与数据库的失败分类见 [Windows 核验记录](VERIFICATION-WINDOWS.md)，当前行为见 [ComfyUI 调度、预检与执行预算](README.md#comfyui-调度预检与执行预算)。
 
+#### H3 多参考 Qwen 输入独立降采样回归（2026-12-13）
+
+- 生产 H3 Image Edit 模板为节点 `200`–`215` 增加每路独立的 `ResizeImageMaskNode`，固定 `resize_type="scale total pixels"`、`megapixels=1`；节点 `34` 的 `images.image1`–`image16` 改接这些节点，节点 `32` 及 H3/输出缩放链不变。`config.yaml` 的 `reference_images` 尾部节点列表同步加入对应 Qwen 节点，未使用槽位仍随原链和 `34` 输入一起裁剪，没有新增上传或配置开关。
+- `H3ImageMultiReferenceTests` 覆盖 1–16 图顺序、Qwen 节点输入与 1 MP 参数、`34`/`32` 双路来源及尾部清理，聚焦测试全部通过。随后执行 `.\.venv\Scripts\python.exe -m unittest discover -s tests`，`Ran 558 tests in 42.734s`，结果 `OK`；`python -m ruff check tests\test_proxy_state.py` 通过。完整 `scripts/check_quality.py` 的 Ruff 阶段被工作区既有 `src/tela.py` 的 `I001` 阻断，不能记为全量 Ruff 通过。
+- 上述结果只证明生产渲染、配置裁剪和任务状态链路；同工作树的一次真实 4K 三图直连 ComfyUI 回归及输出尺寸见 [Windows 记录](VERIFICATION-WINDOWS.md#4k-三图超时定位与-qwen-输入降采样修复2026-12-13)，当前行为见 [README 输入与节点绑定](README.md#四输入与节点绑定)。
+
+#### tela 普通文生图首片模拟接入（2026-12-13）
+
+- 新增 `tests/test_tela_client.py` 与 `tests/test_proxy_tela.py`，并在共享代理状态夹具中隔离 tela 池。覆盖 URL/非回环 API key 校验、独立容量和预检缓存、`/health` 与 `/v1/models`、请求体及 `quant`、相对 URL/图片 ID、同源和重定向边界、HTTP 400/401/429/500 不重试、超时/畸形响应/流中断、下载大小限制与临时文件清理。
+- 生产参数回归覆盖缺省 `16:9`/`4MP`（`2560×1440`）、`ratio` 优先于 `aspect_ratio`、1K/2K/4K、显式 `size` 或宽高、`seed=0`/缺失 seed 和无效尺寸；`3:1`、`2K` 的 tela 宽高与同一 payload 的生产 `manager.render()` 节点值均为 `3456×1152`。资格矩阵确认参考图编辑、Storyboard、Vibe、专用图片工具、其他 provider、多图和无效 prompt 不进入 tela。
+- 调度与状态回归覆盖默认关闭零 tela 调用、提交前预检/尺寸/容量失败回退、节点满载直接走 ComfyUI、请求发出后失败和下载失败不回退、活动计数释放、任务 ID/provider/指纹不变、活动任务复用、`mark_tela_submitting()` 先于生成、旧库 `tasks` 表结构不变、旁路表级联删除、tela 历史任务在禁用后取消/恢复不查询或重投 ComfyUI，以及 Fake tela 成功后的任务查询和 `/__proxy/files/{file_id}` 下载。桌面普通设置保存及无效字段修复均保留 `tela` 段。
+- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [可选 tela 文生图执行器](README.md#可选-tela-文生图执行器默认关闭)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 同日将本机 `config.yaml` 切到 `tela.enabled: true` 后，桌面 `test_source_python_launcher_adopts_only_verified_actual_listener` 暴露出对真实 8787 监听的环境依赖；已在该测试中固定 `sys.platform=darwin`，不再向运行中的代理发送关闭请求。停止空闲代理并在无 8787 监听环境重跑 `check_quality.py`，Ruff 通过，`Ran 585 tests in 29.543s`，结果 `OK`。
+
 #### SeedVR2 高清增强模拟接入（2026-12-12）
 
 - 新增 3 项隔离回归，覆盖目标宽高规范化及无效/缺失参数云端透传、目标宽高优先于 `multiple` 的模板裁剪、倍数模式、任务尺寸摘要，以及模拟 `/prompt`、history 成功后的文件记录和 enhance 查询响应。生产 `config.yaml` 可加载并渲染 `image.enhance`；模拟执行只提交一次，目标模式保留宽高/crop 且删除 multiplier，倍数模式反之。
@@ -355,7 +381,7 @@
 - `DesignVibeTests` 新增三项：Qwen 模板离线渲染（提示词、上传图、4 steps、CFG 1、`SaveImage`）、`h3` 引擎仍选择 H3 Image Edit 模板、`multi_shot_engine()` 从用户 YAML 即时重读且非字符串值不生效。`-k multi_shot` 的 4 项测试通过；`scripts/check_quality.py` 全量运行通过（Ruff 无问题，`Ran 524 tests`）。
 - 用真实 `http://10.203.3.52:8000/object_info` 预检新模板：`CameraAngle`、`FluxKontextImageScale`、`TextEncodeQwenImageEditPlus`、`FluxKontextMultiReferenceLatentMethod`、`CFGNorm`、`UNETLoader` 等节点均存在；首次预检仅缺 `qwen_image_edit_2511_int8_convrot.safetensors`、`qwen_image_vae.safetensors`、`qwen-image-edit-2511-multiple-angles-lora.safetensors` 和 `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors`，因此当时拒绝提交。
 - 四个权重经 ModelScope 下载到本机 `D:\comfy-models-staging`（UNet 19.09 GB、VAE 0.24 GB、两个 LoRA 0.27 GB 与 0.79 GB），SHA-256 与 HuggingFace LFS `oid` 全部一致，由用户手动复制到 ComfyUI 主机模型目录；代理不负责分发。复制后三实例 `UNETLoader`、`VAELoader`、`LoraLoaderModelOnly` 枚举均出现对应文件。
-- 随后用生产配置、上传真实房间图并通过 `WorkflowManager.render` 生成的同一工作流直接提交 `POST /prompt`：`(90,15,5)` 27 秒、`(225,60,10)` 37 秒，输出均 1392×752，保存在 `generated_files/multi-angle-acceptance-20261212/`。目视可见方位和俯视程度跟随提示词，但门、墙面和房间形状被重绘。该样本只覆盖单张宿舍图，不构成身份、物体数量、布局保持或云端等价验收；开关关闭回退由模拟回归覆盖，显存/并发预算仍未验证。
+- 随后用生产配置、上传真实房间图并通过 `WorkflowManager.render` 生成的同一工作流直接提交 `POST /prompt`：`(90,15,5)` 27 秒、`(225,60,10)` 37 秒，输出均 1392×752，保存在 `generated_files/multi-angle-acceptance-20261212/`。目视可见方位和俯视程度跟随提示词，但门、墙面和房间形状被重绘。该样本只覆盖单张宿舍图，不构成身份、物体数量或布局保持验收；开关关闭回退由模拟回归覆盖，显存/并发预算仍未验证。
 - LoRA 强度调优：模板改为 `strength_model: 0.85`，在同一上传图、固定种子（`12345`/`67890`）下对 `1.0` 与 `0.85` 各跑两组，四张结果保存在 `generated_files/multi-angle-lora-strength-20261212/`，热加载后单次 14–18 秒。两组对照中 0.85 的桌面物件（显示器支架、杯子、书）和窗户更完整，方位与俯视程度无明显退化；单种子样本不足以证明质量优势，故只记录该取值，不宣称优于 1.0。
 
 #### 多角度 Vibe H3 接管自动化回归（2026-12-12）
@@ -372,32 +398,18 @@
 - 桌面状态与 Qt 回归覆盖严格停止、PID/启动令牌不匹配、探测异常与过期结果、有界探测队列、自有子进程终止、清除清单输出根、版本诊断和无效配置二次确认。macOS 适配器以临时安装和 fake 健康响应覆盖 `project_root`、`project_id`、`instance_id` 任一不匹配及查询失败；Windows 入口测试覆盖 `-InspectGateway`、互斥和三个脚本的 Python 3.10+ 门禁。上述均为 mock、临时目录、ASGI 或 offscreen 测试，不是真实 macOS/Windows 客户端、原生对话框或进程复用实机验收。
 - 2026-12-10 在 Windows 11、Python 3.12.10 下将虚拟环境对齐锁定依赖后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 438 tests in 26.562s`，结果 `OK`，退出码为 0。`test_release_engineering.py` 另覆盖锁文件中的 Python 3.10 兼容版本和统一版本源。
 - 2026-12-10 网关并发边界自动化新增旧平铺备份 manifest 缺少 `original_sha256` 时拒绝恢复，以及补丁、恢复和显式替换在备份或备份校验后、实际 `atomic_write` 前发现 Build 变化时阻断的故障注入；macOS/Windows 适配器均接入写入前复核。macOS 网关 **30 项**、Windows 网关 **35 项**测试通过，最终全量结果见 [macOS 核验记录](VERIFICATION-MACOS.md#控制台清除轮转与持续轮询组合复验2026-12-10)。该复核不是与外部升级安装器之间的原子互斥，不能冒充真实跨 Build 升级或并发安装验收。
-- 依赖锁已通过 uv 的 Python 3.10 解析及若干 Windows/macOS wheel 兼容 dry-run，但未在真实 Python 3.10 解释器运行测试；新增 CI/release workflow 尚未实际观察 GitHub Actions 运行。当前行为见 [README](README.md)，Windows 最终构建与冻结包边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
+- 依赖锁已通过 uv 的 Python 3.10 解析及若干 Windows/macOS wheel 兼容 dry-run，但未在真实 Python 3.10 解释器运行测试。当前行为见 [README](README.md)，Windows 最终构建与冻结包边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
 
 ## 未验证
 
-截至 2026-12-13，本文件只列无法用模拟覆盖的公共及双平台共同边界；Windows、macOS 专属未验证项分别列在对应平台分册。按 [验收口径](AGENTS.md#35-验收口径)，可模拟链路已用模拟测试验收，下文不再把“未在 Design GUI 手动操作”“未取 Design 实际出站请求”或“未做云端同图对照”列为未验收理由：
+截至 2026-12-13，本清单只保留可能影响本机功能、兼容或安全的共同证据边界；Windows、macOS 专属项分别列在对应平台分册。它们不是公开发布前的待办清单，也不要求通过 Design 发起生成补证。路由、参数、模板和任务调度已按[验收口径](AGENTS.md#35-验收口径)由模拟覆盖的，不再仅因缺少真实 GPU、Design GUI 或云端样本而重复列为功能未验证；ComfyUI 和 tela 的真实调用按实际样本范围单独记录。
 
-- 真实 Python 3.10 解释器运行及 GitHub Actions 上的 Windows/macOS 工作流尚未验收；依赖解析和 wheel 兼容 dry-run 不等同于实际运行测试。
-- 回环请求防护尚未在真实 MiniMax Design、真实浏览器恶意页面或 DNS rebinding 环境中实测；ASGI 和 Uvicorn 结果只覆盖实际构造的 Host/Origin 与 API 场景。
-- 多版本档案导入/删除等 QML 自动化用例使用临时文件、mock 和 offscreen/software 平台；这些模拟、离屏结果不替代真实原生文件对话框、安装升级和档案操作。各平台仍需核验的原生操作见对应分册；正式签名、公证及净机发行验收已取消，不再列为当前待办。
-- “生成补丁文件”“替换当前安装”及本地档案管理的真实平台操作已完成，证据分别见 [macOS 核验记录](VERIFICATION-MACOS.md)、[Windows 显式补丁生成与替换当前安装](VERIFICATION-WINDOWS.md#windows-显式补丁生成与替换当前安装2026-12-09)、[Windows 合法未知 Build 档案确认写入与本地条目移除](VERIFICATION-WINDOWS.md#合法未知-build-档案确认写入与本地条目移除2026-12-10) 和 [Windows 旧格式清单与跨 Build 备份隔离写保护](VERIFICATION-WINDOWS.md#旧格式清单与跨-build-备份隔离写保护2026-12-10) 和 [Windows 真实 4.0.22 替换、启动、恢复与入口异常](VERIFICATION-WINDOWS.md#真实-4022-未知-build-替换启动恢复与入口异常2026-12-13)；本文不重复逐项细节。真实未知 Build 的对应 Windows 实机动作已由该记录覆盖；各平台剩余真实低版本、自然升级、多版本/多 App 共存及升级并发边界见下条和对应平台分册，临时安装、构造字节、mock CLI/Worker 和 offscreen QML 不替代这些实机范围。
-- 真实 4.0.19（或更早版本）安装升级到 4.0.20（或更新版本）、自然产生的旧 `pending_restore` 记录及升级后的自动调和/提示仍未核验；真实多 App 共存、外部安装器与补丁/恢复同时运行的升级并发也未覆盖。受控修改旧 Build 记录和模拟旧期望身份只覆盖持久化、提示、幂等、同 Build 对照及真实当前安装的执行前阻断，不等于真实跨 Build 升级；写入前故障注入只覆盖复核时已经观察到的变化，不构成原子互斥。也未验证其他旧版本安装包。
-- H3 Image T2I 的 `3:1`、`1:3` 已完成上述真实生成、下载文件和尺寸核验，但尚未人工评估画面质量。Image Edit 的 `3:1`、`1:3` 复用既有比例缩放路径，本轮未做真实生成。Edit `4K=16 MP` 于同日补充映射，保留 `1K=1 MP`、`2K=4 MP` 和未指定时的模板默认 `4 MP`；新增的 16 图渲染广播回归已通过，尚未做 Edit 4K 真实生成、性能或显存验收。
-- H3 Image Edit 的显存峰值、多图并发与长稳、多次生成质量分布仍未验证。2–16 图直接 HTTP API、真实 ComfyUI、打包代理 16 图及输出完整性的已核验范围，以及单次联系表暴露的漏数字、变形和拼贴不完整问题，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#windows-多图真实生成gui-实时日志与打包链路2026-12-09)；这些结果不记为模型质量通过。
-- `Fault failed: 2` 的 ComfyUI 内部根因尚未定位；特定图片执行错误的一次同实例重新提交仅通过 Fake 客户端回归，尚未经真实故障注入、自然复现或打包程序验证实际重试成功率。
-- 多角度 Vibe 接管的提交、轮询与关闭后官方回退按[验收口径](AGENTS.md#35-验收口径)由模拟回归覆盖；已有直接 H3 Image Edit 真实生成、输出下载、4 组提示词 × 3 个 seed 的同整图对照，以及 4 类非网格图 × 3 个 seed 的小样本；这些不证明任意图片的角度精度、身份或物体数量保持、空间一致性及云端等价。Windows/macOS 的安装与启动适配范围见各自分册。
-- 多角度 Qwen 引擎（`image.multi_shot_qwen`）已完成派生模板、离线渲染、单元回归、权重安装与两次直接 `/prompt` 真实生成；但没有耗时/显存/并发统计、跨图片类型的角度服从度、身份与布局保持及云端等价证据。两次样本中房间门、墙面和形状被重绘。2026-12-13 补做同输入同 seed 的 H3/Qwen 直接 A/B：H3 结构更稳但角度与景别跟随弱，Qwen 角度跟随更强但重写空间与物体，见 [Windows 同输入 A/B](VERIFICATION-WINDOWS.md#多角度-h3-与-qwen-同输入-ab2026-12-13)；单图两组角度仍只是样本，不构成成功率或画质普遍优势的结论；当前默认引擎以 [README](README.md#多角度-vibe-dag) 为准。
-- 重打光生产接管的提交、查询、服务重启后查询、开关关闭后的官方回退和画布显示按[验收口径](AGENTS.md#35-验收口径)由模拟回归覆盖，自动化覆盖及边界见上文“重打光 Vibe H3 生产接管自动化回归”。独立探针的 3 次真实生成不证明生产路由、真实 3D 灯光语义、精确光照、结构和细节保持、稳定性或云端等价性。2026-12-13 补做同输入同 seed 的 H3/Qwen 直接 A/B（Qwen 侧先用 2511 通用编辑，官方 2509 relight 模板见本段末）：H3 冷暖与方向响应明显，Qwen 几乎不重打光，见 [Windows 重打光 A/B](VERIFICATION-WINDOWS.md#重打光-h3-与-qwen-同输入-ab2026-12-13)，该结果只说明现有权重下的差距；同日另行直连抽验官方 `image_qwen_image_edit_2509_relight` 模板（三件套权重已就位、三台实例均可识别），结论是该 LoRA 对描述式光照措辞响应强、对现有参数式提示几乎不响应（暖冷差 59.3 对 3.7）；据此已把它接为**默认重打光引擎**（`workflows/api_image_qwen_edit_2509_relight.json` + `desktop.relight_engine`），参数式 H3 作为可选引擎，带灯光参考图的两图请求回落 H3，生产配置渲染与一次真实提交已核对，见 [2509 抽验](VERIFICATION-WINDOWS.md#重打光-qwen-image-edit-2509-官方模板直连抽验2026-12-13)。上述结果均为直连 ComfyUI 抽样，只说明现有权重与提示词下的表现，不代表真实 3D 灯光语义、结构细节保持或云端等价性。
-- Storyboard 已覆盖默认接管、关闭后云端转发、路由参数和生产模板绑定的模拟回归，并完成 `2×2@1K`、`3×3@2K`、`4×4@4K`、`5×5@4K` 真实抽样。尚未验证多种子稳定性、非方格与极端宽高比的真实生成效果。未完成任务不支持重启续跑，启动恢复会将其标记失败，不属于待验收能力；这些抽样范围不等于请求支持范围，合法输入仍为 `1–5` 行、`1–5` 列且总格数至少 2。
-- 360 全景已完成模型安装、三实例兼容性预检、一张真实室内照片的视角对应验证、离线接缝指标复验，以及 H3 无参考图 2:1 分支一次真实冒烟和镜像混合后处理整链验证。生成阶段左右环绕接缝仍可能错位，后处理可降低接缝列色差，但接缝带内可能出现镜像重影。更多真实照片或提示词、另外两个实例的实际执行、并发长稳和显存余量尚未验证；绿色画布只做等比放置而非球面重投影，单张样本不代表画质分布或云端等价。非 2:1、多参考图等不符合本地白名单的请求按当前设计转发云端，不属于尚未完成的本地分支。
-- SeedVR2 enhance 已在 `8000` 完成一次 `1344×768 → 2688×1536` 目标宽高模式的直接代理 API 真实生成、history 核对及输出下载；除此之外，1K/2K/4K/8K 面板档位、真实 `multiple=2/4` 分支、任意目标宽高、24 GiB 显存峰值、长稳与耗时分布、真实照片画质、另外两个实例的实际执行均未验收。单次结果不得外推为这些项目通过，模拟回归和预检也不能替代真实 GPU 生成。
-- BiRefNet V2 已在 `8000` 完成单张人物照片的直接 ComfyUI 抠图，并通过一次直接代理 HTTP 请求、任务查询和 RGBA 下载；另外两个实例的实际执行、复杂主体与批量质量、并发长稳均未验证，不能据此声称所有输入或客户端链路已验收。
-- Qwen-Image-Layered 已在 `8000` 完成 4-step 直接 API 冒烟，并在 `8001` 完成一张人物照片、最长边 640、固定 2 层、20-step 的直接代理生成及 Design 图层响应转换；另外实例的实际执行、`layers>2`、其他尺寸与多主体/文字/透明物体、图层前后景顺序稳定性、生产画质、尺寸框与语义字段、耗时/显存峰值、并发长稳均未验证。当前空尺寸框和顺序 `z_index` 只满足已核对的客户端读取方式，不代表官方完整图层协议、定位或合成效果等价。
-- Nano V1 扩图已完成协议核对、几何恢复单元测试、ASGI/任务处理模拟回归、生产模板渲染、三台只读预检和开关关闭时云端转发回归。几何算法尚未用真实图片验证 JPEG/缩放色差、取整、复杂白边、透明图、极端位移或近白内容；路由预检判定不可恢复时转发云端，任务创建后的素材下载或几何准备失败则标记任务失败。早期单张直接 `/prompt` 的 Qwen 样本不覆盖当前几何恢复与代理完整链路。Qwen 路径整图重绘，不保证原图像素级保持；扩展区质量、复杂比例稳定性、特定扩图链路的冻结包抽样、真实长任务耗时及 840 秒超时提示仍未验证。无 `org_input`、空值或多图等已放行形态走默认 H3，不属于 Qwen 几何恢复分支。
-- Seedream 重绘和擦除已完成坐标/mask/画布单元测试、假 ComfyUI 任务处理、生产模板渲染和 ASGI 路由回归；当前共用 Qwen-Image-Edit-2511 局部重绘模板，提示词改由代理覆盖为固定区域约束。2026-12-13 已用生产配置渲染的模板完成在线 `/object_info` 兼容检查和 `8000` 直连 `/prompt` 真实生成：重绘替换成功、框外逐像素不变；擦除框外一致；指令更新前代理注入的通用指令不含具体对象名称，20 余组指令/seed 对照显示可能残留目标或留下整块平面伪影，2026-12-13 更新该指令后同一底图单框 3 个 seed 未再出现整块平面，见 [Windows A/B](VERIFICATION-WINDOWS.md#擦除提示词-ab2026-12-13)。仍属画质与泛化限制：真实压缩图片、重绘第二参考图语义和跨真实照片的擦除质量分布仍需更多抽样；多框效果已有 6 个直连任务（见 [Windows 多框抽样](VERIFICATION-WINDOWS.md#擦除多框直连-gpu-抽样2026-12-13)），2026-12-13 另用隔离源码代理经真实 `seedream` 接管路由完成 13 个跨图抽样（实拍房间 + 两张带干净底图的合成场景，单/多框，3 个 seed），实拍椅子 5/5 稳定；平色块与纹理不连续在合成高对比纹理、小物体和双框上仍高频出现，见 [Windows 多图多种子抽样](VERIFICATION-WINDOWS.md#擦除质量多图多种子抽样2026-12-13)。整框仍是涂黑画布的失败已由框内自检触发同一实例换 seed 重试一次兜底，二次命中则任务失败，并被替换为“擦除未生效”错误，见[擦除框内未重绘自检与一次重试](#擦除框内未重绘自检与一次重试2026-12-13)。模拟与抽样结果不代表真实云端返回或整体成功率。
-- 本轮模板索引中的 Qwen Image 2.1 Background Removal、RMBG-3、BRIA Outpaint、SeedVR2 视频放大等候选，均未完成全量节点、权重、参数映射和真实生成核验；索引存在不代表可本地运行或满足免费接入原则。`api_minimax_h3_max_*` 与 `api_minimax_h3_flf2v` 属外部 API 模板，按既定口径不验证 H3 Max 的真实出站路径与计费，也不新增为本地工作流。BiRefNet V2 与 Qwen-Image-Layered 已完成上文所列部署和单次直接 API 验证，不再计入“未真实生成”的候选，但其未验证边界分别单独列出。
+- Python 3.10 不安排实际解释器验证；当前开发与测试以 Python 3.12 为准，现有 3.10+ 启动检查及依赖解析不代表已完成 3.10 运行验收。
+- 回环请求防护尚未在真实浏览器恶意页面或 DNS rebinding 环境实测；ASGI/Uvicorn 结果只覆盖构造的 Host/Origin 与 API 场景。
+- Windows 的冻结包和网关按需复验事项以 [Windows 分册](VERIFICATION-WINDOWS.md#未验证)为准；macOS 当前没有单列的专属待补证事项。真实低版本拒绝、自然跨 Build 升级和安装器并发无法利用现有自动升级环境主动安排；QML 原生确认路径等真机操作也不设主动待办，仅在相关代码变更或故障排查时按需执行。多版本并存、多 App 共存和多开不属于验收场景。
+
+**效果、性能与组合覆盖边界（不是待完成的路由功能）**
+
+H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层和全景的真实 GPU 记录只代表各节列出的单次或小样本。画质、成功率、跨图/跨 seed 稳定性、角度/光照/空间/图层语义一致性、更多尺寸/图数/比例、其他实例、并发、显存/内存、耗时分布和长稳均不作普遍保证，也不逐项列为待办；已暴露的擦除残留/纹理伪影、多角度布局与物体重写、重打光响应不足等仍按上文历史记录作为效果限制。4K 修复同样只有一次 `8000` 单任务直连回归，不保证其他图数/比例、代理 HTTP 全链路或所有输入均低于 900 秒。不符合本地白名单而转发云端的形态按 README 的当前路由处理，不属于未完成的本地分支。
 
 历史 macOS 包和真实客户端证据属于各节标明的 4.0.19 及历史 revision：4.0.19 源码证据对应 `02572ca`；4.0.20 适配及真实回归取得于该 revision 之上的未提交工作区，“未提交”仅指证据取得当时，相关改动后来已提交。真实 Design 客户端链路与真实生成的通过记录仅对应各节标明的版本、次数和环境。
-
-模型效果、未接入能力、官方云端服务、外部服务自然出现的故障响应、其他客户端版本、未来客户端升级后的重新适配，以及压力、长稳和组合穷举仍不列为当前功能验收必验项；相应支持边界和证据限制见 README 及上文，不写成已经通过。

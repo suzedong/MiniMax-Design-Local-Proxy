@@ -2,6 +2,7 @@
 
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地代理及 PySide6 + Qt Quick/QML 桌面管理器。
+> **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
 > **核对日期**：2026-12-13。
 
 | 我想…… | 直接查看 |
@@ -55,7 +56,8 @@ MiniMax Design
   │
   ├─ 命中已接管的图像 / 视频 / Music-3.0 音乐生成路由
   │    → FastAPI 创建本地任务
-  │    → 按 config.yaml 选择官方或代理派生的 API Format 工作流
+  │    → 普通 minimax 文生图可在 tela.enabled=true 时进入独立 tela 分支（默认关闭）
+  │    → 其余任务按 config.yaml 选择官方或代理派生的 API Format 工作流
   │    → 写入 prompt、比例、时长、歌词、seed 等绑定值
   │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
   │    → 通过 /object_info 预检所选模板的节点和模型
@@ -93,7 +95,7 @@ MiniMax Design
 | `GET /vibe/dag/run/{run_id}` | 本地已知任务映射为 Vibe `finished` 状态和 `asset_outputs`：Multi-Shot 使用 `image_1`，Relight 使用 `relight_image_v4`，Storyboard 使用 `storyboard_image`；未知 run 始终转发 Vibe 官方云端。 |
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
 | `GET /__proxy/health` | 返回配置地址、版本、代理进程信息、持久化/活动任务数、worker 与 HTTP 在途/排空状态、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
-| `POST /__proxy/shutdown` | 内部正常关闭入口，仅允许回环客户端并校验进程启动令牌；停止与回退边界见[代理关闭排空](#代理关闭排空) |
+| `POST /__proxy/shutdown` | 内部正常关闭入口，仅允许回环客户端并校验进程启动令牌；停止与回退边界见[代理关闭排空](#设置退出与诊断) |
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
@@ -135,6 +137,28 @@ MiniMax Design
 - 重打光使用 `input_img` 和可选 `reference_img`；`desktop.relight_engine` 默认 `qwen2509`，精确值 `qwen2509` 把灯参数翻译成描述式光照措辞，其他值使用 H3 参数式提示词；带 `reference_img` 时固定按“源图、灯光参考图”顺序交给 H3，不是精确几何灯光或真正的 3D 灯光控制。
 - `/api/edit/*-banana` 不属于上述 V3 专门白名单；未命中其他本地规则时按普通兜底转发。
 - 代理的 T2I/Edit API 均接受不区分大小写的 `1K`、`2K`、`4K`，具体节点映射见第四节；Design 客户端是否在某个工具界面提供这些档位取决于客户端版本。
+
+#### 可选 tela 文生图执行器（默认关闭）
+
+普通 minimax 单图文生图默认仍使用 H3 ComfyUI 工作流。只有 `tela.enabled=true` 时，符合条件的新任务才可改由 tela 的 OpenAI 风格图片接口执行；该分支不读取或渲染 ComfyUI 模板，不增加桌面控件，也不接管图片编辑、参考图生成、擦除、重绘、扩图、全景、Storyboard、Vibe、视频、音乐或其他 provider。`n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高的请求才符合资格；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
+
+```yaml
+tela:
+  enabled: false
+  base_urls:
+    - "http://127.0.0.1:8765"
+  api_key: null
+  model: null
+  quant: null
+  preflight_cache_seconds: 30
+```
+
+以上 `false`/`null` 是代码缺省示例；当前本机工作树已在 `config.yaml` 显式启用并填写实际模型 ID，部署时以该文件为准。
+
+- 启用后 `model` 必须设置为节点 `/v1/models` 返回的精确模型 ID。每个 base URL 的活动容量固定为 1，不占用 ComfyUI 实例计数；满载节点直接跳过。提交前依次请求 `GET /health` 和 `GET /v1/models`，成功与失败结果均按 `preflight_cache_seconds` 缓存（默认 30 秒）。节点不可用、模型不匹配、URL/API key 校验失败、容量已满或无法解析尺寸时，在 tela 提交前回退原有 ComfyUI 路径。非回环 URL 必须配置 `api_key`；`localhost` 和回环 IP 可豁免。
+- 生成请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。图片 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。
+- 任务写入 tela submitting 和执行器记录后才调用生成接口。此后的生成失败、HTTP 错误、超时、断连、取消和下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试，也不重试图片下载。生成与下载共用 `comfyui.image_max_wait_seconds`（默认 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
+- tela 任务的本地 ID 仍为 `comfy_<uuid>`、`provider` 仍为 `minimax`，请求指纹和去重规则不变；`instance_url` 保存 tela base URL，`provider_task_id` 保存图片 ID。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。真实 Windows 验证已覆盖服务启动、模型预检、代理重启、`1536×864`、`2560×1440` 和 `5408×3040` 单次出图及下载，以及一组同时提交两个 1K 任务时的 tela/ComfyUI 忙时分配；这些少量样本不代表其他比例、连续高分辨率任务、长稳、多节点或高负载恢复均已验证，`host_ram_insufficient` 资源降级风险仍未排除。详见 [首次真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)、[4MP/16MP 与并发边界抽样](VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)及[未验证项](VERIFICATION-WINDOWS.md#未验证)。
 
 #### 多角度 Vibe DAG
 
@@ -322,7 +346,7 @@ kind=audio，provider=minimax
 
 - **来源格式**：图片、控制视频和参考音频支持 HTTP(S) URL、data URL，或包含 `url` / `download_url` 的对象；`reference_audios` 也接受单个字符串或对象并按一项处理。不支持直接填写本机文件路径或 `asset://`。
 - **H3 R2V**：参考图片和音频按请求顺序上传，第 N 项分别绑定 `ref_images.ref_image_N-1`、`ref_audios.ref_audio_N-1`。调用方需按相同顺序在提示词中使用 `<Picture N>`、`<Audio N>`，代理不改写提示词语义。未使用的尾部连接和 `LoadImage` / `LoadAudio` 节点会移除，不上传空图片、空音频或静音占位。第 10 张图片、第 4 段音频或绑定容量不足时，会在任何资产上传前失败。参考音频对输出音色和说话行为的影响取决于模型，代理不额外校验音频内容；TTS 与音频生成仍由云端提供，代理不自动串联。
-- **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，分别连接节点 `32` 的 `images.image_N` 与节点 `34` 的 `images.imageN`，不能合并为单个 IMAGE batch。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`，所有保留图片链使用同一 `megapixels`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
+- **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，连接节点 `32` 的 `images.image_N`，不能合并为单个 IMAGE batch；节点 `34` 的 Qwen 文本扩写另接固定 `1 MP` 的缩放节点 `200`–`215`，不随输出分辨率升高，H3 图片条件链则使用请求对应的 `megapixels`。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
 - **Seedream 重绘与擦除**：重绘接受 1–2 张图，擦除只接受 1 张原图；两类 bbox 均使用 0–1000 归一化坐标，矩形右、下边界为排他边界，擦除最多 100 个框，重绘未设置独立框数上限。代理先下载首图并按 EXIF 方向解码（像素上限 8000 万，内部下载不计入素材累计总量），把多个框取并集，生成原图尺寸灰度 mask（白色为重绘区）和“框内涂黑”的画布 `inpaint_canvas`，两者先于参考图上传。提示词改为“只修改画面中黑色方块区域：<清理 bbox 后的指令>。区域外的其他画面内容保持不变。”，擦除使用固定指令，要求完整移除框内物体，并按四周地面、墙面或家具的纹理、材质和颜色延续，让地面与墙面的交界线、透视线、光照和阴影与画面其他部分对齐，禁止纯色/模糊/渐变色块与轮廓残影。模板节点 `8` 接收黑块画布、`9` 接收 mask、`7` 接收原图；`12`/`14` 分别编码正向和空负向提示，重绘第 2 张图经 `20` 作为 `image2` 附加参考；`16` 固定 4 steps、CFG 1、`euler`/`simple`，`22` 按 `21 GetImageSize` 还原到原图宽高，`18 ImageCompositeMasked` 以原图为底、按 mask 只合成框选区域。该模板不读取 `size`/`resolution`，输出保持首图原图尺寸，也不应用通用 Edit 的 `ratio_crop`、pad 或纯色填充。多个框共用同一段全局指令，不等价于官方逐框指令绑定。固定擦除指令不含具体被擦对象名称，只能依靠背景纹理、交界线、透视线和光照延续来补全，不保证目标物体一定被移除。mask 与画布注入发生在任务指纹和参数摘要计算之后，因此 PNG data URL 不会进入 SQLite 摘要；执行重试复用同一已准备 payload。
 - **Nano outpaint 几何恢复与整图重绘**：`nano_outpaint` Qwen 模板只使用 1 张烘焙画布作为节点 `7` 的输入；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。只有 `image_paths` 恰好 1 张且 `org_input` 非空时才进入该 Qwen 选择与几何判断；其他已放行的已知扩图请求使用 H3 默认图片工作流。Qwen 分支的两张分析图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时，在任务创建前放弃 Qwen 链路并转发云端；任务创建后发生的下载、解码或几何准备失败则令任务失败，不切换 H3 或云端。恢复成功后按上下左右扩展情况生成英文指令并覆盖客户端 `prompt`；模板 `FluxKontextImageScale` 把画布归一到约 1 MP，`11` 采样 4 steps、CFG 1，`13 ImageScale` 按 `14 GetImageSize` 还原到画布宽高，最终输出尺寸等于烘焙画布。原图区域会被整图重绘，不提供像素级保护，也没有 mask、羽化或原画布回贴。内部分析下载执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数，临时文件读取后删除，提示词覆盖也不进入任务指纹或参数摘要。
 - **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -347,7 +371,7 @@ kind=audio，provider=minimax
 - GUI 统一使用 PySide6 + Qt Quick/QML，不提供 `--tk` 或 QML 失败后的隐式 Tk 回退。`--proxy-child`、`--design-gateway` 在导入 Qt 前分派，是内部子进程入口，不是普通用户入口。
 - 打包应用不依赖系统 Python、项目 `.venv`、pip、PowerShell 或源码脚本。Windows 通过内部 `--proxy-child` 启动 FastAPI 子进程并直接调用 `windows_gateway`；macOS 通过内部 `--design-gateway` 子进程调用适配器。
 - 打包应用首次启动进入设置页，保存 ComfyUI 地址、生成目录、“自动启动”及十项本地接管选项后，再按选项启动或安全接管代理。重复启动会激活已有实例并退出新实例；源码控制台默认手动启动。
-- Windows `onedir` 入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`，必须保留整个目录，不能只复制 EXE，也不使用 `onefile`。macOS 目标为 `dist/MiniMax Design Local Proxy.app`。两者都不是已签名、公证或带安装程序的正式发行。
+- Windows `onedir` 入口为 `dist\MiniMaxDesignLocalProxy\MiniMaxDesignLocalProxy.exe`，必须保留整个目录，不能只复制 EXE，也不使用 `onefile`。macOS 目标为 `dist/MiniMax Design Local Proxy.app`。两者均为不附带安装程序的候选包。
 - 默认配置、生产模板、QML、图标和 FFmpeg 位于只读资源目录；可写数据位置及配置覆盖规则见 [5.4](#54-运行路径与配置覆盖)。首轮不迁移源码模式的配置、数据库、任务或产物。
 
 ##### 来源校验与远程监听
@@ -387,9 +411,9 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 
 ![设置窗口界面设计基线：服务地址、生成目录与启动、十项接管开关](docs/h3-console-settings-design.svg)
 
-#### 构建桌面包（开发/发布机器）
+#### 构建桌面包（可选，本机或开发机）
 
-构建机仍需 Python 3.10+ 和项目依赖，最终用户运行时不需要这些构建工具。可直接安装锁定的完整构建依赖，再执行同一 spec：
+冻结包只是可选的本机运行方式，不代表存在公开发布计划，也不设置净机、签名、公证或分发验收目标。构建机仍需 Python 3.10+ 和项目依赖，运行冻结包时不需要这些构建工具。可直接安装锁定的完整构建依赖，再执行同一 spec：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
@@ -397,9 +421,9 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 .\.venv\Scripts\python.exe scripts\smoke_frozen.py
 ```
 
-macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 和 `scripts/smoke_frozen.py` 命令。`requirements-dev.lock` 用于 Ruff 与全量测试，`requirements-build.txt` 用于可复现构建；修改直接依赖或 `requirements-build.in` 后必须同步更新对应锁文件。冻结包冒烟使用隔离配置和数据目录，核验代理子进程、资源、健康身份及离屏 QML 启动，不执行真实生成、Design 补丁/恢复或签名公证。
+macOS 使用 `.venv/bin/python` 执行等价的 `python -m` 和 `scripts/smoke_frozen.py` 命令。`requirements-dev.lock` 用于 Ruff 与全量测试，`requirements-build.txt` 用于可复现构建；修改直接依赖或 `requirements-build.in` 后必须同步更新对应锁文件。冻结包冒烟使用隔离配置和数据目录，核验代理子进程、资源、健康身份及离屏 QML 启动。
 
-spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。签名、公证及 Windows 安装包不能由源码配置视为已完成。
+spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应用图标及当前平台的 `imageio-ffmpeg` 可执行文件，并通过 `packaging/hooks/hook-PySide6.QtQml.py` 限定 Qt QML 模块范围；不收集 `.venv`、SQLite、日志、生成结果、客户端备份或未被生产引用的早期示例。Windows 输出上述 `onedir` 目录；macOS 目标为 `dist/MiniMax Design Local Proxy.app`，Bundle ID 为 `com.minimax.design.localproxy`。
 
 #### 无界面运行与命令行诊断
 
@@ -605,7 +629,7 @@ python scripts/probe_storyboard_shots.py shots.json
 .\.venv\Scripts\python.exe scripts\check_quality.py
 ```
 
-macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台测试。仓库另提供 GitHub Actions CI（`.github/workflows/ci.yml`），在 Windows 与 macOS 的 Python 3.12 执行上述检查；签名、公证和干净机器检查不在该命令范围内。
+macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台测试。当前不通过 GitHub Actions 执行验证、测试或发布；上述本地质量门禁和各平台核验记录是当前验收依据，以后需要时再补充工作流定义。
 
 ### 5.2 任务与产物
 
@@ -613,7 +637,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 任务标识与输出筛选
 
-- 任务 ID 形如 `comfy_<uuid>`，ComfyUI 的 `prompt_id` 保存为 `provider_task_id`。
+- 任务 ID 形如 `comfy_<uuid>`；ComfyUI 的 `prompt_id` 或 tela 的图片 ID 保存为 `provider_task_id`，固定实例或 tela base URL 保存为 `instance_url`。
 - `config.yaml` 的 `comfyui.base_urls` 每项必须是 `http://` 或 `https://` 地址；启动构造实例池时即校验，非法配置直接报错，不会拖到预检或首个任务才暴露。
 - 图像任务返回全部识别到的图片 URL；视频和音乐任务各返回第一个识别到的对应类型文件，音乐通过完整 `audio_url` 返回。
 - 结果下载只接受显式 `type=output` 的输出；缺少 `type`、`type=input`、`type=temp`（如 `PreviewImage` 预览）及其他自定义类型都会被跳过，不再下载后再删除。
@@ -631,10 +655,11 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 持久化、提交对账与重启恢复
 
-- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions` 表，旧记录的 `prompt` 为空；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
+- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions`、`task_executors` 表，旧记录的 `prompt` 为空；`task_executors` 以 `task_id` 为主键并外键级联删除，只记录已进入 tela submitting 的任务，无记录即按 ComfyUI 处理，不回填历史任务，也不给 `tasks` 主表增加执行器列；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
 - 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。Storyboard 父任务内部的图片提交不经过这套普通单任务对账机制，其未完成任务也不按本节恢复。
 - `unknown` 任务按 `comfyui.unknown_retry_seconds`（默认 60 秒）延迟再次只读对账，代理重启后也会恢复；已保存 prompt id 和实例的任务直接在原实例续查。确认不存在不会自动重新 POST，仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。活动 fingerprint 对应的孤儿记录若没有存活 worker，会在安全条件下重建 pending 执行或安排恢复，避免任务一直占用去重名额。
 - 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。实验性 Storyboard 任务是例外：`submitting/running/unknown` 直接失败并提示重新提交，不续查或下载已有镜头。
+- `task_executors` 中已有 tela 记录的任务按历史执行器分流，即使当前 `tela.enabled=false`，重启恢复或 worker 取消处理也不会查询 ComfyUI `/queue`、`/history`、重新 POST 或进入周期恢复：`submitting/running/unknown` 直接失败并提示不可自动恢复，生成或下载中的取消按失败收尾并释放 tela 计数；只有尚未写入 tela 记录的 `pending` 任务沿用原有“提交前已取消”等语义。
 - 任务运行期间轮询 `/history` 和 `/queue` 时，短暂网络或 HTTP 失败不会立即判定任务失败：在 `comfyui.poll_error_grace_seconds`（默认 60 秒）内持续重试，恢复后继续轮询并记录恢复日志，超过宽限才以明确错误失败。若任务既不在 `/queue` 也不在 `/history` 持续 `comfyui.missing_prompt_seconds`（默认 30 秒），视为已被取消或实例重启，任务快速失败并提示确认后重新生成，不再等到 `max_wait_seconds`。
 - 总预算耗尽时任务以“ComfyUI 任务总等待时间已超时”失败，不会再于预算外调用 `cancel_pending()` 或向 `/queue` 发送删除请求，也不会创建后台清理任务；代理只记录未执行队列删除，避免清理请求本身突破总等待上限。
 - 恢复或提交后对账调用 `find_prompt_id` 时，每轮都查 `/queue`，全量 `/history` 只在首轮和之后每 3 轮查询一次，降低 history 较大时多实例轮询的开销；命中仍需 `client_id` 匹配。
@@ -723,9 +748,9 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 未知配置键提醒
 
-启动读取配置时，会分别检查基础配置和用户覆盖中的顶层键、`comfyui` / `cloud` / `server` / `storage` / `desktop` 固定键，以及工作流 spec 的保留键。发现未知键时输出 WARNING，标明配置来源、文件和点分路径，但不打印配置值，也不会拒绝启动、删除键或改变深度合并与默认值。provider、mode 等选择名称，以及 `bindings`、`optional_inputs`、`optional_nodes`、`value_maps`、`resolution_megapixels` 内部的自定义名称不按键名白名单检查。
+启动读取配置时，会分别检查基础配置和用户覆盖中的顶层键、`comfyui` / `cloud` / `server` / `storage` / `desktop` / `tela` 固定键，以及工作流 spec 的保留键。发现未知键时输出 WARNING，标明配置来源、文件和点分路径，但不打印配置值，也不会拒绝启动、删除键或改变深度合并与默认值。provider、mode 等选择名称，以及 `bindings`、`optional_inputs`、`optional_nodes`、`value_maps`、`resolution_megapixels` 内部的自定义名称不按键名白名单检查。
 
-#### 数据迁移与发行边界
+#### 数据迁移与打包运行边界
 
 - 首轮使用打包应用时，不自动迁移源码模式的配置、SQLite、任务或生成结果；活动任务不得迁移或静默中断。
-- Windows `onedir` 和 macOS `.app` 候选包均不视为正式签名发行，也不自动迁移源码模式数据。
+- Windows `onedir` 和 macOS `.app` 候选包均不自动迁移源码模式数据。

@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 import design_vibe
 import storyboard
+import tela
 from app_version import APP_VERSION
 from comfy import (
     ComfyFile,
@@ -166,6 +167,7 @@ store = TaskStore(
     storage_path("state_db", RUNTIME.paths.state_db_default),
 )
 comfy_pool = ComfyUIInstancePool(manager.config.get("comfyui", {}))
+tela_pool = tela.TelaPool(manager.config.get("tela", {}))
 cloud_max_concurrent_requests = int(
     manager.config.get("cloud", {}).get("max_concurrent_requests", 4)
 )
@@ -1320,7 +1322,13 @@ def _handle_worker_cancellation(task_id: str) -> None:
         task = store.get(task_id)
         if not task or task.status in {"success", "failed"}:
             return
-        if task.provider_task_id or task.status in {"submitting", "running", "unknown"}:
+        if store.task_executor(task_id) == "tela" and task.status != "pending":
+            store.fail(
+                task_id,
+                "tela 同步生成任务已取消，不进入 ComfyUI 恢复；请检查 tela 后重新提交",
+            )
+            should_recover = False
+        elif task.provider_task_id or task.status in {"submitting", "running", "unknown"}:
             reason = "后台 worker 被取消，提交或执行状态待对账"
             store.mark_unknown(task_id, reason)
             should_recover = True
@@ -1439,6 +1447,13 @@ async def _reconcile_recovery_prompt(
 async def recover_task(task_id: str) -> None:
     task = store.get(task_id)
     if not task or task.status not in {"submitting", "running", "unknown"}:
+        return
+    if store.task_executor(task_id) == "tela":
+        store.fail(
+            task_id,
+            "tela 同步生成任务在代理重启或状态未知后不可自动恢复；请检查 tela 节点并重新提交",
+        )
+        _count_terminal_metric(task_id)
         return
     if task.vibe_dag_id == storyboard.DAG_ID:
         store.fail(task_id, "实验性 Storyboard 任务不支持重启续跑，请重新提交")
@@ -1577,6 +1592,159 @@ async def _select_instance(
     raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
 
 
+def _tela_candidate_urls() -> list[str]:
+    """tela 空闲计数为 0，同数时固定先于 ComfyUI；满载则不参与本轮选择。"""
+    if not tela_pool.enabled:
+        return []
+    comfy_counts = comfy_pool.active_counts()
+    comfy_min = min(comfy_counts.values(), default=0)
+    tela_counts = tela_pool.active_counts()
+    result: list[str] = []
+    for url in tela_pool.candidates():
+        active = tela_counts.get(url, 0)
+        if active >= 1 or active > comfy_min:
+            continue
+        result.append(url)
+    return result
+
+
+async def _process_tela_t2i(
+    task_id: str,
+    payload: dict[str, Any],
+    spec: dict[str, Any],
+    prepare_started: float,
+) -> bool:
+    """返回 False 仅表示尚未发出 tela 请求，可继续原 ComfyUI 路径。"""
+    if not tela_pool.enabled:
+        return False
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return False
+    try:
+        parameters = manager.tela_t2i_parameters(spec, payload)
+    except (WorkflowError, TypeError, ValueError) as exc:
+        logger.warning("tela 文生图参数无法构造，回退 ComfyUI：%s", safe_log_detail(exc))
+        return False
+    if parameters is None:
+        return False
+    width, height, seed = parameters
+
+    selected_url: str | None = None
+    selected: tela.TelaClient | None = None
+    for url in _tela_candidate_urls():
+        if not tela_pool.try_acquire(url):
+            continue
+        client: tela.TelaClient | None = None
+        committed = False
+        try:
+            settings = _instance_settings(url, "image")
+            settings.update(tela_pool.settings)
+            try:
+                url = tela.validate_node_url(url, settings.get("api_key"))
+                cached, cached_error = tela_pool.cached_preflight(url)
+                if cached and cached_error is not None:
+                    logger.warning("tela %s 预检缓存失败，回退 ComfyUI：%s", url, cached_error)
+                    continue
+                client = tela.TelaClient(url, settings, store.output_dir)
+                await client.__aenter__()
+                if not cached:
+                    await client.preflight()
+                    tela_pool.cache_preflight(url, None)
+            except tela.TelaPreflightError as exc:
+                tela_pool.cache_preflight(url, str(exc))
+                logger.warning("tela %s 不可用，回退 ComfyUI：%s", url, safe_log_detail(exc))
+                continue
+            try:
+                store.mark_tela_submitting(task_id, url)
+            except BaseException:
+                raise
+            committed = True
+            selected_url = url
+            selected = client
+            break
+        finally:
+            if not committed:
+                if client is not None:
+                    await client.__aexit__(None, None, None)
+                tela_pool.release(url)
+
+    if selected is None or selected_url is None:
+        return False
+
+    _record_timing(
+        task_id,
+        "prepare",
+        time.monotonic() - prepare_started,
+        "success",
+        instance_url=selected_url,
+    )
+    try:
+        deadline = time.monotonic() + _max_wait_seconds("image")
+        submit_started = time.monotonic()
+        try:
+            image = await selected.generate(
+                prompt=prompt,
+                width=width,
+                height=height,
+                seed=seed,
+                deadline=deadline,
+            )
+        except BaseException as exc:
+            _record_timing(
+                task_id,
+                "submit",
+                time.monotonic() - submit_started,
+                "cancelled"
+                if isinstance(exc, asyncio.CancelledError)
+                else "unknown"
+                if isinstance(exc, tela.TelaSubmissionUnknown)
+                else "failed",
+                instance_url=selected_url,
+            )
+            raise
+        _record_timing(
+            task_id,
+            "submit",
+            time.monotonic() - submit_started,
+            "success",
+            instance_url=selected_url,
+            prompt_id=image.image_id,
+        )
+        store.mark_running(task_id, image.image_id, selected_url)
+        if image.actual_size:
+            logger.info(
+                "tela 任务 %s 返回实际尺寸：%s", task_id, image.actual_size
+            )
+        download_started = time.monotonic()
+        try:
+            files = [await selected.download(image, deadline)]
+        except BaseException as exc:
+            _record_timing(
+                task_id,
+                "output_download",
+                time.monotonic() - download_started,
+                "cancelled"
+                if isinstance(exc, asyncio.CancelledError)
+                else "failed",
+                instance_url=selected_url,
+                prompt_id=image.image_id,
+            )
+            raise
+        _record_timing(
+            task_id,
+            "output_download",
+            time.monotonic() - download_started,
+            "success",
+            instance_url=selected_url,
+            prompt_id=image.image_id,
+        )
+        await asyncio.to_thread(store.complete, task_id, files, image.image_id)
+        return True
+    finally:
+        await selected.__aexit__(None, None, None)
+        tela_pool.release(selected_url)
+
+
 def _apply_unique_output_prefix(
     workflow: dict[str, Any], task_id: str, *, suffix: str = ""
 ) -> None:
@@ -1680,6 +1848,7 @@ async def process_task(
     provider: str,
     payload: dict[str, Any],
     spec: dict[str, Any],
+    route_key: str | None = None,
 ) -> None:
     selected: ComfyUIClient | None = None
     erase_check: tuple[object, bytes] | None = None
@@ -1688,6 +1857,10 @@ async def process_task(
     # 本地 openai 图片任务只有 360 全景接管，输出需要做环绕接缝混合。
     panorama_seam = kind == "image" and provider == "openai"
     try:
+        if route_key == tela.TELA_T2I_ROUTE and await _process_tela_t2i(
+            task_id, payload, spec, prepare_started
+        ):
+            return
         try:
             comfy = await _select_instance(task_id, kind, spec)
             selected = comfy
@@ -1886,6 +2059,7 @@ async def _run_scheduled_process(
     provider: str,
     payload: dict[str, Any],
     spec: dict[str, Any],
+    route_key: str | None = None,
 ) -> None:
     pending_worker_ids.discard(task_id)
     current = asyncio.current_task()
@@ -1896,7 +2070,7 @@ async def _run_scheduled_process(
             # 响应已发送但 BackgroundTask 尚未启动时进入停止流程，不能再开始提交。
             _handle_worker_cancellation(task_id)
             return
-        await process_task(task_id, kind, provider, payload, spec)
+        await process_task(task_id, kind, provider, payload, spec, route_key)
     finally:
         if current is not None and worker_tasks.get(task_id) is current:
             worker_tasks.pop(task_id, None)
@@ -1963,6 +2137,17 @@ def schedule_generation(
         return JSONResponse(
             status_code=503, content={"base_resp": base_resp(503, str(exc))}
         )
+    route_key = None
+    if tela_pool.enabled:
+        route_key = tela.t2i_route_key(
+            enabled=True,
+            kind=kind,
+            provider=provider,
+            payload=payload,
+            vibe_dag_id=vibe_dag_id,
+            workflow_provider=workflow_provider,
+            is_t2i=manager.is_text_to_image(payload),
+        )
     fingerprint_payload = (
         {**payload, "vibe_dag_id": vibe_dag_id} if vibe_dag_id else payload
     )
@@ -2024,7 +2209,13 @@ def schedule_generation(
         metrics["accepted"] += 1
         pending_worker_ids.add(task.id)
         background_tasks.add_task(
-            _run_scheduled_process, task.id, kind, provider, payload, spec
+            _run_scheduled_process,
+            task.id,
+            kind,
+            provider,
+            payload,
+            spec,
+            route_key=route_key,
         )
         logger.info(
             "Design 接管 method=%s path=%s task_id=%s kind=%s provider=%s",

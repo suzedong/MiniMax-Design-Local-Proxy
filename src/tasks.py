@@ -268,6 +268,10 @@ class TaskStore:
                     position INTEGER NOT NULL,
                     UNIQUE(task_id, position)
                 );
+                CREATE TABLE IF NOT EXISTS task_executors (
+                    task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+                    executor TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS pending_file_deletions (
                     path TEXT PRIMARY KEY,
                     created_at REAL NOT NULL,
@@ -426,6 +430,48 @@ class TaskStore:
 
     def mark_submitting(self, task_id: str) -> None:
         self._set_fields(task_id, status="submitting", error=None)
+
+    def task_executor(self, task_id: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT executor FROM task_executors WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return row["executor"] if row is not None else None
+
+    def mark_tela_submitting(self, task_id: str, instance_url: str) -> None:
+        """原子确认活动任务并记录 tela 执行器，避免取消后仍发出生成请求。"""
+        now = time.time()
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                task = self._conn.execute(
+                    "SELECT status FROM tasks WHERE id=?", (task_id,)
+                ).fetchone()
+                if task is None or task["status"] not in ACTIVE_STATUSES:
+                    raise RuntimeError("任务已结束，不能提交到 tela")
+                executor = self._conn.execute(
+                    "SELECT executor FROM task_executors WHERE task_id=?", (task_id,)
+                ).fetchone()
+                if executor is not None and executor["executor"] != "tela":
+                    raise RuntimeError("任务已绑定其他执行器")
+                updated = self._conn.execute(
+                    """
+                    UPDATE tasks
+                    SET status='submitting', instance_url=?, error=NULL, updated_at=?
+                    WHERE id=? AND status IN ('pending', 'submitting', 'running', 'unknown')
+                    """,
+                    (instance_url, now, task_id),
+                )
+                if updated.rowcount != 1:
+                    raise RuntimeError("任务状态已变化，不能提交到 tela")
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO task_executors(task_id, executor) VALUES(?, 'tela')",
+                    (task_id,),
+                )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
 
     def mark_unknown(self, task_id: str, error: str) -> None:
         self._set_fields(task_id, status="unknown", error=error)

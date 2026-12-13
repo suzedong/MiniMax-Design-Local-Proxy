@@ -1,6 +1,6 @@
 # MiniMax Design、ComfyUI 与 tela 能力调研及代理对照
 
-> **适用范围**：MiniMax Design 端、ComfyUI 端与候选 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章只记录 tela 静态调研和候选可行性，不表示已经接入或通过真实生成验收。
+> **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研和候选可行性；目前仅普通 minimax `image.t2i` 执行器完成接入，代码缺省关闭，Windows 已完成真实服务预检及 1K、4MP、16MP 和一组双任务并发调度样本，性能与画质仍只有少量样本，其余候选能力均未接入。
 > **核对日期**：2026-12-13。
 > **文档边界**：能力对照表只写结论；第二章起保留仍有参考价值的协议、入口和候选模板调研。真实生成、部署验收与未验证项统一维护在 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文只保留链接。当前路由、工作流和运行行为以 [README](../README.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。
 
@@ -16,7 +16,7 @@
 
 状态列格式为“接管程度（效果短语）”：✅ 完整替代表示该能力已识别的协议白名单可本地接管，非白名单和未知变体仍透传云端；🟡 部分替代表示同一能力仍有明确子能力或模型未等价接入；⛔ 未接入、❓ 待核实、🔵 Ark 直连、🖥️ Design 本地分别表示对应边界。效果短语只描述当前抽样结论，不改变接管状态。“当前实现”列只写范围、效果和链接，不展开实现流程或历史指标。
 
-验收口径见 [AGENTS.md](../AGENTS.md#35-验收口径)：当前代码与生产配置下的单元测试、协议回归、模板渲染和模拟链路均可作为验收证据；Design GUI 操作和官方云端同图对照不是验收门槛。
+验收口径见 [AGENTS.md](../AGENTS.md#35-验收口径)：当前代码与生产配置下的单元测试、协议回归、模板渲染和模拟链路均可作为验收证据。
 
 | 类别 | 状态 | MiniMax Design 能力 | 当前结论与边界 |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@
 | 图片画布操作 | 🖥️ Design 本地 | 裁剪、旋转、翻转等 | 属于客户端本地操作，无需代理或 ComfyUI |
 | 视频主链路 | ✅ 六类工作流接管 | T2V、首帧 I2V、R2V、多帧参考、控制视频、续片 | 按请求内容选择六类标准 H3 工作流；R2V 支持 1–9 张参考图和 0–3 路独立音频 |
 | 视频新增边界 | ⛔ 未等价接入 | 首末帧、最多 3 个参考视频及组合媒体 | `last_frame_image` 和多参考视频没有完整的专用绑定及输出语义；控制视频不能视为多参考视频，未绑定字段也不会自动透传 |
-| 视频模型 | 🟡 部分替代 | 标准 H3、H3 Max、Wan、Kling 等 | 不为 H3 Max、Wan、Kling 等新增专用模型路线；请求若到达旧 H3 endpoint，仍按内容选择标准 H3 六类模板近似执行，模型级参数和同名模型效果不等价。H3 Max 的真实出站路径不在核验范围 |
+| 视频模型 | 🟡 部分替代 | 标准 H3、H3 Max、Wan、Kling 等 | 不为 H3 Max、Wan、Kling 等新增专用模型路线；请求若到达旧 H3 endpoint，仍按内容选择标准 H3 六类模板近似执行，模型级参数和同名模型效果不等价 |
 | 视频工具 | ⛔ 未接入 | 视频 Enhance、H3 Super Resolution、Erase subtitles | 没有专用路由、工作流和输出协议转换；不能与图片高清接口混用 |
 | 音乐 | 🟡 部分替代 | Music-3.0、Eleven Music V2 等 | 按 `model` 仅接管 `music-3.0` 的器乐或带非空歌词人声；其他模型、参考音频和歌词生成接口走云端 |
 | 语音 | ❓ 入口待核实 | Speech、Seed Audio、Voice Isolator、声音克隆等 | 没有本地 TTS、克隆或人声隔离工作流；未命中本地规则时按现有转发逻辑处理，新统一入口路径尚未逐项确认 |
@@ -73,7 +73,7 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 - 29 个内置本地条目为 15 个 H3 视频工作流、13 个图片工作流和 1 个 Music3 工作流。H3 部分由轻量/满血、官方超清及扩写、fal realism LoRA 等组合，各含 T2V、首尾帧 I2V、多参考 R2V；图片部分含 SD1.5 测试、8 个 Qwen Image 2.1/Turbo/BF16 条目和 4 个 H3 Image/BF16 条目。**全部为 `installed=false`、`selectable=false`、`readiness=missing`**，只能记为目录出现，不能记为 Design 本地生成已可用。
 - Design 自己的本地 ComfyUI 运行时使用 `127.0.0.1:18188`、独立插件/Python 环境及 `/api/comfyui/*`；本仓库代理使用 `8787` 和外部 ComfyUI 三实例。两者目前没有自动发现、安装或工作流共享关系，上述 `localWorkflow` 的缺失状态也不能用来判断外部三实例的节点和权重。
 
-新版渲染层和网关还可见 `/api/generate/video/submit`、`/api/generate/image/submit`、`/api/generate/music/submit` 等统一生成入口；但网关内 MiniMax H3 adapter 仍向本代理暴露旧版 `/api/v1/video/minimax-v3/generate` 和 `/continuation/generate`。因此不能仅凭新入口名称断定旧路由已失效，也不能把每个能力 ID 直接映射到某个旧 provider URL。本轮没有逐模型抓取全部真实出站请求，完整映射仍以实际提交样本为准；本仓库当前实现见 [README 请求接管规则](../README.md#二请求接管规则)。
+新版渲染层和网关还可见 `/api/generate/video/submit`、`/api/generate/image/submit`、`/api/generate/music/submit` 等统一生成入口；但网关内 MiniMax H3 adapter 仍向本代理暴露旧版 `/api/v1/video/minimax-v3/generate` 和 `/continuation/generate`。因此不能仅凭新入口名称断定旧路由已失效，也不能把每个能力 ID 直接映射到某个旧 provider URL。本仓库当前实现见 [README 请求接管规则](../README.md#二请求接管规则)。
 
 #### H3 与 H3 Max 的目录契约
 
@@ -267,7 +267,7 @@ POST /vibe/dag/522773312714575872/run
 ```
 
 - `aspect_ratio` 是整张网格画布的比例，不是单格比例。网关先计算 `cell_ratio × cols / rows`，再在上述五种比例中按对数距离选择最接近者。提交响应取 `data.run_id`，轮询 `GET /vibe/dag/run/{run_id}`；完成后从 `data.asset_outputs` 查找 `key="storyboard_image"`，要求 `status="finished"` 且存在 HTTP(S) URL，并兼容 `data.outputs.image` 字符串作为兜底。`sensitive`、`failed` 或缺少 URL 均按失败处理。
-- 该 DAG 的完成结果是一张总图，不是逐格图片列表。README 已记录普通宫格切分由 Design 本地处理，“生成高清图片”才进入 enhance／SeedVR2 链路；因此不能把本地接入误解为必须返回多个 `storyboard_image_N` 资源。实际画布如何保存切分后的每一格，以及非标准白名单网格的交互，本轮未做 GUI 验证。
+- 该 DAG 的完成结果是一张总图，不是逐格图片列表。README 已记录普通宫格切分由 Design 本地处理，“生成高清图片”才进入 enhance／SeedVR2 链路；因此不能把本地接入误解为必须返回多个 `storyboard_image_N` 资源。实际画布如何保存切分后的每一格，以及非标准白名单网格的交互，本轮未做 GUI 验证；这些客户端交互不属于代理功能验收范围，后续不通过 Design 发起生成来补证。
 - 当前代理默认接管该 DAG，将合法网格和逐句提示转换为一次 H3 Image 编辑，并映射为单个 `storyboard_image` 输出；代理自身接受 1–5 行、1–5 列且总格数至少 2，`2×2`–`5×5` 只是已做真实抽样的范围。关闭开关时新提交转发云端，未知 run 查询也回官方。本地不自动拆镜、不逐镜生成；当前行为以 [README](../README.md#storyboard-vibe-dag实验性) 为准。
 
 ## 三、ComfyUI 端调研
@@ -277,7 +277,7 @@ POST /vibe/dag/522773312714575872/run
 - 对 `10.203.3.52:8000/8001/8002` 做只读查询，系统信息中的 ComfyUI 版本均为 `0.48.0`；`/templates/index.json` 三份响应均为 981031 字节，8000 快照解析为 13 个分类、747 个模板。该数量只代表当次索引条目，不代表节点、依赖和权重完整，也不代表下列条目当前仍未接入；已接入状态以第一章和 [README](../README.md) 为准。
 - 图层和抠图等专用工具候选包括 `image_qwen_image_layered`、`image_qwen_image_layered_control`、`utility_birefnet_v2_remove_background`、`utility_rmbg3_remove_background`、`image_qwen_image_2_1_background_removal`。
 - 重打光与扩图候选包括 `image_qwen_image_edit_2509_relight`、`api_bria_image_outpainting`；放大候选包括 `utility_seedvr2_3b_int8_upscale_image`、`utility_seedvr2_7b_int8_upscale_image`、`utility_seedvr2_3b_int8_upscale_video`；音乐封面可见 `audio_yue2_music_cover`。扩图未采用 `api_bria_image_outpainting`（外部付费 API），当前复用 Qwen-Image-Edit-2511 管线做指令式扩图；实际接管范围以 [README](../README.md) 为准。
-- H3 首末帧和 H3 Max 匹配到 `api_minimax_h3_flf2v`、`api_minimax_h3_max_flf2v` 及其他 `api_minimax_h3_max_*` 条目，本次未匹配到本地 `video_minimax_h3_flf2v`。这些 `api_` 条目是外部 API 模板，不作为本地接入候选：按既定口径不验证 H3 Max 的真实出站路径与计费，本地只按请求内容选标准 H3 模板、不为其他模型新增工作流。
+- H3 首末帧和 H3 Max 匹配到 `api_minimax_h3_flf2v`、`api_minimax_h3_max_flf2v` 及其他 `api_minimax_h3_max_*` 条目，本次未匹配到本地 `video_minimax_h3_flf2v`。这些 `api_` 条目是外部 API 模板，不作为本地接入候选；本地只按请求内容选标准 H3 模板、不为其他模型新增工作流。
 - 上述条目在该次索引复核时均未进行节点 `object_info` 全量核验、权重加载或真实生成，其中 SeedVR2、BiRefNet V2、Qwen-Image-Layered 的后续专项核验见下文。其他候选接入前仍需按 [README 接入流程](../AGENTS.md#二接入或调整官方模板)核对 `class_type`、模型文件、输入输出和代表性 payload，不能以模板索引存在替代验收；已有单次直接生成证据也不替代代理接入和代表性 payload 回归。
 
 ### 2026-12-12 SeedVR2 本地放大映射
@@ -297,9 +297,11 @@ POST /vibe/dag/522773312714575872/run
 - 真实样本能跟随部分方位与俯视程度，但门、墙面、家具和房间形状仍可能被重绘。Qwen LoRA 与 H3 自然语言转换都不是显式三维相机条件，不能保证精确角度、透视、遮挡修复或主体身份保持。
 - 当前质量结论只来自少量图片和 seed，不能计算整体成功率或外推到任意主体；更多角度、zoom、构图和跨 seed 稳定性仍需抽样。证据索引见 [公共核验记录](../VERIFICATION.md#未验证)。
 
-## 四、tela 候选节点调研（尚未接入）
+## 四、tela 候选节点调研与普通文生图接入
 
-> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机尚未安装、启动或用 GPU 验证该版本；下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
+> **当前状态**：普通 minimax `image.t2i` 已作为代码缺省关闭的可选执行器完成代码和模拟协议、调度、状态回归；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图执行器默认关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图和一组双任务并发调度已验证，生成效果和性能仍只有少量样本；具体证据与剩余边界见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)。4.3 下表除 `image.t2i` 首版范围外仍是候选设计，不代表当前接管状态。
+>
+> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
 
 ### 4.1 运行时定位
 
@@ -329,7 +331,7 @@ POST /vibe/dag/522773312714575872/run
 
 | Design 能力 | tela 对应机制 | 静态判断与关键限制 |
 | --- | --- | --- |
-| 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段可映射；仍需验证提示词、尺寸档位、seed 与现有输出后处理。 |
+| 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段已映射，并取得 `1536×864`、`2560×1440`、`5408×3040` 单次真实样本及一组双 1K 并发调度样本；其他提示词、比例、seed、连续高分辨率任务和长稳仍需抽样，现有输出后处理的适用边界见代理当前规则。 |
 | 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 可复用 Design 参考图顺序和 H3 提示词；1–16 图稳定性、`<Picture N>` 引用及素材体积未验证。 |
 | Seedream 擦除/重绘 | Ref2VA 系权重的 `canvas`/`mask` 局部编辑，而不是想当然使用纯图片 H3-Image | 上游 inpainting 示例使用 Ref2VA；HTTP 源码按活动模型族检查 canvas/mask 选项。需为该类任务单独配置权重，并验证 mask 语义、画布尺寸、框外保持和代理现有“合成回原图”后处理。 |
 | 多角度 / 重打光 DAG | 代理继续负责 DAG 与提示词转换，逐次调用图片编辑 | tela 不提供相机角度或灯光数值条件。现有多角度默认 Qwen 路径依赖 Qwen LoRA 与 `<sks>`，不能直接搬到 tela；选择 tela 时必须明确使用 H3 提示词路径，并继承第一章已记录的空间结构/身份保持风险。 |
