@@ -183,6 +183,19 @@ def _health() -> dict:
     return data
 
 
+def request_proxy_shutdown(
+    process_start_token: int | str, *, base_url: str = PROXY_URL
+) -> None:
+    request = urllib.request.Request(
+        f"{base_url}/__proxy/shutdown",
+        data=b"",
+        method="POST",
+        headers={"X-Proxy-Process-Token": str(process_start_token)},
+    )
+    with _LOOPBACK_OPENER.open(request, timeout=2.0) as response:
+        response.read()
+
+
 def _recent_tasks(limit: int = 8) -> list[dict]:
     with _LOOPBACK_OPENER.open(
         f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5

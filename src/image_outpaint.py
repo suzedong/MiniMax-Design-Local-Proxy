@@ -4,9 +4,7 @@ import io
 from dataclasses import dataclass
 from typing import Any
 
-from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
-
-from image_erase import grayscale_mask_data_url
+from PIL import Image, ImageChops, ImageOps, ImageStat
 
 MAX_IMAGE_PIXELS = 80_000_000
 CONTENT_WHITE_THRESHOLD = 24
@@ -14,8 +12,24 @@ MIN_CONTENT_SIDE = 12
 SCALE_RELATIVE_TOLERANCE = 0.05
 MATCH_ERROR_THRESHOLD = 12.0
 SEARCH_RADIUS = 2
-PROTECTED_GUARD_PIXELS = 2
 MATCH_SIZE = (96, 96)
+OUTPAINT_QWEN_PROMPT = (
+    "Outpaint this photo {direction}: fill the white margins with a seamless continuation of "
+    "the scene - matching surfaces, objects, perspective and lighting. "
+    "No white areas, no borders, no text."
+)
+
+
+def _outpaint_direction(geometry: OutpaintGeometry, canvas: Image.Image) -> str:
+    horizontal = geometry.x > 0 or geometry.x + geometry.width < canvas.width
+    vertical = geometry.y > 0 or geometry.y + geometry.height < canvas.height
+    if horizontal and vertical:
+        return "horizontally and vertically"
+    if horizontal:
+        return "horizontally"
+    if vertical:
+        return "vertically"
+    return "on all sides"
 
 
 @dataclass(frozen=True)
@@ -146,20 +160,18 @@ def prepare_outpaint_payload(
     if geometry is None:
         return None
 
-    mask = Image.new("L", canvas.size, 255)
-    draw = ImageDraw.Draw(mask)
-    left = max(0, geometry.x - PROTECTED_GUARD_PIXELS)
-    top = max(0, geometry.y - PROTECTED_GUARD_PIXELS)
-    right = min(canvas.width, geometry.x + geometry.width + PROTECTED_GUARD_PIXELS)
-    bottom = min(canvas.height, geometry.y + geometry.height + PROTECTED_GUARD_PIXELS)
-    draw.rectangle((left, top, right - 1, bottom - 1), fill=0)
-    if mask.getextrema() != (0, 255):
+    if (
+        geometry.x == 0
+        and geometry.y == 0
+        and geometry.width == canvas.width
+        and geometry.height == canvas.height
+    ):
         return None
 
     rendered = {
         **payload,
-        "erase_mask": grayscale_mask_data_url(
-            canvas.width, canvas.height, mask.tobytes()
+        "prompt": OUTPAINT_QWEN_PROMPT.format(
+            direction=_outpaint_direction(geometry, canvas)
         ),
     }
     return rendered, geometry

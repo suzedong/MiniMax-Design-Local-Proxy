@@ -1,19 +1,24 @@
 from __future__ import annotations
 
 import json
-import subprocess
-from pathlib import Path
-from typing import Any, Sequence
-
-import imageio_ffmpeg
+import math
+import random
+import re
+from typing import Any
 
 DAG_ID = "508770976364388360"
 OUTPUT_KEY = "storyboard_image"
-GRID_ROWS = 2
-GRID_COLS = 2
-SHOT_COUNT = 4
-CELL_MAX_SIDE = 960
-CELL_GAP = 0
+MIN_GRID_SIDE = 1
+MAX_GRID_SIDE = 5
+SEED_LIMIT = 2**31 - 1
+# 整张图按最大边长选分辨率：≤2 用 1K，3 用 2K，4–5 用 4K；单格约 0.25–1 MP。
+RESOLUTION_BY_SIDE = ("1K", "1K", "2K", "4K", "4K")
+CONTINUITY_RULE = (
+    "所有格子保持同一角色形象、服装、场景、光线与画风，格与格可直接衔接；"
+    "各格构图要有变化，避免重复同一个画面；画面中不要文字、不要序号、不要水印。"
+)
+PROMPT_MAX_CHARS = 2000
+CLAUSE_PATTERN = re.compile(r"[。！？；!?;\n]+")
 RATIO_DIMENSIONS = {
     "16:9": (16, 9),
     "9:16": (9, 16),
@@ -27,15 +32,70 @@ class StoryboardRequestError(ValueError):
     pass
 
 
-def _cell_size(ratio: str) -> tuple[int, int]:
-    ratio_width, ratio_height = RATIO_DIMENSIONS[ratio]
-    if ratio_width >= ratio_height:
-        width = CELL_MAX_SIDE
-        height = round(width * ratio_height / ratio_width)
+def grid_resolution(rows: int, cols: int) -> str:
+    side = max(rows, cols)
+    if not MIN_GRID_SIDE <= side <= MAX_GRID_SIDE:
+        raise StoryboardRequestError(
+            f"当前实验性 Storyboard 接管仅支持 {MIN_GRID_SIDE}–{MAX_GRID_SIDE} 行列。"
+        )
+    return RESOLUTION_BY_SIDE[side - 1]
+
+
+def grid_ratio(rows: int, cols: int, cell_ratio: str) -> str:
+    """整图比例等于行列数乘单元格比例；与单元格同比例时自动约成原比例。"""
+    ratio_width, ratio_height = RATIO_DIMENSIONS[cell_ratio]
+    width = cols * ratio_width
+    height = rows * ratio_height
+    divisor = math.gcd(width, height)
+    return f"{width // divisor}:{height // divisor}"
+
+
+def panel_actions(prompt: str, count: int) -> list[str]:
+    """把故事按句拆开依次分给各格，超出部分并入最后一格，不足的格子留空。"""
+    clauses = [clause.strip() for clause in CLAUSE_PATTERN.split(prompt) if clause.strip()]
+    if len(clauses) <= 1:
+        return []
+    if len(clauses) > count:
+        return clauses[: count - 1] + ["，".join(clauses[count - 1:])]
+    return clauses
+
+
+def panel_directive(index: int, count: int) -> str:
+    if count == 1:
+        return "完整画面"
+    if index == 0:
+        return "远景建立镜头，交代环境与人物位置"
+    if index == count - 1:
+        return "收尾细节镜头，呼应第一格"
+    return "中景镜头，同一角色执行主要动作" if index % 2 else "特写镜头，突出关键对象与情绪细节"
+
+
+def layout_rule(rows: int, cols: int) -> str:
+    """行列与分隔必须写得足够强硬，否则 H3 在大网格上会退回 2×2 排版。"""
+    count = rows * cols
+    return (
+        f"一张 {rows}×{cols} 分镜排版图，精确 {rows} 行 {cols} 列，共 {count} 个等大画格，"
+        "格与格之间是清晰细窄的白色分隔线，绝不合并画格；"
+        "按从左到右、从上到下的顺序讲述同一个连续故事。"
+    )
+
+
+def single_prompt(prompt: str, rows: int, cols: int) -> str:
+    """组装单张多格提示：排版与连续性在前、逐格内容在后，超长时先截断末尾格子。"""
+    count = rows * cols
+    lines = [layout_rule(rows, cols), CONTINUITY_RULE]
+    actions = panel_actions(prompt, count)
+    if actions:
+        for index in range(count):
+            directive = panel_directive(index, count)
+            action = actions[index] if index < len(actions) else ""
+            detail = f"{directive}，{action}" if action else directive
+            lines.append(f"第 {index + 1} 格：{detail}。")
     else:
-        height = CELL_MAX_SIDE
-        width = round(height * ratio_width / ratio_height)
-    return max(2, width - width % 2), max(2, height - height % 2)
+        lines.append(f"故事：{prompt}")
+        for index in range(count):
+            lines.append(f"第 {index + 1} 格：{panel_directive(index, count)}。")
+    return "\n".join(lines)[:PROMPT_MAX_CHARS]
 
 
 def image_request(payload: object) -> dict[str, Any]:
@@ -79,134 +139,25 @@ def image_request(payload: object) -> dict[str, Any]:
     cols = grid.get("cols")
     if type(rows) is not int or type(cols) is not int:
         raise StoryboardRequestError("grid_setting.rows 和 cols 必须是整数。")
-    if rows != GRID_ROWS or cols != GRID_COLS:
-        raise StoryboardRequestError("当前实验性 Storyboard 接管仅支持 2×2。")
+    if not (
+        MIN_GRID_SIDE <= rows <= MAX_GRID_SIDE
+        and MIN_GRID_SIDE <= cols <= MAX_GRID_SIDE
+    ):
+        raise StoryboardRequestError(
+            f"当前实验性 Storyboard 接管仅支持 {MIN_GRID_SIDE}–{MAX_GRID_SIDE} 行列。"
+        )
+    if rows * cols < 2:
+        raise StoryboardRequestError("Storyboard 至少需要两格。")
     cell_ratio = grid.get("cell_ratio")
     if not isinstance(cell_ratio, str) or cell_ratio not in RATIO_DIMENSIONS:
         supported = "、".join(RATIO_DIMENSIONS)
         raise StoryboardRequestError(f"cell_ratio 仅支持 {supported}。")
 
-    cell_width, cell_height = _cell_size(cell_ratio)
     return {
-        "prompt": prompt,
+        "prompt": single_prompt(prompt, rows, cols),
         "reference_images": references,
-        "ratio": cell_ratio,
-        "resolution": "1K",
-        "_storyboard": {
-            "rows": rows,
-            "cols": cols,
-            "cell_width": cell_width,
-            "cell_height": cell_height,
-            "gap": CELL_GAP,
-        },
-    }
-
-
-def run_ffmpeg(arguments: Sequence[str], timeout: float = 120) -> None:
-    try:
-        result = subprocess.run(
-            list(arguments),
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError(f"FFmpeg 执行失败：{exc}") from exc
-    if result.returncode != 0:
-        detail = result.stderr.decode("utf-8", errors="replace")[-1200:].strip()
-        raise RuntimeError(f"FFmpeg 拼版失败：{detail or '未知错误'}")
-
-
-def normalize_cell(source: Path, target: Path, plan: dict[str, Any]) -> None:
-    width = plan["cell_width"]
-    height = plan["cell_height"]
-    target.parent.mkdir(parents=True, exist_ok=True)
-    run_ffmpeg([
-        imageio_ffmpeg.get_ffmpeg_exe(),
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-i",
-        str(source),
-        "-vf",
-        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-        f"crop={width}:{height}",
-        "-frames:v",
-        "1",
-        str(target),
-    ])
-
-
-def compose_cells(cells: Sequence[Path], target: Path, plan: dict[str, Any]) -> None:
-    rows = plan["rows"]
-    cols = plan["cols"]
-    width = plan["cell_width"]
-    height = plan["cell_height"]
-    gap = plan["gap"]
-    canvas_width = cols * width + (cols - 1) * gap
-    canvas_height = rows * height + (rows - 1) * gap
-    command = [
-        imageio_ffmpeg.get_ffmpeg_exe(),
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        f"color=c=white:s={canvas_width}x{canvas_height}:r=1",
-    ]
-    for cell in cells:
-        command.extend(["-i", str(cell)])
-
-    filters: list[str] = []
-    previous = "0:v"
-    for index, _cell in enumerate(cells):
-        column = index % cols
-        row = index // cols
-        x = column * (width + gap)
-        y = row * (height + gap)
-        filters.append(f"[{index + 1}:v]setpts=PTS-STARTPTS[cell{index}]")
-        output = f"joined{index}"
-        filters.append(
-            f"[{previous}][cell{index}]overlay=x={x}:y={y}[{output}]"
-        )
-        previous = output
-    command.extend([
-        "-filter_complex",
-        ";".join(filters),
-        "-map",
-        f"[{previous}]",
-        "-frames:v",
-        "1",
-        str(target),
-    ])
-    run_ffmpeg(command)
-
-
-def build_grid(
-    sources: Sequence[Path], target: Path, plan: dict[str, Any]
-) -> dict[str, int]:
-    if len(sources) != SHOT_COUNT:
-        raise RuntimeError(f"Storyboard 需要 {SHOT_COUNT} 张镜头图，实际为 {len(sources)}。")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    cells_dir = target.parent / "cells"
-    cells: list[Path] = []
-    for index, source in enumerate(sources, start=1):
-        cell = cells_dir / f"{index:03d}.png"
-        normalize_cell(source, cell, plan)
-        cells.append(cell)
-    compose_cells(cells, target, plan)
-
-    rows = plan["rows"]
-    cols = plan["cols"]
-    width = plan["cell_width"]
-    height = plan["cell_height"]
-    gap = plan["gap"]
-    return {
-        "rows": rows,
-        "cols": cols,
-        "width": cols * width + (cols - 1) * gap,
-        "height": rows * height + (rows - 1) * gap,
+        "ratio": grid_ratio(rows, cols, cell_ratio),
+        "resolution": grid_resolution(rows, cols),
+        "seed": random.randrange(1, SEED_LIMIT),
+        "_storyboard": {"rows": rows, "cols": cols},
     }

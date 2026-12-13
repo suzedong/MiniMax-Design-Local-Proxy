@@ -51,25 +51,76 @@ def png_size(path: Path) -> tuple[int, int]:
 
 
 class StoryboardRequestTests(unittest.TestCase):
-    def test_valid_request_normalizes_prompt_references_and_plan(self) -> None:
+    def test_valid_request_builds_single_four_panel_prompt(self) -> None:
         result = storyboard.image_request(make_payload(references=[
             " https://assets.test/one.png ",
             "https://assets.test/two.png",
         ]))
-        self.assertEqual(result["prompt"], "同一房间、同一人物的四个连续镜头")
+
+        self.assertIn("一张 2×2 分镜排版图，精确 2 行 2 列，共 4 个等大画格", result["prompt"])
+        self.assertIn(storyboard.CONTINUITY_RULE, result["prompt"])
+        for index in range(1, 5):
+            self.assertIn(f"第 {index} 格：", result["prompt"])
+        # 只有一句话时保留整段故事，各格使用景别指令。
+        self.assertIn("故事：同一房间、同一人物的四个连续镜头", result["prompt"])
         self.assertEqual(result["reference_images"], [
             "https://assets.test/one.png",
             "https://assets.test/two.png",
         ])
         self.assertEqual(result["ratio"], "1:1")
         self.assertEqual(result["resolution"], "1K")
-        self.assertEqual(result["_storyboard"], {
-            "rows": 2,
-            "cols": 2,
-            "cell_width": 960,
-            "cell_height": 960,
-            "gap": 0,
-        })
+        self.assertGreaterEqual(result["seed"], 1)
+        self.assertEqual(result["_storyboard"], {"rows": 2, "cols": 2})
+
+    def test_grid_size_selects_resolution_and_overall_ratio(self) -> None:
+        cases = [
+            (2, 2, "1:1", "1K", "1:1"),
+            (2, 5, "1:1", "4K", "5:2"),
+            (3, 3, "1:1", "2K", "1:1"),
+            (3, 2, "16:9", "2K", "32:27"),
+            (4, 4, "4:3", "4K", "4:3"),
+            (5, 5, "9:16", "4K", "9:16"),
+            (5, 1, "16:9", "4K", "16:45"),
+            (1, 5, "16:9", "4K", "80:9"),
+        ]
+        for rows, cols, cell_ratio, resolution, ratio in cases:
+            with self.subTest(rows=rows, cols=cols, cell_ratio=cell_ratio):
+                result = storyboard.image_request(make_payload(
+                    grid_setting=json.dumps({
+                        "rows": rows, "cols": cols, "cell_ratio": cell_ratio,
+                    }),
+                ))
+                self.assertEqual(result["resolution"], resolution)
+                self.assertEqual(result["ratio"], ratio)
+                self.assertIn(f"共 {rows * cols} 个等大画格", result["prompt"])
+                self.assertIn(f"第 {rows * cols} 格：", result["prompt"])
+
+    def test_multi_clause_story_is_distributed_across_panels(self) -> None:
+        result = storyboard.image_request(make_payload(
+            prompt="女孩推门进入书店。她抬头望向书架。一本旧书发出蓝光。她伸手触碰书脊。"
+        ))
+        prompt = result["prompt"]
+        self.assertIn(f"第 1 格：{storyboard.panel_directive(0, 4)}，女孩推门进入书店", prompt)
+        self.assertIn(f"第 4 格：{storyboard.panel_directive(3, 4)}，她伸手触碰书脊", prompt)
+        self.assertNotIn("故事：", prompt)
+
+    def test_nine_panel_story_keeps_order_and_merges_overflow(self) -> None:
+        actions = storyboard.panel_actions("一。二。三。四。五。六。七。八。九。十。", 9)
+        self.assertEqual(len(actions), 9)
+        self.assertEqual(actions[0], "一")
+        self.assertEqual(actions[8], "九，十")
+        result = storyboard.image_request(make_payload(
+            grid_setting=json.dumps({"rows": 3, "cols": 3, "cell_ratio": "1:1"}),
+            prompt="一。二。三。四。五。六。七。八。九。",
+        ))
+        self.assertIn("精确 3 行 3 列，共 9 个等大画格", result["prompt"])
+        self.assertIn("第 9 格：", result["prompt"])
+
+    def test_single_prompt_is_truncated_to_the_limit(self) -> None:
+        result = storyboard.single_prompt(
+            "长" * (storyboard.PROMPT_MAX_CHARS + 200), 2, 2
+        )
+        self.assertEqual(len(result), storyboard.PROMPT_MAX_CHARS)
 
     def test_invalid_requests_are_rejected_before_scheduling(self) -> None:
         cases = [
@@ -78,11 +129,18 @@ class StoryboardRequestTests(unittest.TestCase):
                 "https://assets.test/one.png", 123
             ]), "reference_image_2"),
             (
-                "three by three",
+                "six by six",
                 make_payload(grid_setting=json.dumps({
-                    "rows": 3, "cols": 3, "cell_ratio": "16:9",
+                    "rows": 6, "cols": 6, "cell_ratio": "16:9",
                 })),
-                "仅支持 2×2",
+                "1–5 行列",
+            ),
+            (
+                "single panel",
+                make_payload(grid_setting=json.dumps({
+                    "rows": 1, "cols": 1, "cell_ratio": "1:1",
+                })),
+                "至少需要两格",
             ),
             (
                 "boolean rows",
@@ -106,16 +164,16 @@ class StoryboardRequestTests(unittest.TestCase):
                 with self.assertRaisesRegex(storyboard.StoryboardRequestError, message):
                     storyboard.image_request(payload)
 
-    def test_production_h3_template_accepts_four_references(self) -> None:
+    def test_production_h3_template_binds_single_prompt_and_references(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
-        image_request = storyboard.image_request(make_payload(references=[
+        request = storyboard.image_request(make_payload(references=[
             f"https://assets.test/{index}.png" for index in range(4)
         ]))
-        spec = manager.spec_for("image", "minimax", image_request)
+        spec = manager.spec_for("image", "minimax", request)
         upload = AsyncMock(side_effect=[f"image-{index}.png" for index in range(4)])
-        workflow = asyncio.run(manager.render(spec, image_request, upload))
+        workflow = asyncio.run(manager.render(spec, request, upload))
 
-        self.assertEqual(workflow["43"]["inputs"]["value"], image_request["prompt"])
+        self.assertEqual(workflow["43"]["inputs"]["value"], request["prompt"])
         self.assertEqual(upload.await_count, 4)
 
 
@@ -141,13 +199,13 @@ class StoryboardPngClient(FakeComfyUIClient):
 
 
 class StoryboardDagProxyTests(ProxyStateTestCase):
-    async def test_four_shots_are_composed_and_mapped_to_storyboard_output(self) -> None:
+    async def test_single_generation_is_mapped_to_storyboard_output(self) -> None:
         request = self.json_request(make_payload())
         background = BackgroundTasks()
         with (
             patch.object(proxy, "storyboard_local_enabled", return_value=True),
             patch.object(proxy, "ComfyUIClient", StoryboardPngClient),
-            patch.object(storyboard, "CELL_MAX_SIDE", 32),
+            patch.object(proxy, "manager", WorkflowManager(ROOT / "config.yaml")),
         ):
             response = await proxy.run_vibe_dag(
                 storyboard.DAG_ID, request, background
@@ -160,24 +218,32 @@ class StoryboardDagProxyTests(ProxyStateTestCase):
         self.assertIsNotNone(task)
         self.assertEqual(task.status, "success")
         self.assertEqual(task.vibe_dag_id, storyboard.DAG_ID)
-        self.assertEqual(
-            task.provider_task_id,
-            "storyboard-1,storyboard-2,storyboard-3,storyboard-4",
-        )
+        self.assertEqual(task.provider_task_id, "storyboard-1")
         self.assertEqual(len(task.file_ids), 1)
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 4)
-        self.assertEqual(len(FakeComfyUIClient.wait_calls), 4)
-        self.assertEqual(len(FakeComfyUIClient.upload_calls), 4)
+
+        # 单次生成：一次提交、一次等待、只上传原始参考图。
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(len(FakeComfyUIClient.wait_calls), 1)
+        self.assertEqual(len(FakeComfyUIClient.upload_calls), 1)
+        _, _, submitted = FakeComfyUIClient.submit_calls[0]
+        self.assertIn("一张 2×2 分镜排版图，精确 2 行 2 列，共 4 个等大画格", submitted["43"]["inputs"]["value"])
+        self.assertIn("故事：同一房间、同一人物的四个连续镜头", submitted["43"]["inputs"]["value"])
+        prefixes = [
+            node["inputs"]["filename_prefix"]
+            for node in submitted.values()
+            if node.get("class_type") == "SaveImage"
+        ]
+        self.assertGreaterEqual(len(prefixes), 1)
+        self.assertTrue(all(run_id in prefix for prefix in prefixes))
+        self.assertTrue(all(prefix.endswith("-storyboard") for prefix in prefixes))
         self.assertEqual({call[2] for call in FakeComfyUIClient.wait_calls}, {"image"})
-        self.assertTrue(all(client.closed for client in FakeComfyUIClient.clients))
 
         stored_file = proxy.store.get_file(task.file_ids[0])
         self.assertIsNotNone(stored_file)
         self.assertTrue(stored_file.path.is_file())
-        self.assertEqual(png_size(stored_file.path), (64, 64))
+        self.assertEqual(png_size(stored_file.path), (1, 1))
 
-        query_request = self.json_request({})
-        query_response = await proxy.query_vibe_dag(run_id, query_request)
+        query_response = await proxy.query_vibe_dag(run_id, self.json_request({}))
         data = json.loads(query_response.body)["data"]
         self.assertEqual(data["status"], "finished")
         self.assertEqual(data["asset_outputs"][0]["key"], storyboard.OUTPUT_KEY)
@@ -185,7 +251,7 @@ class StoryboardDagProxyTests(ProxyStateTestCase):
 
     async def test_invalid_grid_returns_vibe_error_without_background_work(self) -> None:
         payload = make_payload(grid_setting=json.dumps({
-            "rows": 3, "cols": 3, "cell_ratio": "16:9",
+            "rows": 6, "cols": 6, "cell_ratio": "16:9",
         }))
         background = BackgroundTasks()
         with patch.object(proxy, "storyboard_local_enabled", return_value=True):
@@ -194,7 +260,7 @@ class StoryboardDagProxyTests(ProxyStateTestCase):
             )
         body = json.loads(response.body)
         self.assertEqual(body["base_resp"]["status_code"], 400)
-        self.assertIn("2×2", body["base_resp"]["status_msg"])
+        self.assertIn("1–5", body["base_resp"]["status_msg"])
         self.assertEqual(background.tasks, [])
 
     async def test_disabled_switch_forwards_to_cloud(self) -> None:

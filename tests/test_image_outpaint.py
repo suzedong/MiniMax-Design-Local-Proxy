@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import io
 import sys
 import unittest
@@ -14,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from image_outpaint import (  # noqa: E402
+    OUTPAINT_QWEN_PROMPT,
     prepare_outpaint_payload,
     recover_geometry,
 )
@@ -57,23 +57,14 @@ class OutpaintGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(geometry.width, 360, delta=3)
         self.assertAlmostEqual(geometry.height, 270, delta=3)
         self.assertEqual(payload["image_paths"], ["https://assets.test/canvas.png"])
-        self.assertNotIn("erase_mask", payload)
+        self.assertNotIn("erase_mask", prepared)
         self.assertEqual(len(prepared["image_paths"]), 1)
         self.assertEqual(prepared["org_input"], payload["org_input"])
-        self.assertTrue(prepared["erase_mask"].startswith("data:image/png;base64,"))
-
-        encoded = prepared["erase_mask"].split(",", 1)[1]
-        mask = Image.open(io.BytesIO(base64.b64decode(encoded)))
-        self.assertEqual(mask.mode, "L")
-        self.assertEqual(mask.size, canvas.size)
-        self.assertEqual(mask.getpixel((5, 5)), 255)
-        self.assertEqual(mask.getpixel((555, 395)), 255)
         self.assertEqual(
-            mask.getpixel(
-                (geometry.x + geometry.width // 2, geometry.y + geometry.height // 2)
-            ),
-            0,
+            prepared["prompt"],
+            OUTPAINT_QWEN_PROMPT.format(direction="horizontally and vertically"),
         )
+        self.assertEqual(payload["prompt"], "向外扩展画布")
 
     def test_recovers_unscaled_original_with_white_margins(self) -> None:
         original = sample_original()
@@ -110,7 +101,7 @@ class OutpaintGeometryTests(unittest.TestCase):
 
 
 class OutpaintWorkflowTests(unittest.TestCase):
-    def test_nano_outpaint_renders_canvas_and_mask(self) -> None:
+    def test_nano_outpaint_renders_canvas_and_prompt(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
         payload = {
             "prompt": "向外扩展白色区域",
@@ -119,28 +110,29 @@ class OutpaintWorkflowTests(unittest.TestCase):
             "aspect_ratio": "16:9",
             "resolution": "2K",
             "seed": 1234,
-            "erase_mask": "data:image/png;base64,AAAA",
         }
         spec = manager.spec_for("image", "nano_outpaint", payload)
-        upload = AsyncMock(side_effect=["mask.png", "canvas.png"])
+        upload = AsyncMock(return_value="canvas.png")
 
         workflow = asyncio.run(manager.render(spec, payload, upload, "image"))
 
-        self.assertEqual(upload.await_count, 2)
-        self.assertEqual(workflow["9"]["inputs"]["image"], "mask.png")
-        self.assertEqual(workflow["8"]["inputs"]["image"], "canvas.png")
-        self.assertEqual(workflow["13"]["inputs"]["seed"], 1234)
-        self.assertEqual(workflow["3"]["inputs"]["text"], "向外扩展白色区域")
-        self.assertEqual(workflow["1"]["inputs"]["unet_name"], "flux1-fill-dev-fp8.safetensors")
-        self.assertEqual(workflow["2"]["inputs"]["type"], "flux")
-        self.assertEqual(workflow["10"]["inputs"]["image"], ["9", 0])
-        self.assertEqual(workflow["11"]["inputs"]["pixels"], ["8", 0])
-        self.assertEqual(workflow["11"]["inputs"]["mask"], ["10", 0])
-        self.assertEqual(workflow["13"]["inputs"]["positive"], ["11", 0])
-        self.assertEqual(workflow["13"]["inputs"]["latent_image"], ["11", 2])
-        self.assertEqual(workflow["15"]["inputs"]["destination"], ["8", 0])
-        self.assertEqual(workflow["15"]["inputs"]["mask"], ["10", 0])
-        self.assertEqual(workflow["16"]["inputs"]["images"], ["15", 0])
+        self.assertEqual(upload.await_count, 1)
+        self.assertEqual(workflow["7"]["inputs"]["image"], "canvas.png")
+        self.assertEqual(workflow["11"]["inputs"]["seed"], 1234)
+        self.assertEqual(workflow["8"]["inputs"]["prompt"], "向外扩展白色区域")
+        self.assertEqual(
+            workflow["1"]["inputs"]["unet_name"],
+            "qwen_image_edit_2511_int8_convrot.safetensors",
+        )
+        self.assertEqual(workflow["2"]["inputs"]["type"], "qwen_image")
+        self.assertEqual(workflow["16"]["inputs"]["image"], ["7", 0])
+        self.assertEqual(workflow["8"]["inputs"]["image1"], ["16", 0])
+        self.assertEqual(workflow["10"]["inputs"]["pixels"], ["16", 0])
+        self.assertEqual(workflow["11"]["inputs"]["model"], ["6", 0])
+        self.assertEqual(workflow["11"]["inputs"]["latent_image"], ["10", 0])
+        self.assertEqual(workflow["13"]["inputs"]["width"], ["14", 0])
+        self.assertEqual(workflow["13"]["inputs"]["height"], ["14", 1])
+        self.assertEqual(workflow["15"]["inputs"]["images"], ["13", 0])
 
 
 if __name__ == "__main__":

@@ -39,10 +39,14 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertTrue(default_desktop_settings(True).auto_start)
             self.assertTrue(default_desktop_settings(False).multi_shot_local)
             self.assertTrue(default_desktop_settings(False).relight_local)
-            self.assertFalse(default_desktop_settings(False).storyboard_local)
+            self.assertTrue(default_desktop_settings(False).storyboard_local)
             self.assertTrue(default_desktop_settings(False).redraw_local)
             self.assertTrue(default_desktop_settings(False).erase_local)
             self.assertTrue(default_desktop_settings(False).outpaint_local)
+            self.assertTrue(default_desktop_settings(False).enhance_local)
+            self.assertTrue(default_desktop_settings(False).remove_background_local)
+            self.assertTrue(default_desktop_settings(False).panorama_local)
+            self.assertTrue(default_desktop_settings(False).layer_local)
             path.write_text(
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
@@ -60,6 +64,10 @@ class DesktopSettingsTests(unittest.TestCase):
                 False,
                 False,
                 False,
+                False,
+                False,
+                False,
+                False,
             )
             save_desktop_settings(path, settings)
             self.assertEqual(load_desktop_settings(path, True), settings)
@@ -72,6 +80,10 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertFalse(data["desktop"]["redraw_local"])
             self.assertFalse(data["desktop"]["erase_local"])
             self.assertFalse(data["desktop"]["outpaint_local"])
+            self.assertFalse(data["desktop"]["enhance_local"])
+            self.assertFalse(data["desktop"]["remove_background_local"])
+            self.assertFalse(data["desktop"]["panorama_local"])
+            self.assertFalse(data["desktop"]["layer_local"])
 
     def test_invalid_settings_are_rejected(self) -> None:
         invalid_urls = (
@@ -130,6 +142,18 @@ class DesktopSettingsTests(unittest.TestCase):
             ).encode("utf-8"),
             "outpaint_local": yaml.safe_dump(
                 {"desktop": {"outpaint_local": "yes"}}
+            ).encode("utf-8"),
+            "enhance_local": yaml.safe_dump(
+                {"desktop": {"enhance_local": "yes"}}
+            ).encode("utf-8"),
+            "remove_background_local": yaml.safe_dump(
+                {"desktop": {"remove_background_local": "yes"}}
+            ).encode("utf-8"),
+            "panorama_local": yaml.safe_dump(
+                {"desktop": {"panorama_local": "yes"}}
+            ).encode("utf-8"),
+            "layer_local": yaml.safe_dump(
+                {"desktop": {"layer_local": "yes"}}
             ).encode("utf-8"),
             "section": yaml.safe_dump({"comfyui": []}).encode("utf-8"),
         }

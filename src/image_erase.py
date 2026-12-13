@@ -1,16 +1,32 @@
 from __future__ import annotations
 
 import base64
+import io
 import re
-import struct
-import zlib
 from typing import Any
+
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
 BBox = tuple[int, int, int, int]
 
 ERASE_PROMPT_PREFIX = "请编辑图1，仅擦除"
 MASK_SIZE = 1000
 MAX_ERASE_BOXES = 100
+MAX_IMAGE_PIXELS = 80_000_000
+CANVAS_FILL = (0, 0, 0)
+# 擦除结果自检：框内输出仍与涂黑画布几乎逐像素一致，说明模型没有重绘该区域。
+UNTOUCHED_CANVAS_MEAN = 8.0
+UNTOUCHED_PIXEL_DIFF = 8
+UNTOUCHED_SHARE = 0.95
+# Qwen 只看到框内被涂黑的画布，无法知道框里原本是什么物体；通用指令必须明确要求
+# 延续相邻背景的纹理与几何关系，否则 4-step Lightning 容易把框内填成整块纯色平面。
+ERASE_INSTRUCTION = (
+    "把区域内的物体完整移除，露出被它遮挡的背景；"
+    "补全时顺着方块四周紧邻的地面、墙面或家具的纹理、材质和颜色自然延续，"
+    "地面与墙面的交界线、透视线、光照方向和阴影都与画面其他部分对齐；"
+    "不要留下纯色、模糊或渐变的色块，不要保留原物体的轮廓或残影，也不要新增物体"
+)
+INPAINT_CONSTRAINT = "只修改画面中黑色方块区域：{instruction}。区域外的其他画面内容保持不变。"
 BBOX_TAG_RE = re.compile(r"<bbox>\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*</bbox>")
 
 
@@ -35,73 +51,122 @@ def parse_bboxes(
     return boxes
 
 
-def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
-    crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
-    return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+def _load_rgb(data: bytes) -> Image.Image:
+    """按 ComfyUI LoadImage 的方式解码：应用 EXIF 方向并转为 RGB。"""
+    with Image.open(io.BytesIO(data)) as source:
+        if source.width * source.height > MAX_IMAGE_PIXELS:
+            raise ValueError("图片像素超过重绘/擦除处理上限")
+        return ImageOps.exif_transpose(source).convert("RGB")
 
 
-def grayscale_mask_data_url(width: int, height: int, pixels: bytes | bytearray) -> str:
-    """生成 8 位灰度 PNG，像素按行连续排列，白色表示待编辑区域。"""
-    if width <= 0 or height <= 0 or len(pixels) != width * height:
-        raise ValueError("灰度 mask 尺寸或像素长度无效")
-    stride = width + 1
-    scanlines = bytearray(stride * height)
-    for y in range(height):
-        source_start = y * width
-        target_start = y * stride + 1
-        scanlines[target_start : target_start + width] = pixels[
-            source_start : source_start + width
-        ]
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
-    png = b"".join(
-        (
-            b"\x89PNG\r\n\x1a\n",
-            _png_chunk(b"IHDR", ihdr),
-            _png_chunk(b"IDAT", zlib.compress(bytes(scanlines), level=6)),
-            _png_chunk(b"IEND", b""),
-        )
-    )
-    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+def _box_pixels(box: BBox, width: int, height: int) -> tuple[int, int, int, int]:
+    """把 0..1000 归一化框换算为原图像素排他矩形，至少保留 1 像素。"""
+    x1, y1, x2, y2 = box
+    left = x1 * width // MASK_SIZE
+    top = y1 * height // MASK_SIZE
+    right = min(width, max(left + 1, (x2 * width + MASK_SIZE - 1) // MASK_SIZE))
+    bottom = min(height, max(top + 1, (y2 * height + MASK_SIZE - 1) // MASK_SIZE))
+    return left, top, right, bottom
 
 
-def erase_mask_data_url(boxes: list[BBox]) -> str:
-    """生成坐标范围为 0..1000 的多框并集 mask。"""
-    pixels = bytearray(MASK_SIZE * MASK_SIZE)
-    for x1, y1, x2, y2 in boxes:
-        width = x2 - x1
-        rectangle = b"\xff" * width
-        for y in range(y1, y2):
-            start = y * MASK_SIZE + x1
-            pixels[start : start + width] = rectangle
-    return grayscale_mask_data_url(MASK_SIZE, MASK_SIZE, pixels)
+def _png_data_url(image: Image.Image) -> str:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-def _inpaint_render_payload(
-    payload: dict[str, Any], boxes: list[BBox]
+def _build_mask(width: int, height: int, boxes: list[BBox]) -> Image.Image:
+    """原图尺寸的灰度 mask，白色为待重绘区域；矩形右下边界排他。"""
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    for box in boxes:
+        left, top, right, bottom = _box_pixels(box, width, height)
+        draw.rectangle((left, top, right - 1, bottom - 1), fill=255)
+    return mask
+
+
+def _build_canvas(image: Image.Image, boxes: list[BBox]) -> Image.Image:
+    """把框选区域涂黑得到的画布，作为 Qwen 图1 只在该区域创作。"""
+    canvas = image.copy()
+    draw = ImageDraw.Draw(canvas)
+    for box in boxes:
+        left, top, right, bottom = _box_pixels(box, image.width, image.height)
+        draw.rectangle((left, top, right - 1, bottom - 1), fill=CANVAS_FILL)
+    return canvas
+
+
+def _constraint_prompt(instruction: str) -> str:
+    return INPAINT_CONSTRAINT.format(instruction=instruction).strip()
+
+
+def _max_channel_diff(left: Image.Image, right: Image.Image) -> Image.Image:
+    channels = [
+        ImageChops.difference(a, b) for a, b in zip(left.split(), right.split())
+    ]
+    return ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+
+
+def _share_at_most(diff: Image.Image, threshold: int) -> float:
+    total = diff.width * diff.height
+    if not total:
+        return 0.0
+    return sum(diff.histogram()[: threshold + 1]) / total
+
+
+def erase_untouched_boxes(
+    output_bytes: bytes, canvas_bytes: bytes, prompt: object
+) -> list[BBox]:
+    """找出输出中仍与涂黑画布几乎一致的擦除框。
+
+    用于提交后的质量兜底：框内输出若仍是画布的纯黑区域，说明模型没有重绘。
+    输出/画布无法解码、尺寸不一致或框内画布本就不接近纯黑时返回空列表。
+    """
+    boxes = parse_bboxes(prompt, erase_only=True, max_boxes=MAX_ERASE_BOXES)
+    if boxes is None:
+        return []
+    try:
+        output = _load_rgb(output_bytes)
+        canvas = _load_rgb(canvas_bytes)
+    except Exception:  # noqa: BLE001 - 解码失败只跳过自检，不改变任务结果
+        return []
+    if output.size != canvas.size:
+        return []
+    untouched: list[BBox] = []
+    for box in boxes:
+        rect = _box_pixels(box, output.width, output.height)
+        canvas_crop = canvas.crop(rect)
+        if sum(ImageStat.Stat(canvas_crop).mean) / 3 > UNTOUCHED_CANVAS_MEAN:
+            continue
+        diff = _max_channel_diff(output.crop(rect), canvas_crop)
+        if _share_at_most(diff, UNTOUCHED_PIXEL_DIFF) >= UNTOUCHED_SHARE:
+            untouched.append(box)
+    return untouched
+
+
+def prepare_inpaint_payload(
+    payload: dict[str, Any], image_bytes: bytes, *, erase: bool
 ) -> dict[str, Any]:
-    prompt = BBOX_TAG_RE.sub("", payload["prompt"])
+    """生成 Qwen 局部重绘所需内部素材：黑块画布、原图尺寸 mask 与约束提示词。"""
+    prompt = payload.get("prompt")
+    if erase:
+        boxes = parse_bboxes(
+            prompt, erase_only=True, max_boxes=MAX_ERASE_BOXES
+        )
+        if boxes is None:
+            raise ValueError("无效的擦除提示词或 bbox 坐标")
+        instruction = ERASE_INSTRUCTION
+    else:
+        if not isinstance(prompt, str) or prompt.startswith(ERASE_PROMPT_PREFIX):
+            raise ValueError("无效的重绘提示词")
+        boxes = parse_bboxes(prompt)
+        if boxes is None:
+            raise ValueError("无效的重绘 bbox 或坐标")
+        instruction = re.sub(r"\s+", " ", BBOX_TAG_RE.sub("", prompt)).strip()
+
+    image = _load_rgb(image_bytes)
     return {
         **payload,
-        "prompt": re.sub(r"\s+", " ", prompt).strip(),
-        "erase_mask": erase_mask_data_url(boxes),
+        "prompt": _constraint_prompt(instruction),
+        "erase_mask": _png_data_url(_build_mask(image.width, image.height, boxes)),
+        "inpaint_canvas": _png_data_url(_build_canvas(image, boxes)),
     }
-
-
-def erase_render_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    boxes = parse_bboxes(
-        payload.get("prompt"), erase_only=True, max_boxes=MAX_ERASE_BOXES
-    )
-    if boxes is None:
-        raise ValueError("无效的擦除提示词或 bbox 坐标")
-    return _inpaint_render_payload(payload, boxes)
-
-
-def redraw_render_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    prompt = payload.get("prompt")
-    if not isinstance(prompt, str) or prompt.startswith(ERASE_PROMPT_PREFIX):
-        raise ValueError("无效的重绘提示词")
-    boxes = parse_bboxes(prompt)
-    if boxes is None:
-        raise ValueError("无效的重绘 bbox 或坐标")
-    return _inpaint_render_payload(payload, boxes)

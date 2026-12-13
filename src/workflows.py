@@ -81,10 +81,15 @@ _CONFIG_SECTION_KEYS = {
             "multi_shot_local",
             "multi_shot_engine",
             "relight_local",
+            "relight_engine",
             "storyboard_local",
             "redraw_local",
             "erase_local",
             "outpaint_local",
+            "enhance_local",
+            "remove_background_local",
+            "panorama_local",
+            "layer_local",
         }
     ),
 }
@@ -744,7 +749,7 @@ class WorkflowManager:
         references: list[Any],
         upload_image: Callable[[Any], Awaitable[str]],
     ) -> None:
-        for key in ("first_frame_image", "last_frame_image", "erase_mask"):
+        for key in ("first_frame_image", "last_frame_image", "erase_mask", "inpaint_canvas"):
             if not context.get(key):
                 continue
             if key not in bindings:

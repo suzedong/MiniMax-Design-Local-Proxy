@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import collections
+import functools
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
 import os
-import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -34,11 +36,17 @@ from comfy import (
 from image_erase import (
     ERASE_PROMPT_PREFIX,
     MAX_ERASE_BOXES,
-    erase_render_payload,
+    erase_untouched_boxes,
     parse_bboxes,
-    redraw_render_payload,
+    prepare_inpaint_payload,
 )
 from image_outpaint import prepare_outpaint_payload
+from image_panorama import (
+    blend_panorama_seam_bytes,
+    is_panorama_prompt,
+    panorama_target_size,
+    prepare_panorama_payload,
+)
 from process_identity import process_start_token
 from proxy_guards import LoopbackRequestGuardMiddleware, normalize_origin
 from proxy_logging import (
@@ -81,15 +89,10 @@ def _local_takeover_switch(name: str, default: bool) -> bool:
     return configured
 
 
-def multi_shot_local_enabled() -> bool:
-    return _local_takeover_switch("multi_shot_local", True)
-
-
-def multi_shot_engine() -> str:
-    """读取多角度本地引擎：qwen（Qwen-Image-Edit-2511）或 h3（默认工作流）。"""
-    configured = manager.config.get("desktop", {}).get("multi_shot_engine", "qwen")
+def _desktop_string(name: str, default: str) -> str:
+    configured = manager.config.get("desktop", {}).get(name, default)
     if not isinstance(configured, str):
-        configured = "qwen"
+        configured = default
     try:
         document = yaml.safe_load(USER_CONFIG_PATH.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -98,9 +101,23 @@ def multi_shot_engine() -> str:
         return configured
     if isinstance(document, dict):
         desktop = document.get("desktop")
-        if isinstance(desktop, dict) and isinstance(desktop.get("multi_shot_engine"), str):
-            return desktop["multi_shot_engine"]
+        if isinstance(desktop, dict) and isinstance(desktop.get(name), str):
+            return desktop[name]
     return configured
+
+
+def multi_shot_local_enabled() -> bool:
+    return _local_takeover_switch("multi_shot_local", True)
+
+
+def multi_shot_engine() -> str:
+    """读取多角度本地引擎：qwen（Qwen-Image-Edit-2511）或 h3（默认工作流）。"""
+    return _desktop_string("multi_shot_engine", "qwen")
+
+
+def relight_engine() -> str:
+    """读取重打光本地引擎：qwen2509（官方 2509 + Relight LoRA）或 h3（默认工作流）。"""
+    return _desktop_string("relight_engine", "qwen2509")
 
 
 def relight_local_enabled() -> bool:
@@ -108,7 +125,7 @@ def relight_local_enabled() -> bool:
 
 
 def storyboard_local_enabled() -> bool:
-    return _local_takeover_switch("storyboard_local", False)
+    return _local_takeover_switch("storyboard_local", True)
 
 
 def redraw_local_enabled() -> bool:
@@ -121,6 +138,23 @@ def erase_local_enabled() -> bool:
 
 def outpaint_local_enabled() -> bool:
     return _local_takeover_switch("outpaint_local", True)
+
+
+def enhance_local_enabled() -> bool:
+    return _local_takeover_switch("enhance_local", True)
+
+
+def remove_background_local_enabled() -> bool:
+    return _local_takeover_switch("remove_background_local", True)
+
+
+def panorama_local_enabled() -> bool:
+    return _local_takeover_switch("panorama_local", True)
+
+
+def layer_local_enabled() -> bool:
+    """仅控制新的图层拆分提交；已提交任务仍可查询。"""
+    return _local_takeover_switch("layer_local", True)
 
 
 def storage_path(name: str, default: str) -> Path:
@@ -194,6 +228,10 @@ SEEDREAM_REDRAW_MODEL = "doubao-seedream-5-0-pro-260628"
 NANO_BANANA_OUTPAINT_PROMPT_SHA256 = (
     "2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d"
 )
+# 图层拆分：云端按图片内容决定层数，本地以请求的层数为准；默认 2 层，上限与客户端接收的 16 层一致。
+LAYER_DECOMPOSE_DEFAULT_LAYERS = 2
+LAYER_DECOMPOSE_MIN_LAYERS = 1
+LAYER_DECOMPOSE_MAX_LAYERS = 16
 SYNC_IMAGE_WAIT_SECONDS = 840.0
 SYNC_IMAGE_POLL_SECONDS = 1.0
 def _valid_seedream_images(payload: dict[str, Any], maximum: int) -> bool:
@@ -251,11 +289,42 @@ def is_layer_decompose_payload(payload: dict[str, Any]) -> bool:
         return False
     if not isinstance(payload.get("prompt", ""), str):
         return False
+    layers = payload.get("layers")
+    if layers is not None and (
+        isinstance(layers, bool)
+        or not isinstance(layers, int)
+        or not LAYER_DECOMPOSE_MIN_LAYERS <= layers <= LAYER_DECOMPOSE_MAX_LAYERS
+    ):
+        return False
     return (
         payload.get("size", "auto") == "auto"
         and payload.get("output_format", "png") == "png"
         and payload.get("optimize_mode", "standard") == "standard"
         and payload.get("watermark", False) is False
+    )
+
+
+PANORAMA_MODEL = "gpt-image-2"
+
+
+def is_panorama_payload(payload: dict[str, Any]) -> bool:
+    """识别 Design 360 全景请求：gpt-image-2、2:1 视口、固定全景提示词。"""
+    if str(payload.get("model", "")).strip().lower() != PANORAMA_MODEL:
+        return False
+    if panorama_target_size(payload.get("size")) is None:
+        return False
+    if payload.get("n", 1) != 1:
+        return False
+    if not is_panorama_prompt(payload.get("prompt")):
+        return False
+    image_paths = payload.get("image_paths")
+    if image_paths is None:
+        return True
+    return (
+        isinstance(image_paths, list)
+        and len(image_paths) == 1
+        and isinstance(image_paths[0], str)
+        and bool(image_paths[0])
     )
 
 
@@ -961,6 +1030,22 @@ def _count_terminal_metric(task_id: str) -> None:
         metrics["completed" if record.status == "success" else "failed"] += 1
 
 
+def _blend_panorama_outputs(files: list[ComfyFile]) -> None:
+    """对全景图片输出做接缝镜像混合；单张失败时保留原文件，不影响任务结果。"""
+    for item in files:
+        if not str(item.media_type).startswith("image/"):
+            continue
+        try:
+            original = item.path.read_bytes()
+            blended = blend_panorama_seam_bytes(original)
+            if blended != original:
+                item.path.write_bytes(blended)
+        except Exception:
+            logger.warning(
+                "全景接缝后处理失败，保留原输出：%s", item.path.name, exc_info=True
+            )
+
+
 async def _wait_and_complete(
     task_id: str,
     kind: str,
@@ -970,6 +1055,8 @@ async def _wait_and_complete(
     deadline: float | None = None,
     recovered: bool = False,
     initial_status: str | None = None,
+    erase_check: tuple[object, bytes] | None = None,
+    panorama_seam: bool = False,
 ) -> None:
     def observe(phase: str, outcome: str, duration_seconds: float) -> None:
         _record_timing(
@@ -997,6 +1084,25 @@ async def _wait_and_complete(
     except ComfyUIError:
         await asyncio.to_thread(ComfyUIClient._cleanup_paths, files)
         raise
+    if erase_check is not None and kind == "image":
+        prompt, canvas_bytes = erase_check
+        image_file = next(
+            (item for item in files if str(item.media_type).startswith("image/")),
+            None,
+        )
+        if image_file is not None:
+            try:
+                output_bytes = await asyncio.to_thread(image_file.path.read_bytes)
+            except OSError:
+                output_bytes = b""
+            untouched = await asyncio.to_thread(
+                erase_untouched_boxes, output_bytes, canvas_bytes, prompt
+            )
+            if untouched:
+                await asyncio.to_thread(ComfyUIClient._cleanup_paths, files)
+                raise _EraseRegionUntouched(untouched)
+    if panorama_seam:
+        await asyncio.to_thread(_blend_panorama_outputs, files)
     await asyncio.to_thread(store.complete, task_id, files, prompt_id)
     logger.info("任务 %s 已完成，ComfyUI prompt_id=%s", task_id, prompt_id)
 
@@ -1077,6 +1183,7 @@ async def _reconcile_submission(
     reason: str,
     *,
     deadline: float | None = None,
+    panorama_seam: bool = False,
 ) -> None:
     store.mark_unknown(task_id, reason)
     reconcile_started = time.monotonic()
@@ -1125,7 +1232,14 @@ async def _reconcile_submission(
     store.mark_running(task_id, prompt_id, selected.base_url)
     logger.info("任务 %s 对账成功，ComfyUI prompt_id=%s", task_id, prompt_id)
     deadline = _deadline_after_reconcile(kind, deadline)
-    await _wait_and_complete(task_id, kind, selected, prompt_id, deadline=deadline)
+    await _wait_and_complete(
+        task_id,
+        kind,
+        selected,
+        prompt_id,
+        deadline=deadline,
+        panorama_seam=panorama_seam,
+    )
 
 
 def _max_wait_seconds(kind: str | None) -> float:
@@ -1332,6 +1446,8 @@ async def recover_task(task_id: str) -> None:
         return
     initial_status = task.status
     selected_url: str | None = None
+    # 与正常路径一致：本地 openai 图片任务即 360 全景，恢复下载后同样做接缝混合。
+    panorama_seam = task.kind == "image" and task.provider == "openai"
     deadline = time.monotonic() + _max_wait_seconds(task.kind)
     try:
         if task.provider_task_id:
@@ -1366,6 +1482,7 @@ async def recover_task(task_id: str) -> None:
                     deadline=deadline,
                     recovered=True,
                     initial_status=initial_status,
+                    panorama_seam=panorama_seam,
                 )
             return
 
@@ -1406,6 +1523,7 @@ async def recover_task(task_id: str) -> None:
                 deadline=deadline,
                 recovered=True,
                 initial_status=initial_status,
+                panorama_seam=panorama_seam,
             )
         finally:
             if clients:
@@ -1459,6 +1577,76 @@ async def _select_instance(
     raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
 
 
+def _apply_unique_output_prefix(
+    workflow: dict[str, Any], task_id: str, *, suffix: str = ""
+) -> None:
+    """给带 ``filename_prefix`` 的保存节点追加任务唯一前缀。
+
+    多台 ComfyUI 实例共享输出目录时，SaveImage/SaveVideo 等节点按实例各自
+    递增的 ``*_000XX_`` 计数器会生成同名文件并互相覆盖，导致 /view 取到别
+    的任务的产物；把任务标识写入文件名可避免不同任务落到同一路径。
+    """
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        class_type = str(node.get("class_type", ""))
+        prefix = inputs.get("filename_prefix")
+        if isinstance(prefix, str) and prefix:
+            inputs["filename_prefix"] = f"{prefix}_{task_id}{suffix}"
+        elif class_type.startswith("Save"):
+            inputs["filename_prefix"] = f"output_{task_id}{suffix}"
+
+
+class _EraseRegionUntouched(Exception):
+    """擦除输出框内仍是涂黑画布，需要换 seed 重试一次。"""
+
+    def __init__(self, boxes):
+        self.boxes = boxes
+        super().__init__(f"擦除未生效：框内仍为涂黑画布 {boxes}")
+
+
+def _mark_retry_outputs(workflow: dict[str, Any], marker: str) -> None:
+    """给保存节点前缀追加重试标记，避免与首次尝试的文件同名。"""
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        prefix = inputs.get("filename_prefix")
+        if isinstance(prefix, str) and prefix:
+            inputs["filename_prefix"] = f"{prefix}{marker}"
+
+
+def _bump_workflow_seeds(workflow: dict[str, Any], offset: int = 7919) -> None:
+    """重试前改写工作流中的随机种子，避免同一实例得到同样结果。"""
+    for node in workflow.values():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        for key in ("seed", "noise_seed"):
+            value = inputs.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                inputs[key] = (value + offset) % (2**32)
+
+
+def _decode_data_url(value: object) -> bytes | None:
+    if not isinstance(value, str):
+        return None
+    header, _, data = value.partition(",")
+    if not header.startswith("data:") or ";base64" not in header:
+        return None
+    try:
+        return base64.b64decode(data)
+    except (ValueError, TypeError):
+        return None
+
+
 async def _process_storyboard_task(
     task_id: str,
     kind: str,
@@ -1466,51 +1654,24 @@ async def _process_storyboard_task(
     spec: dict[str, Any],
     payload: dict[str, Any],
 ) -> None:
-    plan = payload["_storyboard"]
-    shot_payload = {key: value for key, value in payload.items() if key != "_storyboard"}
-    prompt_ids: list[str] = []
-    with tempfile.TemporaryDirectory(prefix="h3-storyboard-") as temp_dir:
-        work_dir = Path(temp_dir)
-        sources: list[Path] = []
-        for index in range(storyboard.SHOT_COUNT):
-            if index == 0:
-                store.mark_submitting(task_id)
-            else:
-                store.mark_retry_submitting(task_id)
-            client = selected
-            if index > 0:
-                client = ComfyUIClient(_instance_settings(selected.base_url, kind))
-                client.task_id = task_id
-            try:
-                workflow = await manager.render(
-                    spec,
-                    shot_payload,
-                    client.upload_image,
-                    client.upload_video,
-                    upload_audio=client.upload_audio,
-                )
-                deadline = time.monotonic() + _max_wait_seconds(kind)
-                prompt_id = await client.submit(workflow, task_id, deadline=deadline)
-                prompt_ids.append(prompt_id)
-                store.mark_running(task_id, prompt_id, client.base_url)
-                files = await client.wait_for_result(
-                    prompt_id, kind, work_dir, deadline=deadline
-                )
-                if not files:
-                    raise ComfyUIError(f"镜头 {index + 1} 没有输出文件")
-                sources.append(files[0].path)
-            finally:
-                if index > 0:
-                    await client.aclose()
-
-        grid_path = work_dir / "storyboard.png"
-        await asyncio.to_thread(storyboard.build_grid, sources, grid_path, plan)
-        grid_file = ComfyFile(
-            filename="storyboard.png", path=grid_path, media_type="image/png"
-        )
-        store.complete(
-            task_id, [grid_file], provider_task_id=",".join(prompt_ids)
-        )
+    store.mark_submitting(task_id)
+    workflow = await manager.render(
+        spec,
+        {key: value for key, value in payload.items() if key != "_storyboard"},
+        selected.upload_image,
+        selected.upload_video,
+        upload_audio=selected.upload_audio,
+    )
+    _apply_unique_output_prefix(workflow, task_id, suffix="-storyboard")
+    deadline = time.monotonic() + _max_wait_seconds(kind)
+    prompt_id = await selected.submit(workflow, task_id, deadline=deadline)
+    store.mark_running(task_id, prompt_id, selected.base_url)
+    files = await selected.wait_for_result(
+        prompt_id, kind, store.output_dir, deadline=deadline
+    )
+    if not files:
+        raise ComfyUIError("Storyboard 没有输出文件")
+    await asyncio.to_thread(store.complete, task_id, files, prompt_id)
 
 
 async def process_task(
@@ -1521,8 +1682,11 @@ async def process_task(
     spec: dict[str, Any],
 ) -> None:
     selected: ComfyUIClient | None = None
+    erase_check: tuple[object, bytes] | None = None
     prepare_started = time.monotonic()
     is_storyboard = kind == "image" and isinstance(payload.get("_storyboard"), dict)
+    # 本地 openai 图片任务只有 360 全景接管，输出需要做环绕接缝混合。
+    panorama_seam = kind == "image" and provider == "openai"
     try:
         try:
             comfy = await _select_instance(task_id, kind, spec)
@@ -1533,10 +1697,19 @@ async def process_task(
                     payload.get("video_url")
                 )
             elif kind == "image" and provider == "seedream":
-                if is_seedream_erase_payload(payload):
-                    payload = erase_render_payload(payload)
-                elif is_seedream_redraw_payload(payload):
-                    payload = redraw_render_payload(payload)
+                erase = is_seedream_erase_payload(payload)
+                if erase or is_seedream_redraw_payload(payload):
+                    erase_prompt = payload.get("prompt")
+                    image_bytes = await comfy.fetch_image_bytes(
+                        payload["image_paths"][0]
+                    )
+                    payload = await asyncio.to_thread(
+                        prepare_inpaint_payload, payload, image_bytes, erase=erase
+                    )
+                    if erase:
+                        canvas_bytes = _decode_data_url(payload.get("inpaint_canvas"))
+                        if canvas_bytes is not None:
+                            erase_check = (erase_prompt, canvas_bytes)
             elif (
                 kind == "image"
                 and provider == "nano_banana"
@@ -1558,15 +1731,12 @@ async def process_task(
                         original_bytes,
                     )
                     if prepared is None:
-                        raise ValueError("无法可靠恢复原图位置")
+                        raise WorkflowError("扩图几何恢复失败，无法可靠恢复原图位置")
                     payload, geometry = prepared
+                except WorkflowError:
+                    raise
                 except Exception as exc:
-                    logger.warning(
-                        "Nano outpaint 几何恢复失败，回退普通 H3 Edit task=%s: %s",
-                        task_id,
-                        safe_log_detail(exc),
-                    )
-                    spec = manager.spec_for("image", "minimax", payload)
+                    raise WorkflowError(f"扩图几何恢复失败：{exc}") from exc
                 else:
                     logger.info(
                         "Nano outpaint 已恢复画布几何 task=%s x=%s y=%s w=%s h=%s",
@@ -1584,6 +1754,7 @@ async def process_task(
                     comfy.upload_video,
                     upload_audio=comfy.upload_audio,
                 )
+                _apply_unique_output_prefix(workflow, task_id)
         except BaseException as exc:
             _record_timing(
                 task_id,
@@ -1618,7 +1789,12 @@ async def process_task(
                     instance_url=comfy.base_url,
                 )
                 await _reconcile_submission(
-                    task_id, kind, comfy, str(exc), deadline=deadline
+                    task_id,
+                    kind,
+                    comfy,
+                    str(exc),
+                    deadline=deadline,
+                    panorama_seam=panorama_seam,
                 )
                 return
             except BaseException as exc:
@@ -1649,9 +1825,27 @@ async def process_task(
             )
             try:
                 await _wait_and_complete(
-                    task_id, kind, comfy, prompt_id, deadline=deadline
+                    task_id,
+                    kind,
+                    comfy,
+                    prompt_id,
+                    deadline=deadline,
+                    erase_check=erase_check,
+                    panorama_seam=panorama_seam,
                 )
                 return
+            except _EraseRegionUntouched as exc:
+                if attempt == 1 or time.monotonic() >= deadline:
+                    raise
+                logger.warning(
+                    "任务 %s 的 prompt %s 框内仍为涂黑画布（%s），换 seed 重试一次",
+                    task_id,
+                    prompt_id,
+                    exc.boxes,
+                )
+                _mark_retry_outputs(workflow, "-retry1")
+                _bump_workflow_seeds(workflow)
+                store.mark_retry_submitting(task_id)
             except ComfyUIExecutionError as exc:
                 if (
                     attempt == 1
@@ -1870,6 +2064,30 @@ def log_local_task_query(request: Request, kind: str, task: Any) -> None:
     )
 
 
+@app.post("/__proxy/shutdown")
+async def shutdown_proxy(request: Request) -> JSONResponse:
+    client_host = request.client.host if request.client is not None else ""
+    if client_host.startswith("::ffff:"):
+        client_host = client_host.rsplit(":", 1)[-1]
+    try:
+        loopback = ipaddress.ip_address(client_host).is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        return JSONResponse({"error": "仅允许本机回环地址请求关闭"}, status_code=403)
+    if PROCESS_START_TOKEN is None:
+        return JSONResponse({"error": "当前进程缺少启动令牌"}, status_code=503)
+    supplied_token = request.headers.get("x-proxy-process-token", "").encode("utf-8")
+    expected_token = str(PROCESS_START_TOKEN).encode("utf-8")
+    if not supplied_token or not hmac.compare_digest(supplied_token, expected_token):
+        return JSONResponse({"error": "代理进程启动令牌不匹配"}, status_code=403)
+    http_server = getattr(request.app.state, "uvicorn_server", None)
+    if http_server is None:
+        return JSONResponse({"error": "当前代理未运行可编程关闭入口"}, status_code=503)
+    http_server.should_exit = True
+    return JSONResponse({"ok": True, "stopping": True})
+
+
 @app.get("/__proxy/tasks")
 async def recent_tasks(limit: int = 10) -> dict[str, Any]:
     count = max(1, min(int(limit), 50))
@@ -2083,6 +2301,28 @@ async def await_sync_image_result(
         await asyncio.sleep(SYNC_IMAGE_POLL_SECONDS)
 
 
+async def _outpaint_geometry_recoverable(payload: dict[str, Any]) -> bool:
+    """提交前确认画布几何可恢复；不可恢复时由调用方转发云端。"""
+    candidates = comfy_pool.candidates()
+    if not candidates:
+        return False
+    try:
+        async with ComfyUIClient(
+            _instance_settings(candidates[0]["base_url"])
+        ) as comfy:
+            canvas_bytes = await comfy.fetch_image_bytes(payload["image_paths"][0])
+            original_bytes = await comfy.fetch_image_bytes(payload["org_input"])
+        prepared = await asyncio.to_thread(
+            prepare_outpaint_payload, payload, canvas_bytes, original_bytes
+        )
+    except Exception as exc:
+        logger.warning(
+            "Nano outpaint 几何预检失败，转发云端：%s", safe_log_detail(exc)
+        )
+        return False
+    return prepared is not None
+
+
 @app.post("/api/v1/image/nano_banana/generate")
 async def generate_nano_banana_outpaint(
     request: Request, background_tasks: BackgroundTasks
@@ -2102,6 +2342,10 @@ async def generate_nano_banana_outpaint(
         and payload["org_input"]
     ):
         workflow_provider = "nano_outpaint"
+        if not await _outpaint_geometry_recoverable(payload):
+            return await forward(
+                request, reason="nano_outpaint_geometry_unrecoverable"
+            )
     submission = schedule_generation(
         "image",
         "nano_banana",
@@ -2127,9 +2371,15 @@ async def generate_layer_decompose(
         return await forward(request, reason="layer_decompose_invalid_json")
     if not is_layer_decompose_payload(payload):
         return await forward(request, reason="layer_decompose_unsupported_payload")
+    if not layer_local_enabled():
+        return await forward(request, reason="layer_local_disabled")
 
     image = payload["image"]
-    local_payload = {**payload, "image_paths": [image]}
+    local_payload = {
+        **payload,
+        "image_paths": [image],
+        "layers": payload.get("layers", LAYER_DECOMPOSE_DEFAULT_LAYERS),
+    }
     submission = schedule_generation(
         "image", "layer-decompose", local_payload, background_tasks, request=request
     )
@@ -2164,8 +2414,8 @@ async def generate_layer_decompose(
                 }
             )
 
-    # 当前生产模板固定输出一个完整图和两个图层，缺任意一张都不能按成功响应返回。
-    if base_image_url is None or len(layers) != 2:
+    # 云端层数由模型按图片内容决定，本地以请求的层数为准，因此只要求完整图和至少一个图层。
+    if base_image_url is None or not layers:
         message = "图层任务输出不完整"
         return JSONResponse(
             status_code=502,
@@ -2183,12 +2433,12 @@ async def generate_layer_decompose(
 
 @app.post("/api/v2/image/{provider}/generate")
 async def generate_image(provider: str, request: Request, background_tasks: BackgroundTasks):
-    if provider not in {"minimax", "enhance", "seedream", "remove-background"}:
+    if provider not in {"minimax", "enhance", "seedream", "remove-background", "openai"}:
         return await forward(request, reason="unsupported_image_provider")
     try:
         payload = await read_payload(request)
     except WorkflowError as exc:
-        if provider in {"seedream", "remove-background"}:
+        if provider in {"seedream", "remove-background", "openai"}:
             return await forward(request, reason=f"{provider}_invalid_json")
         logger.warning(
             "Design 拒绝 method=%s path=%s status=400 reason=invalid_json detail=%s",
@@ -2205,7 +2455,43 @@ async def generate_image(provider: str, request: Request, background_tasks: Back
             return await forward(
                 request, reason="remove_background_unsupported_payload"
             )
+        if not remove_background_local_enabled():
+            return await forward(request, reason="remove_background_local_disabled")
         payload = {**payload, "image_paths": [image_path]}
+
+    if provider == "openai":
+        if not is_panorama_payload(payload):
+            return await forward(request, reason="openai_unsupported_payload")
+        if not panorama_local_enabled():
+            return await forward(request, reason="panorama_local_disabled")
+        local_payload = {**payload}
+        target = panorama_target_size(payload.get("size"))
+        if target is not None:
+            local_payload["target_width"], local_payload["target_height"] = target
+        image_paths = payload.get("image_paths")
+        if image_paths:
+            reference = _decode_data_url(image_paths[0])
+            if reference is None:
+                return await forward(
+                    request, reason="panorama_reference_unsupported"
+                )
+            try:
+                local_payload = await asyncio.to_thread(
+                    prepare_panorama_payload, local_payload, reference
+                )
+            except Exception as exc:
+                logger.warning(
+                    "全景参考图预处理失败，转发云端：%s", safe_log_detail(exc)
+                )
+                return await forward(request, reason="panorama_reference_failed")
+        return schedule_generation(
+            "image",
+            "openai",
+            local_payload,
+            background_tasks,
+            request=request,
+            workflow_provider="panorama",
+        )
 
     workflow_provider = None
     if provider == "seedream":
@@ -2224,6 +2510,8 @@ async def generate_image(provider: str, request: Request, background_tasks: Back
         else:
             return await forward(request, reason="seedream_unsupported_edit")
     if provider == "enhance":
+        if not enhance_local_enabled():
+            return await forward(request, reason="enhance_local_disabled")
         target_width = payload.get("target_width")
         target_height = payload.get("target_height")
         multiple = payload.get("multiple")
@@ -2314,8 +2602,15 @@ async def run_vibe_dag(
             "multi_shot_qwen" if multi_shot_engine() == "qwen" else None
         )
     elif dag_id == design_vibe.RELIGHT_DAG_ID and relight_local_enabled():
-        converter = design_vibe.relight_image_request
-        workflow_provider = None
+        engine = relight_engine()
+        if engine == "qwen2509":
+            converter = functools.partial(
+                design_vibe.relight_image_request, engine="qwen2509"
+            )
+            workflow_provider = "relight_qwen2509"
+        else:
+            converter = design_vibe.relight_image_request
+            workflow_provider = None
     elif dag_id == storyboard.DAG_ID and storyboard_local_enabled():
         converter = storyboard.image_request
         workflow_provider = None
@@ -2333,6 +2628,14 @@ async def run_vibe_dag(
         storyboard.StoryboardRequestError,
     ) as exc:
         return JSONResponse(content=design_vibe.error(str(exc), 400))
+
+    # 2509 模板只有一个参考图输入；带灯光参考图的请求回落到支持多图的 H3 编辑模板。
+    if (
+        workflow_provider == "relight_qwen2509"
+        and len(image_request["reference_images"]) > 1
+    ):
+        image_request = design_vibe.relight_image_request(payload)
+        workflow_provider = None
 
     result = schedule_generation(
         "image",
@@ -2501,14 +2804,24 @@ async def passthrough(path: str, request: Request):
     return await forward(request, path)
 
 
-if __name__ == "__main__":
+def run_server() -> None:
     import uvicorn
 
-    server = manager.config.get("server", {})
-    uvicorn.run(
+    server_config = manager.config.get("server", {})
+    config = uvicorn.Config(
         app,
-        host=str(server.get("host", "127.0.0.1")),
-        port=int(server.get("port", 8787)),
+        host=str(server_config.get("host", "127.0.0.1")),
+        port=int(server_config.get("port", 8787)),
         reload=False,
         access_log=False,
     )
+    http_server = uvicorn.Server(config)
+    app.state.uvicorn_server = http_server
+    try:
+        http_server.run()
+    finally:
+        app.state.uvicorn_server = None
+
+
+if __name__ == "__main__":
+    run_server()

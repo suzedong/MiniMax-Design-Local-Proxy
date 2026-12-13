@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import errno
 import hashlib
+import io
 import json
 import logging
 import os
@@ -21,6 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 from fastapi import BackgroundTasks, Request
 from fastapi.responses import Response
+from PIL import Image
 from proxy_state_support import (
     _CONFIG,
     MAX_INPUT_REDIRECTS,
@@ -47,6 +50,31 @@ from proxy_state_support import (
 
 import design_vibe
 from image_outpaint import OutpaintGeometry
+
+
+class PanoramaSeamClient(FakeComfyUIClient):
+    """返回左右边缘不一致的 2:1 PNG，用于验证全景接缝后处理。"""
+
+    async def wait_for_result(
+        self,
+        prompt_id: str,
+        output_kind: str,
+        output_dir: Path,
+        *,
+        deadline: float | None = None,
+        phase_observer=None,
+    ) -> list[Any]:
+        type(self).wait_calls.append((self.base_url, prompt_id, output_kind))
+        image = Image.new("RGB", (320, 160), (0, 128, 0))
+        image.paste(Image.new("RGB", (40, 160), (220, 20, 20)), (0, 0))
+        image.paste(Image.new("RGB", (40, 160), (20, 20, 220)), (280, 0))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return [
+            make_comfy_file(
+                output_dir, f"{prompt_id}.png", buffer.getvalue(), "image/png"
+            )
+        ]
 
 
 class RequestGuardTests(IsolatedAsyncioTestCase):
@@ -190,22 +218,24 @@ class RequestGuardTests(IsolatedAsyncioTestCase):
 
 
 class ProxyStartupTests(unittest.TestCase):
-    def test_main_passes_existing_app_to_uvicorn_without_reimporting_proxy(self) -> None:
+    def test_main_builds_uvicorn_server_with_existing_app(self) -> None:
         with (
             patch.dict(os.environ, {proxy.PROXY_MANAGED_LOGS_ENV: "0"}),
             patch("tasks.TaskStore"),
-            patch("uvicorn.run") as run,
+            patch("uvicorn.Server") as server,
         ):
             namespace = runpy.run_path(str(ROOT / "src" / "proxy.py"), run_name="__main__")
 
-        run.assert_called_once()
-        self.assertIs(run.call_args.args[0], namespace["app"])
+        server.assert_called_once()
+        self.assertIs(server.call_args.args[0].app, namespace["app"])
+        server.return_value.run.assert_called_once_with()
 
 
 class ProxyStateTests(ProxyStateTestCase):
     async def test_request_guard_applies_to_health_tasks_files_and_passthrough(self) -> None:
         cases = [
             ("GET", "/__proxy/health"),
+            ("POST", "/__proxy/shutdown"),
             ("POST", "/api/v1/video/minimax-v3/generate"),
             ("GET", "/__proxy/files/missing"),
             ("GET", "/api/v1/credit/wallet"),
@@ -243,6 +273,53 @@ class ProxyStateTests(ProxyStateTestCase):
             proxy.app, [b""], "/__proxy/files/missing", method="GET"
         )
         self.assertEqual(status, 404)
+
+    async def test_local_shutdown_validates_loopback_token_and_server(self) -> None:
+        old_token = proxy.PROCESS_START_TOKEN
+        old_server = getattr(proxy.app.state, "uvicorn_server", None)
+        self.addCleanup(setattr, proxy, "PROCESS_START_TOKEN", old_token)
+        self.addCleanup(setattr, proxy.app.state, "uvicorn_server", old_server)
+        proxy.PROCESS_START_TOKEN = 123456789
+        http_server = MagicMock()
+        http_server.should_exit = False
+        proxy.app.state.uvicorn_server = http_server
+        headers = [(b"x-proxy-process-token", b"123456789")]
+
+        status, body, _ = await self.asgi_call(
+            proxy.app, [b""], "/__proxy/shutdown", headers=headers, method="POST"
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["stopping"])
+        self.assertTrue(http_server.should_exit)
+
+        http_server.should_exit = False
+        status, _, _ = await self.asgi_call(
+            proxy.app,
+            [b""],
+            "/__proxy/shutdown",
+            headers=[(b"x-proxy-process-token", b"wrong")],
+            method="POST",
+        )
+        self.assertEqual(status, 403)
+        self.assertFalse(http_server.should_exit)
+
+        request = Request(
+            {
+                "type": "http",
+                "app": proxy.app,
+                "client": ("192.0.2.10", 12345),
+                "headers": headers,
+            }
+        )
+        response = await proxy.shutdown_proxy(request)
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(http_server.should_exit)
+
+        proxy.app.state.uvicorn_server = None
+        status, _, _ = await self.asgi_call(
+            proxy.app, [b""], "/__proxy/shutdown", headers=headers, method="POST"
+        )
+        self.assertEqual(status, 503)
 
     def test_existing_database_adds_prompt_column(self) -> None:
         database_path = Path(self.temp.name) / "legacy.sqlite3"
@@ -758,8 +835,126 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertNotIn("erase_mask", payload)
         prepared = render.await_args.args[1]
         self.assertNotIn("<bbox>", prepared["prompt"])
-        self.assertTrue(prepared["erase_mask"].startswith("data:image/png;base64,"))
+        self.assertIn("把区域内的物体完整移除", prepared["prompt"])
+        for key in ("erase_mask", "inpaint_canvas"):
+            self.assertTrue(prepared[key].startswith("data:image/png;base64,"))
         self.assertEqual(prepared["image_paths"], [source])
+
+    async def test_seedream_erase_retries_once_when_region_stays_black(self) -> None:
+        source = "https://assets.test/source.png"
+        payload = {
+            "prompt": "请编辑图1，仅擦除<bbox>100 200 300 400</bbox>",
+            "image_paths": [source],
+            "model": proxy.SEEDREAM_REDRAW_MODEL,
+        }
+        image_bytes = FakeComfyUIClient.image_bytes
+        prepared = await asyncio.to_thread(
+            proxy.prepare_inpaint_payload, dict(payload), image_bytes, erase=True
+        )
+        canvas_bytes = base64.b64decode(prepared["inpaint_canvas"].split(",", 1)[1])
+        buffer = io.BytesIO()
+        with Image.open(io.BytesIO(image_bytes)) as sample:
+            Image.new("RGB", sample.size, (180, 170, 160)).save(
+                buffer, format="PNG"
+            )
+        repainted_bytes = buffer.getvalue()
+        outputs = [canvas_bytes, repainted_bytes]
+        written: list[str] = []
+
+        async def wait_for_result(
+            self,
+            prompt_id,
+            output_kind,
+            output_dir,
+            *,
+            deadline=None,
+            phase_observer=None,
+        ):
+            index = len(written)
+            name = f"attempt-{index}.png"
+            (output_dir / name).write_bytes(outputs[index])
+            written.append(name)
+            return [make_comfy_file(output_dir, name, outputs[index], "image/png")]
+
+        workflow = {
+            "9": {
+                "class_type": "SaveImage",
+                "inputs": {"images": ["8", 0], "filename_prefix": "qwen_inpaint"},
+            },
+            "16": {"class_type": "KSampler", "inputs": {"seed": 42}},
+        }
+        task = self.new_task("image", "seedream")
+        spec = proxy.manager.spec_for("image", "minimax", payload)
+        render = AsyncMock(return_value=copy.deepcopy(workflow))
+
+        with (
+            patch.object(proxy, "ComfyUIClient", FakeComfyUIClient),
+            patch.object(proxy.manager, "render", new=render),
+            patch.object(FakeComfyUIClient, "wait_for_result", new=wait_for_result),
+        ):
+            await proxy.process_task(task.id, "image", "seedream", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        self.assertEqual(stored.status, "success")
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 2)
+        self.assertEqual(written, ["attempt-0.png", "attempt-1.png"])
+        retried = FakeComfyUIClient.submit_calls[1][2]
+        self.assertEqual(
+            retried["9"]["inputs"]["filename_prefix"],
+            f"qwen_inpaint_{task.id}-retry1",
+        )
+        self.assertEqual(retried["16"]["inputs"]["seed"], 42 + 7919)
+
+    async def test_seedream_erase_fails_when_retry_region_still_black(self) -> None:
+        source = "https://assets.test/source.png"
+        payload = {
+            "prompt": "请编辑图1，仅擦除<bbox>100 200 300 400</bbox>",
+            "image_paths": [source],
+            "model": proxy.SEEDREAM_REDRAW_MODEL,
+        }
+        prepared = await asyncio.to_thread(
+            proxy.prepare_inpaint_payload,
+            dict(payload),
+            FakeComfyUIClient.image_bytes,
+            erase=True,
+        )
+        canvas_bytes = base64.b64decode(prepared["inpaint_canvas"].split(",", 1)[1])
+
+        async def wait_for_result(
+            self,
+            prompt_id,
+            output_kind,
+            output_dir,
+            *,
+            deadline=None,
+            phase_observer=None,
+        ):
+            name = "attempt.png"
+            (output_dir / name).write_bytes(canvas_bytes)
+            return [make_comfy_file(output_dir, name, canvas_bytes, "image/png")]
+
+        task = self.new_task("image", "seedream")
+        spec = proxy.manager.spec_for("image", "minimax", payload)
+        render = AsyncMock(
+            return_value={
+                "9": {
+                    "class_type": "SaveImage",
+                    "inputs": {"filename_prefix": "qwen_inpaint"},
+                }
+            }
+        )
+
+        with (
+            patch.object(proxy, "ComfyUIClient", FakeComfyUIClient),
+            patch.object(proxy.manager, "render", new=render),
+            patch.object(FakeComfyUIClient, "wait_for_result", new=wait_for_result),
+        ):
+            await proxy.process_task(task.id, "image", "seedream", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        self.assertEqual(stored.status, "failed")
+        self.assertIn("擦除未生效", stored.error or "")
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 2)
 
     async def test_seedream_redraw_process_prepares_mask_before_render(self) -> None:
         source = "https://assets.test/source.png"
@@ -783,8 +978,12 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertIn("<bbox>", payload["prompt"])
         self.assertNotIn("erase_mask", payload)
         prepared = render.await_args.args[1]
-        self.assertEqual(prepared["prompt"], "把电脑调亮一些")
-        self.assertTrue(prepared["erase_mask"].startswith("data:image/png;base64,"))
+        self.assertEqual(
+            prepared["prompt"],
+            "只修改画面中黑色方块区域：把电脑调亮一些。区域外的其他画面内容保持不变。",
+        )
+        for key in ("erase_mask", "inpaint_canvas"):
+            self.assertTrue(prepared[key].startswith("data:image/png;base64,"))
         self.assertEqual(prepared["image_paths"], [source, reference])
 
     async def test_nano_outpaint_process_injects_mask_without_changing_fingerprint(self) -> None:
@@ -835,7 +1034,7 @@ class ProxyStateTests(ProxyStateTestCase):
         )
         self.assertEqual(request_parameters("image", payload), parameters)
 
-    async def test_nano_outpaint_analysis_failure_falls_back_to_normal_h3(self) -> None:
+    async def test_nano_outpaint_analysis_failure_marks_task_failed(self) -> None:
         canvas = "https://assets.test/outpaint-canvas.png"
         original = "https://assets.test/outpaint-original.png"
         payload = {
@@ -874,11 +1073,9 @@ class ProxyStateTests(ProxyStateTestCase):
                         task.id, "image", "nano_banana", payload, spec
                     )
 
-                self.assertEqual(proxy.store.get(task.id).status, "success")
-                spec_for.assert_called_once_with("image", "minimax", payload)
-                self.assertIs(render.await_args.args[0], spec)
-                self.assertIs(render.await_args.args[1], payload)
-                self.assertNotIn("erase_mask", payload)
+                self.assertEqual(proxy.store.get(task.id).status, "failed")
+                spec_for.assert_not_called()
+                render.assert_not_called()
                 if mode == "download_error":
                     prepare.assert_not_called()
                 else:
@@ -2206,13 +2403,153 @@ class ProxyStateTests(ProxyStateTestCase):
 
         expected = Response(content=b"cloud")
         with patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward:
-            for provider in ("unsupported", "openai", "qwen"):
+            for provider in ("unsupported", "qwen"):
                 with self.subTest(provider=provider):
                     response = await proxy.generate_image(
                         provider, object(), BackgroundTasks()
                     )
                     self.assertIs(response, expected)
-        self.assertEqual(forward.await_count, 3)
+        self.assertEqual(forward.await_count, 2)
+
+    async def test_openai_panorama_takeover_and_cloud_passthrough(self) -> None:
+        prompt = (
+            "Generate a 360-degree equirectangular panorama with seamless "
+            "left and right edges."
+        )
+        buffer = io.BytesIO()
+        Image.new("RGB", (60, 60), (30, 60, 90)).save(buffer, format="PNG")
+        reference = (
+            "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+        )
+        payload = {
+            "prompt": prompt,
+            "model": "gpt-image-2",
+            "size": "2880x1440",
+            "image_paths": [reference],
+            "quality": "low",
+            "n": 1,
+        }
+        expected = Response(content=b"cloud")
+        with (
+            patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
+            patch.object(proxy, "schedule_generation") as schedule,
+        ):
+            for candidate in (
+                {**payload, "size": "1024x1024"},
+                {**payload, "prompt": "普通图片编辑"},
+                {**payload, "model": "gpt-image-1"},
+                {**payload, "image_paths": ["https://example.test/a.png"]},
+            ):
+                with self.subTest(candidate=candidate.get("size")):
+                    response = await proxy.generate_image(
+                        "openai", self.json_request(candidate), BackgroundTasks()
+                    )
+                    self.assertIs(response, expected)
+            self.assertEqual(forward.await_count, 4)
+            schedule.assert_not_called()
+
+        with (
+            patch.object(proxy, "panorama_local_enabled", return_value=False),
+            patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
+            patch.object(proxy, "schedule_generation") as schedule,
+        ):
+            response = await proxy.generate_image(
+                "openai", self.json_request(payload), BackgroundTasks()
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(
+            forward.await_args.kwargs["reason"], "panorama_local_disabled"
+        )
+        schedule.assert_not_called()
+
+        with (
+            patch.object(proxy, "panorama_local_enabled", return_value=True),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "pano"}
+            ) as schedule,
+        ):
+            response = await proxy.generate_image(
+                "openai", self.json_request(payload), BackgroundTasks()
+            )
+        self.assertEqual(response["task_id"], "pano")
+        self.assertEqual(schedule.call_args.args[:2], ("image", "openai"))
+        self.assertEqual(schedule.call_args.kwargs["workflow_provider"], "panorama")
+        scheduled = schedule.call_args.args[2]
+        self.assertNotIn("image_paths", scheduled)
+        self.assertTrue(
+            scheduled["reference_images"][0].startswith("data:image/png;base64,")
+        )
+        self.assertEqual(
+            (scheduled["target_width"], scheduled["target_height"]), (2880, 1440)
+        )
+        self.assertIn("equirectangular", scheduled["prompt"])
+
+        without_reference = {key: value for key, value in payload.items() if key != "image_paths"}
+        with (
+            patch.object(proxy, "panorama_local_enabled", return_value=True),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "pano-t2i"}
+            ) as schedule,
+        ):
+            response = await proxy.generate_image(
+                "openai", self.json_request(without_reference), BackgroundTasks()
+            )
+        self.assertEqual(response["task_id"], "pano-t2i")
+        scheduled = schedule.call_args.args[2]
+        self.assertNotIn("reference_images", scheduled)
+        self.assertEqual(scheduled["prompt"], prompt)
+        self.assertEqual(
+            (scheduled["target_width"], scheduled["target_height"]), (2880, 1440)
+        )
+
+
+    async def test_openai_panorama_rejects_undecodable_reference(self) -> None:
+        expected = Response(content=b"cloud")
+        payload = {
+            "prompt": "360-degree equirectangular panorama",
+            "model": "gpt-image-2",
+            "size": "2880x1440",
+            "image_paths": ["https://example.test/a.png"],
+            "n": 1,
+        }
+        with (
+            patch.object(proxy, "panorama_local_enabled", return_value=True),
+            patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
+            patch.object(proxy, "schedule_generation") as schedule,
+        ):
+            response = await proxy.generate_image(
+                "openai", self.json_request(payload), BackgroundTasks()
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(
+            forward.await_args.kwargs["reason"], "panorama_reference_unsupported"
+        )
+        schedule.assert_not_called()
+
+    async def test_panorama_output_is_seam_blended(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+        payload = {"prompt": "four season panorama", "size": "2880x1440"}
+        spec = manager.spec_for("image", "panorama", payload)
+        task = self.new_task("image", "openai")
+        with (
+            patch.object(proxy, "ComfyUIClient", PanoramaSeamClient),
+            patch.object(proxy.preflight, "ensure", new=AsyncMock()),
+            patch.object(proxy.manager, "render", new=manager.render),
+        ):
+            await proxy.process_task(task.id, "image", "openai", payload, spec)
+
+        completed = proxy.store.get(task.id)
+        self.assertEqual(completed.status, "success", completed.error)
+        self.assertEqual(len(completed.file_ids), 1)
+        stored = proxy.store.get_file(completed.file_ids[0])
+        self.assertIsNotNone(stored)
+        with Image.open(stored.path) as image:
+            self.assertEqual(image.size, (320, 160))
+            rgb = image.convert("RGB")
+            self.assertEqual(
+                rgb.crop((0, 0, 1, 160)).tobytes(),
+                rgb.crop((319, 0, 320, 160)).tobytes(),
+            )
 
     async def test_seedream_route_accepts_redraw_and_erase_workflows(self) -> None:
         redraw = {
@@ -2391,6 +2728,11 @@ class ProxyStateTests(ProxyStateTestCase):
                 hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
             ),
             patch.object(proxy, "outpaint_local_enabled", return_value=True),
+            patch.object(
+                proxy,
+                "_outpaint_geometry_recoverable",
+                new=AsyncMock(return_value=True),
+            ),
             patch.object(proxy, "schedule_generation", return_value={}) as schedule,
         ):
             for extra, expected_provider in cases:
@@ -2406,6 +2748,35 @@ class ProxyStateTests(ProxyStateTestCase):
                     )
                     scheduled_payload = schedule.call_args.args[2]
                     self.assertNotIn("erase_mask", scheduled_payload)
+
+        expected = Response(content=b"cloud")
+        with (
+            patch.object(
+                proxy,
+                "NANO_BANANA_OUTPAINT_PROMPT_SHA256",
+                hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+            ),
+            patch.object(proxy, "outpaint_local_enabled", return_value=True),
+            patch.object(
+                proxy,
+                "_outpaint_geometry_recoverable",
+                new=AsyncMock(return_value=False),
+            ),
+            patch.object(
+                proxy, "forward", new=AsyncMock(return_value=expected)
+            ) as forward,
+            patch.object(proxy, "schedule_generation") as schedule,
+        ):
+            response = await proxy.generate_nano_banana_outpaint(
+                self.json_request({**payload, "org_input": original}),
+                BackgroundTasks(),
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(
+            forward.await_args.kwargs["reason"],
+            "nano_outpaint_geometry_unrecoverable",
+        )
+        schedule.assert_not_called()
 
     async def test_sync_image_background_tasks_only_run_once(self) -> None:
         task = self.new_task("image", "nano_banana")
@@ -2510,6 +2881,29 @@ class ProxyStateTests(ProxyStateTestCase):
                 self.assertIs(response, expected)
         self.assertEqual(forward.await_count, 3)
 
+        with (
+            patch.object(proxy, "enhance_local_enabled", return_value=False),
+            patch.object(
+                proxy, "forward", new=AsyncMock(return_value=expected)
+            ) as disabled_forward,
+            patch.object(proxy, "schedule_generation") as disabled_schedule,
+        ):
+            response = await proxy.generate_image(
+                "enhance",
+                self.json_request(
+                    {
+                        "image_url": "https://example.test/source.png",
+                        "multiple": 2,
+                    }
+                ),
+                BackgroundTasks(),
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(
+            disabled_forward.await_args.kwargs["reason"], "enhance_local_disabled"
+        )
+        disabled_schedule.assert_not_called()
+
     async def test_seedvr2_workflow_target_and_multiple_modes(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
         spec = manager.spec_for(
@@ -2591,6 +2985,36 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(len(result["image_urls"]), 1)
         self.assertEqual(result["image_url"], result["image_urls"][0])
 
+    async def test_panorama_workflow_selection_and_render(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+
+        async def upload(source: Any) -> str:
+            return "panorama_canvas.png"
+
+        edit_payload = {
+            "prompt": "fill green areas",
+            "reference_images": ["data:image/png;base64,AAAA"],
+            "target_width": 2880,
+            "target_height": 1440,
+            "seed": 123,
+        }
+        edit_spec = manager.spec_for("image", "panorama", edit_payload)
+        workflow = await manager.render(edit_spec, edit_payload, upload)
+        self.assertEqual(workflow["7"]["inputs"]["image"], "panorama_canvas.png")
+        self.assertEqual(workflow["8"]["inputs"]["prompt"], "fill green areas")
+        self.assertEqual(workflow["11"]["inputs"]["seed"], 123)
+        self.assertEqual(workflow["21"]["inputs"]["resize_type.width"], 2880)
+        self.assertEqual(workflow["21"]["inputs"]["resize_type.height"], 1440)
+        self.assertEqual(workflow["28"]["class_type"], "SaveImage")
+
+        t2i_payload = {"prompt": "four season panorama", "size": "2880x1440"}
+        t2i_spec = manager.spec_for("image", "panorama", t2i_payload)
+        t2i = await manager.render(t2i_spec, t2i_payload, upload)
+        self.assertNotIn("14", t2i)
+        self.assertEqual(t2i["23:5"]["inputs"]["width"], 2880)
+        self.assertEqual(t2i["23:5"]["inputs"]["height"], 1440)
+        self.assertEqual(t2i["23:24"]["inputs"]["value"], "four season panorama")
+
     async def test_remove_background_route_normalizes_image_path_and_queries(self) -> None:
         source = "data:image/png;base64,AAAA"
         with patch.object(
@@ -2632,6 +3056,27 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(forward.await_count, 3)
         denied_schedule.assert_not_called()
 
+        with (
+            patch.object(
+                proxy, "remove_background_local_enabled", return_value=False
+            ),
+            patch.object(
+                proxy, "forward", new=AsyncMock(return_value=expected)
+            ) as disabled_forward,
+            patch.object(proxy, "schedule_generation") as disabled_schedule,
+        ):
+            response = await proxy.generate_image(
+                "remove-background",
+                self.json_request({"image_path": source}),
+                BackgroundTasks(),
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(
+            disabled_forward.await_args.kwargs["reason"],
+            "remove_background_local_disabled",
+        )
+        disabled_schedule.assert_not_called()
+
     async def test_layer_decompose_route_separates_base_and_layers(self) -> None:
         task = self.new_task("image", "layer-decompose")
         outputs = [
@@ -2665,6 +3110,7 @@ class ProxyStateTests(ProxyStateTestCase):
         _, provider, local_payload = scheduled.call_args.args[:3]
         self.assertEqual(provider, "layer-decompose")
         self.assertEqual(local_payload["image_paths"], [payload["image"]])
+        self.assertEqual(local_payload["layers"], 2)
         self.assertEqual(
             response["base_image_url"],
             f"http://127.0.0.1:8787/__proxy/files/{file_ids[0]}",
@@ -2694,6 +3140,10 @@ class ProxyStateTests(ProxyStateTestCase):
             {**payload, "optimize_mode": "fast"},
             {**payload, "watermark": True},
             {**payload, "prompt": 123},
+            {**payload, "layers": 0},
+            {**payload, "layers": 17},
+            {**payload, "layers": "3"},
+            {**payload, "layers": True},
         ]
         with (
             patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
@@ -2705,6 +3155,85 @@ class ProxyStateTests(ProxyStateTestCase):
                 )
                 self.assertIs(response, expected)
         self.assertEqual(forward.await_count, len(denied))
+        denied_schedule.assert_not_called()
+
+    async def test_layer_decompose_accepts_variable_layer_count(self) -> None:
+        task = self.new_task("image", "layer-decompose")
+        outputs = [
+            make_comfy_file(
+                self.output_dir, "qwen-layered-full_00001_.png", b"full", "image/png"
+            ),
+            make_comfy_file(
+                self.output_dir, "qwen-layered-layers_00001_.png", b"layer-1", "image/png"
+            ),
+            make_comfy_file(
+                self.output_dir, "qwen-layered-layers_00002_.png", b"layer-2", "image/png"
+            ),
+            make_comfy_file(
+                self.output_dir, "qwen-layered-layers_00003_.png", b"layer-3", "image/png"
+            ),
+        ]
+        proxy.store.complete(task.id, outputs, "prompt-layered")
+        payload = {
+            "image": "https://example.test/source.png",
+            "prompt": "",
+            "layers": 3,
+        }
+        with patch.object(
+            proxy, "schedule_generation", return_value={"task_id": task.id}
+        ) as scheduled:
+            response = await proxy.generate_layer_decompose(
+                self.json_request(payload), BackgroundTasks()
+            )
+
+        _, provider, local_payload = scheduled.call_args.args[:3]
+        self.assertEqual(provider, "layer-decompose")
+        self.assertEqual(local_payload["layers"], 3)
+        self.assertEqual(len(response["layers"]), 3)
+        self.assertEqual([layer["z_index"] for layer in response["layers"]], [0, 1, 2])
+
+    async def test_layer_decompose_requires_base_and_at_least_one_layer(self) -> None:
+        task = self.new_task("image", "layer-decompose")
+        outputs = [
+            make_comfy_file(
+                self.output_dir, "qwen-layered-full_00001_.png", b"full", "image/png"
+            )
+        ]
+        proxy.store.complete(task.id, outputs, "prompt-layered")
+        payload = {"image": "https://example.test/source.png", "prompt": ""}
+        with patch.object(
+            proxy, "schedule_generation", return_value={"task_id": task.id}
+        ):
+            response = await proxy.generate_layer_decompose(
+                self.json_request(payload), BackgroundTasks()
+            )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("图层任务输出不完整", response.body.decode("utf-8"))
+
+    async def test_layer_decompose_takeover_switch_defaults_on_and_forwards_when_off(
+        self,
+    ) -> None:
+        self.assertTrue(proxy.layer_local_enabled())
+        payload = {
+            "image": "https://example.test/source.png",
+            "prompt": "拆分图层",
+            "size": "auto",
+            "output_format": "png",
+            "optimize_mode": "standard",
+            "watermark": False,
+        }
+        expected = Response(content=b"cloud")
+        with (
+            patch.object(proxy, "layer_local_enabled", return_value=False),
+            patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
+            patch.object(proxy, "schedule_generation") as denied_schedule,
+        ):
+            response = await proxy.generate_layer_decompose(
+                self.json_request(payload), BackgroundTasks()
+            )
+        self.assertIs(response, expected)
+        self.assertEqual(forward.await_args.kwargs["reason"], "layer_local_disabled")
         denied_schedule.assert_not_called()
 
     async def test_birefnet_and_qwen_production_workflow_bindings(self) -> None:
@@ -2732,6 +3261,12 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(layer["13"]["inputs"]["steps"], 20)
         self.assertEqual(layer["17"]["inputs"]["filename_prefix"], "proxy/qwen-layered-layers")
         self.assertEqual(layer["21"]["inputs"]["filename_prefix"], "proxy/qwen-layered-full")
+
+        four = {**layer_payload, "layers": 4}
+        four_spec = manager.spec_for("image", "layer-decompose", four)
+        rendered_four = await manager.render(four_spec, four, upload)
+        self.assertEqual(rendered_four["12"]["inputs"]["layers"], 4)
+        self.assertEqual(rendered_four["7"]["inputs"]["text"], "保留各元素")
 
         for provider in ("remove-background", "layer-decompose"):
             with self.subTest(provider=provider):
@@ -4052,6 +4587,31 @@ class H3ImageMultiReferenceTests(ProxyStateTestCase):
         submitted = FakeComfyUIClient.submit_calls[0][2]
         self.assert_rendered_chains(submitted, 2, 1)
 
+    async def test_submitted_save_images_use_task_scoped_filename_prefix(self) -> None:
+        workflow, payload, spec, _ = await self.render_count(2)
+        self.assertTrue(
+            any(node.get("class_type") == "SaveImage" for node in workflow.values())
+        )
+        task = self.new_task("image", "minimax")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        client.upload_image = AsyncMock(
+            side_effect=["upload-0.png", "upload-1.png"]
+        )
+        with (
+            patch.object(proxy, "manager", self.manager),
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+        ):
+            await proxy.process_task(task.id, "image", "minimax", payload, spec)
+
+        submitted = FakeComfyUIClient.submit_calls[0][2]
+        prefixes = [
+            node["inputs"]["filename_prefix"]
+            for node in submitted.values()
+            if node.get("class_type") == "SaveImage"
+        ]
+        self.assertTrue(prefixes)
+        self.assertTrue(all(prefix.endswith(task.id) for prefix in prefixes))
+
 
 class DesignVibeTests(ProxyStateTestCase):
     def test_camera_prompt_uses_official_angle_buckets(self) -> None:
@@ -4168,6 +4728,7 @@ class DesignVibeTests(ProxyStateTestCase):
             "<sks> right side view eye-level shot medium shot",
         )
         self.assertEqual(workflow["1"]["inputs"]["image"], "room.png")
+        self.assertEqual(workflow["3"]["inputs"]["strength_model"], 0.85)
         self.assertEqual(workflow["15"]["inputs"]["steps"], 4)
         self.assertEqual(workflow["15"]["inputs"]["cfg"], 1.0)
         self.assertEqual(workflow["17"]["class_type"], "SaveImage")
@@ -4237,6 +4798,126 @@ class DesignVibeTests(ProxyStateTestCase):
         self.assertIn("5600", result["prompt"])
         self.assertIn("#ffd9a0", result["prompt"])
         self.assertIn("soft shadows", result["prompt"])
+
+    def test_relight_qwen2509_engine_builds_descriptive_prompt(self) -> None:
+        light = {
+            "lightType": "spotlight",
+            "lightness": "8.0",
+            "azimuth": "90",
+            "elevation": "45",
+            "kelvin": "3200",
+        }
+        result = design_vibe.relight_image_request(
+            {
+                "inputs": {
+                    "input_img": "https://example.com/source.png",
+                    "light1": json.dumps(light),
+                }
+            },
+            engine="qwen2509",
+        )
+        prompt = result["prompt"]
+        self.assertTrue(prompt.startswith(design_vibe.RELIGHT_QWEN_TRIGGER))
+        self.assertIn("warm", prompt)
+        self.assertIn("spotlight", prompt)
+        self.assertIn("from the right", prompt)
+        self.assertIn("at mid height", prompt)
+        self.assertNotIn("azimuth=", prompt)
+        self.assertNotIn("elevation=", prompt)
+
+    def test_relight_qwen2509_renders_production_template(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+        image_request = design_vibe.relight_image_request(
+            {
+                "inputs": {
+                    "input_img": "https://example.test/room.png",
+                    "light1": json.dumps(
+                        {
+                            "lightType": "spotlight",
+                            "lightness": "8.0",
+                            "azimuth": "90",
+                            "elevation": "45",
+                            "kelvin": "3200",
+                        }
+                    ),
+                }
+            },
+            engine="qwen2509",
+        )
+        spec = manager.spec_for("image", "relight_qwen2509", image_request)
+        workflow = asyncio.run(
+            manager.render(spec, image_request, AsyncMock(return_value="room.png"))
+        )
+        self.assertEqual(workflow["12"]["inputs"]["prompt"], image_request["prompt"])
+        self.assertEqual(workflow["1"]["inputs"]["image"], "room.png")
+        self.assertEqual(workflow["13"]["inputs"]["steps"], 4)
+        self.assertEqual(workflow["13"]["inputs"]["cfg"], 1.0)
+        self.assertEqual(
+            workflow["3"]["inputs"]["lora_name"],
+            "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+        )
+        self.assertEqual(
+            workflow["4"]["inputs"]["lora_name"], "Qwen-Image-Edit-2509-Relight.safetensors"
+        )
+
+    def test_relight_qwen2509_engine_picks_dedicated_provider(self) -> None:
+        payload = {
+            "inputs": {
+                "input_img": "https://example.com/source.png",
+                "light1": json.dumps(
+                    {
+                        "lightType": "directionalLight",
+                        "lightness": "6.0",
+                        "azimuth": "-90",
+                        "elevation": "30",
+                        "kelvin": "9000",
+                    }
+                ),
+            }
+        }
+        request = self.json_request(payload)
+        with (
+            patch.object(proxy, "relight_local_enabled", return_value=True),
+            patch.object(proxy, "relight_engine", return_value="qwen2509"),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "run-2509"}
+            ) as schedule,
+        ):
+            response = asyncio.run(
+                proxy.run_vibe_dag(
+                    design_vibe.RELIGHT_DAG_ID, request, BackgroundTasks()
+                )
+            )
+        self.assertEqual(json.loads(response.body)["data"]["run_id"], "run-2509")
+        self.assertEqual(schedule.call_args.kwargs["workflow_provider"], "relight_qwen2509")
+        prompt = schedule.call_args.args[2]["prompt"]
+        self.assertIn("cool blue", prompt)
+        self.assertIn("from the left", prompt)
+
+    def test_relight_reference_image_falls_back_to_h3_provider(self) -> None:
+        payload = {
+            "inputs": {
+                "input_img": "https://example.com/source.png",
+                "reference_img": "https://example.com/light.png",
+            }
+        }
+        request = self.json_request(payload)
+        with (
+            patch.object(proxy, "relight_local_enabled", return_value=True),
+            patch.object(proxy, "relight_engine", return_value="qwen2509"),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "run-h3"}
+            ) as schedule,
+        ):
+            asyncio.run(
+                proxy.run_vibe_dag(
+                    design_vibe.RELIGHT_DAG_ID, request, BackgroundTasks()
+                )
+            )
+        self.assertIsNone(schedule.call_args.kwargs["workflow_provider"])
+        prompt = schedule.call_args.args[2]["prompt"]
+        self.assertNotIn(design_vibe.RELIGHT_QWEN_TRIGGER, prompt)
+        self.assertIn("<Picture 2>", prompt)
 
     def test_relight_payload_defaults_and_validation(self) -> None:
         result = design_vibe.relight_image_request(
@@ -4429,6 +5110,8 @@ class DesignVibeTests(ProxyStateTestCase):
                 ("redraw_local", "redraw_local_enabled"),
                 ("erase_local", "erase_local_enabled"),
                 ("outpaint_local", "outpaint_local_enabled"),
+                ("panorama_local", "panorama_local_enabled"),
+                ("layer_local", "layer_local_enabled"),
             ):
                 with self.subTest(key=key):
                     configured["desktop"] = {key: True}

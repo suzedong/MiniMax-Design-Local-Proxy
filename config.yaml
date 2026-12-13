@@ -81,16 +81,27 @@ desktop:
   # 仅控制新的 Design 多角度 DAG 提交；已提交的本地任务仍可轮询完成。
   multi_shot_local: true
   # 多角度本地引擎：qwen 使用 Qwen-Image-Edit-2511 + 多角度 LoRA 的 camera_prompt；
-  # h3 回退到 image.default.edit 的 H3 提示词近似。未知值按 qwen 处理。
+  # 其他任何值（含 h3）都回退到 image.default.edit 的 H3 提示词近似。
   multi_shot_engine: "qwen"
-  # 仅控制新的 Design 重打光 DAG 提交；本地 H3 方案是提示词近似，不是精确灯光控制。
+  # 仅控制新的 Design 重打光 DAG 提交；已提交的本地任务仍可轮询完成。
   relight_local: true
-  # 设置窗口“故事板”；实验性四镜顺序生成与本地拼版，不支持自动拆镜和重启续跑。
-  storyboard_local: false
+  # 重打光本地引擎：qwen2509 使用官方 Qwen-Image-Edit-2509 + Relight LoRA 的描述式提示词；
+  # 其他任何值（含 h3）都回退到 image.default.edit 的 H3 参数式提示词近似。带灯光参考图的请求固定走 H3。
+  relight_engine: "qwen2509"
+  # 设置窗口“故事板”；按请求网格一次生成整张分镜，不做自动拆镜与逐镜拼版。
+  storyboard_local: true
   # 设置窗口“重绘”“擦除”“扩图”；只控制匹配的本地 Seedream 重绘、多框擦除和 Nano Banana 扩图请求。
   redraw_local: true
   erase_local: true
   outpaint_local: true
+  # 设置窗口“高清”“去背景”；关闭后 SeedVR2 放大和 BiRefNet 抠图的新请求转发云端。
+  enhance_local: true
+  remove_background_local: true
+  # 设置窗口“图层拆分”；关闭后已知图层拆分请求转发云端。
+  layer_local: true
+  # 设置窗口“全景”；关闭后 360 全景请求转发云端。本地主方案为 Qwen-Image-2.1 + 360 outpaint LoRA，
+  # 无参考图时改用 H3 Image T2I；两类权重都需手动安装到 ComfyUI。
+  panorama_local: true
 
 # ComfyUI ResolutionSelector 使用的选项，与三个在线实例的实际节点定义一致。
 value_maps:
@@ -253,6 +264,18 @@ workflows:
         reference_images:
           - "1.inputs.image"
 
+    # 重打光：Qwen-Image-Edit-2509、Relight LoRA 与 4-step Lightning；desktop.relight_engine
+    # 为 h3 时改用 image.default.edit，带灯光参考图的请求也回落该默认模板。
+    relight_qwen2509:
+      template: "workflows/api_image_qwen_edit_2509_relight.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        prompt: "12.inputs.prompt"
+        seed: "13.inputs.seed"
+        reference_images:
+          - "1.inputs.image"
+
     # 高清增强：目标宽高优先；仅有 multiple 时按倍数缩放。两种模式由 optional_inputs 删除无关动态字段。
     enhance:
       template: "workflows/api_image_seedvr2_upscale.json"
@@ -289,6 +312,7 @@ workflows:
           - "1.inputs.image"
         prompt: "7.inputs.text"
         seed: "13.inputs.seed"
+        layers: "12.inputs.layers"
 
     # H3 Image 的 /minimax/* 及路由层已放行的 seedream 重绘、nano_banana 扩图使用此默认映射；其他请求不进入本地图片生成。
     default:
@@ -402,124 +426,93 @@ workflows:
             - ["139", "140", "141"]
             - ["142", "143", "144"]
 
-    # Seedream 重绘：保留用户指令，bbox 转 mask；首图为画布，第二张仅作参考。
+    # Seedream 重绘（Qwen-Image-Edit-2511）：代理按原图生成黑块画布与 mask，用户指令追加区域约束；
+    # 首图为最终合成底图，第二张仅作参考图，最终只把框选区域合成回原图尺寸。
     seedream_redraw:
-      template: "workflows/api_image_minimax_h3_seedream_redraw.json"
-      resolution_megapixels:
-        "1K": 1
-        "2K": 4
-        "4K": 16
+      template: "workflows/api_image_qwen_edit_2511_inpaint.json"
       min_reference_images: 1
       max_reference_images: 2
       bindings:
-        prompt: "43.inputs.value"
-        seed: "38.inputs.seed"
-        megapixels: "56.inputs.resize_type.megapixels"
+        prompt: "12.inputs.prompt"
+        seed: "16.inputs.seed"
         reference_images:
-          - "45.inputs.image"
-          - "100.inputs.image"
-        erase_mask: "200.inputs.image"
-      optional_inputs:
-        reference_images:
-          - ["32.inputs.images.image_1", "34.inputs.images.image1"]
-          - ["32.inputs.images.image_2", "34.inputs.images.image2"]
-          - ["32.inputs.images.image_3", "34.inputs.images.image3"]
-          - ["32.inputs.images.image_4", "34.inputs.images.image4"]
-          - ["32.inputs.images.image_5", "34.inputs.images.image5"]
-          - ["32.inputs.images.image_6", "34.inputs.images.image6"]
-          - ["32.inputs.images.image_7", "34.inputs.images.image7"]
-          - ["32.inputs.images.image_8", "34.inputs.images.image8"]
-          - ["32.inputs.images.image_9", "34.inputs.images.image9"]
-          - ["32.inputs.images.image_10", "34.inputs.images.image10"]
-          - ["32.inputs.images.image_11", "34.inputs.images.image11"]
-          - ["32.inputs.images.image_12", "34.inputs.images.image12"]
-          - ["32.inputs.images.image_13", "34.inputs.images.image13"]
-          - ["32.inputs.images.image_14", "34.inputs.images.image14"]
-          - ["32.inputs.images.image_15", "34.inputs.images.image15"]
-          - ["32.inputs.images.image_16", "34.inputs.images.image16"]
-      optional_nodes:
-        reference_images:
-          - ["45", "56", "48"]
-          - ["100", "101", "102"]
-          - ["103", "104", "105"]
-          - ["106", "107", "108"]
-          - ["109", "110", "111"]
-          - ["112", "113", "114"]
-          - ["115", "116", "117"]
-          - ["118", "119", "120"]
-          - ["121", "122", "123"]
-          - ["124", "125", "126"]
-          - ["127", "128", "129"]
-          - ["130", "131", "132"]
-          - ["133", "134", "135"]
-          - ["136", "137", "138"]
-          - ["139", "140", "141"]
-          - ["142", "143", "144"]
-
-    # 单图 Seedream 擦除：bbox 由代理生成像素 mask，潜空间局部重绘后在原图尺寸下合成。
-    seedream_erase:
-      template: "workflows/api_image_minimax_h3_seedream_erase.json"
-      resolution_megapixels:
-        "1K": 1
-        "2K": 4
-        "4K": 16
-      min_reference_images: 1
-      max_reference_images: 1
-      bindings:
-        prompt: "43.inputs.value"
-        seed: "38.inputs.seed"
-        megapixels: "56.inputs.resize_type.megapixels"
-        reference_images:
-          - "45.inputs.image"
-        erase_mask: "200.inputs.image"
-      optional_inputs:
-        reference_images:
-          - ["32.inputs.images.image_1", "34.inputs.images.image1"]
-          - ["32.inputs.images.image_2", "34.inputs.images.image2"]
-          - ["32.inputs.images.image_3", "34.inputs.images.image3"]
-          - ["32.inputs.images.image_4", "34.inputs.images.image4"]
-          - ["32.inputs.images.image_5", "34.inputs.images.image5"]
-          - ["32.inputs.images.image_6", "34.inputs.images.image6"]
-          - ["32.inputs.images.image_7", "34.inputs.images.image7"]
-          - ["32.inputs.images.image_8", "34.inputs.images.image8"]
-          - ["32.inputs.images.image_9", "34.inputs.images.image9"]
-          - ["32.inputs.images.image_10", "34.inputs.images.image10"]
-          - ["32.inputs.images.image_11", "34.inputs.images.image11"]
-          - ["32.inputs.images.image_12", "34.inputs.images.image12"]
-          - ["32.inputs.images.image_13", "34.inputs.images.image13"]
-          - ["32.inputs.images.image_14", "34.inputs.images.image14"]
-          - ["32.inputs.images.image_15", "34.inputs.images.image15"]
-          - ["32.inputs.images.image_16", "34.inputs.images.image16"]
-      optional_nodes:
-        reference_images:
-          - ["45", "56", "48"]
-          - ["100", "101", "102"]
-          - ["103", "104", "105"]
-          - ["106", "107", "108"]
-          - ["109", "110", "111"]
-          - ["112", "113", "114"]
-          - ["115", "116", "117"]
-          - ["118", "119", "120"]
-          - ["121", "122", "123"]
-          - ["124", "125", "126"]
-          - ["127", "128", "129"]
-          - ["130", "131", "132"]
-          - ["133", "134", "135"]
-          - ["136", "137", "138"]
-          - ["139", "140", "141"]
-          - ["142", "143", "144"]
-
-    # Flux Fill fp8 扩图：代理从烘焙画布恢复原图几何并生成扩展区 mask，模型只重绘扩展区并回贴原画布。
-    nano_outpaint:
-      template: "workflows/api_image_flux_fill_outpaint.json"
-      min_reference_images: 1
-      max_reference_images: 1
-      bindings:
-        prompt: "3.inputs.text"
-        seed: "13.inputs.seed"
-        reference_images:
-          - "8.inputs.image"
+          - "7.inputs.image"
+          - "20.inputs.image"
+        inpaint_canvas: "8.inputs.image"
         erase_mask: "9.inputs.image"
+      optional_inputs:
+        reference_images:
+          - []
+          - ["12.inputs.image2", "14.inputs.image2"]
+      optional_nodes:
+        reference_images:
+          - []
+          - ["20"]
+
+    # 单图 Seedream 擦除（Qwen-Image-Edit-2511）：bbox 转原图尺寸 mask 与黑块画布，
+    # 固定擦除指令追加区域约束，最终只把框选区域合成回原图。
+    seedream_erase:
+      template: "workflows/api_image_qwen_edit_2511_inpaint.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        prompt: "12.inputs.prompt"
+        seed: "16.inputs.seed"
+        reference_images:
+          - "7.inputs.image"
+        inpaint_canvas: "8.inputs.image"
+        erase_mask: "9.inputs.image"
+      optional_inputs:
+        reference_images:
+          - []
+          - ["12.inputs.image2", "14.inputs.image2"]
+      optional_nodes:
+        reference_images:
+          - []
+          - ["20"]
+
+    # Qwen 扩图：代理恢复原图几何后用固定英文扩图指令整图重绘，FluxKontext 归一约 1MP 再放回画布尺寸。
+    nano_outpaint:
+      template: "workflows/api_image_qwen_edit_2511_outpaint.json"
+      min_reference_images: 1
+      max_reference_images: 1
+      bindings:
+        prompt: "8.inputs.prompt"
+        seed: "11.inputs.seed"
+        reference_images:
+          - "7.inputs.image"
+
+    # 360 全景：Design 全景面板（gpt-image-2、2:1）走 /api/v2/image/openai/generate。
+    # 有参考图时把参考图投影到纯绿 2:1 画布，用 Qwen-Image-2.1 + 360 outpaint LoRA 补全，
+    # 再由 SeedVR2 放大到请求宽高；无参考图时改用 H3 Image T2I 直接按 2:1 生成。
+    # 所需模型（UNET/文本编码器/VAE/LoRA）默认未安装，未安装时该模板不会通过兼容性预检。
+    panorama:
+      edit:
+        template: "workflows/api_image_qwen_2_1_panorama_outpaint.json"
+        min_reference_images: 1
+        max_reference_images: 1
+        bindings:
+          prompt: "8.inputs.prompt"
+          seed: "11.inputs.seed"
+          reference_images:
+            - "7.inputs.image"
+          target_width: "21.inputs.resize_type.width"
+          target_height: "21.inputs.resize_type.height"
+      t2i:
+        template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json"
+        resolution_megapixels:
+          "2K": 4
+        bindings:
+          prompt: "23:24.inputs.value"
+          seed: "23:7.inputs.seed"
+          ratio: "14.inputs.aspect_ratio"
+          megapixels: "14.inputs.megapixels"
+        # 2:1 不在 value_maps.ratio 预设内，直接写入宽高并移除 ResolutionSelector。
+        ratio_dimensions:
+          default_megapixels: 4
+          width_binding: "23:5.inputs.width"
+          height_binding: "23:5.inputs.height"
+          selector_node: "14"
 
   audio:
     default:

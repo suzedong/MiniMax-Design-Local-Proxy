@@ -1180,7 +1180,7 @@ class ConsoleStateTests(TestCase):
             updated.auto_start,
             updated.multi_shot_local,
             updated.relight_local,
-            True,
+            False,
         )
         console.settings = updated
         console.settings_finished(storyboard_enabled, False)
@@ -1190,11 +1190,15 @@ class ConsoleStateTests(TestCase):
             "Storyboard 接管设置已保存，对新任务立即生效，无需重启代理。"
         )
 
-        current = storyboard_enabled
+        current = replace(storyboard_enabled, panorama_local=True)
         for field, label in (
             ("redraw_local", "重绘"),
             ("erase_local", "擦除"),
             ("outpaint_local", "扩图"),
+            ("enhance_local", "高清"),
+            ("remove_background_local", "去背景"),
+            ("panorama_local", "全景"),
+            ("layer_local", "图层拆分"),
         ):
             changed = replace(current, **{field: False})
             console.settings = current
@@ -2304,13 +2308,51 @@ class DarwinCompatibilityTests(TestCase):
                 "run",
                 side_effect=AssertionError("不得调用 taskkill 或其他外部停止命令"),
             ) as run,
+            patch.object(desktop_runtime, "request_proxy_shutdown") as shutdown,
         ):
             worker = self.worker()
             worker.process = process
             worker._stop_proxy(1, 1, 1)
         run.assert_not_called()
-        process.terminate.assert_called_once_with()
+        shutdown.assert_called_once_with(123456789)
+        process.terminate.assert_not_called()
         self.assertTrue(self.event(worker).payload["ok"])
+
+    def test_windows_shutdown_http_errors_control_forced_fallback(self) -> None:
+        for status, terminate_calls, expected_ok in ((404, 1, True), (403, 0, False)):
+            with self.subTest(status=status):
+                process = MagicMock(pid=42)
+                process.poll.side_effect = [None, 0]
+                process.wait.return_value = 0
+                error = desktop_runtime.urllib.error.HTTPError(
+                    "http://127.0.0.1:8787/__proxy/shutdown",
+                    status,
+                    "shutdown error",
+                    {},
+                    None,
+                )
+                with (
+                    patch.object(desktop_runtime.sys, "platform", "win32"),
+                    patch.object(
+                        desktop_runtime,
+                        "_proxy_listener_pid",
+                        side_effect=[42, 42, None],
+                    ),
+                    patch.object(desktop_runtime, "_health", return_value=self.healthy()),
+                    patch.object(
+                        desktop_runtime,
+                        "_operating_process_start_token",
+                        side_effect=[123456789, 123456789, ProcessLookupError],
+                    ),
+                    patch.object(
+                        desktop_runtime, "request_proxy_shutdown", side_effect=error
+                    ),
+                ):
+                    worker = self.worker()
+                    worker.process = process
+                    worker._stop_proxy(1, 1, 1)
+                self.assertEqual(process.terminate.call_count, terminate_calls)
+                self.assertEqual(self.event(worker).payload["ok"], expected_ok)
 
     def test_source_python_launcher_adopts_only_verified_actual_listener(self) -> None:
         process = MagicMock(pid=1000)
@@ -2431,7 +2473,7 @@ class DarwinCompatibilityTests(TestCase):
         worker.process = process
         worker.proxy_pid = 42
         worker.proxy_identity = identity
-        monotonic = patch.object(desktop_runtime.time, "monotonic", side_effect=[0, 0, 11])
+        monotonic = patch.object(desktop_runtime.time, "monotonic", side_effect=[0, 0, 16])
         with (
             patch.object(desktop_runtime, "_proxy_listener_pid", return_value=None),
             patch.object(desktop_runtime, "_operating_process_start_token", return_value=123456789),

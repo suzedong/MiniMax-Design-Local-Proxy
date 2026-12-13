@@ -17,7 +17,7 @@
     "inputs": {
       "model": ["2", 0],
       "lora_name": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
-      "strength_model": 1.0
+      "strength_model": 0.85
     }
   },
   "4": {

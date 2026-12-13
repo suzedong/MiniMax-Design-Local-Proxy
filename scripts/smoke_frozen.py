@@ -7,7 +7,6 @@ import argparse
 import json
 import os
 import shutil
-import signal
 import socket
 import subprocess
 import sys
@@ -22,6 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from app_version import APP_VERSION  # noqa: E402
+from desktop_probes import request_proxy_shutdown  # noqa: E402
 
 
 class SmokeError(RuntimeError):
@@ -247,7 +247,12 @@ def verify_health_and_resources(
         )
 
 
-def stop_proxy(process: subprocess.Popen[bytes], data_dir: Path) -> None:
+def stop_proxy(
+    process: subprocess.Popen[bytes],
+    data_dir: Path,
+    port: int,
+    health: dict[str, Any],
+) -> None:
     if process.poll() is not None:
         if process.returncode != 0:
             raise SmokeError(
@@ -256,29 +261,20 @@ def stop_proxy(process: subprocess.Popen[bytes], data_dir: Path) -> None:
             )
         return
 
-    windows_terminated = False
+    token = health.get("process_start_token")
+    if token is None:
+        raise SmokeError(f"Health response lacks process_start_token.\n{collect_logs(data_dir)}")
     try:
-        if sys.platform == "win32":
-            process.send_signal(signal.CTRL_BREAK_EVENT)
-        else:
-            process.send_signal(signal.SIGINT)
-        try:
-            return_code = process.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            if sys.platform != "win32":
-                raise
-            process.terminate()
-            return_code = process.wait(timeout=5)
-            windows_terminated = True
-            print("CTRL_BREAK did not stop the windowed proxy; used process.terminate().")
+        request_proxy_shutdown(token, base_url=f"http://127.0.0.1:{port}")
+        return_code = process.wait(timeout=20)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        process.kill()
-        process.wait(timeout=5)
+        kill_proxy(process)
         raise SmokeError(
-            f"Proxy did not stop normally: {exc}\n{collect_logs(data_dir)}"
+            f"Proxy did not stop normally through the local shutdown request: {exc}\n"
+            f"{collect_logs(data_dir)}"
         ) from exc
 
-    if return_code != 0 and not windows_terminated:
+    if return_code != 0:
         raise SmokeError(
             f"Proxy stopped with non-zero code {return_code}.\n"
             f"{collect_logs(data_dir)}"
@@ -338,9 +334,6 @@ def run_smoke(args: argparse.Namespace) -> None:
             config_path, data_dir / "config.user.yaml", data_dir
         )
 
-        creation_flags = 0
-        if sys.platform == "win32":
-            creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP
         stdout_path = data_dir / "proxy-stdout.log"
         with stdout_path.open("wb") as stdout_file:
             process = subprocess.Popen(
@@ -350,7 +343,6 @@ def run_smoke(args: argparse.Namespace) -> None:
                 stdin=subprocess.DEVNULL,
                 stdout=stdout_file,
                 stderr=subprocess.STDOUT,
-                creationflags=creation_flags,
             )
 
         try:
@@ -358,7 +350,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             verify_health_and_resources(
                 health, source_root, data_dir, resource_relatives
             )
-            stop_proxy(process, data_dir)
+            stop_proxy(process, data_dir, port, health)
         except Exception:
             kill_proxy(process)
             raise

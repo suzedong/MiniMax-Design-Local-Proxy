@@ -188,6 +188,10 @@ class SettingsDraftTests(QtTestCase):
             redraw_notifications: list[None] = []
             erase_notifications: list[None] = []
             outpaint_notifications: list[None] = []
+            enhance_notifications: list[None] = []
+            remove_background_notifications: list[None] = []
+            panorama_notifications: list[None] = []
+            layer_notifications: list[None] = []
             self.draft.urlsTextChanged.connect(lambda: notifications.append(None))
             self.draft.multiShotLocalChanged.connect(
                 lambda: multi_notifications.append(None)
@@ -207,16 +211,32 @@ class SettingsDraftTests(QtTestCase):
             self.draft.outpaintLocalChanged.connect(
                 lambda: outpaint_notifications.append(None)
             )
+            self.draft.enhanceLocalChanged.connect(
+                lambda: enhance_notifications.append(None)
+            )
+            self.draft.removeBackgroundLocalChanged.connect(
+                lambda: remove_background_notifications.append(None)
+            )
+            self.draft.panoramaLocalChanged.connect(
+                lambda: panorama_notifications.append(None)
+            )
+            self.draft.layerLocalChanged.connect(
+                lambda: layer_notifications.append(None)
+            )
             with patch.object(desktop_controller, "USER_CONFIG_PATH", root / "config.user.yaml"):
                 self.draft.load(settings, first_run=True)
                 self.assertTrue(self.draft.firstRun)
                 self.assertEqual(self.draft.urlsText, "http://127.0.0.1:8188")
                 self.assertTrue(self.draft.multiShotLocal)
                 self.assertTrue(self.draft.relightLocal)
-                self.assertFalse(self.draft.storyboardLocal)
+                self.assertTrue(self.draft.storyboardLocal)
                 self.assertTrue(self.draft.redrawLocal)
                 self.assertTrue(self.draft.eraseLocal)
                 self.assertTrue(self.draft.outpaintLocal)
+                self.assertTrue(self.draft.enhanceLocal)
+                self.assertTrue(self.draft.removeBackgroundLocal)
+                self.assertTrue(self.draft.panoramaLocal)
+                self.assertTrue(self.draft.layerLocal)
                 self.assertTrue(notifications)
 
                 self.draft.urlsText = "http://127.0.0.1:8188\nhttp://127.0.0.1:8189"
@@ -224,16 +244,24 @@ class SettingsDraftTests(QtTestCase):
                 self.draft.autoStart = False
                 self.draft.multiShotLocal = False
                 self.draft.relightLocal = False
-                self.draft.storyboardLocal = True
+                self.draft.storyboardLocal = False
                 self.draft.redrawLocal = False
                 self.draft.eraseLocal = False
                 self.draft.outpaintLocal = False
+                self.draft.enhanceLocal = False
+                self.draft.removeBackgroundLocal = False
+                self.draft.panoramaLocal = False
+                self.draft.layerLocal = False
                 self.assertTrue(multi_notifications)
                 self.assertTrue(relight_notifications)
                 self.assertTrue(storyboard_notifications)
                 self.assertTrue(redraw_notifications)
                 self.assertTrue(erase_notifications)
                 self.assertTrue(outpaint_notifications)
+                self.assertTrue(enhance_notifications)
+                self.assertTrue(remove_background_notifications)
+                self.assertTrue(panorama_notifications)
+                self.assertTrue(layer_notifications)
                 self.draft.save()
                 self.assertTrue((root / "config.user.yaml").is_file())
 
@@ -242,10 +270,14 @@ class SettingsDraftTests(QtTestCase):
             self.assertEqual(saved.comfyui_urls, ("http://127.0.0.1:8188", "http://127.0.0.1:8189"))
             self.assertFalse(saved.multi_shot_local)
             self.assertFalse(saved.relight_local)
-            self.assertTrue(saved.storyboard_local)
+            self.assertFalse(saved.storyboard_local)
             self.assertFalse(saved.redraw_local)
             self.assertFalse(saved.erase_local)
             self.assertFalse(saved.outpaint_local)
+            self.assertFalse(saved.enhance_local)
+            self.assertFalse(saved.remove_background_local)
+            self.assertFalse(saved.panorama_local)
+            self.assertFalse(saved.layer_local)
             self.assertIsNone(self.draft._settings)
             self.assertIsNone(self.draft._first_run)
 
@@ -609,6 +641,7 @@ class QmlIntegrationTests(QtTestCase):
             "backup_state": "available",
         }
         self.controller.stateChanged.emit()
+        QTest.qWait(20)
 
         panel = self.window.findChild(QQuickItem, "proxyStatusPanel")
         self.assertIsNotNone(panel)
@@ -725,10 +758,14 @@ class QmlIntegrationTests(QtTestCase):
         control_specs = (
             ("multiShotLocalControl", "multiShotLocal", True),
             ("relightLocalControl", "relightLocal", True),
-            ("storyboardLocalControl", "storyboardLocal", False),
+            ("storyboardLocalControl", "storyboardLocal", True),
             ("redrawLocalControl", "redrawLocal", True),
             ("eraseLocalControl", "eraseLocal", True),
             ("outpaintLocalControl", "outpaintLocal", True),
+            ("enhanceLocalControl", "enhanceLocal", True),
+            ("removeBackgroundLocalControl", "removeBackgroundLocal", True),
+            ("panoramaLocalControl", "panoramaLocal", True),
+            ("layerLocalControl", "layerLocal", True),
         )
         controls = []
         for object_name, draft_name, initial in control_specs:
@@ -761,6 +798,11 @@ class QmlIntegrationTests(QtTestCase):
             self.assertEqual(control.property("checked"), initial)
 
         self.assertEqual(controls[0].y(), controls[3].y())
+        self.assertEqual(controls[0].y(), controls[9].y())
+        self.assertLessEqual(
+            controls[9].x() + controls[9].width(),
+            controls[9].parent().width() + 0.5,
+        )
         for narrow_width in (900, 860):
             settings_window.setProperty("width", narrow_width)
             self.app.processEvents()

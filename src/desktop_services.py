@@ -47,10 +47,14 @@ class DesktopSettings:
     auto_start: bool
     multi_shot_local: bool = True
     relight_local: bool = True
-    storyboard_local: bool = False
+    storyboard_local: bool = True
     redraw_local: bool = True
     erase_local: bool = True
     outpaint_local: bool = True
+    enhance_local: bool = True
+    remove_background_local: bool = True
+    panorama_local: bool = True
+    layer_local: bool = True
 
 
 def default_desktop_settings(packaged: bool) -> DesktopSettings:
@@ -115,6 +119,12 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
         redraw_local = desktop.get("redraw_local", defaults.redraw_local)
         erase_local = desktop.get("erase_local", defaults.erase_local)
         outpaint_local = desktop.get("outpaint_local", defaults.outpaint_local)
+        enhance_local = desktop.get("enhance_local", defaults.enhance_local)
+        remove_background_local = desktop.get(
+            "remove_background_local", defaults.remove_background_local
+        )
+        panorama_local = desktop.get("panorama_local", defaults.panorama_local)
+        layer_local = desktop.get("layer_local", defaults.layer_local)
         if not isinstance(output_dir, str) or not output_dir.strip() or "\x00" in output_dir:
             raise DesktopError("storage.output_dir 必须是非空路径。")
         if not isinstance(auto_start, bool):
@@ -131,6 +141,14 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             raise DesktopError("desktop.erase_local 必须是布尔值。")
         if not isinstance(outpaint_local, bool):
             raise DesktopError("desktop.outpaint_local 必须是布尔值。")
+        if not isinstance(enhance_local, bool):
+            raise DesktopError("desktop.enhance_local 必须是布尔值。")
+        if not isinstance(remove_background_local, bool):
+            raise DesktopError("desktop.remove_background_local 必须是布尔值。")
+        if not isinstance(panorama_local, bool):
+            raise DesktopError("desktop.panorama_local 必须是布尔值。")
+        if not isinstance(layer_local, bool):
+            raise DesktopError("desktop.layer_local 必须是布尔值。")
         return DesktopSettings(
             validate_comfyui_urls(raw_urls),
             output_dir.strip(),
@@ -141,6 +159,10 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             redraw_local,
             erase_local,
             outpaint_local,
+            enhance_local,
+            remove_background_local,
+            panorama_local,
+            layer_local,
         )
     except InvalidUserConfig:
         raise
@@ -217,6 +239,10 @@ def save_desktop_settings(
     data["desktop"]["redraw_local"] = bool(settings.redraw_local)
     data["desktop"]["erase_local"] = bool(settings.erase_local)
     data["desktop"]["outpaint_local"] = bool(settings.outpaint_local)
+    data["desktop"]["enhance_local"] = bool(settings.enhance_local)
+    data["desktop"]["remove_background_local"] = bool(settings.remove_background_local)
+    data["desktop"]["panorama_local"] = bool(settings.panorama_local)
+    data["desktop"]["layer_local"] = bool(settings.layer_local)
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
     try:
         _atomic_write(path, serialized)

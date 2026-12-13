@@ -15,7 +15,7 @@ ApplicationWindow {
     property bool catalogScrollPending: false
 
     width: 1120
-    height: 820
+    height: 900
     minimumWidth: 860
     minimumHeight: 600
     visible: false
@@ -32,6 +32,10 @@ ApplicationWindow {
             redrawLocalControl,
             eraseLocalControl,
             outpaintLocalControl,
+            enhanceLocalControl,
+            removeBackgroundLocalControl,
+            panoramaLocalControl,
+            layerLocalControl,
         ]
         if (index >= 0 && index < controls.length)
             controls[index].forceActiveFocus()
@@ -47,6 +51,10 @@ ApplicationWindow {
             redrawLocalControl,
             eraseLocalControl,
             outpaintLocalControl,
+            enhanceLocalControl,
+            removeBackgroundLocalControl,
+            panoramaLocalControl,
+            layerLocalControl,
         ]
         const keys = [
             "multiShotLocal",
@@ -55,6 +63,10 @@ ApplicationWindow {
             "redrawLocal",
             "eraseLocal",
             "outpaintLocal",
+            "enhanceLocal",
+            "removeBackgroundLocal",
+            "panoramaLocal",
+            "layerLocal",
         ]
         for (let index = 0; index < controls.length; ++index) {
             const control = controls[index]
@@ -149,7 +161,7 @@ ApplicationWindow {
         font.pixelSize: Theme.fontCaption
 
         Keys.onTabPressed: {
-            if (index < 5)
+            if (index < 9)
                 root.focusTakeover(index + 1)
             else
                 saveSettingsButton.forceActiveFocus()
@@ -349,7 +361,7 @@ ApplicationWindow {
                             HudPanel {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 400
-                                Layout.preferredHeight: root.width >= 1000 ? 227 : 269
+                                Layout.preferredHeight: root.width >= 1000 ? 170 : 190
                                 titleText: "01 / COMFYUI 服务地址"
                                 subtitle: "ONE URL PER LINE"
                                 headerHeight: 36
@@ -421,7 +433,7 @@ ApplicationWindow {
                             HudPanel {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 400
-                                Layout.preferredHeight: root.width >= 1000 ? 227 : 269
+                                Layout.preferredHeight: root.width >= 1000 ? 170 : 190
                                 titleText: "02 / 生成目录与启动"
                                 subtitle: "STORAGE & AUTOSTART"
                                 headerHeight: 36
@@ -556,246 +568,306 @@ ApplicationWindow {
                                         maximumLineCount: 2
                                         elide: Text.ElideRight
                                     }
-                                    GridLayout {
+                                }
+                            }
+                        }
+
+                        HudPanel {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.width >= 1000 ? 118 : 220
+                            titleText: "工具启动开关"
+                            subtitle: "LOCAL TAKEOVER / CLOUD FALLBACK"
+                            headerHeight: 36
+                            padding: 12
+                            surface: Theme.background
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: root.width >= 1000 ? 10 : 3
+                                    columnSpacing: 8
+                                    rowSpacing: 4
+
+                                    CheckBox {
+                                        id: multiShotLocalControl
+                                        objectName: "multiShotLocalControl"
                                         Layout.fillWidth: true
-                                        columns: root.width >= 1000 ? 6 : 3
-                                        columnSpacing: 8
-                                        rowSpacing: 4
-
-                                        CheckBox {
-                                            id: multiShotLocalControl
-                                            objectName: "multiShotLocalControl"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                            text: "多角度"
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            spacing: 4
-                                            Keys.onTabPressed: relightLocalControl.forceActiveFocus()
-                                            Keys.onBacktabPressed: autoStartControl.forceActiveFocus()
-                                            onToggled: {
-                                                if (!root.syncing && root.draft)
-                                                    root.draft.multiShotLocal = checked
-                                            }
-
-                                            indicator: Rectangle {
-                                                implicitWidth: 20
-                                                implicitHeight: 20
-                                                x: 0
-                                                y: Math.round((multiShotLocalControl.height - height) / 2)
-                                                radius: 5
-                                                color: multiShotLocalControl.checked ? Theme.raised : Theme.inset
-                                                border.color: multiShotLocalControl.activeFocus ? Theme.text
-                                                      : (multiShotLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                                border.width: multiShotLocalControl.activeFocus ? 2 : 1
-
-                                                Canvas {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 3
-                                                    visible: multiShotLocalControl.checked
-                                                    onVisibleChanged: requestPaint()
-                                                    Component.onCompleted: requestPaint()
-                                                    onPaint: {
-                                                        const ctx = getContext("2d")
-                                                        ctx.save()
-                                                        ctx.clearRect(0, 0, width, height)
-                                                        ctx.strokeStyle = Theme.brand
-                                                        ctx.lineWidth = 2
-                                                        ctx.lineCap = "round"
-                                                        ctx.lineJoin = "round"
-                                                        ctx.beginPath()
-                                                        ctx.moveTo(width * 0.15, height * 0.52)
-                                                        ctx.lineTo(width * 0.40, height * 0.76)
-                                                        ctx.lineTo(width * 0.88, height * 0.18)
-                                                        ctx.stroke()
-                                                        ctx.restore()
-                                                    }
-                                                }
-                                            }
-                                            contentItem: Text {
-                                                text: multiShotLocalControl.text
-                                                color: Theme.body
-                                                font: multiShotLocalControl.font
-                                                leftPadding: multiShotLocalControl.indicator.width + multiShotLocalControl.spacing
-                                                verticalAlignment: Text.AlignVCenter
-                                                wrapMode: Text.Wrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                        CheckBox {
-                                            id: relightLocalControl
-                                            objectName: "relightLocalControl"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                            text: "重打光"
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            spacing: 4
-                                            Keys.onTabPressed: storyboardLocalControl.forceActiveFocus()
-                                            Keys.onBacktabPressed: multiShotLocalControl.forceActiveFocus()
-                                            onToggled: {
-                                                if (!root.syncing && root.draft)
-                                                    root.draft.relightLocal = checked
-                                            }
-
-                                            indicator: Rectangle {
-                                                implicitWidth: 20
-                                                implicitHeight: 20
-                                                x: 0
-                                                y: Math.round((relightLocalControl.height - height) / 2)
-                                                radius: 5
-                                                color: relightLocalControl.checked ? Theme.raised : Theme.inset
-                                                border.color: relightLocalControl.activeFocus ? Theme.text
-                                                      : (relightLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                                border.width: relightLocalControl.activeFocus ? 2 : 1
-
-                                                Canvas {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 3
-                                                    visible: relightLocalControl.checked
-                                                    onVisibleChanged: requestPaint()
-                                                    Component.onCompleted: requestPaint()
-                                                    onPaint: {
-                                                        const ctx = getContext("2d")
-                                                        ctx.save()
-                                                        ctx.clearRect(0, 0, width, height)
-                                                        ctx.strokeStyle = Theme.brand
-                                                        ctx.lineWidth = 2
-                                                        ctx.lineCap = "round"
-                                                        ctx.lineJoin = "round"
-                                                        ctx.beginPath()
-                                                        ctx.moveTo(width * 0.15, height * 0.52)
-                                                        ctx.lineTo(width * 0.40, height * 0.76)
-                                                        ctx.lineTo(width * 0.88, height * 0.18)
-                                                        ctx.stroke()
-                                                        ctx.restore()
-                                                    }
-                                                }
-                                            }
-                                            contentItem: Text {
-                                                text: relightLocalControl.text
-                                                color: Theme.body
-                                                font: relightLocalControl.font
-                                                leftPadding: relightLocalControl.indicator.width + relightLocalControl.spacing
-                                                verticalAlignment: Text.AlignVCenter
-                                                wrapMode: Text.Wrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                        CheckBox {
-                                            id: storyboardLocalControl
-                                            objectName: "storyboardLocalControl"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                            text: "故事板"
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            spacing: 4
-                                            Keys.onTabPressed: redrawLocalControl.forceActiveFocus()
-                                            Keys.onBacktabPressed: relightLocalControl.forceActiveFocus()
-                                            onToggled: {
-                                                if (!root.syncing && root.draft)
-                                                    root.draft.storyboardLocal = checked
-                                            }
-
-                                            indicator: Rectangle {
-                                                implicitWidth: 20
-                                                implicitHeight: 20
-                                                x: 0
-                                                y: Math.round((storyboardLocalControl.height - height) / 2)
-                                                radius: 5
-                                                color: storyboardLocalControl.checked ? Theme.raised : Theme.inset
-                                                border.color: storyboardLocalControl.activeFocus ? Theme.text
-                                                      : (storyboardLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                                border.width: storyboardLocalControl.activeFocus ? 2 : 1
-
-                                                Canvas {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 3
-                                                    visible: storyboardLocalControl.checked
-                                                    onVisibleChanged: requestPaint()
-                                                    Component.onCompleted: requestPaint()
-                                                    onPaint: {
-                                                        const ctx = getContext("2d")
-                                                        ctx.save()
-                                                        ctx.clearRect(0, 0, width, height)
-                                                        ctx.strokeStyle = Theme.brand
-                                                        ctx.lineWidth = 2
-                                                        ctx.lineCap = "round"
-                                                        ctx.lineJoin = "round"
-                                                        ctx.beginPath()
-                                                        ctx.moveTo(width * 0.15, height * 0.52)
-                                                        ctx.lineTo(width * 0.40, height * 0.76)
-                                                        ctx.lineTo(width * 0.88, height * 0.18)
-                                                        ctx.stroke()
-                                                        ctx.restore()
-                                                    }
-                                                }
-                                            }
-                                            contentItem: Text {
-                                                text: storyboardLocalControl.text
-                                                color: Theme.body
-                                                font: storyboardLocalControl.font
-                                                leftPadding: storyboardLocalControl.indicator.width + storyboardLocalControl.spacing
-                                                verticalAlignment: Text.AlignVCenter
-                                                wrapMode: Text.Wrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                        TakeoverSwitch {
-                                            id: redrawLocalControl
-                                            objectName: "redrawLocalControl"
-                                            index: 3
-                                            draftKey: "redrawLocal"
-                                            text: "重绘"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                        }
-                                        TakeoverSwitch {
-                                            id: eraseLocalControl
-                                            objectName: "eraseLocalControl"
-                                            index: 4
-                                            draftKey: "eraseLocal"
-                                            text: "擦除"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                        }
-                                        TakeoverSwitch {
-                                            id: outpaintLocalControl
-                                            objectName: "outpaintLocalControl"
-                                            index: 5
-                                            draftKey: "outpaintLocal"
-                                            text: "扩图"
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredWidth: 1
-                                            Layout.preferredHeight: 34
-                                        }
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        text: "关闭后新任务走云端；故事板仅 2×2、不自动拆镜，其余仅接管已知格式。"
-                                        color: Theme.muted
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                        text: "多角度"
                                         font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontMicro
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 2
-                                        elide: Text.ElideRight
+                                        font.pixelSize: Theme.fontCaption
+                                        spacing: 4
+                                        Keys.onTabPressed: relightLocalControl.forceActiveFocus()
+                                        Keys.onBacktabPressed: autoStartControl.forceActiveFocus()
+                                        onToggled: {
+                                            if (!root.syncing && root.draft)
+                                                root.draft.multiShotLocal = checked
+                                        }
+
+                                        indicator: Rectangle {
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            x: 0
+                                            y: Math.round((multiShotLocalControl.height - height) / 2)
+                                            radius: 5
+                                            color: multiShotLocalControl.checked ? Theme.raised : Theme.inset
+                                            border.color: multiShotLocalControl.activeFocus ? Theme.text
+                                                  : (multiShotLocalControl.checked ? Theme.brand : Theme.borderBright)
+                                            border.width: multiShotLocalControl.activeFocus ? 2 : 1
+
+                                            Canvas {
+                                                anchors.fill: parent
+                                                anchors.margins: 3
+                                                visible: multiShotLocalControl.checked
+                                                onVisibleChanged: requestPaint()
+                                                Component.onCompleted: requestPaint()
+                                                onPaint: {
+                                                    const ctx = getContext("2d")
+                                                    ctx.save()
+                                                    ctx.clearRect(0, 0, width, height)
+                                                    ctx.strokeStyle = Theme.brand
+                                                    ctx.lineWidth = 2
+                                                    ctx.lineCap = "round"
+                                                    ctx.lineJoin = "round"
+                                                    ctx.beginPath()
+                                                    ctx.moveTo(width * 0.15, height * 0.52)
+                                                    ctx.lineTo(width * 0.40, height * 0.76)
+                                                    ctx.lineTo(width * 0.88, height * 0.18)
+                                                    ctx.stroke()
+                                                    ctx.restore()
+                                                }
+                                            }
+                                        }
+                                        contentItem: Text {
+                                            text: multiShotLocalControl.text
+                                            color: Theme.body
+                                            font: multiShotLocalControl.font
+                                            leftPadding: multiShotLocalControl.indicator.width + multiShotLocalControl.spacing
+                                            verticalAlignment: Text.AlignVCenter
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
                                     }
+                                    CheckBox {
+                                        id: relightLocalControl
+                                        objectName: "relightLocalControl"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                        text: "重打光"
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        spacing: 4
+                                        Keys.onTabPressed: storyboardLocalControl.forceActiveFocus()
+                                        Keys.onBacktabPressed: multiShotLocalControl.forceActiveFocus()
+                                        onToggled: {
+                                            if (!root.syncing && root.draft)
+                                                root.draft.relightLocal = checked
+                                        }
+
+                                        indicator: Rectangle {
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            x: 0
+                                            y: Math.round((relightLocalControl.height - height) / 2)
+                                            radius: 5
+                                            color: relightLocalControl.checked ? Theme.raised : Theme.inset
+                                            border.color: relightLocalControl.activeFocus ? Theme.text
+                                                  : (relightLocalControl.checked ? Theme.brand : Theme.borderBright)
+                                            border.width: relightLocalControl.activeFocus ? 2 : 1
+
+                                            Canvas {
+                                                anchors.fill: parent
+                                                anchors.margins: 3
+                                                visible: relightLocalControl.checked
+                                                onVisibleChanged: requestPaint()
+                                                Component.onCompleted: requestPaint()
+                                                onPaint: {
+                                                    const ctx = getContext("2d")
+                                                    ctx.save()
+                                                    ctx.clearRect(0, 0, width, height)
+                                                    ctx.strokeStyle = Theme.brand
+                                                    ctx.lineWidth = 2
+                                                    ctx.lineCap = "round"
+                                                    ctx.lineJoin = "round"
+                                                    ctx.beginPath()
+                                                    ctx.moveTo(width * 0.15, height * 0.52)
+                                                    ctx.lineTo(width * 0.40, height * 0.76)
+                                                    ctx.lineTo(width * 0.88, height * 0.18)
+                                                    ctx.stroke()
+                                                    ctx.restore()
+                                                }
+                                            }
+                                        }
+                                        contentItem: Text {
+                                            text: relightLocalControl.text
+                                            color: Theme.body
+                                            font: relightLocalControl.font
+                                            leftPadding: relightLocalControl.indicator.width + relightLocalControl.spacing
+                                            verticalAlignment: Text.AlignVCenter
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    CheckBox {
+                                        id: storyboardLocalControl
+                                        objectName: "storyboardLocalControl"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                        text: "故事板"
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        spacing: 4
+                                        Keys.onTabPressed: redrawLocalControl.forceActiveFocus()
+                                        Keys.onBacktabPressed: relightLocalControl.forceActiveFocus()
+                                        onToggled: {
+                                            if (!root.syncing && root.draft)
+                                                root.draft.storyboardLocal = checked
+                                        }
+
+                                        indicator: Rectangle {
+                                            implicitWidth: 20
+                                            implicitHeight: 20
+                                            x: 0
+                                            y: Math.round((storyboardLocalControl.height - height) / 2)
+                                            radius: 5
+                                            color: storyboardLocalControl.checked ? Theme.raised : Theme.inset
+                                            border.color: storyboardLocalControl.activeFocus ? Theme.text
+                                                  : (storyboardLocalControl.checked ? Theme.brand : Theme.borderBright)
+                                            border.width: storyboardLocalControl.activeFocus ? 2 : 1
+
+                                            Canvas {
+                                                anchors.fill: parent
+                                                anchors.margins: 3
+                                                visible: storyboardLocalControl.checked
+                                                onVisibleChanged: requestPaint()
+                                                Component.onCompleted: requestPaint()
+                                                onPaint: {
+                                                    const ctx = getContext("2d")
+                                                    ctx.save()
+                                                    ctx.clearRect(0, 0, width, height)
+                                                    ctx.strokeStyle = Theme.brand
+                                                    ctx.lineWidth = 2
+                                                    ctx.lineCap = "round"
+                                                    ctx.lineJoin = "round"
+                                                    ctx.beginPath()
+                                                    ctx.moveTo(width * 0.15, height * 0.52)
+                                                    ctx.lineTo(width * 0.40, height * 0.76)
+                                                    ctx.lineTo(width * 0.88, height * 0.18)
+                                                    ctx.stroke()
+                                                    ctx.restore()
+                                                }
+                                            }
+                                        }
+                                        contentItem: Text {
+                                            text: storyboardLocalControl.text
+                                            color: Theme.body
+                                            font: storyboardLocalControl.font
+                                            leftPadding: storyboardLocalControl.indicator.width + storyboardLocalControl.spacing
+                                            verticalAlignment: Text.AlignVCenter
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    TakeoverSwitch {
+                                        id: redrawLocalControl
+                                        objectName: "redrawLocalControl"
+                                        index: 3
+                                        draftKey: "redrawLocal"
+                                        text: "重绘"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: eraseLocalControl
+                                        objectName: "eraseLocalControl"
+                                        index: 4
+                                        draftKey: "eraseLocal"
+                                        text: "擦除"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: outpaintLocalControl
+                                        objectName: "outpaintLocalControl"
+                                        index: 5
+                                        draftKey: "outpaintLocal"
+                                        text: "扩图"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: enhanceLocalControl
+                                        objectName: "enhanceLocalControl"
+                                        index: 6
+                                        draftKey: "enhanceLocal"
+                                        text: "高清"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: removeBackgroundLocalControl
+                                        objectName: "removeBackgroundLocalControl"
+                                        index: 7
+                                        draftKey: "removeBackgroundLocal"
+                                        text: "去背景"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: panoramaLocalControl
+                                        objectName: "panoramaLocalControl"
+                                        index: 8
+                                        draftKey: "panoramaLocal"
+                                        text: "全景"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                    TakeoverSwitch {
+                                        id: layerLocalControl
+                                        objectName: "layerLocalControl"
+                                        index: 9
+                                        draftKey: "layerLocal"
+                                        text: "图层拆分"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 34
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    text: "关闭后新任务走云端；故事板支持 2×2–5×5，按格数自动用 1K/2K/4K 一次出整张；全景需先安装 Qwen-Image-2.1 与全景 LoRA。"
+                                    color: Theme.muted
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontMicro
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
                                 }
                             }
                         }
@@ -1411,6 +1483,26 @@ ApplicationWindow {
             if (!root.syncing && root.draft
                     && outpaintLocalControl.checked !== root.draft.outpaintLocal)
                 outpaintLocalControl.checked = root.draft.outpaintLocal
+        }
+        function onEnhanceLocalChanged() {
+            if (!root.syncing && root.draft
+                    && enhanceLocalControl.checked !== root.draft.enhanceLocal)
+                enhanceLocalControl.checked = root.draft.enhanceLocal
+        }
+        function onRemoveBackgroundLocalChanged() {
+            if (!root.syncing && root.draft
+                    && removeBackgroundLocalControl.checked !== root.draft.removeBackgroundLocal)
+                removeBackgroundLocalControl.checked = root.draft.removeBackgroundLocal
+        }
+        function onPanoramaLocalChanged() {
+            if (!root.syncing && root.draft
+                    && panoramaLocalControl.checked !== root.draft.panoramaLocal)
+                panoramaLocalControl.checked = root.draft.panoramaLocal
+        }
+        function onLayerLocalChanged() {
+            if (!root.syncing && root.draft
+                    && layerLocalControl.checked !== root.draft.layerLocal)
+                layerLocalControl.checked = root.draft.layerLocal
         }
     }
 

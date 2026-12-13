@@ -360,6 +360,10 @@ class SettingsDraft(QObject):
     redrawLocalChanged = Signal()
     eraseLocalChanged = Signal()
     outpaintLocalChanged = Signal()
+    enhanceLocalChanged = Signal()
+    removeBackgroundLocalChanged = Signal()
+    panoramaLocalChanged = Signal()
+    layerLocalChanged = Signal()
     firstRunChanged = Signal()
     loadWarningChanged = Signal()
     checkingChanged = Signal()
@@ -381,10 +385,14 @@ class SettingsDraft(QObject):
         self._auto_start = False
         self._multi_shot_local = True
         self._relight_local = True
-        self._storyboard_local = False
+        self._storyboard_local = True
         self._redraw_local = True
         self._erase_local = True
         self._outpaint_local = True
+        self._enhance_local = True
+        self._remove_background_local = True
+        self._panorama_local = True
+        self._layer_local = True
         self._settings: DesktopSettings | None = None
         self._first_run: bool | None = None
         self._load_warning = ""
@@ -428,6 +436,10 @@ class SettingsDraft(QObject):
         self.redrawLocal = settings.redraw_local
         self.eraseLocal = settings.erase_local
         self.outpaintLocal = settings.outpaint_local
+        self.enhanceLocal = settings.enhance_local
+        self.removeBackgroundLocal = settings.remove_background_local
+        self.panoramaLocal = settings.panorama_local
+        self.layerLocal = settings.layer_local
         self._set_first_run(first_run)
         self._set_check_state("idle")
         self._set_check_text("尚未检查；检查不会提交生成任务。")
@@ -514,6 +526,42 @@ class SettingsDraft(QObject):
             self._outpaint_local = value
             self.outpaintLocalChanged.emit()
 
+    def _get_enhance_local(self) -> bool:
+        return self._enhance_local
+
+    def _set_enhance_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._enhance_local:
+            self._enhance_local = value
+            self.enhanceLocalChanged.emit()
+
+    def _get_remove_background_local(self) -> bool:
+        return self._remove_background_local
+
+    def _set_remove_background_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._remove_background_local:
+            self._remove_background_local = value
+            self.removeBackgroundLocalChanged.emit()
+
+    def _get_panorama_local(self) -> bool:
+        return self._panorama_local
+
+    def _set_panorama_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._panorama_local:
+            self._panorama_local = value
+            self.panoramaLocalChanged.emit()
+
+    def _get_layer_local(self) -> bool:
+        return self._layer_local
+
+    def _set_layer_local(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._layer_local:
+            self._layer_local = value
+            self.layerLocalChanged.emit()
+
     def _get_first_run(self) -> bool:
         return bool(self._first_run)
 
@@ -593,6 +641,30 @@ class SettingsDraft(QObject):
         _get_outpaint_local,
         _set_outpaint_local,
         notify=outpaintLocalChanged,
+    )
+    enhanceLocal = Property(
+        bool,
+        _get_enhance_local,
+        _set_enhance_local,
+        notify=enhanceLocalChanged,
+    )
+    removeBackgroundLocal = Property(
+        bool,
+        _get_remove_background_local,
+        _set_remove_background_local,
+        notify=removeBackgroundLocalChanged,
+    )
+    panoramaLocal = Property(
+        bool,
+        _get_panorama_local,
+        _set_panorama_local,
+        notify=panoramaLocalChanged,
+    )
+    layerLocal = Property(
+        bool,
+        _get_layer_local,
+        _set_layer_local,
+        notify=layerLocalChanged,
     )
     resourceDir = Property(str, lambda self: str(RUNTIME.paths.resource_dir), constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
@@ -1089,6 +1161,10 @@ class SettingsDraft(QObject):
                 self._redraw_local,
                 self._erase_local,
                 self._outpaint_local,
+                self._enhance_local,
+                self._remove_background_local,
+                self._panorama_local,
+                self._layer_local,
             )
         except DesktopError as exc:
             self.messageRequested.emit("无法保存设置", str(exc), "error")

@@ -10,18 +10,9 @@ from proxy_logging import PROXY_MANAGED_LOGS_ENV
 def _run_proxy_child() -> None:
     os.environ[PROXY_MANAGED_LOGS_ENV] = "1"
 
-    import uvicorn
+    from proxy import run_server
 
-    from proxy import app, manager
-
-    server = manager.config.get("server", {})
-    uvicorn.run(
-        app,
-        host=str(server.get("host", "127.0.0.1")),
-        port=int(server.get("port", 8787)),
-        reload=False,
-        access_log=False,
-    )
+    run_server()
 
 
 def _run_design_gateway_child(argv: list[str] | None = None) -> int:

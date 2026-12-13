@@ -1,10 +1,10 @@
 # MiniMax Design 本地代理开发说明
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
-> **核对日期**：2026-12-12。
+> **核对日期**：2026-12-13。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
-> **调研与对照**：MiniMax Design 端、ComfyUI 端调研及能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
+> **调研与对照**：MiniMax Design 端、ComfyUI 端及候选 tela 运行时调研、能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
 ## 一、文件职责
@@ -13,26 +13,29 @@
 | --- | --- |
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 双平台共同开发任务、共同验收标准、执行规则及平台计划索引 |
-| [DEVELOPMENT_PLAN-WINDOWS.md](DEVELOPMENT_PLAN-WINDOWS.md) | Windows 专属开发任务和验收状态 |
-| [DEVELOPMENT_PLAN-MACOS.md](DEVELOPMENT_PLAN-MACOS.md) | macOS 专属开发任务、日志流异常排查和验收状态 |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 双平台共同未完成任务、共同验收标准、执行规则及平台计划索引；已完成条目直接移除，不在计划文档中保留 |
+| [DEVELOPMENT_PLAN-WINDOWS.md](DEVELOPMENT_PLAN-WINDOWS.md) | Windows 专属未完成任务和验收标准 |
+| [DEVELOPMENT_PLAN-MACOS.md](DEVELOPMENT_PLAN-MACOS.md) | macOS 专属未完成任务和验收标准 |
 | `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
-| [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) | Windows 专属真实客户端、桌面、打包和平台测试证据及未验证项 |
-| [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属真实客户端、桌面、权限、打包和平台测试证据及未验证项 |
-| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design 与 ComfyUI 两端调研、四类能力—代理对照和代表模板候选 |
+| [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) | Windows 专属 Design 客户端、桌面、打包、平台测试证据及未验证项 |
+| [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
+| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design、ComfyUI 与候选 tela 调研结论、四类能力—代理对照和代表模板候选；tela 章节仅为静态调研与候选可行性，**尚未接入**；能力对照表只写结论，验收明细维护在 VERIFICATION 系列 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入方案评审稿：节点模型、能力过滤、配置样例、路由映射、恢复策略与测试计划；**尚未实现**，不代表当前行为 |
+| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及已确认的首个 `image.t2i` 实施切片：资格过滤、参数映射、同池调度、任务恢复、配置、后续路由与测试计划；**尚未实现**，不代表当前行为 |
+| [docs/project-memory.md](docs/project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
+| `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片及必要摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
-| `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 当前界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
-| `docs/h3-console-settings-design.svg` | 截至 2026-12-12 工作树的设置窗口 QML 当前界面静态设计基线，包含多角度、重打光、故事板、重绘、擦除和扩图六个接管开关；采用 `1120×1411` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×820`，较矮窗口滚动内容；演示数据不代表运行状态 |
-| `src/proxy.py` | FastAPI 路由、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含特定图像执行错误的一次同实例重试）与文件下载 |
-| `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（含多角度 LoRA 的 `<sks>` 触发词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
-| `src/storyboard.py` | 实验性 Storyboard `2×2` DAG 请求校验/转换，以及四图尺寸归一和 FFmpeg 无间隙拼版；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
-| `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到 PNG mask 的编码，以及提示词清理和内部 `erase_mask` 准备；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
-| `src/image_outpaint.py` | Nano 扩图画布与 `org_input` 的解码、非白内容几何估计、小范围位置配准及扩展区保护 mask 准备；不可靠时返回失败以回退普通 H3 Edit，不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
+| `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
+| `docs/h3-console-settings-design.svg` | 截至 2026-12-13 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方是独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1484` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`，两栏面板高度收回到内容所需，较矮窗口滚动内容；演示数据不代表运行状态 |
+| `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
+| `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（多角度 LoRA 的 `<sks>` 触发词；重打光默认输出 2509 Relight LoRA 的描述式提示词与 `重新照明,` 触发词，显式选择 H3 引擎或存在非空灯光参考图时使用参数式 H3 提示词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
+| `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示组装（`1–5` 行列且总格数至少 2、按句分配各格、固定景别与连续性要求、按最大边长选 1K/2K/4K）；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |
+| `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到原图尺寸 PNG mask 与框内涂黑画布的编码、内部 `erase_mask`、`inpaint_canvas` 和区域约束提示词准备，以及框内输出是否仍为涂黑画布的自检；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
+| `src/image_outpaint.py` | Nano 扩图画布与 `org_input` 的解码、非白内容几何估计、小范围位置配准、扩展方向判定及固定英文扩图提示词生成；任务提交前的下载、解码、几何估计或配准不可恢复时返回失败，由路由转发云端，任务创建后的准备失败则标记任务失败；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
+| `src/image_panorama.py` | 360 全景请求的 2:1 宽高解析、全景提示词识别、参考图居中投影到纯绿 ERP 画布（已是 2:1 时铺满）、固定补全提示词构造及输出左右条带镜像余弦混合的接缝后处理；不负责 HTTP 路由、素材下载或 ComfyUI 调度 |
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
@@ -52,17 +55,18 @@
 | `.github/workflows/release.yml` | 手动触发的双平台冻结包构建与冒烟 workflow，不包含签名、公证或干净机器验收 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
+| `scripts/sync_project_memory.py` | 把本项目的 TRAE 项目记忆单向覆盖写入 `docs/project-memory.md`：按项目目录名自动定位记忆文件，可用 `--source` 指定；不回写记忆、不做校验或合并 |
 | `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟；不替代真实 GUI 或净机验收 |
 | `scripts/probe_h3_relight.py` | 独立的 H3 Image Edit 重打光近似效果探针：复用 `design_vibe` 的生产校验和提示词转换，读取 Design relight 请求或手动灯参数，离线渲染或提交单个 ComfyUI 实例，并归档请求、工作流、prompt id 和输出；不是生产路由本身或等价性证明 |
 | `scripts/probe_storyboard_shots.py` | 独立的 Storyboard 逐镜生成与本地拼版原型：读取显式镜头清单，逐镜调用生产 H3 图片工作流，使用现有 FFmpeg 统一单元格尺寸并按顺序叠加为总图，归档工作流、原图、单元格和 manifest；不接 Storyboard DAG、自动拆镜或生产任务调度，与 `src/storyboard.py` 的实验性 DAG 适配器相互独立 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
-| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版、H3 Image 1–16 图编辑版、Seedream 独立重绘版、单图多框擦除版、FLUX.1 Fill fp8 扩图版（按 mask 局部重绘并回贴原画布）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图双层拆分版和 Qwen-Image-Edit-2511 多角度版 |
+| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版、H3 Image 1–16 图编辑版、Qwen-Image-Edit-2511 局部重绘版（重绘/擦除共用，mask 合成回原图）、Qwen-Image-Edit-2511 扩图版（整图重绘后放回画布尺寸）、Qwen-Image-2.1 全景 outpaint 版（绿色 2:1 画布补全后经 SeedVR2 放大）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图多层拆分版（层数默认 2、可由请求 `layers` 指定 1–16）、Qwen-Image-Edit-2511 多角度版和 Qwen-Image-Edit-2509 重打光版（Relight LoRA + 4-step Lightning） |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |
 | `src/desktop_runtime.py` | GUI 无关的桌面会话、状态机、Worker、进程控制、Design 网关检测缓存与启动/恢复门禁、显式补丁准备/导出/替换、档案自动登记计划、导入预览/确认及本地条目移除、代理日志增量读取/清除及代理身份校验；不导入 Qt |
-| `src/desktop_probes.py` | 平台进程探测、健康/最近任务 HTTP 探测、Design 启动记录匹配和有界探测线程池；不导入桌面运行时 |
+| `src/desktop_probes.py` | 平台进程探测、健康/最近任务 HTTP 探测与本地关闭请求、Design 启动记录匹配和有界探测线程池；不导入桌面运行时 |
 | `src/desktop_controller.py` | Qt controller/model、定时器、设置草稿、档案目录模型、补丁导出与替换确认、导入预览与确认、移除确认及忙碌/互斥状态、窗口及原生文件/目录对话框桥接 |
 | `src/qml/` | 主窗口、设置窗口、HUD 组件、主题和 QML 模块声明；呈现状态并转发用户意图 |
 | `scripts/start_design.ps1` | Windows 开发诊断/恢复入口：选择开发环境 Python，向 Windows Python 网关适配器转发启动或恢复参数；桌面发行包不调用此脚本 |
@@ -78,7 +82,7 @@
 | `scripts/start_proxy.command` | macOS 无界面入口：创建或复用虚拟环境、安装依赖并启动代理 |
 | `scripts/start_console.command` | macOS 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_design.command` | macOS 命令行诊断入口：选择 Python 3.10+ 并调用 Design 网关适配器，转发 `--restore`、`--inspect-gateway` 等参数 |
-| `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录 |
+| `generated_files/` | 源码模式默认生成结果目录；打包模式使用用户选择或平台用户数据目录下的输出目录。开发期临时产物，开发完成后可整体清理；文档需要展示的图片不放这里，见 `docs/assets/evidence/` |
 | `logs/` | 源码模式控制台/代理日志；打包模式日志位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
 | `data/` | 源码模式任务数据库目录，默认 `proxy_state.sqlite3`，WAL/SHM 同目录；打包模式数据库位于平台用户数据目录。运行时自动创建，不纳入版本控制 |
 | `gateway-profiles.user.json` | 可选的本地网关档案；源码模式位于项目根目录，打包模式位于平台用户数据目录。包含用户导入或手工维护的精确哈希，不纳入版本控制 |
@@ -110,7 +114,7 @@
 
 ### 3.2 单一来源与去重
 
-- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，两端调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，公共/跨平台历史核验证据写入 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据分别写入对应平台分册。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
+- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，Design、ComfyUI、tela 等运行时调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，公共/跨平台历史核验证据写入 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据分别写入对应平台分册。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
 - 新增内容前先搜索现有文档，优先更新原章节，不另建并行说明、重复摘要或一次性变更文档；确需新增长期文档时，必须明确其独立职责和权威范围。
 - 删除或替换过时内容，不让新旧规则并存。确需保留已失效的历史结论时，标注失效原因、日期及当前说明链接，不得继续将其作为当前行为引用。
 - [VERIFICATION.md](VERIFICATION.md) 及其 Windows/macOS 分册是带日期的历史证据，不是当前行为说明书；公共/跨平台证据只写入索引文件，平台专属证据写入对应分册，同一事实只保留一份。新记录只写验证范围、结果和必要证据，并链接对应当前章节，不重复整套功能说明；平台分册可链接公共记录，不复制其全文。
@@ -119,6 +123,7 @@
 
 - 每次变更按影响面检查关联内容：路由/API 变更核对方法、路径、provider、参数、响应、错误和透传边界；工作流/配置变更核对配置键、默认值、作用范围、模板路径、选择条件、输入绑定和限制；运行机制变更核对启动、重启恢复、日志、文件、清理、限额和指标。
 - 关键行为应能追溯到实际文件，以及必要的代码符号、配置键、模板名或测试名；文档链接使用仓库相对路径，不以容易漂移的行号作为唯一定位依据。
+- 文档中的图片必须用 Markdown 图片语法内嵌显示（带替代文字的图片引用），不只给路径或纯文本链接；图片文件放在 `docs/` 下（证据图片归档到 `docs/assets/evidence/`）。`generated_files/` 是开发期临时目录，开发结束后会清理，不能作为文档图片的存放位置，否则换机器或清理后图片失效。
 - 新增、重命名或删除文件时，同步检查第一节“文件职责”、相关章节和所有反向引用。新增文档必须从本文或所属主题文档可达，删除文档前合并仍有效的信息并清理入口，避免孤立文档和断链。
 - 示例、命令、请求片段和表格必须反映当前实现；无法验证的内容明确标注“未验证”，不得省略限制、编造结果或用旧案例替代当前结论。
 
@@ -128,3 +133,11 @@
 2. 对照代码与配置复核参数、默认值、边界和示例；检查相对链接及章节引用有效，命令已实际执行或明确标为未执行。
 3. 确认当前行为、生产状态、核验记录和“未验证”清单彼此一致；失效内容已删除或明确标记，新增内容均可从相关入口访问。
 4. 将受影响文档与代码放在同一变更集交付。存在未同步文档、断链、无来源的重复说明或未经标注的过时结论时，不得视为完成。
+
+### 3.5 验收口径
+
+- 能模拟的一律用模拟验收：单元测试、ASGI 路由回归、生产配置渲染、Fake ComfyUI 以及合成指针、截图比对等，只要能覆盖对应行为，即为该功能的验收证据；模拟通过即可记为已验收。
+- 不以“未在 Design GUI 手动操作”“未取得 Design 实际出站请求”或“未做官方云端同图对照”为由，把已有模拟证据的功能列为未验收。Design 客户端只用于获取代理开发必需的协议信息（真实请求结构、字段、网关行为），其交互本身不是验收对象；擦除等图片工具在 Design 中以矩形框选（bbox）为输入，没有涂抹画笔，可按模拟画框处理。
+- 官方云端同图对照不是验收标准，不作验收门槛；如需保留只作可选参考，不改变功能状态。
+- 模拟必须反映当前代码与生产配置，不得用旧模板、过期提示词或手写 payload 冒充生产行为；模拟通过只说明对应链路正确，不代表画质分布或模型泛化能力，后者仍按抽样记录描述。
+- 本节口径与 3.1“不得把模拟测试写成真实生成验收”并存：模拟可以支撑验收结论，但不得把模拟结果描述成真实 GPU 生成或真实云端返回。

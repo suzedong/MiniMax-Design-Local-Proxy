@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import atexit
 import base64
+import io
 import json
 import os
 import sys
@@ -15,6 +16,7 @@ from unittest import IsolatedAsyncioTestCase
 import httpx
 import yaml
 from fastapi import Request
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -192,6 +194,12 @@ class AsyncChunks(httpx.AsyncByteStream):
         self.closed = True
 
 
+def _sample_png(width: int = 64, height: int = 48) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), (30, 60, 90)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 class FakeComfyUIClient:
     prompt_id = "prompt-fake"
     prompts: dict[str, str] = {}
@@ -208,6 +216,8 @@ class FakeComfyUIClient:
     deadline_calls: list[tuple[str, float]] = []
     clients: list[FakeComfyUIClient] = []
     close_calls: list[str] = []
+    image_bytes = b""
+    _cleanup_paths = staticmethod(RealComfyUIClient._cleanup_paths)
 
     @classmethod
     def reset(cls) -> None:
@@ -225,6 +235,7 @@ class FakeComfyUIClient:
         cls.deadline_calls = []
         cls.clients = []
         cls.close_calls = []
+        cls.image_bytes = _sample_png()
 
     def __init__(self, settings: dict):
         self.base_url = settings["base_url"]
@@ -325,6 +336,9 @@ class FakeComfyUIClient:
     async def extract_last_frame(self, source) -> str:
         type(self).upload_calls.append(str(source))
         return "data:image/png;base64,AAAA"
+
+    async def fetch_image_bytes(self, source) -> bytes:
+        return type(self).image_bytes
 
 
 class ProxyStateTestCase(IsolatedAsyncioTestCase):

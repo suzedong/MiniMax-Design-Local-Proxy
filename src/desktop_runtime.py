@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -33,6 +34,7 @@ from desktop_probes import (
     _proxy_listener_pid,
     _recent_tasks,
     _run_probe,
+    request_proxy_shutdown,
 )
 from desktop_services import (
     DesktopError,
@@ -81,7 +83,7 @@ CLIENT_LOG_MAX_BYTES = 1024 * 1024
 CLIENT_LOG_LOCK = threading.Lock()
 EVENT_BATCH_SIZE = 100
 START_TIMEOUT = 15.0
-STOP_TIMEOUT = 10.0
+STOP_TIMEOUT = 15.0
 
 
 def _design_failure_message(message: str) -> str:
@@ -789,7 +791,7 @@ class ProxyWorker:
     def _signal_stop(
         self, plan: _StopPlan, sequence: int, action_sequence: int
     ) -> bool:
-        """复核归属并发送退出信号；已产出失败结果时返回 False。"""
+        """复核归属并请求退出；已产出失败结果时返回 False。"""
         process = plan.process
         identity = plan.identity
         try:
@@ -819,6 +821,23 @@ class ProxyWorker:
                         os.kill(identity.pid, signal.SIGTERM)
                 else:
                     plan.messages.append("原进程启动令牌已消失，无需再次发送退出信号。")
+            elif identity is not None and sys.platform == "win32":
+                try:
+                    request_proxy_shutdown(identity.process_start_token)
+                    plan.messages.append("已请求复核后的代理优雅退出。")
+                except urllib.error.HTTPError as exc:
+                    if exc.code not in {404, 405, 503}:
+                        raise RuntimeError(
+                            f"代理拒绝本地关闭请求（HTTP {exc.code}），未强制结束。"
+                        ) from exc
+                    if plan.direct_running:
+                        process.terminate()
+                    else:
+                        os.kill(identity.pid, signal.SIGTERM)
+                except (urllib.error.URLError, OSError) as exc:
+                    plan.messages.append(
+                        f"关闭请求未得到完整响应，继续等待原进程退出：{exc}"
+                    )
             elif plan.direct_running:
                 process.terminate()
             else:
@@ -843,7 +862,7 @@ class ProxyWorker:
         """等待已知自有子进程退出并产出 action 结果。"""
         process = plan.process
         messages = plan.messages
-        messages.append(f"已向已知自有代理子进程发送退出信号，PID={process.pid}")
+        messages.append(f"已请求已知自有代理子进程退出，PID={process.pid}")
         exited = False
         try:
             process.wait(timeout=STOP_TIMEOUT)
@@ -916,7 +935,7 @@ class ProxyWorker:
                 self._process_info(),
             )
             return
-        plan.messages.append(f"已向复核后的代理发送退出信号，PID={identity.pid}")
+        plan.messages.append(f"已请求复核后的代理退出，PID={identity.pid}")
         try:
             plan.messages.append(_wait_for_proxy_exit(identity, deadline))
         except Exception as exc:
@@ -2432,6 +2451,17 @@ class ConsoleSession:
             self.log_event("擦除接管设置已保存，对新任务立即生效，无需重启代理。")
         elif previous is not None and previous.outpaint_local != settings.outpaint_local:
             self.log_event("扩图接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.enhance_local != settings.enhance_local:
+            self.log_event("高清接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif (
+            previous is not None
+            and previous.remove_background_local != settings.remove_background_local
+        ):
+            self.log_event("去背景接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.panorama_local != settings.panorama_local:
+            self.log_event("全景接管设置已保存，对新任务立即生效，无需重启代理。")
+        elif previous is not None and previous.layer_local != settings.layer_local:
+            self.log_event("图层拆分接管设置已保存，对新任务立即生效，无需重启代理。")
         else:
             self.log_event("桌面设置已保存，无需重启代理。")
         self._enqueue_refresh()

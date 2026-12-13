@@ -14,6 +14,8 @@ RELIGHT_LIGHT_TYPES = {"spotlight", "rectAreaLight", "directionalLight"}
 RELIGHT_BACKGROUNDS = {"default", "black", "white"}
 # Qwen-Image-Edit-2511 多角度 LoRA 要求的触发词；H3 路径继续使用不带前缀的视角短语。
 MULTI_ANGLE_LORA_TRIGGER = "<sks>"
+# 官方 image_qwen_image_edit_2509_relight 模板用 StringConcatenate 拼接的中文触发词。
+RELIGHT_QWEN_TRIGGER = "重新照明,"
 
 _HORIZONTAL_VIEWS = (
     "front view",
@@ -184,7 +186,125 @@ def relight_prompt(
     return "\n".join(lines)
 
 
-def relight_image_request(payload: object) -> dict[str, Any]:
+_RELIGHT_DIRECTIONS = (
+    "from the front",
+    "from the front-right",
+    "from the right",
+    "from the back-right",
+    "from behind",
+    "from the back-left",
+    "from the left",
+    "from the front-left",
+)
+
+
+def _relight_color_phrase(kelvin: object) -> str:
+    try:
+        value = float(str(kelvin))
+    except (TypeError, ValueError):
+        return "neutral white"
+    if not math.isfinite(value):
+        return "neutral white"
+    if value < 3200:
+        return "very warm amber"
+    if value < 4200:
+        return "warm"
+    if value < 5600:
+        return "neutral white"
+    if value < 7000:
+        return "cool white"
+    return "cool blue"
+
+
+def _relight_direction_phrase(azimuth: object) -> str:
+    try:
+        value = float(str(azimuth))
+    except (TypeError, ValueError):
+        return "from the side"
+    if not math.isfinite(value):
+        return "from the side"
+    return _RELIGHT_DIRECTIONS[int(round((value % 360) / 45.0)) % 8]
+
+
+def _relight_elevation_phrase(elevation: object) -> str:
+    try:
+        value = float(str(elevation))
+    except (TypeError, ValueError):
+        return ""
+    if not math.isfinite(value):
+        return ""
+    if value <= 15:
+        return "low down"
+    if value <= 45:
+        return "at mid height"
+    if value <= 75:
+        return "high above"
+    return "almost directly overhead"
+
+
+def _relight_shadow_phrase(light_type: str) -> str:
+    if light_type == "rectAreaLight":
+        return "soft, blurred"
+    if light_type == "directionalLight":
+        return "hard, clearly defined"
+    return "crisp"
+
+
+def relight_qwen_prompt(
+    lights: list[tuple[int, dict[str, Any]]],
+    *,
+    has_reference: bool,
+    background: str,
+    effect: str,
+    intent: str,
+) -> str:
+    """Qwen-Image-Edit-2509 Relight LoRA 使用的描述式提示词。
+
+    该 LoRA 只对描述式光照措辞有明显响应，参数清单式提示几乎不改变光照；
+    因此把灯参数翻译成色温、光源类型、方向、高度和阴影软硬的英文短句。
+    """
+    descriptions: list[str] = []
+    for _index, light in lights:
+        light_type = light["lightType"]
+        if light_type == "rectAreaLight":
+            kind = "soft area light"
+        elif light_type == "directionalLight":
+            kind = "hard directional light"
+        else:
+            kind = "spotlight"
+        parts = [
+            _relight_color_phrase(light.get("kelvin")),
+            kind,
+            _relight_direction_phrase(light.get("azimuth")),
+        ]
+        elevation = _relight_elevation_phrase(light.get("elevation"))
+        if elevation:
+            parts.append(elevation)
+        descriptions.append(
+            " ".join(parts) + f" with {_relight_shadow_phrase(light_type)} shadows"
+        )
+    setup = "; and ".join(descriptions) if descriptions else "soft neutral studio light"
+    lines = [
+        f"{RELIGHT_QWEN_TRIGGER} relight the image using {setup}.",
+        "Keep the subject, geometry, camera angle, framing, materials and all unchanged "
+        "details; do not add or remove objects.",
+    ]
+    if has_reference:
+        lines.append(
+            "Use the lighting reference image for light direction, color and shadow "
+            "behavior only."
+        )
+    if background == "default":
+        lines.append("Keep the source background.")
+    else:
+        lines.append(f"Use a solid {background} background.")
+    if effect != "default":
+        lines.append(f"Additional effect style: {effect}.")
+    lines.append(f"User intent: {intent}")
+    return "\n".join(lines)
+
+
+def relight_image_request(payload: object, *, engine: str = "h3") -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise VibeRequestError("请求顶层必须是 JSON 对象。")
     inputs = payload.get("inputs")
@@ -233,8 +353,9 @@ def relight_image_request(payload: object) -> dict[str, Any]:
     references = [source.strip()]
     if reference:
         references.append(reference)
+    builder = relight_qwen_prompt if engine == "qwen2509" else relight_prompt
     return {
-        "prompt": relight_prompt(
+        "prompt": builder(
             lights,
             has_reference=bool(reference),
             background=background,
