@@ -62,7 +62,14 @@ class DependencyTests(unittest.TestCase):
             )
         names = {line.split("==", 1)[0].lower() for line in lines}
         self.assertTrue(
-            {"fastapi", "httpx", "pydantic", "starlette", "uvicorn", "pyside6"}
+            {
+                "fastapi",
+                "httpx",
+                "pydantic",
+                "starlette",
+                "uvicorn",
+                "pyside6-essentials",
+            }
             <= names
         )
         self.assertNotIn("pyinstaller", names)
@@ -83,10 +90,6 @@ class DependencyTests(unittest.TestCase):
 
         self.assertIn(
             'exceptiongroup==1.3.2; python_full_version < "3.11"',
-            self.requirement_lines(ROOT / "requirements.lock"),
-        )
-        self.assertIn(
-            'tomli==2.5.0; python_full_version < "3.11"',
             self.requirement_lines(ROOT / "requirements.lock"),
         )
 

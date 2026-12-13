@@ -324,10 +324,17 @@
 #### tela 普通文生图首片模拟接入（2026-12-13）
 
 - 新增 `tests/test_tela_client.py` 与 `tests/test_proxy_tela.py`，并在共享代理状态夹具中隔离 tela 池。覆盖 URL/非回环 API key 校验、独立容量和预检缓存、`/health` 与 `/v1/models`、请求体及 `quant`、相对 URL/图片 ID、同源和重定向边界、HTTP 400/401/429/500 不重试、超时/畸形响应/流中断、下载大小限制与临时文件清理。
-- 生产参数回归覆盖缺省 `16:9`/`4MP`（`2560×1440`）、`ratio` 优先于 `aspect_ratio`、1K/2K/4K、显式 `size` 或宽高、`seed=0`/缺失 seed 和无效尺寸；`3:1`、`2K` 的 tela 宽高与同一 payload 的生产 `manager.render()` 节点值均为 `3456×1152`。资格矩阵确认参考图编辑、Storyboard、Vibe、专用图片工具、其他 provider、多图和无效 prompt 不进入 tela。
+- 生产参数回归覆盖缺省 `16:9`/`4MP`（`2560×1440`）、`ratio` 优先于 `aspect_ratio`、1K/2K/4K、显式 `size` 或宽高、`seed=0`/缺失 seed 和无效尺寸；`3:1`、`2K` 的 tela 宽高与同一 payload 的生产 `manager.render()` 节点值均为 `3456×1152`。当时仅针对 t2i 首片的资格矩阵确认参考图编辑、Storyboard、Vibe、专用图片工具、其他 provider、多图和无效 prompt 不进入 tela；后续普通参考图编辑首片见下文。
 - 调度与状态回归覆盖默认关闭零 tela 调用、提交前预检/尺寸/容量失败回退、节点满载直接走 ComfyUI、请求发出后失败和下载失败不回退、活动计数释放、任务 ID/provider/指纹不变、活动任务复用、`mark_tela_submitting()` 先于生成、旧库 `tasks` 表结构不变、旁路表级联删除、tela 历史任务在禁用后取消/恢复不查询或重投 ComfyUI，以及 Fake tela 成功后的任务查询和 `/__proxy/files/{file_id}` 下载。桌面普通设置保存及无效字段修复均保留 `tela` 段。
-- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [可选 tela 文生图执行器](README.md#可选-tela-文生图执行器默认关闭)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [可选 tela 文生图与参考图编辑执行器](README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
 - 同日将本机 `config.yaml` 切到 `tela.enabled: true` 后，桌面 `test_source_python_launcher_adopts_only_verified_actual_listener` 暴露出对真实 8787 监听的环境依赖；已在该测试中固定 `sys.platform=darwin`，不再向运行中的代理发送关闭请求。停止空闲代理并在无 8787 监听环境重跑 `check_quality.py`，Ruff 通过，`Ran 585 tests in 29.543s`，结果 `OK`。
+
+#### tela 图片编辑资格、协议与提交边界回归（2026-12-13）
+
+- 当前工作树先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`，随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，592 个单元测试全部成功，退出码 0。该数量只对应本次工作树，不代表真实生成、长稳或画质验收。
+- `test_proxy_tela.py` 覆盖编辑独立开关、普通 minimax 资格与专用请求排除、比例/尺寸/seed 映射、参考图顺序和 data URI、执行器记录、禁用时不创建 tela 请求、参考图准备或请求体构造在提交前失败可回退，以及写入 submitting 后生成失败不回退 ComfyUI、不跨节点重试；同时断言任务 payload、params、指纹和主任务表没有 `route_key`。既有恢复、取消和 `task_executors` 测试继续覆盖两类 tela 任务共用的状态分流。
+- `test_tela_client.py` 覆盖 `POST /v1/images/edits` 的 JSON `images` 数组、可选 `size`、响应图片 ID 与同源 URL 解析，以及 0/17 张参考图、宽高不成对和请求体超过测试上限时的本地校验。参考图 HTTP 下载复用既有 ComfyUI 素材安全链路；其私网、重定向和大小限制由既有下载测试覆盖，本轮真实样本使用 data URI 输入。
+- 一次真实 Windows 双图编辑、输出元数据和预览见 [Windows 记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。该次成功只证明对应本机 tela 版本、两张输入、固定 seed 和省略 `size` 的链路，不覆盖其余图数、显式尺寸、恢复/取消或多节点。
 
 #### SeedVR2 高清增强模拟接入（2026-12-12）
 
@@ -399,6 +406,13 @@
 - 2026-12-10 在 Windows 11、Python 3.12.10 下将虚拟环境对齐锁定依赖后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 438 tests in 26.562s`，结果 `OK`，退出码为 0。`test_release_engineering.py` 另覆盖锁文件中的 Python 3.10 兼容版本和统一版本源。
 - 2026-12-10 网关并发边界自动化新增旧平铺备份 manifest 缺少 `original_sha256` 时拒绝恢复，以及补丁、恢复和显式替换在备份或备份校验后、实际 `atomic_write` 前发现 Build 变化时阻断的故障注入；macOS/Windows 适配器均接入写入前复核。macOS 网关 **30 项**、Windows 网关 **35 项**测试通过，最终全量结果见 [macOS 核验记录](VERIFICATION-MACOS.md#控制台清除轮转与持续轮询组合复验2026-12-10)。该复核不是与外部升级安装器之间的原子互斥，不能冒充真实跨 Build 升级或并发安装验收。
 - 依赖锁已通过 uv 的 Python 3.10 解析及若干 Windows/macOS wheel 兼容 dry-run，但未在真实 Python 3.10 解释器运行测试。当前行为见 [README](README.md)，Windows 最终构建与冻结包边界见 [Windows 核验记录](VERIFICATION-WINDOWS.md#锁定依赖下的最终-windows-构建与冻结包冒烟2026-12-10)。
+
+#### 非 tela 状态机、查询/模板与桌面冗余清理回归（2026-12-13）
+
+- Storyboard 删除独立图片处理循环并复用普通图片主状态机；运行期间的提交未知只读对账、特定 `Fault failed: 2` 同实例一次重试、任务预算和阶段日志由同一实现覆盖，顶层 `_storyboard` 字段过滤、`-storyboard` 输出前缀及 `storyboard_image` 响应映射保持不变。新增生产 spec 渲染和“提交结果未知后按已有 prompt 对账、不重复提交”回归；服务重启后的未完成 Storyboard 仍直接失败，不续查或重投。当前边界见 [README 的 Storyboard 说明](README.md#storyboard-vibe-dag实验性)。
+- `GET /__proxy/tasks` 的文件 ID 改为每批一次 `IN` 查询并保持任务及文件顺序，空结果不查询 files；`WorkflowManager` 增加最多 32 项、按 `(st_mtime_ns, st_size)` 失效的 LRU 模板缓存，命中和返回前均使用深拷贝，避免节点绑定污染。新增 4 项工作流缓存测试及批量查询回归。桌面运行时删除无调用的日志/序列辅助、只写任务行和旧指标副本，控制器删除未使用的设置别名及 QML 未读取属性，相关状态与 QML 断言同步更新。
+- 桌面直接依赖由完整 `PySide6` 收窄为 `PySide6-Essentials`，锁文件移除 `PySide6`、`PySide6-Addons`、`PySide6-Pdf`、`PySide6-WebEngine` 和仅由完整元包引入的 `tomli`；其余版本未升级。已用 uv 和 pip-compile 交叉核对 Python 3.10 解析结果，但未在 Python 3.10 解释器运行；Windows 隔离构建与冻结冒烟见 [Windows 记录](VERIFICATION-WINDOWS.md#essentials-依赖收窄后的隔离构建与冻结冒烟2026-12-13)。
+- 2026-12-13 在 Windows 11、Python 3.12.10 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 597 tests in 28.426s`，结果 `OK`，退出码为 0。该结果包含模拟、临时 SQLite、生产配置渲染和 offscreen QML，不代表真实 GPU、Design 或云端生成验收。
 
 ## 未验证
 

@@ -33,5 +33,5 @@ else
 fi
 
 "$PYTHON" -m pip install -r "$ROOT/requirements.txt"
-echo "启动 H3 -> ComfyUI 代理：http://127.0.0.1:8787"
+echo "启动 H3 -> ComfyUI 代理；监听地址和 ComfyUI 实例以 config.yaml 为准。"
 exec "$PYTHON" "$ROOT/src/proxy.py"

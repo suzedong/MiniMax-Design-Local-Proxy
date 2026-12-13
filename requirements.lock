@@ -1,6 +1,6 @@
 # Fully pinned desktop release dependencies; Python 3.10 resolution for Windows/macOS.
 # The Windows and macOS Python 3.10 resolutions selected the same versions.
-# PySide6 6.12.1 requires macOS 14 or newer; both arm64 and x86_64 resolution verified.
+# PySide6-Essentials 6.12.1 requires macOS 14 or newer; both arm64 and x86_64 resolution verified.
 annotated-doc==0.0.6
 annotated-types==0.8.0
 anyio==4.16.0
@@ -17,15 +17,10 @@ opentelemetry-api==1.46.1
 pillow==12.3.0
 pydantic==2.14.4
 pydantic-core==2.50.5
-PySide6==6.12.1
-PySide6-Addons==6.12.1
 PySide6-Essentials==6.12.1
-PySide6-Pdf==6.12.1.140
-PySide6-WebEngine==6.12.1.140
 PyYAML==6.0.4
 shiboken6==6.12.1
 starlette==1.7.0
-tomli==2.5.0; python_full_version < "3.11"
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 uvicorn==0.54.0

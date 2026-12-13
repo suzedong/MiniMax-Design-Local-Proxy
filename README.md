@@ -56,7 +56,7 @@ MiniMax Design
   │
   ├─ 命中已接管的图像 / 视频 / Music-3.0 音乐生成路由
   │    → FastAPI 创建本地任务
-  │    → 普通 minimax 文生图可在 tela.enabled=true 时进入独立 tela 分支（默认关闭）
+  │    → 合格的普通 minimax 文生图/参考图编辑可进入独立 tela 分支（编辑需单独开启）
   │    → 其余任务按 config.yaml 选择官方或代理派生的 API Format 工作流
   │    → 写入 prompt、比例、时长、歌词、seed 等绑定值
   │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
@@ -99,7 +99,7 @@ MiniMax Design
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
-当前 `minimax` 图片生成进入 H3 Image；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务选择 Qwen-Image-Edit-2511 扩图工作流，其余已放行任务使用 H3 Image，Qwen 分支提交前几何不可恢复时转发云端；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
+当前 `minimax` 图片生成默认进入 H3 Image，符合[可选 tela 资格](#可选-tela-文生图与参考图编辑执行器编辑单独关闭)的普通文生图或参考图编辑可改由 tela 执行；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务选择 Qwen-Image-Edit-2511 扩图工作流，其余已放行任务使用 H3 Image，Qwen 分支提交前几何不可恢复时转发云端；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
 
 视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 六类模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
 
@@ -138,13 +138,16 @@ MiniMax Design
 - `/api/edit/*-banana` 不属于上述 V3 专门白名单；未命中其他本地规则时按普通兜底转发。
 - 代理的 T2I/Edit API 均接受不区分大小写的 `1K`、`2K`、`4K`，具体节点映射见第四节；Design 客户端是否在某个工具界面提供这些档位取决于客户端版本。
 
-#### 可选 tela 文生图执行器（默认关闭）
+#### 可选 tela 文生图与参考图编辑执行器（编辑单独关闭）
 
-普通 minimax 单图文生图默认仍使用 H3 ComfyUI 工作流。只有 `tela.enabled=true` 时，符合条件的新任务才可改由 tela 的 OpenAI 风格图片接口执行；该分支不读取或渲染 ComfyUI 模板，不增加桌面控件，也不接管图片编辑、参考图生成、擦除、重绘、扩图、全景、Storyboard、Vibe、视频、音乐或其他 provider。`n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高的请求才符合资格；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
+普通 minimax 图像任务默认仍使用 H3 ComfyUI 工作流。`tela.enabled=true` 时，符合条件的无参考图文生图可改由 tela 执行；只有再设置 `tela.image_edit_enabled=true`，1–16 张参考图的普通 minimax 图片编辑才可进入 tela。两个分支都不读取或渲染 ComfyUI 模板，不增加桌面控件，也不接管擦除、重绘、扩图、全景、图层、抠图、高清、多角度、Relight、Storyboard、Vibe、视频、音乐或其他 provider。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
+
+文生图要求 `n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。编辑同样要求 `n` 和 prompt 合法、无 `workflow_provider`、无 `vibe_dag_id`，并排除 `_storyboard`、`erase_mask`、`inpaint_canvas`、`panorama_reference`、`mask`、`mask_image`、`org_input` 等专用标记，因此只有普通参考图编辑进入该分支。
 
 ```yaml
 tela:
   enabled: false
+  image_edit_enabled: false
   base_urls:
     - "http://127.0.0.1:8765"
   api_key: null
@@ -153,12 +156,15 @@ tela:
   preflight_cache_seconds: 30
 ```
 
-以上 `false`/`null` 是代码缺省示例；当前本机工作树已在 `config.yaml` 显式启用并填写实际模型 ID，部署时以该文件为准。
+以上 `false`/`null` 是代码缺省示例；当前本机工作树已在 `config.yaml` 显式启用文生图并填写实际模型 ID，`image_edit_enabled` 仍为 `false`，部署时以该文件为准。
 
 - 启用后 `model` 必须设置为节点 `/v1/models` 返回的精确模型 ID。每个 base URL 的活动容量固定为 1，不占用 ComfyUI 实例计数；满载节点直接跳过。提交前依次请求 `GET /health` 和 `GET /v1/models`，成功与失败结果均按 `preflight_cache_seconds` 缓存（默认 30 秒）。节点不可用、模型不匹配、URL/API key 校验失败、容量已满或无法解析尺寸时，在 tela 提交前回退原有 ComfyUI 路径。非回环 URL 必须配置 `api_key`；`localhost` 和回环 IP 可豁免。
-- 生成请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。图片 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。
-- 任务写入 tela submitting 和执行器记录后才调用生成接口。此后的生成失败、HTTP 错误、超时、断连、取消和下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试，也不重试图片下载。生成与下载共用 `comfyui.image_max_wait_seconds`（默认 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
-- tela 任务的本地 ID 仍为 `comfy_<uuid>`、`provider` 仍为 `minimax`，请求指纹和去重规则不变；`instance_url` 保存 tela base URL，`provider_task_id` 保存图片 ID。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。真实 Windows 验证已覆盖服务启动、模型预检、代理重启、`1536×864`、`2560×1440` 和 `5408×3040` 单次出图及下载，以及一组同时提交两个 1K 任务时的 tela/ComfyUI 忙时分配；这些少量样本不代表其他比例、连续高分辨率任务、长稳、多节点或高负载恢复均已验证，`host_ram_insufficient` 资源降级风险仍未排除。详见 [首次真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)、[4MP/16MP 与并发边界抽样](VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)及[未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 文生图请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。
+- 编辑请求为 `POST /v1/images/edits`，以 JSON `images` 数组按 `reference_sources()` 的既有顺序发送各参考图的 data URI，不使用 multipart、`ref`、`refs` 或 mask。参考图通过现有 ComfyUI 素材下载实现获取，复用 URL、重定向、私网和大小校验，但不计入 ComfyUI 上传累计字节。编辑复用 H3 Image Edit 的比例、尺寸和 seed 规则：能确定有效宽高时发送 `size="<width>x<height>"`；没有比例、显式宽高或分辨率要求时省略 `size`；只有 `resolution`/`megapixels` 而没有比例或有效尺寸，以及比例、单边尺寸或显式尺寸非法时，在提交前回退 ComfyUI，避免静默忽略分辨率要求。
+- 编辑原始参考图累计超过 48 MiB 时停止准备；紧凑 JSON 请求体序列化后超过 64 MiB 时在提交前回退。64 MiB 只是代理首版限制，不是所有 tela 部署的统一服务端上限；节点自身 `--max-body-mb` 更小时仍可能在收到请求后拒绝。参考图下载、参数转换和请求体构造均在 `mark_tela_submitting()` 前完成，这些阶段失败可回退 ComfyUI。
+- 图片响应 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。任务写入 tela submitting 和执行器记录后才调用生成或编辑接口。此后的请求失败、HTTP 错误、超时、断连、取消和输出下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试。生成、编辑与下载共用 `comfyui.image_max_wait_seconds`（默认 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
+- tela 任务的本地 ID 仍为 `comfy_<uuid>`、`provider` 仍为 `minimax`，请求指纹和去重规则不变；`instance_url` 保存 tela base URL，`provider_task_id` 保存图片 ID。`route_key` 只作为后台 worker 的内存参数，不写入任务 payload、params、指纹或主任务表；重启恢复和取消只依据执行器记录分流。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。
+- 真实 Windows 验证已覆盖文生图服务启动、模型预检、代理重启、`1536×864`、`2560×1440` 和 `5408×3040` 单次出图及下载，以及一组同时提交两个 1K 任务时的 tela/ComfyUI 忙时分配；普通编辑另有一次两张参考图、省略 `size` 的真实成功样本。这些少量样本不代表其他比例、图数、显式尺寸、连续高分辨率任务、长稳、多节点或高负载恢复均已验证，`host_ram_insufficient` 资源降级风险仍未排除。详见 [首次真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)、[4MP/16MP 与并发边界抽样](VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[真实双图编辑记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)及[未验证项](VERIFICATION-WINDOWS.md#未验证)。
 
 #### 多角度 Vibe DAG
 
@@ -186,8 +192,8 @@ tela:
 - `inputs.user_prompt` 去除首尾空白后必须非空且不超过 5000 字符；`reference_image_1..4` 中的空字符串跳过，其余必须是非空字符串，最终至少 1 张、最多 4 张。`grid_setting` 必须是 JSON 字符串，解析后 `rows`、`cols` 必须都是 `1–5` 的整数（布尔值不接受）且乘积不小于 2；`cell_ratio` 仅接受 `16:9`、`9:16`、`4:3`、`3:4`、`1:1`。`aspect_ratio` 不参与转换。
 - 分辨率按最大边长选择：`≤2` 用 `1K`（1 MP），`3` 用 `2K`（4 MP），`4–5` 用 `4K`（16 MP）；每格因此约为 0.25–1 MP。整图比例等于列数乘单元格比例比行数乘单元格比例并约分，方格（`n×n`）时与 `cell_ratio` 相同，非方格时由 H3 模板的尺寸裁剪路径直接写入宽高。
 - 多格提示由代理组装：始终写入“一张 `rows×cols` 分镜排版图、精确行数与列数、共 `rows×cols` 个等大画格、格间是清晰细窄白色分隔线、绝不合并画格、按从左到右从上到下讲述连续故事”的排版要求，并把 `user_prompt` 按 `。！？；` 和换行拆句依次分配到各格，超出的句子并入最后一格；句子少于格数时，剩余格子只给景别（首格远景建立、末格收尾细节、中间中景与特写交替），此时尾部格子可能出现相似构图，建议按句子数接近格数撰写故事。提示还要求同一角色、服装、场景、光线与画风、各格构图有变化、禁止文字与序号与水印，上限 2000 字符，超出时从末尾格子开始截断。
-- 单次生成：一个 DAG run 只创建一个图片父任务、提交一次 H3 Image 任务并占用一个 ComfyUI 活动名额，生成的整张多格图直接作为 `storyboard.png` 输出，不逐镜生成、不做首镜锚定，也不调用 FFmpeg 拼版。
-- 失败语义：渲染、提交或下载失败即父任务失败，不回退云端，也没有“只重跑某一格”的能力，需重新提交整张。Storyboard 内部未接入普通单任务的提交未知只读对账、特定 `Fault failed: 2` 一次重试和六阶段耗时日志。
+- 单次生成：一个 DAG run 只创建一个图片父任务并占用一个 ComfyUI 活动名额，生成的整张多格图直接作为 `storyboard.png` 输出，不逐镜生成、不做首镜锚定，也不调用 FFmpeg 拼版。
+- 失败语义：渲染、提交或下载失败即父任务失败，不回退云端，也没有“只重跑某一格”的能力，需重新提交整张。运行期间的提交未知只读对账、特定 `Fault failed: 2` 一次重试和阶段耗时日志与普通图片任务一致；额外重试仍针对整张图。
 - 成功查询沿用本地图片任务状态，并按持久化的 `vibe_dag_id` 将唯一总图映射为 Vibe `storyboard_image`；关闭开关只影响新提交，已知本地 run 仍可查询。服务重启后不支持续跑：启动恢复会将未完成的 Storyboard 任务终止或标记失败，需要重新提交。
 
 ### 2.2 Music-3.0 音乐生成
@@ -363,7 +369,7 @@ kind=audio，provider=minimax
 
 ### 5.1 桌面应用与源码入口
 
-**本节导航**：[启动方式](#启动与运行方式) · [设置与诊断](#设置退出与诊断) · [窗口布局](#窗口布局) · [无界面脚本](#无界面运行与命令行诊断) · [状态与日志](#状态任务与日志显示) · [日志与轮转](#日志文件轮转与进程身份) · [Design 启动与补丁](#design-客户端启动与网关适配) · [本地档案](#本地网关档案) · [检测与备份](#网关检测状态与缓存) · [构建](#构建桌面包开发发布机器) · [质量检查](#开发质量检查)
+**本节导航**：[启动方式](#启动与运行方式) · [设置与诊断](#设置退出与诊断) · [窗口布局](#窗口布局) · [无界面脚本](#无界面运行与命令行诊断) · [状态与日志](#状态任务与日志显示) · [日志与轮转](#日志文件轮转与进程身份) · [Design 启动与补丁](#design-客户端启动与网关适配) · [本地档案](#本地网关档案) · [检测与备份](#网关检测状态与缓存) · [构建](#构建桌面包可选本机或开发机) · [质量检查](#开发质量检查)
 
 #### 启动与运行方式
 
@@ -656,7 +662,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 #### 持久化、提交对账与重启恢复
 
 - 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions`、`task_executors` 表，旧记录的 `prompt` 为空；`task_executors` 以 `task_id` 为主键并外键级联删除，只记录已进入 tela submitting 的任务，无记录即按 ComfyUI 处理，不回填历史任务，也不给 `tasks` 主表增加执行器列；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
-- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。Storyboard 父任务内部的图片提交不经过这套普通单任务对账机制，其未完成任务也不按本节恢复。
+- 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。
 - `unknown` 任务按 `comfyui.unknown_retry_seconds`（默认 60 秒）延迟再次只读对账，代理重启后也会恢复；已保存 prompt id 和实例的任务直接在原实例续查。确认不存在不会自动重新 POST，仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。活动 fingerprint 对应的孤儿记录若没有存活 worker，会在安全条件下重建 pending 执行或安排恢复，避免任务一直占用去重名额。
 - 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。实验性 Storyboard 任务是例外：`submitting/running/unknown` 直接失败并提示重新提交，不续查或下载已有镜头。
 - `task_executors` 中已有 tela 记录的任务按历史执行器分流，即使当前 `tela.enabled=false`，重启恢复或 worker 取消处理也不会查询 ComfyUI `/queue`、`/history`、重新 POST 或进入周期恢复：`submitting/running/unknown` 直接失败并提示不可自动恢复，生成或下载中的取消按失败收尾并释放 tela 计数；只有尚未写入 tela 记录的 `pending` 任务沿用原有“提交前已取消”等语义。
@@ -684,15 +690,15 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 - 启动时并行预检三个实例的全部生产模板，不阻塞云端透传和已提交任务恢复。任务选定实例后，必须在续片末帧提取、任何上传及 `/prompt` 前等待所选模板预检；失败时按轮询顺序尝试其他实例，全部失败才终止。提交后不跨实例转移，仅下述特定图像执行错误会在同一实例重新提交一次；恢复任务不重新预检或重新 POST。
 - 同一实例的并发检查共享一次 `/object_info`。成功结果按 `comfyui.preflight_cache_seconds` 缓存（默认 300 秒）；失败不作成功缓存，失败退避按 `comfyui.preflight_failure_cache_seconds`（默认 10 秒）仅作用于整实例失败或对应模板失败，同实例其他已通过模板仍可使用自己的成功缓存。缓存过期后重新确认；模板读取或兼容性计算异常记为 `failed` 并返回明确错误，不停留在 `checking`。
 - 预检 `passed` 只表示节点和字面量模型的静态兼容性通过，不证明显存、权重加载或实际执行一定成功。
-- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。普通新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、`/history`/`/queue` 结果轮询以及全部 `/view` 输出下载和重试退避；未知提交的只读对账使用独立窗口，不受这份旧 deadline 截断。Storyboard 父任务只提交一次生成，共享同一份图片预算。
-- 图片任务在原实例收到 history 执行失败，且错误摘要包含 `Fault failed: 2` 时，会使用同一渲染工作流和 `client_id` 在原实例额外重新提交一次；两次提交共用上述总执行 deadline，不增加预算。第二次 `/prompt` 前任务清空旧 `prompt_id` 并回到 `submitting`，因此此期间停止或重启后按无 prompt id 的提交未知任务处理，不会继续跟踪旧失败 prompt。该重试仅一次且不跨实例；视频、其他执行错误、提交未知、网络轮询、prompt 消失、总预算和输出下载错误均不自动重新 POST，恢复任务也不因此重新提交。Storyboard 内部图片提交不执行这次额外重试。
+- 单次 ComfyUI 执行总预算支持按任务类型覆盖：`comfyui.video_max_wait_seconds`（默认 3600）与 `comfyui.image_max_wait_seconds`（默认 900）；音频及其他未配置类型回落到 `comfyui.max_wait_seconds`。新任务在工作流渲染完成后、`/prompt` 提交前建立一份墙钟预算，覆盖提交、`/history`/`/queue` 结果轮询以及全部 `/view` 输出下载和重试退避；未知提交的只读对账使用独立窗口，不受这份旧 deadline 截断。Storyboard 父任务使用同一图片预算。
+- 图片任务在原实例收到 history 执行失败，且错误摘要包含 `Fault failed: 2` 时，会使用同一渲染工作流和 `client_id` 在原实例额外重新提交一次；两次提交共用上述总执行 deadline，不增加预算。第二次 `/prompt` 前任务清空旧 `prompt_id` 并回到 `submitting`，因此此期间停止或重启后按无 prompt id 的提交未知任务处理，不会继续跟踪旧失败 prompt。该重试仅一次且不跨实例；视频、其他执行错误、提交未知、网络轮询、prompt 消失、总预算和输出下载错误均不自动重新 POST，恢复任务也不因此重新提交。Storyboard 父任务同样适用这次整张图重试。
 - 多实例对账共享一个局部窗口，不逐实例重置。找到 prompt 后，若原执行预算尚未耗尽则沿用剩余时间；若已被对账窗口耗尽，则从命中时重新获得一份按任务类型计算的完整结果等待预算。重启恢复从恢复入口重新获得一次按任务 `kind` 计算的预算，覆盖已有 prompt 的存在性探测及后续轮询、下载；没有 prompt id 的多实例对账仍使用独立窗口，不持久化跨重启绝对 deadline。
 - 输入资产下载/上传、实例预检和 FFmpeg 末帧提取不计入这份预算；异步网络等待受预算约束，但本地线程写盘、SQLite 等不可抢占操作不保证硬实时截止。
 
 #### 健康状态、阶段指标与请求日志
 
 - `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，除 `GET /__proxy/health` 外，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成；健康检查始终可用于排空状态观测，不会阻止空闲代理停止。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
-- 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。Storyboard 父任务目前只记录实例选择/预检等外层准备，内部图片提交、轮询和下载尚未接入上述逐阶段日志与聚合；父任务完成/失败终态计数仍正常记录。
+- 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。Storyboard 父任务的图片提交、轮询和下载与其他图片任务一样记录上述阶段；其未完成任务在重启后直接失败，因此不产生恢复续查阶段。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 
 #### 结构化请求日志
@@ -702,13 +708,15 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 ### 5.3 请求体与输入资产限制
 
-| 配置项 | 默认值 | 限制对象 |
+| 配置项 / 限制来源 | 默认值 | 限制对象 |
 | --- | --- | --- |
 | `server.max_request_body_bytes` | `268435456`（256 MiB） | 每个进入代理的 HTTP 请求体 |
 | `comfyui.max_image_bytes` | `33554432`（32 MiB） | 单张输入图片，含续片提取的首帧 |
 | `comfyui.max_video_bytes` | `134217728`（128 MiB） | 单个输入视频，含续片源视频 |
 | `comfyui.max_audio_bytes` | `33554432`（32 MiB） | 单个 H3 R2V 参考音频 |
 | `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频、音频及续片首帧的解码后累计大小 |
+| tela 编辑固定限制 | `50331648`（48 MiB） | 进入 tela 前全部参考图的原始字节累计值；不计入 ComfyUI 上传资产 |
+| tela 编辑固定限制 | `67108864`（64 MiB） | 紧凑 JSON 编辑请求体的序列化字节数；不是所有 tela 节点统一的服务端上限 |
 | `comfyui.max_output_bytes` | `536870912`（512 MiB） | 单个输出文件的声明及实际写入大小 |
 | `comfyui.max_output_files` | `32` | 每个任务经类型筛选、去重后实际下载的目标输出文件数 |
 | `comfyui.max_total_output_bytes` | `1073741824`（1 GiB） | 每个任务全部已成功下载目标输出的累计大小 |
@@ -752,5 +760,4 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 数据迁移与打包运行边界
 
-- 首轮使用打包应用时，不自动迁移源码模式的配置、SQLite、任务或生成结果；活动任务不得迁移或静默中断。
-- Windows `onedir` 和 macOS `.app` 候选包均不自动迁移源码模式数据。
+- Windows `onedir` 和 macOS `.app` 首轮使用时均不自动迁移源码模式的配置、SQLite、任务或生成结果；活动任务不得迁移或静默中断。

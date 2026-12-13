@@ -1852,26 +1852,6 @@ class ProxyWorker:
         )
 
 
-def metric_counts(metrics: dict | None) -> dict[str, int] | None:
-    if not isinstance(metrics, dict):
-        return None
-    counts: dict[str, int] = {}
-    for key in (
-        "accepted", "reused", "rejected", "request_rejected", "completed", "failed",
-        "instance_switches", "request_reused", "success", "output_download_failed", "recovered", "rechecks",
-    ):
-        try:
-            value = int(metrics.get(key, 0))
-        except (TypeError, ValueError, OverflowError):
-            value = 0
-        counts[key] = max(0, value)
-    counts["rejected"] += counts["request_rejected"]
-    counts["reused"] += counts["request_reused"]
-    counts["completed"] += counts["success"]
-    counts["failed"] += counts["output_download_failed"]
-    return counts
-
-
 def task_row(task: dict) -> tuple[str, str, str, str, str, str, str]:
     status = str(task.get("status") or "")
     labels = {
@@ -1991,7 +1971,6 @@ class ConsoleSession:
         self.clear_pending = False
         self.clear_after_stop = False
         self.restart_after_clear = False
-        self.sequence = 0
         self.action_sequence = 0
         self.generation = 0
         self.stopping_generations: set[int] = set()
@@ -2014,7 +1993,6 @@ class ConsoleSession:
         self.design_processes: dict[int, int | str] = {}
         self.last_design_status: str | None = None
         self.last_task_snapshot: list[tuple] | None = None
-        self.task_rows: list[tuple] = []
         self.worker = ProxyWorker(self.commands, self.events)
         self.worker_thread: threading.Thread | None = None
         if settings_error:
@@ -2068,9 +2046,6 @@ class ConsoleSession:
             pass
         self._notify("runtime_log", line)
 
-    def _append_log(self, text: str) -> None:
-        self._notify("proxy_logs", text)
-
     def start(self) -> None:
         if self.worker_thread is not None:
             return
@@ -2091,9 +2066,6 @@ class ConsoleSession:
 
     def settings_for_edit(self) -> DesktopSettings:
         return load_desktop_settings(USER_CONFIG_PATH, RUNTIME.paths.packaged)
-
-    def _refresh_tasks(self) -> None:
-        self.enqueue_refresh()
 
     def recheck_design_gateway(self) -> None:
         if self.closed or self.busy_action is not None:
@@ -2225,10 +2197,6 @@ class ConsoleSession:
             )
         )
         return True
-
-    def _next_sequence(self) -> int:
-        self.sequence += 1
-        return self.sequence
 
     def _begin_action(self, action: str) -> int | None:
         if self.closed or self.busy_action is not None:
@@ -2677,7 +2645,6 @@ class ConsoleSession:
                 self.owned_process = None
         if action == "clear_artifacts" and ok:
             self._notify("logs_cleared")
-            self.task_rows = []
             self.last_task_snapshot = []
             self._notify("tasks_changed", [])
         for message in payload.get("messages", []):
@@ -3017,7 +2984,6 @@ class ConsoleSession:
         if snapshot == self.last_task_snapshot:
             return
         self.last_task_snapshot = snapshot
-        self.task_rows = rows
         self._notify("tasks_changed", list(rows))
 
     def request_close(self) -> None:

@@ -306,10 +306,6 @@ def detect_gateway_state(
     )
 
 
-def _backup_paths(installation: Installation, backup_root: Path) -> tuple[Path, Path]:
-    return gateway_common.backup_paths(installation.version, installation.build, backup_root)
-
-
 def apply_patch(
     installation: Installation,
     backup_root: Path = BACKUP_ROOT,

@@ -6,6 +6,7 @@ import logging
 import math
 import re
 import secrets
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -29,6 +30,7 @@ _CONFIG_SECTION_KEYS = {
     "tela": frozenset(
         {
             "enabled",
+            "image_edit_enabled",
             "base_urls",
             "api_key",
             "model",
@@ -136,6 +138,7 @@ _WORKFLOW_SPEC_KEYS = frozenset(
 _SIZE_PATTERN = re.compile(r"\s*(\d+)\s*[xX*]\s*(\d+)\s*")
 _RATIO_PATTERN = re.compile(r"\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)\s*")
 _PIXEL_MULTIPLE = 32
+_TEMPLATE_CACHE_LIMIT = 32
 _REFERENCE_FIELDS = (
     "reference_images",
     "image_paths",
@@ -280,6 +283,9 @@ class WorkflowManager:
         self.storage_base_dir = (
             storage_base_dir.resolve() if storage_base_dir else self.base_dir
         )
+        self._template_cache: OrderedDict[
+            Path, tuple[tuple[int, int], dict[str, Any]]
+        ] = OrderedDict()
         self.config = self._read_config(self.config_path, "配置")
         if self.user_config_path and self.user_config_path.exists():
             override = self._read_config(
@@ -388,6 +394,23 @@ class WorkflowManager:
     def load_template(self, spec: dict[str, Any]) -> dict[str, Any]:
         template_path = self.template_path(spec)
         try:
+            stat_result = template_path.stat()
+        except FileNotFoundError:
+            self._template_cache.pop(template_path, None)
+            stat_result = None
+        signature = (
+            (stat_result.st_mtime_ns, stat_result.st_size)
+            if stat_result is not None
+            else None
+        )
+        if signature is not None:
+            cached = self._template_cache.get(template_path)
+            if cached is not None and cached[0] == signature:
+                self._template_cache.move_to_end(template_path)
+                return copy.deepcopy(cached[1])
+            self._template_cache.pop(template_path, None)
+
+        try:
             workflow = json.loads(template_path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
             raise WorkflowError(f"找不到工作流模板：{template_path}") from exc
@@ -403,7 +426,11 @@ class WorkflowManager:
                 or not isinstance(node.get("inputs"), dict)
             ):
                 raise WorkflowError(f"模板 {template_path} 的节点 {node_id} 不是有效 API Format 节点")
-        return workflow
+        if signature is not None:
+            self._template_cache[template_path] = (signature, workflow)
+            while len(self._template_cache) > _TEMPLATE_CACHE_LIMIT:
+                self._template_cache.popitem(last=False)
+        return copy.deepcopy(workflow)
 
     def production_specs(self) -> list[tuple[str, str, dict[str, Any]]]:
         result: list[tuple[str, str, dict[str, Any]]] = []
@@ -499,7 +526,7 @@ class WorkflowManager:
     ) -> dict[str, Any]:
         group = self.config.get("workflows", {}).get(kind, {})
         spec = group.get(provider) or group.get("default")
-        references = self._reference_sources(payload)
+        references = self.reference_sources(payload)
         if isinstance(spec, dict) and not spec.get("template"):
             if kind == "video":
                 if payload.get("reference_videos"):
@@ -581,7 +608,7 @@ class WorkflowManager:
             raise WorkflowError("工作流配置的 bindings 必须是映射")
         context = self._context(spec, payload, bindings)
 
-        references = self._reference_sources(payload)
+        references = self.reference_sources(payload)
         self._validate_reference_support(spec, references)
         reference_audios = self._audio_sources(payload)
         self._validate_audio_support(spec, reference_audios)
@@ -932,7 +959,7 @@ class WorkflowManager:
         return context
 
     def is_text_to_image(self, payload: dict[str, Any]) -> bool:
-        return not self._reference_sources(payload)
+        return not self.reference_sources(payload)
 
     def tela_t2i_parameters(
         self, spec: dict[str, Any], payload: dict[str, Any]
@@ -970,8 +997,56 @@ class WorkflowManager:
             return None
         return width, height, seed
 
+    def tela_edit_parameters(
+        self, spec: dict[str, Any], payload: dict[str, Any]
+    ) -> tuple[int | None, int | None, int] | None:
+        """复用 H3 尺寸和 seed；无法确定目标尺寸时不向 tela 发送 size。"""
+        context_payload = dict(payload)
+        ratio = payload.get("ratio")
+        if ratio is None:
+            ratio = payload.get("aspect_ratio")
+        has_ratio = ratio not in (None, "")
+        dimensions = _payload_dimensions(payload)
+        if not has_ratio and dimensions is None:
+            if any(
+                payload.get(key) not in (None, "")
+                for key in ("size", "width", "height", "target_width", "target_height")
+            ):
+                return None
+            if any(
+                payload.get(key) not in (None, "")
+                for key in ("resolution", "megapixels")
+            ):
+                return None
+
+        bindings = spec.get("bindings")
+        if not isinstance(bindings, dict):
+            return None
+        context = self._context(spec, context_payload, bindings)
+        width = context.get("image_width")
+        height = context.get("image_height")
+        if width is None and height is None and not has_ratio and dimensions is None:
+            target_width = target_height = None
+        else:
+            if (
+                type(width) is not int
+                or type(height) is not int
+                or width <= 0
+                or height <= 0
+            ):
+                return None
+            target_width, target_height = width, height
+        seed = context.get("seed")
+        if seed is None:
+            seed = secrets.randbelow(2**31)
+        try:
+            seed = int(seed)
+        except (TypeError, ValueError):
+            return None
+        return target_width, target_height, seed
+
     @staticmethod
-    def _reference_sources(payload: dict[str, Any]) -> list[Any]:
+    def reference_sources(payload: dict[str, Any]) -> list[Any]:
         return _reference_values(payload)
 
     @staticmethod

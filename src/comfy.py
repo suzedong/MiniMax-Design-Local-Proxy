@@ -690,13 +690,23 @@ class ComfyUIClient:
 
         raise ComfyUIError(f"下载{label}失败：{last_error}")
 
-    async def fetch_image_bytes(self, source: Any) -> bytes:
-        """读取图片用于代理内部分析；后续上传仍按原素材计入总限额。"""
+    async def fetch_image_with_media_type(
+        self, source: Any
+    ) -> tuple[bytes, str]:
         asset = await self._fetch(source, "image", count_asset=False)
         try:
-            return await asyncio.to_thread(asset.path.read_bytes)
+            data = await asyncio.to_thread(asset.path.read_bytes)
+            media_type = asset.media_type.split(";", 1)[0].strip().lower()
+            if not media_type.startswith("image/"):
+                media_type = "image/png"
+            return data, media_type
         finally:
             await asyncio.to_thread(self._discard_input, asset.path)
+
+    async def fetch_image_bytes(self, source: Any) -> bytes:
+        """读取图片用于代理内部分析；后续上传仍按原素材计入总限额。"""
+        data, _ = await self.fetch_image_with_media_type(source)
+        return data
 
     async def extract_last_frame(self, source: Any) -> str:
         asset = await self._fetch(source, "video")

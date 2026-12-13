@@ -1237,7 +1237,6 @@ class DesktopController(QObject):
         self._proxy_log_model = LogModel(self)
         self._task_model = TaskModel(self)
         self._settings_draft = SettingsDraft(self.session, self)
-        self._draft = self._settings_draft
         self._event_timer = QTimer(self)
         self._event_timer.setInterval(50)
         self._event_timer.timeout.connect(self._drain_events)
@@ -1356,7 +1355,6 @@ class DesktopController(QObject):
             self.messageRequested.emit("无法读取用户配置", str(exc), "error")
             return
         self._settings_draft = SettingsDraft(self.session, self)
-        self._draft = self._settings_draft
         self._settings_draft.load(settings, first_run, load_warning)
         self.settingsRequested.emit()
 
@@ -1563,9 +1561,6 @@ class DesktopController(QObject):
     )
     designGatewayProfileText = Property(
         str, _get_design_gateway_profile_text, notify=stateChanged
-    )
-    designRestoreWarning = Property(
-        str, lambda self: self.session.design_restore_warning or "", notify=stateChanged
     )
     busyAction = Property(str, lambda self: self.session.busy_action or "", notify=stateChanged)
     proxyUrl = Property(str, lambda self: PROXY_URL, constant=True)

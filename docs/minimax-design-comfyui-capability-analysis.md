@@ -1,6 +1,6 @@
 # MiniMax Design、ComfyUI 与 tela 能力调研及代理对照
 
-> **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研和候选可行性；目前仅普通 minimax `image.t2i` 执行器完成接入，代码缺省关闭，Windows 已完成真实服务预检及 1K、4MP、16MP 和一组双任务并发调度样本，性能与画质仍只有少量样本，其余候选能力均未接入。
+> **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研和候选可行性；普通 minimax `image.t2i` 与独立开关控制的 `image.edit` 已完成接入，总开关和编辑开关的代码缺省均为 `false`。Windows 已完成真实服务预检、1K/4MP/16MP 文生图、一组双任务并发调度及一次双图编辑样本，性能、画质和多图覆盖仍只有少量样本，其余候选能力均未接入。
 > **核对日期**：2026-12-13。
 > **文档边界**：能力对照表只写结论；第二章起保留仍有参考价值的协议、入口和候选模板调研。真实生成、部署验收与未验证项统一维护在 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文只保留链接。当前路由、工作流和运行行为以 [README](../README.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。
 
@@ -297,11 +297,11 @@ POST /vibe/dag/522773312714575872/run
 - 真实样本能跟随部分方位与俯视程度，但门、墙面、家具和房间形状仍可能被重绘。Qwen LoRA 与 H3 自然语言转换都不是显式三维相机条件，不能保证精确角度、透视、遮挡修复或主体身份保持。
 - 当前质量结论只来自少量图片和 seed，不能计算整体成功率或外推到任意主体；更多角度、zoom、构图和跨 seed 稳定性仍需抽样。证据索引见 [公共核验记录](../VERIFICATION.md#未验证)。
 
-## 四、tela 候选节点调研与普通文生图接入
+## 四、tela 候选节点调研与普通图片接入
 
-> **当前状态**：普通 minimax `image.t2i` 已作为代码缺省关闭的可选执行器完成代码和模拟协议、调度、状态回归；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图执行器默认关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图和一组双任务并发调度已验证，生成效果和性能仍只有少量样本；具体证据与剩余边界见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)。4.3 下表除 `image.t2i` 首版范围外仍是候选设计，不代表当前接管状态。
+> **当前状态**：普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已完成代码及模拟协议、调度、状态回归，两个开关的代码缺省均为 `false`；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图、一组双任务并发调度和一次双图编辑已验证，生成效果和性能仍只有少量样本；文生图证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)，编辑证据见 [双图编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。4.3 下表除文生图和普通参考图编辑的已实施范围外，其余仍是候选设计，不代表当前接管状态。
 >
-> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
+> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 文生图记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)和 [Windows 编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
 
 ### 4.1 运行时定位
 
@@ -327,12 +327,12 @@ POST /vibe/dag/522773312714575872/run
 
 ### 4.3 Design 能力映射结论
 
-下表是**候选设计**，不是第一章的当前接管状态。
+文生图和普通参考图编辑首片已实施；下表这两行只说明已映射范围及剩余抽样边界，其他行仍是**候选设计**，不代表第一章的当前接管状态。
 
 | Design 能力 | tela 对应机制 | 静态判断与关键限制 |
 | --- | --- | --- |
 | 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段已映射，并取得 `1536×864`、`2560×1440`、`5408×3040` 单次真实样本及一组双 1K 并发调度样本；其他提示词、比例、seed、连续高分辨率任务和长稳仍需抽样，现有输出后处理的适用边界见代理当前规则。 |
-| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 可复用 Design 参考图顺序和 H3 提示词；1–16 图稳定性、`<Picture N>` 引用及素材体积未验证。 |
+| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成一次两张 JPEG data URI、省略 `size` 的真实样本；1 图和 3–16 图、显式尺寸、真实 HTTP(S) 素材、`<Picture N>` 引用语义及长稳仍未抽样。 |
 | Seedream 擦除/重绘 | Ref2VA 系权重的 `canvas`/`mask` 局部编辑，而不是想当然使用纯图片 H3-Image | 上游 inpainting 示例使用 Ref2VA；HTTP 源码按活动模型族检查 canvas/mask 选项。需为该类任务单独配置权重，并验证 mask 语义、画布尺寸、框外保持和代理现有“合成回原图”后处理。 |
 | 多角度 / 重打光 DAG | 代理继续负责 DAG 与提示词转换，逐次调用图片编辑 | tela 不提供相机角度或灯光数值条件。现有多角度默认 Qwen 路径依赖 Qwen LoRA 与 `<sks>`，不能直接搬到 tela；选择 tela 时必须明确使用 H3 提示词路径，并继承第一章已记录的空间结构/身份保持风险。 |
 | 文生视频 | FL2VA 权重 + `/v1/videos` | `prompt`、`size`、`frames`、`seed`、`audio` 等可映射；实际帧数、音频生成和耗时待验证。 |

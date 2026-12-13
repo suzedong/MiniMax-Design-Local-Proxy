@@ -353,6 +353,46 @@ class TaskStoreReliabilityTests(unittest.TestCase):
             f"文件 IO 在 SQLite 锁内执行：{observations}",
         )
 
+    def test_recent_loads_files_in_one_query_and_preserves_order(self):
+        statements: list[str] = []
+        self.store._conn.set_trace_callback(statements.append)
+        try:
+            self.assertEqual(self.store.recent(), [])
+        finally:
+            self.store._conn.set_trace_callback(None)
+        self.assertFalse(any("FROM files" in sql for sql in statements))
+
+        tasks = [self.new_task(), self.new_task()]
+        expected_file_ids = []
+        for index, task in enumerate(tasks):
+            outputs = []
+            for position in range(2):
+                output, _ = self.new_output(f"{task.id}-{position}.png")
+                outputs.append(output)
+            self.store.complete(task.id, outputs, f"provider-{index}")
+            expected_file_ids.append(self.store.get(task.id).file_ids)
+
+        with self.store._lock:
+            self.store._conn.execute(
+                "UPDATE tasks SET updated_at=200 WHERE id=?", (tasks[0].id,)
+            )
+            self.store._conn.execute(
+                "UPDATE tasks SET updated_at=100 WHERE id=?", (tasks[1].id,)
+            )
+
+        statements.clear()
+        self.store._conn.set_trace_callback(statements.append)
+        try:
+            recent = self.store.recent(10)
+        finally:
+            self.store._conn.set_trace_callback(None)
+
+        self.assertEqual([task.id for task in recent], [tasks[0].id, tasks[1].id])
+        self.assertEqual([task.file_ids for task in recent], expected_file_ids)
+        file_queries = [sql for sql in statements if "FROM files" in sql]
+        self.assertEqual(len(file_queries), 1, statements)
+        self.assertIn("task_id IN", file_queries[0])
+
 
 if __name__ == "__main__":
     unittest.main()

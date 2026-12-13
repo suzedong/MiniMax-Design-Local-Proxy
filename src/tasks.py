@@ -28,7 +28,6 @@ class TaskRecord:
     error: str | None = None
     prompt: str | None = None
     params: str | None = None
-    fingerprint: str = ""
     instance_url: str | None = None
     updated_at: float | None = None
     vibe_dag_id: str | None = None
@@ -315,16 +314,39 @@ class TaskStore:
                 "SELECT * FROM tasks ORDER BY updated_at DESC LIMIT ?",
                 (max(0, int(limit)),),
             ).fetchall()
-            return [self._task_from_row(row, self._conn) for row in rows]
+            if not rows:
+                return []
+            task_ids = [row["id"] for row in rows]
+            placeholders = ",".join("?" for _ in task_ids)
+            files_by_task = {task_id: [] for task_id in task_ids}
+            file_rows = self._conn.execute(
+                f"SELECT task_id, id FROM files WHERE task_id IN ({placeholders}) "
+                "ORDER BY task_id, position",
+                task_ids,
+            )
+            for file_row in file_rows:
+                files_by_task[file_row["task_id"]].append(file_row["id"])
+            return [
+                self._task_from_row(
+                    row, self._conn, file_ids=files_by_task[row["id"]]
+                )
+                for row in rows
+            ]
 
     @staticmethod
-    def _task_from_row(row: sqlite3.Row, conn: sqlite3.Connection) -> TaskRecord:
-        file_ids = [
-            item[0]
-            for item in conn.execute(
-                "SELECT id FROM files WHERE task_id=? ORDER BY position", (row["id"],)
-            )
-        ]
+    def _task_from_row(
+        row: sqlite3.Row,
+        conn: sqlite3.Connection,
+        file_ids: list[str] | None = None,
+    ) -> TaskRecord:
+        if file_ids is None:
+            file_ids = [
+                item[0]
+                for item in conn.execute(
+                    "SELECT id FROM files WHERE task_id=? ORDER BY position",
+                    (row["id"],),
+                )
+            ]
         return TaskRecord(
             id=row["id"],
             kind=row["kind"],
@@ -336,7 +358,6 @@ class TaskStore:
             error=row["error"],
             prompt=row["prompt"],
             params=row["params"],
-            fingerprint=row["fingerprint"],
             instance_url=row["instance_url"],
             updated_at=row["updated_at"],
             vibe_dag_id=row["vibe_dag_id"],

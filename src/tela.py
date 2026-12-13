@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import itertools
+import json
 import logging
 import re
 import threading
@@ -14,6 +15,10 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 import httpx
 
 TELA_T2I_ROUTE = "image.t2i"
+TELA_EDIT_ROUTE = "image.edit"
+TELA_MAX_EDIT_REFERENCES = 16
+TELA_MAX_REQUEST_BODY_BYTES = 64 * 1024 * 1024
+TELA_MAX_EDIT_REFERENCE_BYTES = 48 * 1024 * 1024
 DEFAULT_PREFLIGHT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_OUTPUT_BYTES = 512 * 1024 * 1024
 DEFAULT_MAX_OUTPUT_FILES = 32
@@ -74,6 +79,86 @@ def t2i_route_key(
     return TELA_T2I_ROUTE
 
 
+def edit_route_key(
+    *,
+    enabled: bool,
+    image_edit_enabled: bool,
+    kind: str,
+    provider: str,
+    payload: dict[str, Any],
+    vibe_dag_id: str | None,
+    workflow_provider: str | None,
+    is_t2i: bool,
+    reference_count: int,
+) -> str | None:
+    if (
+        not enabled
+        or not image_edit_enabled
+        or kind != "image"
+        or provider != "minimax"
+    ):
+        return None
+    if workflow_provider is not None or vibe_dag_id is not None or is_t2i:
+        return None
+    if not 1 <= reference_count <= TELA_MAX_EDIT_REFERENCES:
+        return None
+    if any(
+        key in payload
+        for key in (
+            "_storyboard",
+            "erase_mask",
+            "inpaint_canvas",
+            "panorama_reference",
+            "mask",
+            "mask_image",
+            "org_input",
+        )
+    ):
+        return None
+    if payload.get("n") not in (None, 1):
+        return None
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        return None
+    return TELA_EDIT_ROUTE
+
+
+def build_edit_body(
+    *,
+    model: Any,
+    quant: Any,
+    prompt: str,
+    images: list[str],
+    width: int | None,
+    height: int | None,
+    seed: int,
+) -> dict[str, Any]:
+    if not isinstance(model, str) or not model.strip():
+        raise TelaError("tela.model 未配置")
+    if not 1 <= len(images) <= TELA_MAX_EDIT_REFERENCES:
+        raise TelaError("tela 图片编辑需要 1–16 张参考图")
+    if (width is None) != (height is None):
+        raise TelaError("tela 图片编辑宽高必须同时提供")
+    body: dict[str, Any] = {
+        "model": model,
+        "prompt": prompt,
+        "images": images,
+        "seed": seed,
+        "response_format": "url",
+        "output_format": "png",
+    }
+    if width is not None and height is not None:
+        body["size"] = f"{width}x{height}"
+    if quant is not None:
+        body["quant"] = quant
+    serialized = json.dumps(
+        body, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    if len(serialized) > TELA_MAX_REQUEST_BODY_BYTES:
+        raise TelaError("tela 图片编辑请求体超过 64 MiB，请减少或压缩参考图")
+    return body
+
+
 def validate_node_url(base_url: str, api_key: str | None) -> str:
     value = str(base_url).rstrip("/")
     try:
@@ -110,6 +195,7 @@ class TelaPool:
     def __init__(self, settings: dict[str, Any]):
         self.settings = dict(settings)
         self.enabled = settings.get("enabled") is True
+        self.image_edit_enabled = settings.get("image_edit_enabled") is True
         urls = settings.get("base_urls")
         if not isinstance(urls, list):
             urls = []
@@ -263,20 +349,41 @@ class TelaClient:
         }
         if self.quant is not None:
             body["quant"] = self.quant
+        return await self._create_image(
+            "/v1/images/generations", body=body, deadline=deadline, operation="生成"
+        )
+
+    async def edit(
+        self, *, body: dict[str, Any], deadline: float
+    ) -> TelaImage:
+        return await self._create_image(
+            "/v1/images/edits", body=body, deadline=deadline, operation="编辑"
+        )
+
+    async def _create_image(
+        self,
+        endpoint: str,
+        *,
+        body: dict[str, Any],
+        deadline: float,
+        operation: str,
+    ) -> TelaImage:
         try:
             response = await self.client.post(
-                f"{self.base_url}/v1/images/generations",
+                f"{self.base_url}{endpoint}",
                 headers=self._headers(),
                 json=body,
                 timeout=self._remaining(deadline),
             )
         except httpx.RequestError as exc:
             raise TelaSubmissionUnknown(
-                "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+                f"tela {operation}请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
             ) from exc
         if response.status_code >= 400:
             detail = response.text[:300]
-            raise TelaError(f"tela 图片生成失败（HTTP {response.status_code}）：{detail}")
+            raise TelaError(
+                f"tela 图片{operation}失败（HTTP {response.status_code}）：{detail}"
+            )
         try:
             payload = response.json()
             data = payload["data"]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import unittest
 import uuid
 from pathlib import Path
@@ -23,10 +24,12 @@ class FakeTelaClient:
     clients: list[FakeTelaClient] = []
     preflight_error: Exception | None = None
     generate_error: Exception | None = None
+    edit_error: Exception | None = None
     download_error: Exception | None = None
     generate_started: asyncio.Event | None = None
     block_generate: asyncio.Event | None = None
     generate_calls: list[dict] = []
+    edit_calls: list[dict] = []
     download_calls: list[str] = []
     close_calls: list[str] = []
 
@@ -35,10 +38,12 @@ class FakeTelaClient:
         cls.clients = []
         cls.preflight_error = None
         cls.generate_error = None
+        cls.edit_error = None
         cls.download_error = None
         cls.generate_started = None
         cls.block_generate = None
         cls.generate_calls = []
+        cls.edit_calls = []
         cls.download_calls = []
         cls.close_calls = []
 
@@ -89,6 +94,16 @@ class FakeTelaClient:
             raise type(self).generate_error
         return tela.TelaImage(
             "img-fake", f"{self.base_url}/v1/images/img-fake/content", "64x48"
+        )
+
+    async def edit(
+        self, *, body: dict, deadline: float
+    ) -> tela.TelaImage:
+        type(self).edit_calls.append({"body": body, "deadline": deadline})
+        if type(self).edit_error is not None:
+            raise type(self).edit_error
+        return tela.TelaImage(
+            "img-edit-fake", f"{self.base_url}/v1/images/img-edit-fake/content", "64x48"
         )
 
     async def download(
@@ -147,6 +162,102 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
                 {"prompt": "cat", "reference_images": ["https://example.test/a.png"]}
             )
         )
+
+    def test_edit_route_key_requires_opt_in_and_plain_image_edit(self) -> None:
+        def route(payload: dict, **overrides):
+            values = {
+                "enabled": True,
+                "image_edit_enabled": True,
+                "kind": "image",
+                "provider": "minimax",
+                "payload": payload,
+                "vibe_dag_id": None,
+                "workflow_provider": None,
+                "is_t2i": False,
+                "reference_count": 1,
+            }
+            values.update(overrides)
+            return tela.edit_route_key(**values)
+
+        self.assertEqual(route({"prompt": "cat"}), "image.edit")
+        self.assertEqual(route({"prompt": "cat", "n": None}), "image.edit")
+        self.assertEqual(route({"prompt": "cat", "n": 1}), "image.edit")
+        self.assertIsNone(route({"prompt": "cat"}, enabled=False))
+        self.assertIsNone(route({"prompt": "cat"}, image_edit_enabled=False))
+        self.assertIsNone(route({"prompt": "cat"}, kind="video"))
+        self.assertIsNone(route({"prompt": "cat"}, provider="openai"))
+        self.assertIsNone(route({"prompt": "cat"}, workflow_provider="qwen"))
+        self.assertIsNone(route({"prompt": "cat"}, vibe_dag_id="multi-shot"))
+        self.assertIsNone(route({"prompt": "cat"}, is_t2i=True))
+        self.assertIsNone(route({"prompt": "cat"}, reference_count=0))
+        self.assertIsNone(route({"prompt": "cat"}, reference_count=17))
+        self.assertIsNone(route({"prompt": " "}))
+        for marker in (
+            "_storyboard",
+            "erase_mask",
+            "inpaint_canvas",
+            "panorama_reference",
+            "mask",
+            "mask_image",
+            "org_input",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIsNone(route({"prompt": "cat", marker: {}}))
+        for n in (0, 2, 4, "1"):
+            with self.subTest(n=n):
+                self.assertIsNone(route({"prompt": "cat", "n": n}))
+
+    def test_edit_dimension_mapping_preserves_free_size_and_rejects_unknowns(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+        reference = "https://example.test/reference.png"
+
+        def parameters(payload: dict):
+            spec = manager.spec_for("image", "minimax", payload)
+            return manager.tela_edit_parameters(spec, payload)
+
+        free_payload = {
+            "prompt": "edit cat",
+            "reference_images": [reference],
+            "seed": 7,
+        }
+        self.assertEqual(parameters(free_payload), (None, None, 7))
+        self.assertEqual(
+            free_payload,
+            {"prompt": "edit cat", "reference_images": [reference], "seed": 7},
+        )
+
+        explicit_payload = {
+            "prompt": "edit cat",
+            "reference_images": [reference],
+            "ratio": "16:9",
+            "resolution": "1K",
+            "seed": 0,
+        }
+        self.assertEqual(parameters(explicit_payload), (1536, 864, 0))
+
+        size_payload = {
+            "prompt": "edit cat",
+            "reference_images": [reference],
+            "size": "1024x768",
+            "seed": 9,
+        }
+        self.assertEqual(parameters(size_payload), (1024, 768, 9))
+
+        for extra in (
+            {"resolution": "1K"},
+            {"megapixels": 2},
+            {"width": 1024},
+            {"size": "bad"},
+            {"ratio": "bad", "resolution": "1K"},
+        ):
+            with self.subTest(extra=extra):
+                payload = {
+                    "prompt": "edit cat",
+                    "reference_images": [reference],
+                    "seed": 3,
+                    **extra,
+                }
+                self.assertIsNone(parameters(payload))
 
     def test_production_dimension_mapping_and_seed_semantics(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
@@ -314,6 +425,158 @@ class ProxyTelaTests(ProxyStateTestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(body, b"tela-generated-content")
+
+    async def test_edit_success_prepares_images_in_order_and_persists_executor(self) -> None:
+        references = [
+            "https://example.test/first.png",
+            "https://example.test/second.png",
+        ]
+        payload = {
+            "prompt": "edit these images",
+            "reference_images": references,
+            "ratio": "16:9",
+            "resolution": "1K",
+            "seed": 0,
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            result, background = await self.schedule(payload)
+            await background()
+
+        task_id = result["task_id"]
+        task = proxy.store.get(task_id)
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.provider_task_id, "img-edit-fake")
+        self.assertEqual(task.instance_url, "http://tela.test")
+        self.assertEqual(proxy.store.task_executor(task_id), "tela")
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, references)
+        self.assertEqual(FakeTelaClient.generate_calls, [])
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        body = FakeTelaClient.edit_calls[0]["body"]
+        encoded = base64.b64encode(FakeComfyUIClient.image_bytes).decode("ascii")
+        self.assertEqual(
+            body,
+            {
+                "model": "h3-image",
+                "prompt": "edit these images",
+                "images": [
+                    f"data:image/png;base64,{encoded}",
+                    f"data:image/png;base64,{encoded}",
+                ],
+                "seed": 0,
+                "response_format": "url",
+                "output_format": "png",
+                "size": "1536x864",
+            },
+        )
+        self.assertNotIn("route_key", task.params)
+        self.assertNotIn("route_key", payload)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_edit_disabled_keeps_comfyui_without_tela_client_or_download(self) -> None:
+        payload = {
+            "prompt": "edit cat",
+            "reference_images": ["https://example.test/a.png"],
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(payload)
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_edit_reference_preparation_failure_falls_back_before_commit(self) -> None:
+        async def fail_fetch(self, source):
+            raise proxy.ComfyUIError("reference download failed")
+
+        payload = {
+            "prompt": "edit cat",
+            "reference_images": ["https://example.test/a.png"],
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch.object(
+                FakeComfyUIClient,
+                "fetch_image_with_media_type",
+                fail_fetch,
+            ),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            result, background = await self.schedule(payload)
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_edit_body_validation_failure_falls_back_before_commit(self) -> None:
+        payload = {
+            "prompt": "edit cat",
+            "reference_images": ["https://example.test/a.png"],
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch(
+                "tela.build_edit_body",
+                side_effect=tela.TelaError("request too large"),
+            ),
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            result, background = await self.schedule(payload)
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_edit_generation_failure_after_commit_is_not_retried_on_comfyui(self) -> None:
+        FakeTelaClient.edit_error = tela.TelaSubmissionUnknown("response lost")
+        payload = {
+            "prompt": "edit cat",
+            "reference_images": ["https://example.test/a.png"],
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            result, background = await self.schedule(payload)
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        self.assertEqual(FakeTelaClient.generate_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_existing_active_task_is_reused_without_recomputing_route(self) -> None:
         payload = {"prompt": "same cat"}

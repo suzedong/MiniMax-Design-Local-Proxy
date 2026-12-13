@@ -213,6 +213,7 @@ class FakeComfyUIClient:
     wait_calls: list[tuple[str, str, str]] = []
     object_info_calls: list[str] = []
     upload_calls: list[str] = []
+    fetch_image_calls: list[str] = []
     deadline_calls: list[tuple[str, float]] = []
     clients: list[FakeComfyUIClient] = []
     close_calls: list[str] = []
@@ -232,6 +233,7 @@ class FakeComfyUIClient:
         cls.wait_calls = []
         cls.object_info_calls = []
         cls.upload_calls = []
+        cls.fetch_image_calls = []
         cls.deadline_calls = []
         cls.clients = []
         cls.close_calls = []
@@ -339,6 +341,10 @@ class FakeComfyUIClient:
 
     async def fetch_image_bytes(self, source) -> bytes:
         return type(self).image_bytes
+
+    async def fetch_image_with_media_type(self, source) -> tuple[bytes, str]:
+        type(self).fetch_image_calls.append(str(source))
+        return type(self).image_bytes, "image/png"
 
 
 class ProxyStateTestCase(IsolatedAsyncioTestCase):

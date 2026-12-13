@@ -547,7 +547,6 @@ class ConsoleStateTests(TestCase):
     def test_failed_task_probe_keeps_last_rows_and_recovery_clears_notice(self) -> None:
         console = self.console()
         rows = [("old", "video", "h3", "运行中", "保留", "running")]
-        console.task_rows = rows
         console.last_task_snapshot = list(rows)
         console._render_tasks = MagicMock()
 
@@ -560,7 +559,6 @@ class ConsoleStateTests(TestCase):
             probe_errors={"tasks": "tasks unavailable"},
         )
 
-        self.assertEqual(console.task_rows, rows)
         self.assertEqual(console.last_task_snapshot, rows)
         self.assertEqual(console.tasks_error, "tasks unavailable")
         console._render_tasks.assert_not_called()
@@ -1021,20 +1019,6 @@ class ConsoleStateTests(TestCase):
             with self.subTest(name=name):
                 formatted = worker._format_proxy_log(path, "运行", line)
                 self.assertEqual(formatted, expectations[name] + line + "\n")
-
-    def test_metric_counts_normalizes_missing_and_invalid_values(self) -> None:
-        self.assertIsNone(desktop_runtime.metric_counts(None))
-        self.assertIsNone(desktop_runtime.metric_counts([]))
-        counts = desktop_runtime.metric_counts(
-            {"accepted": 3, "rejected": "2", "failed": None, "completed": "bad"}
-        )
-        assert counts is not None
-        self.assertEqual(counts["accepted"], 3)
-        self.assertEqual(counts["rejected"], 2)
-        self.assertEqual(counts["failed"], 0)
-        self.assertEqual(counts["completed"], 0)
-        self.assertEqual(counts["instance_switches"], 0)
-        self.assertEqual(counts["request_rejected"], 0)
 
     def test_show_health_includes_metrics_and_instance_load(self) -> None:
         logs: list[str] = []
@@ -1784,7 +1768,9 @@ class ConsoleStateTests(TestCase):
                 console.listener = SimpleNamespace(
                     logs_cleared=MagicMock(), tasks_changed=MagicMock()
                 )
-                console.task_rows = [("old", "video", "h3", "已完成", "旧任务", "succeeded")]
+                console.last_task_snapshot = [
+                    ("old", "video", "h3", "已完成", "旧任务", "succeeded")
+                ]
                 console.clear_artifacts()
                 console.respond_clear_artifacts(True)
                 sequence, action_sequence, _ = console.commands.get_nowait()[1:]
@@ -1816,11 +1802,11 @@ class ConsoleStateTests(TestCase):
                 console.start_proxy.assert_called_once_with()
                 self.assertFalse(console.restart_after_clear)
                 if clear_ok:
-                    self.assertEqual(console.task_rows, [])
+                    self.assertEqual(console.last_task_snapshot, [])
                     console.listener.logs_cleared.assert_called_once_with()
                     console.listener.tasks_changed.assert_called_once_with([])
                 else:
-                    self.assertEqual(console.task_rows[0][0], "old")
+                    self.assertEqual(console.last_task_snapshot[0][0], "old")
                     console.listener.logs_cleared.assert_not_called()
 
     def test_clear_artifacts_keeps_originally_stopped_proxy_stopped(self) -> None:

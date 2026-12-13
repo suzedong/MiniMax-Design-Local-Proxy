@@ -1608,30 +1608,71 @@ def _tela_candidate_urls() -> list[str]:
     return result
 
 
-async def _process_tela_t2i(
+async def _prepare_tela_edit_images(payload: dict[str, Any]) -> list[str]:
+    sources = manager.reference_sources(payload)
+    if not 1 <= len(sources) <= tela.TELA_MAX_EDIT_REFERENCES:
+        raise tela.TelaError("tela 图片编辑参考图数量必须为 1–16")
+    settings = _instance_settings(comfy_pool.urls[0], "image")
+    deadline = time.monotonic() + _max_wait_seconds("image")
+    data_urls: list[str] = []
+    total_bytes = 0
+    async with ComfyUIClient(settings) as client:
+        for source in sources:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise asyncio.TimeoutError("下载 tela 参考图超过总等待预算")
+            data, media_type = await asyncio.wait_for(
+                client.fetch_image_with_media_type(source), timeout=remaining
+            )
+            total_bytes += len(data)
+            if total_bytes > tela.TELA_MAX_EDIT_REFERENCE_BYTES:
+                raise tela.TelaError("参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求")
+            encoded = base64.b64encode(data).decode("ascii")
+            data_urls.append(f"data:{media_type};base64,{encoded}")
+    return data_urls
+
+
+async def _process_tela_image(
     task_id: str,
     payload: dict[str, Any],
     spec: dict[str, Any],
     prepare_started: float,
+    route_key: str,
 ) -> bool:
-    """返回 False 仅表示尚未发出 tela 请求，可继续原 ComfyUI 路径。"""
+    """返回 False 仅表示尚未写入 tela 提交记录，可继续原 ComfyUI 路径。"""
     if not tela_pool.enabled:
         return False
     prompt = payload.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         return False
+    is_edit = route_key == tela.TELA_EDIT_ROUTE
     try:
-        parameters = manager.tela_t2i_parameters(spec, payload)
+        if is_edit:
+            parameters = manager.tela_edit_parameters(spec, payload)
+        else:
+            parameters = manager.tela_t2i_parameters(spec, payload)
     except (WorkflowError, TypeError, ValueError) as exc:
-        logger.warning("tela 文生图参数无法构造，回退 ComfyUI：%s", safe_log_detail(exc))
+        logger.warning("tela 图片参数无法构造，回退 ComfyUI：%s", safe_log_detail(exc))
         return False
     if parameters is None:
         return False
     width, height, seed = parameters
 
+    candidate_urls = _tela_candidate_urls()
+    if not candidate_urls:
+        return False
+    edit_images: list[str] | None = None
+    if is_edit:
+        try:
+            edit_images = await _prepare_tela_edit_images(payload)
+        except (ComfyUIError, tela.TelaError, OSError, asyncio.TimeoutError) as exc:
+            logger.warning("tela 编辑参考图准备失败，回退 ComfyUI：%s", safe_log_detail(exc))
+            return False
+
     selected_url: str | None = None
     selected: tela.TelaClient | None = None
-    for url in _tela_candidate_urls():
+    edit_body: dict[str, Any] | None = None
+    for url in candidate_urls:
         if not tela_pool.try_acquire(url):
             continue
         client: tela.TelaClient | None = None
@@ -1654,6 +1695,20 @@ async def _process_tela_t2i(
                 tela_pool.cache_preflight(url, str(exc))
                 logger.warning("tela %s 不可用，回退 ComfyUI：%s", url, safe_log_detail(exc))
                 continue
+            if is_edit:
+                try:
+                    edit_body = tela.build_edit_body(
+                        model=settings.get("model"),
+                        quant=settings.get("quant"),
+                        prompt=prompt,
+                        images=edit_images or [],
+                        width=width,
+                        height=height,
+                        seed=seed,
+                    )
+                except tela.TelaError as exc:
+                    logger.warning("tela 编辑请求无法构造，回退 ComfyUI：%s", safe_log_detail(exc))
+                    continue
             try:
                 store.mark_tela_submitting(task_id, url)
             except BaseException:
@@ -1682,13 +1737,17 @@ async def _process_tela_t2i(
         deadline = time.monotonic() + _max_wait_seconds("image")
         submit_started = time.monotonic()
         try:
-            image = await selected.generate(
-                prompt=prompt,
-                width=width,
-                height=height,
-                seed=seed,
-                deadline=deadline,
-            )
+            if is_edit:
+                assert edit_body is not None
+                image = await selected.edit(body=edit_body, deadline=deadline)
+            else:
+                image = await selected.generate(
+                    prompt=prompt,
+                    width=width,
+                    height=height,
+                    seed=seed,
+                    deadline=deadline,
+                )
         except BaseException as exc:
             _record_timing(
                 task_id,
@@ -1815,33 +1874,6 @@ def _decode_data_url(value: object) -> bytes | None:
         return None
 
 
-async def _process_storyboard_task(
-    task_id: str,
-    kind: str,
-    selected: ComfyUIClient,
-    spec: dict[str, Any],
-    payload: dict[str, Any],
-) -> None:
-    store.mark_submitting(task_id)
-    workflow = await manager.render(
-        spec,
-        {key: value for key, value in payload.items() if key != "_storyboard"},
-        selected.upload_image,
-        selected.upload_video,
-        upload_audio=selected.upload_audio,
-    )
-    _apply_unique_output_prefix(workflow, task_id, suffix="-storyboard")
-    deadline = time.monotonic() + _max_wait_seconds(kind)
-    prompt_id = await selected.submit(workflow, task_id, deadline=deadline)
-    store.mark_running(task_id, prompt_id, selected.base_url)
-    files = await selected.wait_for_result(
-        prompt_id, kind, store.output_dir, deadline=deadline
-    )
-    if not files:
-        raise ComfyUIError("Storyboard 没有输出文件")
-    await asyncio.to_thread(store.complete, task_id, files, prompt_id)
-
-
 async def process_task(
     task_id: str,
     kind: str,
@@ -1857,10 +1889,11 @@ async def process_task(
     # 本地 openai 图片任务只有 360 全景接管，输出需要做环绕接缝混合。
     panorama_seam = kind == "image" and provider == "openai"
     try:
-        if route_key == tela.TELA_T2I_ROUTE and await _process_tela_t2i(
-            task_id, payload, spec, prepare_started
-        ):
-            return
+        if route_key in (tela.TELA_T2I_ROUTE, tela.TELA_EDIT_ROUTE):
+            if await _process_tela_image(
+                task_id, payload, spec, prepare_started, route_key
+            ):
+                return
         try:
             comfy = await _select_instance(task_id, kind, spec)
             selected = comfy
@@ -1919,15 +1952,23 @@ async def process_task(
                         geometry.width,
                         geometry.height,
                     )
-            if not is_storyboard:
-                workflow = await manager.render(
-                    spec,
-                    payload,
-                    comfy.upload_image,
-                    comfy.upload_video,
-                    upload_audio=comfy.upload_audio,
-                )
-                _apply_unique_output_prefix(workflow, task_id)
+            storyboard_render_payload = payload
+            output_suffix = ""
+            if is_storyboard:
+                storyboard_render_payload = {
+                    key: value
+                    for key, value in payload.items()
+                    if not key.endswith("_storyboard")
+                }
+                output_suffix = "-storyboard"
+            workflow = await manager.render(
+                spec,
+                storyboard_render_payload,
+                comfy.upload_image,
+                comfy.upload_video,
+                upload_audio=comfy.upload_audio,
+            )
+            _apply_unique_output_prefix(workflow, task_id, suffix=output_suffix)
         except BaseException as exc:
             _record_timing(
                 task_id,
@@ -1944,9 +1985,6 @@ async def process_task(
             "success",
             instance_url=comfy.base_url,
         )
-        if is_storyboard:
-            await _process_storyboard_task(task_id, kind, comfy, spec, payload)
-            return
         deadline = time.monotonic() + _max_wait_seconds(kind)
         store.mark_submitting(task_id)
         for attempt in range(2):
@@ -2139,6 +2177,7 @@ def schedule_generation(
         )
     route_key = None
     if tela_pool.enabled:
+        is_t2i = manager.is_text_to_image(payload)
         route_key = tela.t2i_route_key(
             enabled=True,
             kind=kind,
@@ -2146,8 +2185,20 @@ def schedule_generation(
             payload=payload,
             vibe_dag_id=vibe_dag_id,
             workflow_provider=workflow_provider,
-            is_t2i=manager.is_text_to_image(payload),
+            is_t2i=is_t2i,
         )
+        if route_key is None:
+            route_key = tela.edit_route_key(
+                enabled=True,
+                image_edit_enabled=tela_pool.image_edit_enabled,
+                kind=kind,
+                provider=provider,
+                payload=payload,
+                vibe_dag_id=vibe_dag_id,
+                workflow_provider=workflow_provider,
+                is_t2i=is_t2i,
+                reference_count=len(manager.reference_sources(payload)),
+            )
     fingerprint_payload = (
         {**payload, "vibe_dag_id": vibe_dag_id} if vibe_dag_id else payload
     )
@@ -2804,7 +2855,7 @@ async def run_vibe_dag(
             workflow_provider = None
     elif dag_id == storyboard.DAG_ID and storyboard_local_enabled():
         converter = storyboard.image_request
-        workflow_provider = None
+        workflow_provider = "storyboard"
     else:
         return await forward(
             request, reason="vibe_dag_cloud", upstream_base=vibe_cloud_base()

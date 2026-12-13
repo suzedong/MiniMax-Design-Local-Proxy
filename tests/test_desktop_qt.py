@@ -713,7 +713,6 @@ class QmlIntegrationTests(QtTestCase):
             "errors": [],
         }
         self.controller.stateChanged.emit()
-        self.assertEqual(self.controller.designRestoreWarning, warning)
         self.assertIn("旧版自动恢复已阻断", self.controller.designGatewayProfileText)
 
         messages: list[tuple[str, str, str]] = []
@@ -1107,7 +1106,6 @@ class QmlIntegrationTests(QtTestCase):
         row = ("time", "video", "h3", "运行中", "上次结果", "running", "16:9 · 5s")
         self.controller.tasks_changed([row])
         session = self.controller.session
-        session.task_rows = [row]
         session.tasks_error = "tasks unavailable"
         session.design_process_error = "process unavailable"
         self.controller.stateChanged.emit()
@@ -1120,7 +1118,6 @@ class QmlIntegrationTests(QtTestCase):
         self.assertFalse(self.controller.canStartDesign)
 
         self.controller.tasks_changed([])
-        session.task_rows = []
         self.controller.stateChanged.emit()
         self.app.processEvents()
         self.assertEqual(table.property("noticeText"), "任务状态未知")

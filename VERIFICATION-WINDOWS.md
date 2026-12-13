@@ -550,6 +550,12 @@
 - 执行 `.\.venv\Scripts\python.exe scripts\smoke_frozen.py --keep-temp`，退出码为 0，输出 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。冒烟现在要求关闭请求后进程自行退出且退出码为 0，不再接受强制终止后的成功结果。保留的隔离日志 `%TEMP%\minimax-frozen-smoke-uypj8_j8\logs\minimax_h3_proxy.stderr.log` 记录了 `Shutting down`、`Waiting for application shutdown.`、`Application shutdown complete.` 和 `Finished server process [26172]`。
 - 本次真实冻结复验只覆盖空闲代理的 ASGI 正常关闭、打包资源和 offscreen QML，不覆盖真实活动生成请求期间的冻结进程排空、Design GUI 或 GPU 生成；请求生命周期和超时分支由公共单元测试覆盖。另观察到直接源码控制台进程接收 CTRL_BREAK 后完成 ASGI 清理但退出码为 3，本轮未修改该独立的信号重抛现象，不将其记为所有启动方式的信号退出码 0。
 
+#### Essentials 依赖收窄后的隔离构建与冻结冒烟（2026-12-13）
+
+- 在 Windows 11、Python 3.12.10 下新建临时 venv，仅安装 `requirements-build.txt` 及其锁定依赖。`importlib.metadata` 复核确认未安装完整 `PySide6`、`PySide6-Addons`，实际 Qt 依赖为 `PySide6-Essentials==6.12.1` 与 `shiboken6==6.12.1`；这避免了既有 `.venv` 中完整 PySide6 对缺件判断的干扰。
+- 使用 PyInstaller 6.22.3 和当前 `packaging/MiniMaxDesignLocalProxy.spec` 完成干净 `onedir` 构建，退出码为 0。随后以该隔离环境执行 `scripts/smoke_frozen.py --executable <临时包>\MiniMaxDesignLocalProxy.exe`，退出码为 0，输出 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。本次覆盖临时配置/数据、健康与版本、资源完整性、空闲代理正常关闭及 offscreen QML，未访问真实 ComfyUI、MiniMax Design、原生窗口或 GPU 生成。
+- 构建仍出现既有的可选 QML 插件 `qmlassetdownloaderprivateplugin.dll` 不存在及 `Hidden import "tzdata" not found!` 警告；本次使用的 QML 模块和冒烟路径通过，但不证明警告涉及的可选功能。该临时环境验证不等于其他 Windows 版本、净机环境或公开发布验收。
+
 #### 真实 tela 服务启动、模型预检与代理重启（2026-12-13）
 
 - 在 Windows 11、RTX 4060 8 GB 本机，使用 `D:\Tela-H3-Studio-v0.4.11\bin\tela.exe`（`v0.5.19`）加载 `D:\Tela_Models` 中的 `minimax-h3-image-int4.safetensors`，监听 `127.0.0.1:8765`。`GET /health` 返回 `ok=true`、`ready=true`、`status=ok`，`GET /v1/models` 包含配置的精确模型 ID，生产配置对应的 tela 预检通过。该阶段只覆盖进程启动、模型列表和提交前健康/模型检查，未发送真实图片生成请求；后续真实生成见下节。
@@ -585,6 +591,16 @@
 
 ![16MP tela 文生图预览，原始输出 5408×3040](docs/assets/evidence/tela-boundary-20261213/tela-t2i-5408x3040-preview.jpg)
 
+#### tela 真实双图编辑与模拟回归（2026-12-13）
+
+- 使用当前工作树在 `127.0.0.1:8799` 启动隔离代理，仅在该进程内存中把 `tela.image_edit_enabled` 覆盖为 `true`；`config.yaml` 仍保持 `false`。请求直接发往本地代理的普通图片生成 HTTP API，不经过 Design 客户端。两张 JPEG 参考图按请求顺序编码为 data URI，`n=1`、`seed=42`，请求未包含 `size`；固定提示词要求以第一张图为主转换为柔和水彩插画，第二张仅作同场景辅助参考。
+- 本机 tela `v0.5.19` 接受 `POST /v1/images/edits`。代理任务 `comfy_9c48898951d4473e82f999f0ac0c8bcc` 最终 `success`，图片 ID 为 `img_00000119_33406f7a`，`task_executors` 记录为 `tela`，没有 ComfyUI `/prompt` 提交。任务查询和输出文件 HTTP 下载成功；下载文件 `comfy_file_87b338ed20ee4924a97630038841c026` 为 `22,912,025` 字节 PNG，SHA-256 `7da0cea89af10ee0265e64f28a10a1a23514114c7ff66a366fd3a4b1d5d0813c`，Pillow 识别尺寸 `5472×3072`。该尺寸只是本次省略 `size` 的实际结果，不代表 tela 会严格跟随第一张参考图或固定输出 16:9。
+- 客户端总耗时约 `140.547` 秒；代理日志记录参考图准备 `281 ms`、编辑提交至返回 `139110 ms`、输出下载 `79 ms`。这是单次本机样本，不是平均延迟、排队、显存峰值或性能分布结论。原始 PNG 约 22.9 MB，未复制到文档证据目录；下方归档 1600 像素宽预览，完整元数据、提示词和哈希见 [acceptance-result.json](docs/assets/evidence/tela-edit-20261213/acceptance-result.json)。
+
+![tela 双图编辑真实输出预览](docs/assets/evidence/tela-edit-20261213/tela-edit-20261213-preview.jpg)
+
+- 资格、顺序、尺寸/seed、禁用、提交前回退、提交后不回退、协议解析和请求体校验的模拟覆盖，以及全量 592 项测试结果，见 [公共核验记录](VERIFICATION.md#tela-图片编辑资格协议与提交边界回归2026-12-13)。模拟中的恢复、取消和故障注入不等于真实 tela 服务上的取消、重启或断连验收；本次也没有评估多图语义保持、画质分布或 16 图上限。
+
 ## 未验证
 
 以下只列 Windows 专属功能与运行边界；共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，本机确实需要继续处理的事项跟踪在 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。冻结包条目仅在使用该可选运行方式时相关，不作为发布前补证要求。
@@ -593,4 +609,4 @@
 - **冻结包运行边界**：2026-12-13 的真实冻结复验仅覆盖空闲代理关闭、打包资源和 offscreen QML，未在冻结包内执行 4K、图片工具或可选 tela 的真实生成，也未实测活动生成请求期间退出和排空。
 - **网关真机路径（按需）**：4.0.22 的替换和首次档案登记未在本轮 QML 原生确认路径复验；该路径可用当前版本执行，但不设主动待办，仅在修改网关、档案或排查实际故障时复验。真实低版本 Design 的 inspect、启动和恢复拒绝、自然跨 Build 升级及升级并发没有旧版或安装包可供主动安排；未来自动升级时可顺带观察，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
 
-tela 已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
+tela 文生图已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。普通参考图编辑仅有一次两张 JPEG、固定 seed、省略 `size` 的真实成功样本；1 图和 3–16 图、比例/显式尺寸、HTTP(S) 参考图、48/64 MiB 边界以及真实服务上的取消、断连和重启恢复尚未抽样，模拟回退与状态分流不能替代这些真实服务边界。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。

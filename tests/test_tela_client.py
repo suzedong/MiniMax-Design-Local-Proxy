@@ -61,6 +61,77 @@ class TelaNodeTests(unittest.TestCase):
         self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
 
 
+    def test_build_edit_body_validates_images_dimensions_and_request_size(self) -> None:
+        images = ["data:image/png;base64,QQ=="]
+        body = tela.build_edit_body(
+            model="h3-image",
+            quant=None,
+            prompt="edit cat",
+            images=images,
+            width=None,
+            height=None,
+            seed=7,
+        )
+        self.assertEqual(
+            body,
+            {
+                "model": "h3-image",
+                "prompt": "edit cat",
+                "images": images,
+                "seed": 7,
+                "response_format": "url",
+                "output_format": "png",
+            },
+        )
+        sized = tela.build_edit_body(
+            model="h3-image",
+            quant="int8",
+            prompt="edit cat",
+            images=images,
+            width=1024,
+            height=768,
+            seed=0,
+        )
+        self.assertEqual(sized["size"], "1024x768")
+        self.assertEqual(sized["quant"], "int8")
+
+        for image_count in (0, 17):
+            with self.subTest(image_count=image_count):
+                with self.assertRaises(tela.TelaError):
+                    tela.build_edit_body(
+                        model="h3-image",
+                        quant=None,
+                        prompt="cat",
+                        images=images * image_count,
+                        width=None,
+                        height=None,
+                        seed=1,
+                    )
+        for width, height in ((1024, None), (None, 768)):
+            with self.subTest(width=width, height=height):
+                with self.assertRaises(tela.TelaError):
+                    tela.build_edit_body(
+                        model="h3-image",
+                        quant=None,
+                        prompt="cat",
+                        images=images,
+                        width=width,
+                        height=height,
+                        seed=1,
+                    )
+        with patch("tela.TELA_MAX_REQUEST_BODY_BYTES", 1):
+            with self.assertRaisesRegex(tela.TelaError, "请求体超过"):
+                tela.build_edit_body(
+                    model="h3-image",
+                    quant=None,
+                    prompt="cat",
+                    images=images,
+                    width=None,
+                    height=None,
+                    seed=1,
+                )
+
+
 class TelaClientTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="h3-tela-client-")
@@ -167,6 +238,58 @@ class TelaClientTests(unittest.IsolatedAsyncioTestCase):
             image.url, "http://tela.test/v1/images/image%201/content"
         )
         self.assertEqual(image.actual_size, "64x48")
+
+    async def test_edit_posts_ordered_images_and_optional_size(self) -> None:
+        requests = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "img-edit",
+                            "url": "/v1/images/img-edit/content",
+                            "size": "64x48",
+                        }
+                    ]
+                },
+            )
+
+        body = tela.build_edit_body(
+            model="h3-image",
+            quant=None,
+            prompt="edit these",
+            images=[
+                "data:image/png;base64,Zmlyc3Q=",
+                "data:image/jpeg;base64,c2Vjb25k",
+            ],
+            width=1024,
+            height=768,
+            seed=9,
+        )
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                image = await client.edit(
+                    body=body, deadline=time.monotonic() + 10
+                )
+
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].method, "POST")
+        self.assertEqual(requests[0].url.path, "/v1/images/edits")
+        self.assertEqual(json.loads(requests[0].content), body)
+        self.assertEqual(
+            json.loads(requests[0].content)["images"],
+            [
+                "data:image/png;base64,Zmlyc3Q=",
+                "data:image/jpeg;base64,c2Vjb25k",
+            ],
+        )
+        self.assertEqual(image.image_id, "img-edit")
+        self.assertEqual(image.url, "http://tela.test/v1/images/img-edit/content")
 
     async def test_generate_omits_null_quant_and_accepts_image_id(self) -> None:
         requests = []

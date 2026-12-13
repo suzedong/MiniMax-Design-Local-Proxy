@@ -42,9 +42,12 @@ comfyui:
   output_download_retries: 2
   output_download_retry_backoff_seconds: 0.5
 
-# 实验性 tela 节点；默认关闭。启用后首版仅接管符合条件的普通 minimax 文生图。
+# 实验性 tela 节点；总开关缺省关闭。启用后接管符合条件的普通 minimax 文生图，
+# 普通参考图编辑还需显式打开 image_edit_enabled。
 tela:
   enabled: true
+  # 普通 minimax 参考图编辑的独立能力开关；缺省为 false，不影响文生图。
+  image_edit_enabled: false
   base_urls:
     - "http://127.0.0.1:8765"
   # 配置后发送 Authorization: Bearer；非回环地址必须配置。
@@ -327,7 +330,7 @@ workflows:
         seed: "13.inputs.seed"
         layers: "12.inputs.layers"
 
-    # H3 Image 的 /minimax/* 及路由层已放行的 seedream 重绘、nano_banana 扩图使用此默认映射；其他请求不进入本地图片生成。
+    # H3 Image 的 /minimax/* 及未命中专门图片工作流的已放行请求使用此默认映射；其他请求不进入本地图片生成。
     default:
       t2i:
         template: "_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json"

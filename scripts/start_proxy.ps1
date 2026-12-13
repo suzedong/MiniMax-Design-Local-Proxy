@@ -21,6 +21,5 @@ if ($LASTEXITCODE -ne 0) {
 & $Python -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "启动 H3 -> ComfyUI 代理：http://127.0.0.1:8787"
-Write-Host "ComfyUI 实例：http://10.203.3.52:8000 / 8001 / 8002"
+Write-Host "启动 H3 -> ComfyUI 代理；监听地址和 ComfyUI 实例以 config.yaml 为准。"
 & $Python "src\proxy.py"

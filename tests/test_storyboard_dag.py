@@ -202,15 +202,20 @@ class StoryboardDagProxyTests(ProxyStateTestCase):
     async def test_single_generation_is_mapped_to_storyboard_output(self) -> None:
         request = self.json_request(make_payload())
         background = BackgroundTasks()
+        manager = WorkflowManager(ROOT / "config.yaml")
         with (
             patch.object(proxy, "storyboard_local_enabled", return_value=True),
             patch.object(proxy, "ComfyUIClient", StoryboardPngClient),
-            patch.object(proxy, "manager", WorkflowManager(ROOT / "config.yaml")),
+            patch.object(proxy, "manager", manager),
+            patch.object(manager, "spec_for", wraps=manager.spec_for) as spec_for,
         ):
             response = await proxy.run_vibe_dag(
                 storyboard.DAG_ID, request, background
             )
             self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                spec_for.call_args.args[:2], ("image", "storyboard")
+            )
             run_id = json.loads(response.body)["data"]["run_id"]
             await background()
 
@@ -248,6 +253,34 @@ class StoryboardDagProxyTests(ProxyStateTestCase):
         self.assertEqual(data["status"], "finished")
         self.assertEqual(data["asset_outputs"][0]["key"], storyboard.OUTPUT_KEY)
         self.assertIn(task.file_ids[0], data["asset_outputs"][0]["url"])
+
+    async def test_submission_unknown_uses_main_flow_reconciliation(self) -> None:
+        task = self.new_task()
+        payload = storyboard.image_request(make_payload())
+        payload["extra_storyboard"] = {"should_not_be_rendered": True}
+        spec = proxy.manager.spec_for("image", "storyboard", payload)
+        FakeComfyUIClient.submit_unknown = True
+        with (
+            patch.object(proxy, "ComfyUIClient", FakeComfyUIClient),
+            patch.object(proxy.manager, "render", wraps=proxy.manager.render) as render,
+            patch.object(proxy, "_record_timing", wraps=proxy._record_timing) as record,
+        ):
+            await proxy.process_task(
+                task.id, "image", "minimax", payload, spec
+            )
+
+        result = proxy.store.get(task.id)
+        self.assertEqual(result.status, "success")
+        self.assertEqual(result.provider_task_id, FakeComfyUIClient.prompt_id)
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertGreaterEqual(len(FakeComfyUIClient.find_calls), 1)
+        self.assertEqual(len(FakeComfyUIClient.wait_calls), 1)
+        rendered_payload = render.await_args.args[1]
+        self.assertFalse(any(key.endswith("_storyboard") for key in rendered_payload))
+        phases = [call.args[1] for call in record.call_args_list]
+        self.assertEqual(phases[:3], ["prepare", "submit", "reconcile"])
+        self.assertIn("queue_execute", phases)
+        self.assertIn("output_download", phases)
 
     async def test_invalid_grid_returns_vibe_error_without_background_work(self) -> None:
         payload = make_payload(grid_setting=json.dumps({
