@@ -42,7 +42,7 @@ from desktop_services import (
     InvalidUserConfig,
     default_desktop_settings,
     save_desktop_settings,
-    validate_comfyui_urls,
+    validate_http_urls,
 )
 
 DANGER = "#FF6B81"
@@ -364,6 +364,10 @@ class SettingsDraft(QObject):
     removeBackgroundLocalChanged = Signal()
     panoramaLocalChanged = Signal()
     layerLocalChanged = Signal()
+    telaEnabledChanged = Signal()
+    telaImageEditEnabledChanged = Signal()
+    telaUrlsTextChanged = Signal()
+    telaModelChanged = Signal()
     firstRunChanged = Signal()
     loadWarningChanged = Signal()
     checkingChanged = Signal()
@@ -393,6 +397,10 @@ class SettingsDraft(QObject):
         self._remove_background_local = True
         self._panorama_local = True
         self._layer_local = True
+        self._tela_enabled = False
+        self._tela_image_edit_enabled = False
+        self._tela_urls_text = "http://127.0.0.1:8765"
+        self._tela_model = ""
         self._settings: DesktopSettings | None = None
         self._first_run: bool | None = None
         self._load_warning = ""
@@ -440,6 +448,10 @@ class SettingsDraft(QObject):
         self.removeBackgroundLocal = settings.remove_background_local
         self.panoramaLocal = settings.panorama_local
         self.layerLocal = settings.layer_local
+        self.telaEnabled = settings.tela_enabled
+        self.telaImageEditEnabled = settings.tela_image_edit_enabled
+        self.telaUrlsText = "\n".join(settings.tela_base_urls)
+        self.telaModel = settings.tela_model
         self._set_first_run(first_run)
         self._set_check_state("idle")
         self._set_check_text("尚未检查；检查不会提交生成任务。")
@@ -562,6 +574,42 @@ class SettingsDraft(QObject):
             self._layer_local = value
             self.layerLocalChanged.emit()
 
+    def _get_tela_enabled(self) -> bool:
+        return self._tela_enabled
+
+    def _set_tela_enabled(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._tela_enabled:
+            self._tela_enabled = value
+            self.telaEnabledChanged.emit()
+
+    def _get_tela_image_edit_enabled(self) -> bool:
+        return self._tela_image_edit_enabled
+
+    def _set_tela_image_edit_enabled(self, value: bool) -> None:
+        value = bool(value)
+        if value != self._tela_image_edit_enabled:
+            self._tela_image_edit_enabled = value
+            self.telaImageEditEnabledChanged.emit()
+
+    def _get_tela_urls_text(self) -> str:
+        return self._tela_urls_text
+
+    def _set_tela_urls_text(self, value: str) -> None:
+        value = str(value)
+        if value != self._tela_urls_text:
+            self._tela_urls_text = value
+            self.telaUrlsTextChanged.emit()
+
+    def _get_tela_model(self) -> str:
+        return self._tela_model
+
+    def _set_tela_model(self, value: str) -> None:
+        value = str(value)
+        if value != self._tela_model:
+            self._tela_model = value
+            self.telaModelChanged.emit()
+
     def _get_first_run(self) -> bool:
         return bool(self._first_run)
 
@@ -665,6 +713,30 @@ class SettingsDraft(QObject):
         _get_layer_local,
         _set_layer_local,
         notify=layerLocalChanged,
+    )
+    telaEnabled = Property(
+        bool,
+        _get_tela_enabled,
+        _set_tela_enabled,
+        notify=telaEnabledChanged,
+    )
+    telaImageEditEnabled = Property(
+        bool,
+        _get_tela_image_edit_enabled,
+        _set_tela_image_edit_enabled,
+        notify=telaImageEditEnabledChanged,
+    )
+    telaUrlsText = Property(
+        str,
+        _get_tela_urls_text,
+        _set_tela_urls_text,
+        notify=telaUrlsTextChanged,
+    )
+    telaModel = Property(
+        str,
+        _get_tela_model,
+        _set_tela_model,
+        notify=telaModelChanged,
     )
     resourceDir = Property(str, lambda self: str(RUNTIME.paths.resource_dir), constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
@@ -1027,7 +1099,7 @@ class SettingsDraft(QObject):
         if self._settings is None or self._checking:
             return
         try:
-            urls = validate_comfyui_urls(self._urls_text.splitlines())
+            urls = validate_http_urls(self._urls_text.splitlines(), "ComfyUI")
         except DesktopError as exc:
             self._set_check_state("failed")
             self._set_check_text(str(exc))
@@ -1152,7 +1224,7 @@ class SettingsDraft(QObject):
             return
         try:
             settings = DesktopSettings(
-                validate_comfyui_urls(self._urls_text.splitlines()),
+                validate_http_urls(self._urls_text.splitlines(), "ComfyUI"),
                 self._output_dir.strip(),
                 self._auto_start,
                 self._multi_shot_local,
@@ -1165,6 +1237,10 @@ class SettingsDraft(QObject):
                 self._remove_background_local,
                 self._panorama_local,
                 self._layer_local,
+                self._tela_enabled,
+                self._tela_image_edit_enabled,
+                validate_http_urls(self._tela_urls_text.splitlines(), "tela"),
+                self._tela_model.strip(),
             )
         except DesktopError as exc:
             self.messageRequested.emit("无法保存设置", str(exc), "error")

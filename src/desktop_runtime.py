@@ -193,6 +193,33 @@ def _summarize_preflight(health: dict) -> PreflightSummary:
     return PreflightSummary(True, passed, checking, failed, tuple(errors))
 
 
+def _tela_status_text(health: dict) -> str | None:
+    tela = health.get("tela")
+    if not isinstance(tela, dict):
+        return None
+    if tela.get("enabled") is not True:
+        return "tela 关闭"
+    instances = tela.get("instances")
+    if not isinstance(instances, dict) or not instances:
+        return "tela 未配置节点"
+    nodes = []
+    for url, result in instances.items():
+        if not isinstance(result, dict):
+            continue
+        parsed = urllib.parse.urlsplit(str(url))
+        label = parsed.netloc or str(url)
+        status = {"passed": "通过", "failed": "失败"}.get(
+            str(result.get("preflight") or "unknown").casefold(), "未知"
+        )
+        nodes.append(
+            f"{label} {result.get('active', '—')}"
+            f"/{result.get('capacity', 1)}·{status}"
+        )
+    if not nodes:
+        return "tela 状态未知"
+    return "tela " + "、".join(nodes)
+
+
 NOISY_PROXY_LOGS = (
     '"GET /__proxy/health',
     '"GET /api/v1/video/minimax-v3/tasks/',
@@ -2399,6 +2426,10 @@ class ConsoleSession:
             or previous is None
             or previous.comfyui_urls != settings.comfyui_urls
             or previous.output_dir != settings.output_dir
+            or previous.tela_enabled != settings.tela_enabled
+            or previous.tela_image_edit_enabled != settings.tela_image_edit_enabled
+            or previous.tela_base_urls != settings.tela_base_urls
+            or previous.tela_model != settings.tela_model
         )
         self.settings = settings
         self.settings_error = None
@@ -2406,7 +2437,9 @@ class ConsoleSession:
             self.desktop_ready = True
             self.auto_start_pending = settings.auto_start
         if restart_required:
-            self.log_event("桌面设置已保存；ComfyUI 或生成目录变更需要重启代理后生效。")
+            self.log_event(
+                "桌面设置已保存；ComfyUI、生成目录或 tela 设置变更需要重启代理后生效。"
+            )
         elif previous is not None and previous.multi_shot_local != settings.multi_shot_local:
             self.log_event("多角度接管设置已保存，对新任务立即生效，无需重启代理。")
         elif previous is not None and previous.relight_local != settings.relight_local:
@@ -2895,6 +2928,9 @@ class ConsoleSession:
         self._set_status(f"● 运行中 · 任务 {tasks} · 活动 {active_text}")
         detail = f"ComfyUI {instances} · 负载 {load_text}"
         secondary = f"预检 {preflight_text}"
+        tela_text = _tela_status_text(health)
+        if tela_text:
+            secondary = f"{tela_text} · {secondary}"
         if metric_values is not None:
             secondary += (
                 f" · 完成 {metric_values['completed']}"

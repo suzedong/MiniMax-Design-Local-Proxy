@@ -86,6 +86,14 @@ ApplicationWindow {
             outputDirectory.text = draft.outputDir
         if (autoStartControl.checked !== draft.autoStart)
             autoStartControl.checked = draft.autoStart
+        if (telaEnabledControl.checked !== draft.telaEnabled)
+            telaEnabledControl.checked = draft.telaEnabled
+        if (telaImageEditControl.checked !== draft.telaImageEditEnabled)
+            telaImageEditControl.checked = draft.telaImageEditEnabled
+        if (telaUrlsField.text !== draft.telaUrlsText)
+            telaUrlsField.text = draft.telaUrlsText
+        if (telaModelField.text !== draft.telaModel)
+            telaModelField.text = draft.telaModel
         syncTakeoverControls()
         syncing = false
     }
@@ -154,6 +162,8 @@ ApplicationWindow {
 
         property int index: 0
         property string draftKey: ""
+        property var nextFocus: null
+        property var previousFocus: null
 
         spacing: 4
         implicitHeight: 34
@@ -161,13 +171,17 @@ ApplicationWindow {
         font.pixelSize: Theme.fontCaption
 
         Keys.onTabPressed: {
-            if (index < 9)
+            if (nextFocus)
+                nextFocus.forceActiveFocus()
+            else if (index < 9)
                 root.focusTakeover(index + 1)
             else
                 saveSettingsButton.forceActiveFocus()
         }
         Keys.onBacktabPressed: {
-            if (index > 0)
+            if (previousFocus)
+                previousFocus.forceActiveFocus()
+            else if (index > 0)
                 root.focusTakeover(index - 1)
             else
                 autoStartControl.forceActiveFocus()
@@ -506,7 +520,7 @@ ApplicationWindow {
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontCaption
                                         spacing: 8
-                                        Keys.onTabPressed: root.focusTakeover(0)
+                                        Keys.onTabPressed: telaEnabledControl.forceActiveFocus()
                                         Keys.onBacktabPressed: browseButton.forceActiveFocus()
                                         onToggled: {
                                             if (!root.syncing && root.draft)
@@ -573,6 +587,158 @@ ApplicationWindow {
                         }
 
                         HudPanel {
+                            id: telaPanel
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.width >= 900 ? 190 : 260
+                            titleText: "03 / TELA 本地图片"
+                            subtitle: "T2I / REFERENCE EDIT / SEPARATE CAPACITY"
+                            headerHeight: 36
+                            padding: 12
+                            surface: Theme.background
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    spacing: 18
+
+                                    TakeoverSwitch {
+                                        id: telaEnabledControl
+                                        objectName: "telaEnabledControl"
+                                        index: -1
+                                        draftKey: "telaEnabled"
+                                        text: "启用 tela 普通文生图"
+                                        previousFocus: autoStartControl
+                                        nextFocus: telaImageEditControl
+                                    }
+                                    TakeoverSwitch {
+                                        id: telaImageEditControl
+                                        objectName: "telaImageEditControl"
+                                        index: -1
+                                        draftKey: "telaImageEditEnabled"
+                                        text: "同时接管普通参考图编辑"
+                                        previousFocus: telaEnabledControl
+                                        nextFocus: telaUrlsField
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                }
+
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: root.width >= 900 ? 2 : 1
+                                    columnSpacing: 12
+                                    rowSpacing: 8
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        spacing: 6
+
+                                        Text {
+                                            text: "服务地址（每行一个节点）"
+                                            color: Theme.body
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            font.weight: Font.Medium
+                                        }
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 58
+                                            color: Theme.inset
+                                            border.color: telaUrlsField.activeFocus ? Theme.brand : Theme.inputBorder
+                                            border.width: 1
+                                            radius: 6
+
+                                            TextArea {
+                                                id: telaUrlsField
+                                                objectName: "telaUrlsField"
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 8
+                                                anchors.topMargin: 6
+                                                anchors.bottomMargin: 6
+                                                color: Theme.code
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Theme.fontCaption
+                                                wrapMode: TextArea.NoWrap
+                                                textFormat: TextEdit.PlainText
+                                                selectByMouse: true
+                                                persistentSelection: true
+                                                selectionColor: Theme.raised
+                                                selectedTextColor: Theme.text
+                                                placeholderText: "http://127.0.0.1:8765"
+                                                placeholderTextColor: Theme.disabledText
+                                                background: null
+                                                Keys.onTabPressed: telaModelField.forceActiveFocus()
+                                                Keys.onBacktabPressed: telaImageEditControl.forceActiveFocus()
+                                                onTextEdited: {
+                                                    if (!root.syncing && root.draft)
+                                                        root.draft.telaUrlsText = text
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        spacing: 6
+
+                                        Text {
+                                            text: "模型标识（GET /v1/models）"
+                                            color: Theme.body
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            font.weight: Font.Medium
+                                        }
+                                        TextField {
+                                            id: telaModelField
+                                            objectName: "telaModelField"
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 34
+                                            color: Theme.code
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            selectByMouse: true
+                                            selectionColor: Theme.raised
+                                            selectedTextColor: Theme.text
+                                            placeholderText: "minimax-h3-image-int4.safetensors"
+                                            placeholderTextColor: Theme.disabledText
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            Keys.onTabPressed: multiShotLocalControl.forceActiveFocus()
+                                            Keys.onBacktabPressed: telaUrlsField.forceActiveFocus()
+                                            background: Rectangle {
+                                                color: Theme.inset
+                                                border.color: telaModelField.activeFocus ? Theme.brand : Theme.inputBorder
+                                                border.width: 1
+                                                radius: 6
+                                            }
+                                            onTextEdited: {
+                                                if (!root.syncing && root.draft)
+                                                    root.draft.telaModel = text
+                                            }
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "编辑开关仅在总开关开启后生效；api_key、quant 与预检缓存仍由配置文件维护。tela 变更需重启代理。"
+                                            color: Theme.muted
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontMicro
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 2
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HudPanel {
                             Layout.fillWidth: true
                             Layout.preferredHeight: root.width >= 1000 ? 118 : 220
                             titleText: "工具启动开关"
@@ -603,7 +769,7 @@ ApplicationWindow {
                                         font.pixelSize: Theme.fontCaption
                                         spacing: 4
                                         Keys.onTabPressed: relightLocalControl.forceActiveFocus()
-                                        Keys.onBacktabPressed: autoStartControl.forceActiveFocus()
+                                        Keys.onBacktabPressed: telaModelField.forceActiveFocus()
                                         onToggled: {
                                             if (!root.syncing && root.draft)
                                                 root.draft.multiShotLocal = checked
@@ -973,7 +1139,7 @@ ApplicationWindow {
                             Layout.preferredHeight: 322
                             Layout.bottomMargin: 2
                             onYChanged: root.revealCatalogAfterLayout()
-                            titleText: "03 / DESIGN 网关版本档案"
+                            titleText: "04 / DESIGN 网关版本档案"
                             subtitle: "AUTOMATIC BUILD + HASH MATCHING"
                             headerHeight: 36
                             padding: 12
@@ -1167,8 +1333,8 @@ ApplicationWindow {
                             titleText: root.draft && root.draft.gatewayReplacePending
                                        ? "04 / 确认登记档案并替换当前安装"
                                        : root.draft && root.draft.gatewayImportReplaceInvalid
-                                         ? "04 / 现有档案损坏 · 确认后整体替换"
-                                         : "04 / DESIGN 网关档案预览"
+                                         ? "05 / 现有档案损坏 · 确认后整体替换"
+                                         : "05 / DESIGN 网关档案预览"
                             subtitle: "REVIEW TARGET AND HASHES BEFORE ATOMIC WRITE"
                             headerHeight: 36
                             padding: 12
@@ -1453,6 +1619,24 @@ ApplicationWindow {
         function onAutoStartChanged() {
             if (!root.syncing && root.draft && autoStartControl.checked !== root.draft.autoStart)
                 autoStartControl.checked = root.draft.autoStart
+        }
+        function onTelaEnabledChanged() {
+            if (!root.syncing && root.draft
+                    && telaEnabledControl.checked !== root.draft.telaEnabled)
+                telaEnabledControl.checked = root.draft.telaEnabled
+        }
+        function onTelaImageEditEnabledChanged() {
+            if (!root.syncing && root.draft
+                    && telaImageEditControl.checked !== root.draft.telaImageEditEnabled)
+                telaImageEditControl.checked = root.draft.telaImageEditEnabled
+        }
+        function onTelaUrlsTextChanged() {
+            if (!root.syncing && root.draft && telaUrlsField.text !== root.draft.telaUrlsText)
+                telaUrlsField.text = root.draft.telaUrlsText
+        }
+        function onTelaModelChanged() {
+            if (!root.syncing && root.draft && telaModelField.text !== root.draft.telaModel)
+                telaModelField.text = root.draft.telaModel
         }
         function onMultiShotLocalChanged() {
             if (!root.syncing && root.draft

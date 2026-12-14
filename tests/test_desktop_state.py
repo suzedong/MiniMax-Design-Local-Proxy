@@ -30,6 +30,7 @@ from proxy_state_support import (
 
 import gateway_profiles
 import process_identity
+from desktop_services import save_desktop_settings
 
 
 def make_import_plan(*, invalid: bool = False) -> gateway_profiles.ProfileImportPlan:
@@ -1053,8 +1054,59 @@ class ConsoleStateTests(TestCase):
         self.assertIn("完成 2", console.detail_secondary_text)
         self.assertIn("失败 0", console.detail_secondary_text)
         self.assertIn("拒绝 0", console.detail_secondary_text)
+        self.assertNotIn("tela", console.detail_secondary_text)
         self.assertTrue(any("指标：接收 2" in line for line in logs))
         self.assertEqual(console.last_metrics, (2, 0, 0, 0, 2, 0, 1))
+
+    def test_show_health_formats_tela_nodes(self) -> None:
+        console = self.console()
+        health = {
+            "tasks": 0,
+            "active_tasks": 0,
+            "comfyui": [],
+            "instances": {},
+            "preflight": {},
+            "tela": {
+                "enabled": True,
+                "instances": {
+                    "http://127.0.0.1:8765": {
+                        "active": 1,
+                        "capacity": 1,
+                        "preflight": "passed",
+                    },
+                    "http://127.0.0.1:8766": {
+                        "active": 0,
+                        "capacity": 1,
+                        "preflight": "failed",
+                        "error": "model missing",
+                    },
+                    "http://127.0.0.1:8767": {
+                        "active": 0,
+                        "capacity": 1,
+                        "preflight": "unknown",
+                    },
+                },
+            },
+        }
+        desktop_runtime.ConsoleSession._show_health(
+            console, health, desktop_runtime.HealthState(online=True)
+        )
+        self.assertIn(
+            "tela 127.0.0.1:8765 1/1·通过", console.detail_secondary_text
+        )
+        self.assertIn(
+            "127.0.0.1:8766 0/1·失败", console.detail_secondary_text
+        )
+        self.assertIn(
+            "127.0.0.1:8767 0/1·未知", console.detail_secondary_text
+        )
+
+        health["tela"]["enabled"] = False
+        desktop_runtime.ConsoleSession._show_health(
+            console, health, desktop_runtime.HealthState(online=True)
+        )
+        self.assertIn("tela 关闭", console.detail_secondary_text)
+        self.assertNotIn("8765", console.detail_secondary_text)
 
     def test_task_row_and_render_dedupes_unchanged(self) -> None:
         row = desktop_runtime.task_row(
@@ -1193,6 +1245,35 @@ class ConsoleStateTests(TestCase):
                 f"{label}接管设置已保存，对新任务立即生效，无需重启代理。"
             )
             current = changed
+
+    def test_tela_settings_require_proxy_restart(self) -> None:
+        previous = desktop_runtime.default_desktop_settings(False)
+        for field, value in (
+            ("tela_enabled", True),
+            ("tela_image_edit_enabled", True),
+            ("tela_base_urls", ("http://127.0.0.1:8766",)),
+            ("tela_model", "other-image-model"),
+        ):
+            with self.subTest(field=field):
+                console = self.console()
+                console.settings = previous
+                console.first_run = False
+                console.desktop_ready = True
+                console.restart_pending = False
+                console.restart_after_stop = False
+                console.stop_proxy = MagicMock()
+                console.log_event = MagicMock()
+                console.enqueue_refresh = MagicMock()
+                changed = replace(previous, **{field: value})
+
+                console.settings_finished(changed, False)
+
+                self.assertEqual(console.settings, changed)
+                self.assertTrue(console.restart_pending)
+                console.stop_proxy.assert_not_called()
+                console.log_event.assert_called_with(
+                    "桌面设置已保存；ComfyUI、生成目录或 tela 设置变更需要重启代理后生效。"
+                )
 
     def test_cancelled_first_run_allows_later_settings_without_auto_start(self) -> None:
         console = self.console()
@@ -1836,6 +1917,13 @@ class ConsoleStateTests(TestCase):
 class DesktopRuntimePathTests(TestCase):
     def test_source_runtime_preserves_project_paths(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-source-runtime-") as temp:
+            with patch.dict(os.environ, {}, clear=True):
+                with patch.object(runtime_paths.sys, "frozen", False, create=True):
+                    default_runtime = runtime_paths.runtime_configuration()
+            self.assertEqual(
+                default_runtime.user_config_path, ROOT / "config.user.yaml"
+            )
+
             explicit = Path(temp) / "custom" / "config.yaml"
             with patch.dict(os.environ, {"H3_PROXY_CONFIG": str(explicit)}, clear=True):
                 with patch.object(runtime_paths.sys, "frozen", False, create=True):
@@ -1851,6 +1939,61 @@ class DesktopRuntimePathTests(TestCase):
             self.assertEqual(
                 runtime.paths.design_launch_record.parent, Path(tempfile.gettempdir())
             )
+
+            explicit_user = Path(temp) / "custom-user.yaml"
+            with patch.dict(
+                os.environ,
+                {"H3_PROXY_USER_CONFIG": str(explicit_user)},
+            ):
+                with patch.object(runtime_paths.sys, "frozen", False, create=True):
+                    runtime = runtime_paths.runtime_configuration()
+            self.assertEqual(runtime.user_config_path, explicit_user.resolve())
+
+    def test_source_desktop_settings_are_used_by_reloaded_proxy_manager(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="h3-source-user-config-") as temp:
+            root = Path(temp).resolve()
+            data_dir = root / "data"
+            output_dir = root / "chosen-output"
+            environ = {
+                key: value
+                for key, value in os.environ.items()
+                if key not in {"H3_PROXY_CONFIG", "H3_PROXY_USER_CONFIG"}
+            }
+            environ["H3_PROXY_DATA_DIR"] = str(data_dir)
+            with patch.dict(os.environ, environ, clear=True):
+                with patch.object(runtime_paths.sys, "frozen", False, create=True):
+                    runtime = runtime_paths.runtime_configuration()
+
+            user_path = runtime.user_config_path or runtime.paths.user_config
+            settings = desktop_runtime.DesktopSettings(
+                comfyui_urls=("http://comfy.test:8188",),
+                output_dir=str(output_dir),
+                auto_start=False,
+                tela_enabled=True,
+                tela_image_edit_enabled=True,
+                tela_base_urls=("http://tela.test:8765",),
+                tela_model="test-image",
+            )
+            save_desktop_settings(user_path, settings)
+
+            manager = WorkflowManager(
+                runtime.config_path,
+                user_config_path=runtime.user_config_path,
+                storage_base_dir=runtime.storage_base_dir,
+            )
+            self.assertEqual(
+                manager.config["comfyui"]["base_urls"], ["http://comfy.test:8188"]
+            )
+            self.assertEqual(
+                manager.storage_path("output_dir", "generated_files"), output_dir
+            )
+            self.assertIs(manager.config["tela"]["enabled"], True)
+            self.assertIs(manager.config["tela"]["image_edit_enabled"], True)
+            self.assertEqual(
+                manager.config["tela"]["base_urls"], ["http://tela.test:8765"]
+            )
+            self.assertEqual(manager.config["tela"]["model"], "test-image")
+            self.assertEqual(runtime.user_config_path, data_dir / "config.user.yaml")
 
     def test_design_launch_record_uses_shared_runtime_path(self) -> None:
         expected = runtime_paths.runtime_configuration().paths.design_launch_record

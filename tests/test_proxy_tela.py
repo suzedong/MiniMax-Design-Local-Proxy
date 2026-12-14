@@ -349,6 +349,55 @@ class ProxyTelaTests(ProxyStateTestCase):
         config.update(settings)
         proxy.tela_pool = tela.TelaPool(config)
 
+    async def test_health_reports_cached_tela_nodes_without_network(self) -> None:
+        self.enable_tela(
+            base_urls=[
+                "http://tela-a.test:8765",
+                "http://tela-b.test:8766",
+                "http://tela-c.test:8767",
+            ]
+        )
+        pool = proxy.tela_pool
+        pool.try_acquire("http://tela-a.test:8765")
+        pool.cache_preflight("http://tela-a.test:8765", None)
+        pool.cache_preflight("http://tela-b.test:8766", "model missing")
+
+        with patch.object(tela.TelaClient, "preflight", new=AsyncMock()) as preflight:
+            health = await proxy.health()
+
+        preflight.assert_not_awaited()
+        self.assertEqual(
+            health["tela"],
+            {
+                "enabled": True,
+                "image_edit_enabled": False,
+                "instances": {
+                    "http://tela-a.test:8765": {
+                        "active": 1,
+                        "capacity": 1,
+                        "preflight": "passed",
+                        "error": None,
+                    },
+                    "http://tela-b.test:8766": {
+                        "active": 0,
+                        "capacity": 1,
+                        "preflight": "failed",
+                        "error": "model missing",
+                    },
+                    "http://tela-c.test:8767": {
+                        "active": 0,
+                        "capacity": 1,
+                        "preflight": "unknown",
+                        "error": None,
+                    },
+                },
+            },
+        )
+
+        pool.enabled = False
+        disabled = await proxy.health()
+        self.assertFalse(disabled["tela"]["enabled"])
+
     def spec_for_scheduler(self):
         original = proxy.manager.spec_for
 

@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-13（已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成）。
+> **核对日期**：2026-12-14（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#35-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -601,6 +601,27 @@
 
 - 资格、顺序、尺寸/seed、禁用、提交前回退、提交后不回退、协议解析和请求体校验的模拟覆盖，以及全量 592 项测试结果，见 [公共核验记录](VERIFICATION.md#tela-图片编辑资格协议与提交边界回归2026-12-13)。模拟中的恢复、取消和故障注入不等于真实 tela 服务上的取消、重启或断连验收；本次也没有评估多图语义保持、画质分布或 16 图上限。
 
+### tela Ref2VA 局部重绘协议探针（2026-12-13）
+
+- 探针直接请求本机 `http://127.0.0.1:8765` 的 `POST /v1/images/edits`，不经过 Design 或生产代理路由；本轮未修改生产代码、模板和 `config.yaml`，也未打开 `image_edit_enabled`。tela 版本为 `v0.5.19`，请求模型为 `/v1/models` 中存在的 `minimax-h3-ref2va-int4.safetensors`；服务日志确认本次从 H3 Image 切换到 Ref2VA，只证明这一次切换成功。
+- `run-001` 使用一张程序生成的 `1024×1024` 合成图和现有 `_box_pixels`、`_build_mask` 生成的单框灰度 mask，归一化 bbox 为 `(360, 300, 640, 620)`，白色矩形对应排他像素区域 `[368,307)-[656,635)`。请求只把原图放入 `images`，并在顶层传入 `mask`，没有另传 `canvas`，也没有使用 Qwen 链路的框内涂黑画布。提示词要求生成绿色盆栽，固定 `seed=20261213`，选项为 `denoise=0.85`、`euler`、`steps=25`、`shift=3/3`、`cfg=1.0`。完整字段形状、素材哈希和原始响应分别见 [request-shapes.json](docs/assets/evidence/tela-ref2va-inpaint-20261213/request-shapes.json)、[request-metadata.json](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-001-request-metadata.json) 和 [response.json](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-001-response.json)。
+- 请求返回 HTTP 200，输出图片 ID 为 `img_00000133_a3798e8e`，下载得到 `105,913` 字节 PNG，SHA-256 `9b9e7b10acb4a27a6c861e531d4d76a2f58383a740264a9a00fbe82c53394550`，Pillow 识别为 `1024×1024` RGB。从健康检查前到 POST 返回为 `46.156` 秒，不含输出下载；服务端记录本次 render 约 `42.5 s`、DiT `35.6 s`、文本编码 `5.7 s`、VAE 解码约 `0.3 s`，性能数字仅来自这一次请求，见[服务日志摘录](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-001-server-log-excerpt.txt)。
+- 逐像素比较确认：mask 外 `954,112` 个像素中任何通道发生变化的数量为 **0**，最大通道差为 **0**；排除 bbox 外扩 32 px 后的 `910,592` 个核心外部像素也全部不变。mask 内 `94,464` 个像素中有 `92,978` 个的最大通道差大于 8，但平均绝对通道差只有 `7.3298`，目视红块仍然存在，并未生成提示词要求的绿色盆栽。详细数值见 [analysis.json](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-001-analysis.json)。因此该样本只能证明请求被接受、原图 canvas 与灰度白框 mask 接线成立，以及此硬边单框样本的框外锁定；**不能认定局部内容替换、擦除语义或画质通过**，也不能仅凭该样本确定原因在提示词、采样配方、模型复制倾向或其他因素。
+
+![run-001 原图与 Ref2VA 输出对比：红块仍在](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-001-comparison.jpg)
+
+- `run-002` 保持原图、mask、提示词和 seed 不变，尝试改用本机已有的 `pika_h3_flex_ref2va_v1_bf16.safetensors`，并使用上游示例的 `lcm`、固定 knots、`diff-diffusion=auto` 配方。请求在生成前返回 HTTP 400（`0.156 s`），错误为 `option 'lora' is not allowed over HTTP`，没有产生 GPU 生成或输出，也没有重试。见 [run-002 请求元数据](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-002-request-metadata.json)和[响应](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-002-response.json)。本轮因此未通过 HTTP 复现包含该 LoRA 的完整官方示例；该错误只说明此请求的 `options` 字段被当前服务策略拒绝，不说明 LoRA 文件缺失或 Ref2VA 不支持局部编辑。
+
+#### 2026-12-14 追加：`denoise=1.0` 单变量样本
+
+- `run-003` 复用 `run-001` 的合成原图、mask、提示词、`seed=20261213`、`1024×1024` 尺寸和 `euler`、25 步、`shift=3/3`、`cfg=1.0`，唯一变化是 `denoise` 从 `0.85` 提高到 `1.0`。请求仍直接发往本机 tela，未经过 Design 或生产代理；服务健康检查仍为 `v0.5.19`、无排队或进行中任务。见 [请求元数据](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-request-metadata.json)、[请求字段形状](docs/assets/evidence/tela-ref2va-inpaint-20261213/request-shapes.json)和 [健康检查](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-health.json)。
+- 请求返回 HTTP 200，耗时 `43.016` 秒（不含输出下载），输出图片 ID 为 `img_00000152_3eae5d6f`，下载得到 `182,517` 字节 PNG，SHA-256 `f5f6d080d41f9b704b7f18c3b9f01de6c408d4d6a2630efc16454486cb7ab374`，尺寸仍为 `1024×1024`。见 [响应](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-response.json)和 [结果](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-result.json)。
+- 框外 `954,112` 个像素仍全部零变化，最大通道差为 0；框内 `94,464` 个像素中有 `94,232` 个最大通道差大于 8，平均绝对通道差为 `75.2271`。与 `run-001` 不同，本次框内主体已变为绿色盆栽，说明该合成样本在 `denoise=1.0` 下出现了预期的内容替换；但 bbox 内沿仍残留明显红边。按“输出 R>140 且 R>1.8×G、R>1.8×B”的红色近似统计，距边缘 `0–3 px` 的 3,660 个像素中有 3,292 个（89.95%）符合，`4–7 px` 的 3,564 个像素中有 2,863 个（80.33%）符合；该阈值只用于描述本样本残边，不是通用擦除质量指标。见 [像素分析](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-analysis.json)和 [边缘分析](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-border-analysis.json)。
+
+![run-003 原图与 Ref2VA denoise=1.0 输出对比：盆栽生成但 bbox 内沿残留红边](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-comparison.jpg)
+
+- 本样本只证明提高去噪强度后，这一张合成图和固定 seed 可以产生目标内容，同时保持硬边 mask 外像素不变；**不代表擦除、泛化主体、多 bbox、边缘融合或画质已通过**，也不证明 `denoise=1.0` 是其他请求的合适默认值。本轮未接入生产路由、未修改模板或配置。2026-12-14 已明确 tela 不承担擦除，后续不再安排擦除提示词、mask 扩张/羽化、残边优化或更多擦除样本；若未来另行研究局部重绘，需重新批准范围。
+
 ## 未验证
 
 以下只列 Windows 专属功能与运行边界；共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，本机确实需要继续处理的事项跟踪在 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。冻结包条目仅在使用该可选运行方式时相关，不作为发布前补证要求。
@@ -609,4 +630,4 @@
 - **冻结包运行边界**：2026-12-13 的真实冻结复验仅覆盖空闲代理关闭、打包资源和 offscreen QML，未在冻结包内执行 4K、图片工具或可选 tela 的真实生成，也未实测活动生成请求期间退出和排空。
 - **网关真机路径（按需）**：4.0.22 的替换和首次档案登记未在本轮 QML 原生确认路径复验；该路径可用当前版本执行，但不设主动待办，仅在修改网关、档案或排查实际故障时复验。真实低版本 Design 的 inspect、启动和恢复拒绝、自然跨 Build 升级及升级并发没有旧版或安装包可供主动安排；未来自动升级时可顺带观察，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
 
-tela 文生图已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。普通参考图编辑仅有一次两张 JPEG、固定 seed、省略 `size` 的真实成功样本；1 图和 3–16 图、比例/显式尺寸、HTTP(S) 参考图、48/64 MiB 边界以及真实服务上的取消、断连和重启恢复尚未抽样，模拟回退与状态分流不能替代这些真实服务边界。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
+tela 文生图已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。普通参考图编辑仅有一次两张 JPEG、固定 seed、省略 `size` 的真实成功样本；1 图和 3–16 图、比例/显式尺寸、HTTP(S) 参考图、48/64 MiB 边界以及真实服务上的取消、断连和重启恢复尚未抽样，模拟回退与状态分流不能替代这些真实服务边界。Ref2VA 局部编辑只有上述两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝记录。2026-12-14 已明确 **tela 不承担擦除**，因此擦除提示词、多 bbox 擦除、擦除边缘处理及相关代理提交/恢复/取消不再列为 tela 待验证或待接入事项；其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图、采样配方和重复模型切换仅在未来另行批准局部重绘时才需评估，当前没有 Ref2VA 生产接入计划。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。

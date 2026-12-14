@@ -1,7 +1,7 @@
 # MiniMax Design 本地代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
-> **核对日期**：2026-12-13。
+> **核对日期**：2026-12-14。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
@@ -138,6 +138,18 @@
 
 - 第十个开关“图层拆分”（`desktop.layer_local`，默认 `true`）已接入：`/api/v1/image/seedream/layer-decompose` 在白名单校验后检查开关，关闭时带 `layer_local_disabled` 原因转发云端且不创建本地任务。`DesktopSettings` 读写与非法类型拒绝、controller 属性与信号、offscreen QML 宽窗 10 列一行与窄窗 3 列分行、`focusTakeover` 和草稿双向同步均有测试覆盖。对应测试包括 `test_layer_decompose_takeover_switch_defaults_on_and_forwards_when_off`；当时全量 `scripts/check_quality.py` 为 `Ran 556 tests`、`OK`、Ruff 通过。
 
+#### tela 桌面设置与滚动布局回归（2026-12-14）
+
+- 桌面设置新增 tela 总开关、普通参考图编辑开关、多行服务地址和模型标识。`test_desktop_services` 覆盖默认值、YAML 往返、URL 规范化/非法值、空模型与 `null`、无效配置修复及 `api_key` 等高级键保留；`test_desktop_qt` 覆盖属性通知、加载保存、真实鼠标点击和草稿同步；`test_desktop_state` 覆盖四个 tela 字段各自要求重启代理，而十项接管开关的即时语义不变。
+- 在 Windows 工作树执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 598 tests`、`OK`。QML 布局回归确认默认 `1120×900` 内容区需要滚动，`1120×1200` 可完整显示档案目录折叠且无导入预览的常规内容，高度 600 时仍需滚动。
+- 以上为配置和 offscreen QML 模拟回归，不代表真实 tela GPU 生成、Design 客户端端到端操作或 macOS 原生窗口验收。当前设置规则见 [README](README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)，实施范围见 [tela 接入方案](docs/tela-node-integration-plan.md#103-桌面设置切片2026-12-14已实施)。
+
+#### tela 节点健康与负载展示回归（2026-12-14）
+
+- 新增 `ProxyTelaTests.test_health_reports_cached_tela_nodes_without_network` 和 `ConsoleStateTests.test_show_health_formats_tela_nodes`，覆盖通过、失败、未知、活动占用、禁用、旧健康响应缺省及健康接口零 tela 预检调用；原有 ComfyUI 指标展示回归同时通过。
+- 在 Windows 执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **600** 个单元测试通过。未发起真实 tela/ComfyUI 生成或 Design 客户端请求。
+- 该证据只覆盖内存快照和桌面文本状态；缓存 `unknown` 不代表离线，活动数只反映本代理已占用的图片节点任务，不等同于引擎全部 GPU 负载。当前字段和显示边界见 [README 任务与产物](README.md#52-任务与产物)。
+
 #### 六类图片工具补充回归与实例抽样（2026-12-13）
 
 - 在 Windows 工作树执行 `$env:PYTHONPATH='src;tests'; .\.venv\Scripts\python.exe -m unittest test_image_erase test_image_outpaint test_image_panorama test_proxy_state`：`Ran 241 tests in 22.199s`，结果 `OK`。覆盖重绘/擦除、扩图、高清、去背景、图层和全景的路由白名单、开关与云端边界、生产配置渲染、mask/几何/接缝处理及同步响应转换；模拟结果不代表真实 GPU、Design GUI 或官方云端验收。
@@ -212,6 +224,11 @@
 
 - **ComfyUI 客户端生命周期**：`process_task` 将客户端关闭移入统一清理路径，实例选择成功后的素材下载、续片末帧提取、工作流渲染、提交、等待、失败和取消都会执行 `aclose`，活动计数只释放一次；关闭异常会记录告警，但不会阻止实例释放和终态指标。新增 4 项聚焦回归覆盖素材上传失败、末帧提取失败、渲染失败和准备阶段取消，断言客户端关闭、实例计数归零、释放仅一次且失败路径不提交 `/prompt`。
 - **诊断结构化脱敏**：`desktop_services` 新增结构化递归脱敏，覆盖 JSON 键和值、Windows（含 JSON 转义路径）与 macOS/Linux 用户目录、配置内网主机（生成稳定别名以避免键冲突）、URL 凭据与查询参数以及 token/secret/password 等字段；公开云端主机和回环地址保留。新增回归使用 Windows 报告格式与 macOS 路径样例，导出后递归遍历 JSON 全部键和值并确认结构可解析。该轮证据只覆盖源码导出路径。
+
+#### 源码桌面设置与代理配置合并回归（2026-12-14）
+
+- 新增 `DesktopRuntimePathTests.test_source_desktop_settings_are_used_by_reloaded_proxy_manager`：在临时数据目录通过桌面设置保存 ComfyUI 地址、生成目录和 tela 开关/地址/模型，再由新的 `WorkflowManager` 按运行时路径加载。修复前该用例因源码模式忽略用户覆盖而失败；修复后全部断言通过。同组测试确认只设置 `H3_PROXY_CONFIG` 仍不加载默认用户覆盖，`H3_PROXY_USER_CONFIG` 优先。
+- 在 Windows 执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **601** 个单元测试通过。该记录只覆盖临时目录、配置保存/合并和路径解析，未发起真实生成、Design 请求或 macOS 实机验证。当前规则见 [README 运行路径与配置覆盖](README.md#54-运行路径与配置覆盖)。
 
 #### 生产部署与启动清理
 

@@ -1,5 +1,5 @@
-> **状态**：`image.t2i` 首个切片及独立开关控制的 `image.edit` 第二切片均已完成代码和模拟协议、调度、取消/恢复、提交边界及下载回归，两个开关的代码缺省均为 `false`。Windows 已验证真实服务启动、模型预检、代理加载、1K/4MP/16MP 单次 GPU 文生图/下载、一组双任务并发调度及一次双图编辑；性能、画质和多图覆盖仍只有少量样本。其余能力仍为后续候选设计，不代表当前程序行为；当前使用规则以 [README](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭) 为准。
-> **核对日期**：2026-12-13。
+> **状态**：`image.t2i` 首个切片及独立开关控制的 `image.edit` 第二切片均已完成代码和模拟协议、调度、取消/恢复、提交边界及下载回归，两个开关的代码缺省均为 `false`，桌面设置已提供两个开关、服务地址和模型标识入口，主控制台环境卡可查看各节点活动容量和缓存预检状态。Windows 已验证真实服务启动、模型预检、代理加载、1K/4MP/16MP 单次 GPU 文生图/下载、一组双任务并发调度及一次双图编辑；Ref2VA 局部重绘只保留少量直接 HTTP 历史探针，硬边单框样本的框外逐像素保持成立；`denoise=1.0` 的一个合成样本生成了目标盆栽但残留红色内沿。tela 明确不承担擦除，Ref2VA 擦除不列入接入计划，局部重绘也尚未接入生产代理。性能、画质和多图覆盖仍只有少量样本。其余能力仍为后续候选设计，不代表当前程序行为；当前使用规则以 [README](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭) 为准。
+> **核对日期**：2026-12-14。
 > **上游依据**：[sfumato-ai/tela](https://github.com/sfumato-ai/tela) `docs/cli.md`、`skills/tela/SKILL.md`、`skills/tela/tasks/serve.md`、`comfyui/tela_nodes.py`；[panxxpan/Tela-H3-Studio](https://github.com/panxxpan/Tela-H3-Studio) `README.zh-CN.md`。
 > **能力调研**：上游固定版本、HTTP/素材边界和逐能力候选映射以[能力分析第四章](minimax-design-comfyui-capability-analysis.md#四tela-候选节点调研与普通图片接入)为准；本文保留首版及第二切片实现记录和后续目标设计，真实生成结论以 [Windows 核验记录](../VERIFICATION-WINDOWS.md) 为准。
 > **目标**：在 Windows 本机运行 `tela serve`，把它作为与现有 ComfyUI 实例同池调度的另一类生成节点。
@@ -48,7 +48,7 @@ tela 开发不得以改变现有 ComfyUI / Design 代理行为为代价。以下
 - **不做顺手重构**：t2i/edit 分类、HTTP 协议和请求转换放在独立模块；`workflows._context()` 与 `render()` 默认不改，只新增只读复用包装。若确需抽取共享函数，只能做逐 payload 等价的机械调整，并通过调整前后对照测试。不得借接入 tela 改变比例、分辨率、seed、模板默认值或现有节点绑定。
 - **主表零迁移**：执行器元数据只写入 `task_executors` 旁路表，**不给 `tasks` 主表加列、不重建或迁移主表、不回填历史任务**。没有 tela 记录的任务一律按 ComfyUI 处理；旧版本程序可以忽略该表，现有任务查询、文件登记和清除逻辑不依赖它。
 - **恢复/取消按历史记录分流**：只要任务已有 tela 记录，即使当前 `tela.enabled=false`，恢复和取消也不得进入 ComfyUI queue/history、提交对账或重新调度；无记录任务才走原逻辑。
-- **不扩大界面和配置影响**：不修改 QML、现有桌面开关、各能力默认接管状态和既有配置值；桌面设置保存只能保留 `tela` 段，不能重写或丢失其他配置。
+- **不扩大界面和配置影响**：不改变现有桌面开关、各能力默认接管状态和既有生产配置值；tela 桌面设置只管理 `enabled`、`image_edit_enabled`、`base_urls`、`model`，保存时保留 `api_key`、`quant` 等其他键，不重写或丢失其他配置段。
 - **回归门禁**：必须通过全量 Ruff / 单元测试、旧数据库与旧任务恢复回归，以及 `tela.enabled=false` 的端到端文生图回归和编辑开关关闭时的 ComfyUI 回退回归。任何现有 ComfyUI 回归失败都必须先修复，不能以“默认关闭”为由跳过共享代码的回归。
 
 ### 2.3 后续首批候选范围
@@ -57,7 +57,7 @@ tela 开发不得以改变现有 ComfyUI / Design 代理行为为代价。以下
 
 | 分类 | 端点 / 请求类型 |
 | --- | --- |
-| Seedream | 同一 `POST /api/v1/image/seedream/generate` 端点下的 `seedream_redraw`、`seedream_erase` 分类 |
+| Seedream | `seedream_redraw` 仅完成 [8.2](#82-局部编辑与-vibe) 所述直接协议探针，未实施代理接管；`seedream_erase` 已明确排除，不进入 tela 接管计划 |
 | 视频 | `t2v`、`i2v`、`r2v`（多图/多视频/参考音频）、`continuation`（续片） |
 | Vibe DAG | 仅多角度显式 H3、重打光显式 H3 或灯光参考图分支的逐次图片编辑；默认 Qwen 路线不套用该 H3 映射 |
 
@@ -84,7 +84,7 @@ tela 开发不得以改变现有 ComfyUI / Design 代理行为为代价。以下
 | [src/workflows.py](../src/workflows.py) `spec_for()`、`_context()` | 新增只读 t2i/edit 判断和共用尺寸/seed 参数解析；现有转换与节点绑定不变 | 后续能力按各自 payload 增加映射 |
 | [src/workflows.py](../src/workflows.py) 配置键白名单 | 已加入 `tela` 顶层段及 t2i/edit 子键校验 | 后续配置随对应切片加入 |
 | [src/tasks.py](../src/tasks.py) | 已新建 `task_executors` 旁路表及读写方法；`tasks` 主表结构不变，无旁路记录按 ComfyUI 处理 | 后续可扩展执行器值，但不能改变旧任务语义 |
-| [src/desktop_services.py](../src/desktop_services.py) | 未改代码、未增加界面；测试确认普通保存及无效字段修复均保留完整 `tela` 段 | QML 地址、开关和负载展示留待后续需求 |
+| [src/desktop_services.py](../src/desktop_services.py) | 已增加 tela 两个开关、URL 列表和模型的加载、校验与保存；高级键及其他配置段继续保留 | 主控制台环境卡已显示节点活动/容量与缓存预检状态，不展示历史趋势 |
 
 ## 四、调度、预检与节点状态
 
@@ -146,7 +146,7 @@ tela:
 - 单个 tela 节点容量固定为 1，首版不提供调大并发的配置。
 - 生成/编辑等待与下载继续使用当前图片任务的 900 秒预算，不新增第二套互相漂移的 `image_request_timeout_seconds`。
 - 首版不加入 `pass_local_paths`、`providers`、`models.inpaint/video_*`、视频轮询间隔或任务 TTL 等后续配置；对应能力实施时再添加。
-- 桌面设置保存必须原样保留 `tela` 段；已通过普通保存及无效字段修复回归，当前无需为此修改 `desktop_services.py`。首版不增加 QML 地址、开关或负载展示。
+- 桌面设置管理 `tela.enabled`、`image_edit_enabled`、`base_urls` 和 `model`：URL 按每行一个节点解析、规范化并要求至少一个合法 HTTP(S) 地址，模型留空保存为 `null`。`api_key`、`quant`、`preflight_cache_seconds` 等高级键仍由配置文件维护并在保存时保留；tela 变更需重启代理。主控制台环境卡显示 tela 开关、各节点活动数/固定容量和缓存预检结果，健康刷新本身不发起新的节点探测。
 
 ## 六、图片请求与参数映射
 
@@ -262,11 +262,16 @@ CREATE TABLE IF NOT EXISTS task_executors (
 
 | Design | tela 调用 | 关键字段 |
 | --- | --- | --- |
-| seedream_erase | `POST /v1/images/edits` | Ref2VA 系候选权重；首项为原图、顶层 `mask`=代理生成的 bbox PNG，由 tela 将首项转为 canvas；默认不强制传 `size`，并验证框外保持 |
 | seedream_redraw | `POST /v1/images/edits` | Ref2VA 系候选权重；首项为原图、顶层 `mask`，额外参考图按确认后的 `images` 顺序传递；`denoise` 等参数实测后固化 |
 | 多角度/重打光 H3 分支 | 多次 `POST /v1/images/edits` | 仅用于多角度显式 H3、重打光显式 H3 或灯光参考图分支，复用 DAG 编排和 H3 提示词转换，按顺序串行提交；默认 Qwen / Qwen-2509 路线不套用此映射 |
 
-约束：H3-Image 为图像专用权重，不能带视频帧；局部 `canvas`/`mask` 编辑先按 Ref2VA 系候选权重做最小验证。普通编辑虽已接入，1–16 图稳定性和 `<Picture N>` 提示引用对应关系仍未验证，不能把资格上限当成质量或容量结论。代理现有 mask 为 RGB 白区编辑图，必须先用样本确认 tela 的 RGB/Alpha 与黑白区域语义。
+范围决策（2026-12-14）：**tela 不承担擦除**，`seedream_erase` 不进入候选接入、测试或优化；现有擦除仅使用 Qwen-Image-Edit-2511，关闭本地开关或未命中白名单时走云端。上表中的 `seedream_redraw` 仅保留历史候选调研，不表示已批准接入。
+
+约束：H3-Image 为图像专用权重，不能带视频帧；局部 `canvas`/`mask` 编辑按 Ref2VA 系候选权重验证。普通编辑虽已接入，1–16 图稳定性和 `<Picture N>` 提示引用对应关系仍未验证，不能把资格上限当成质量或容量结论。
+
+2026-12-13 的 `run-001` 已在本机 `v0.5.19` 确认：原图作为唯一 `images`、顶层传现有黑底白色矩形灰度 mask、不显式传 `canvas` 时，路由会把原图接线为 canvas，请求成功且输出保持 `1024×1024`；该硬边单框样本的 mask 外像素完全不变。上游固定版本源码的 mask 路径读取 RGB luminance：白色为重新生成、黑色为保留、灰色为软混合，灰色会启用 `diff-diffusion`；PNG Alpha 不是这条普通灰度路径的等效掩码。现有 Qwen 的框内涂黑画布和“只修改黑色方块”提示词没有用于这次请求，也不能直接视为 tela 的必要输入；多 bbox、灰度/羽化、RGBA Alpha、其他尺寸和额外参考图仍需专项验证。
+
+`run-001` 的 `denoise=0.85` 样本未把红块替换为提示词要求的盆栽；2026-12-14（本地时间）追加的 `run-003` 保持其他输入不变，仅提高到 `denoise=1.0`，已在框内生成目标盆栽，但原 mask 内沿仍有明显红色残留。因此当前仍只确认协议接线和这些硬边单框样本的框外保持；一次合成图的语义变化不等于内容替换、边缘融合或画质通过，也不构成擦除接入依据。`run-002` 尝试的上游 Flex LoRA + LCM/knots 配方被当前 HTTP 策略以 `option 'lora' is not allowed over HTTP` 拒绝，完整官方配方尚未复现。2026-12-14 已明确 tela 不承担擦除，不再把 mask 扩张/羽化、残边优化或更多擦除样本列为后续工作；若未来另行批准局部重绘，需重新确定范围、参数假设和验收标准，不能把单次成功出图当成重绘能力可用。原始样本与数值见 [Windows 探针记录](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)。
 
 ### 8.3 视频
 
@@ -305,7 +310,7 @@ CREATE TABLE IF NOT EXISTS task_executors (
 | [src/tasks.py](../src/tasks.py) | 新建 `task_executors` 表，提供 `mark_tela_submitting()` 和执行器查询；不改 `tasks` 主表、不回填旧任务，并验证级联删除 |
 | [config.yaml](../config.yaml) | 增加上文默认关闭的首版 `tela` 段 |
 | [src/comfy.py](../src/comfy.py) | 首版不改；不在 `ComfyUIInstancePool` 中混入 tela URL、容量或恢复逻辑 |
-| [src/desktop_services.py](../src/desktop_services.py) | 未修改；现有保存路径已通过 `tela` 段保留回归，不增加 QML |
+| [src/desktop_services.py](../src/desktop_services.py) | 首版未修改；保存路径已通过 `tela` 段保留回归，后续桌面设置切片见 10.3 |
 | `tests/test_tela_client.py`、`tests/test_proxy_tela.py`（新增）、`tests/proxy_state_support.py` 及现有桌面设置测试 | 覆盖映射、资格、调度、指纹、旧库兼容、级联删除、失败、恢复、输出、文件下载和配置保留；各模块测试数量与质量门禁结果统一记入公共核验记录 |
 | 文档 | 已同步 README 当前行为、AGENTS 文件职责、公共/Windows 核验记录、能力分析和本文；未实机验证项继续明确标注 |
 
@@ -320,9 +325,21 @@ CREATE TABLE IF NOT EXISTS task_executors (
 | `tests/test_tela_client.py`、`tests/test_proxy_tela.py`、`tests/proxy_state_support.py` | 覆盖协议、资格、尺寸、顺序、开关、提交前回退、提交后不回退和执行器持久化；全量结果见公共核验记录 |
 | 文档与证据 | 同步 README、AGENTS、能力分析和核验记录；真实双图预览、摘要和哈希归档到 `docs/assets/evidence/tela-edit-20261213/` |
 
-### 10.3 后续切片
+### 10.3 桌面设置切片（2026-12-14，已实施）
 
-通用节点对象、`providers` 能力列表、多模型配置、本地路径素材、视频轮询/删除、QML 地址与负载展示均留给后续切片，不作为普通图片首片完成条件。
+- `DesktopSettings`、`SettingsDraft` 和 QML 增加 `enabled`、`image_edit_enabled`、`base_urls`、`model`；URL 复用 HTTP(S) 规范化校验，模型空字符串保存为 `null`，其他 tela 高级键原样保留。
+- 四个字段变化均要求重启代理；十项云端接管开关仍对新任务即时生效。设置窗口新增独立 tela 面板，后续网关档案和导入预览编号顺延。
+- 服务层往返与无效字段修复、Qt 属性通知和真实鼠标点击、QML 滚动布局、重启判定及全量质量门禁已通过模拟回归；未因此提交真实生成任务。
+
+### 10.4 节点健康与负载展示（2026-12-14，已实施）
+
+- `/__proxy/health` 新增 `tela` 快照：总开关、编辑开关及每个配置 URL 的活动数、固定容量、缓存预检状态和错误摘要。该接口只读取内存，不实例化客户端或请求 tela；没有有效缓存时为 `unknown`，不能解释为离线。
+- 主控制台环境卡在 ComfyUI 预检摘要前显示 `tela 关闭`，或逐节点显示 `host:port 活动/容量·通过/失败/未知`。旧代理响应缺少 `tela` 字段时不显示该段，其余状态和指标不变。
+- 代理测试覆盖通过、失败、未知、活动占用、禁用及零网络请求；桌面状态测试覆盖三种状态、禁用和旧响应缺省。实际质量门禁结果见 [公共核验记录](../VERIFICATION.md#tela-节点健康与负载展示回归2026-12-14)。
+
+### 10.5 后续切片
+
+通用节点对象、`providers` 能力列表、多模型配置、本地路径素材、视频轮询/删除均留给后续切片，不作为普通图片首片完成条件。
 
 ## 十一、测试计划
 
@@ -348,7 +365,7 @@ CREATE TABLE IF NOT EXISTS task_executors (
 - 实际视频输出帧数与 `17k+5` 向上取整后的时长、fps，以及续片拼接影响。
 - HTTP `upscaler` 的模型、目标尺寸、图片/视频输入输出和下载语义（决定 `enhance` 后续如何专项接管）。
 - 普通编辑目前仅有一次双图、省略 `size` 的真实样本；1 图和 3–16 图、显式比例/尺寸、HTTP(S) 素材、请求大小边界、真实取消/恢复，以及 Design `<Picture N>` 与 tela 提示引用语法的对应关系仍未验证。
-- Ref2VA `canvas`/`mask` 的 RGB/Alpha、黑白区域语义、框外保持和额外参考图顺序。
+- Ref2VA 仅在未来另行批准 `seedream_redraw` 时才需评估多 bbox、灰度/羽化、RGBA Alpha、其他尺寸/比例、跨主体与 seed 的内容替换稳定性、边缘处理、采样配方、额外参考图顺序及真实代理提交/恢复/取消；这些不是当前待办。tela 擦除已明确排除，不设擦除专项验证；两次单框请求的基本 `canvas`/mask 接线和框外保持已验证，`denoise=1.0` 仅取得一个目标物体替换成功但有残边的合成样本。
 - `first_frame`、`refs` 与音频混合时的实际字段优先级。
 - H3-Image、Ref2VA、FL2VA 之间切换的权重卸载/重载成本与显存峰值。
 

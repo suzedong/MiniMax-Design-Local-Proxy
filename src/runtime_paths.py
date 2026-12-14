@@ -102,7 +102,7 @@ def runtime_configuration() -> RuntimeConfiguration:
     ).resolve()
     if user_config_override:
         user_config_path = Path(user_config_override).expanduser().resolve()
-    elif packaged and not config_override:
+    elif not config_override:
         user_config_path = paths.user_config
     else:
         user_config_path = None

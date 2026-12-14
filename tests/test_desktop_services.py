@@ -26,7 +26,7 @@ from desktop_services import (
     redact_diagnostic_text,
     redact_diagnostic_value,
     save_desktop_settings,
-    validate_comfyui_urls,
+    validate_http_urls,
 )
 from runtime_paths import RuntimePaths
 
@@ -47,13 +47,22 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertTrue(default_desktop_settings(False).remove_background_local)
             self.assertTrue(default_desktop_settings(False).panorama_local)
             self.assertTrue(default_desktop_settings(False).layer_local)
+            self.assertFalse(default_desktop_settings(False).tela_enabled)
+            self.assertFalse(default_desktop_settings(False).tela_image_edit_enabled)
+            self.assertEqual(
+                default_desktop_settings(False).tela_base_urls,
+                ("http://127.0.0.1:8765",),
+            )
+            self.assertEqual(default_desktop_settings(False).tela_model, "")
             path.write_text(
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
                     "comfyui": {"poll_interval_seconds": 0.2},
                     "tela": {
                         "enabled": True,
+                        "image_edit_enabled": True,
                         "base_urls": ["http://127.0.0.1:8765"],
+                        "api_key": "preserve-me",
                         "model": "h3-image",
                     },
                 }),
@@ -73,6 +82,10 @@ class DesktopSettingsTests(unittest.TestCase):
                 False,
                 False,
                 False,
+                tela_enabled=True,
+                tela_image_edit_enabled=True,
+                tela_base_urls=("http://127.0.0.1:8765",),
+                tela_model="h3-image",
             )
             save_desktop_settings(path, settings)
             self.assertEqual(load_desktop_settings(path, True), settings)
@@ -83,7 +96,9 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
+                    "image_edit_enabled": True,
                     "base_urls": ["http://127.0.0.1:8765"],
+                    "api_key": "preserve-me",
                     "model": "h3-image",
                 },
             )
@@ -109,7 +124,7 @@ class DesktopSettingsTests(unittest.TestCase):
         for urls in invalid_urls:
             with self.subTest(urls=urls):
                 with self.assertRaises(DesktopError):
-                    validate_comfyui_urls(urls)
+                    validate_http_urls(urls, "ComfyUI")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.user.yaml"
             original = b"- not-a-mapping\n"
@@ -131,6 +146,19 @@ class DesktopSettingsTests(unittest.TestCase):
             "top_level": b"- not-a-mapping\n",
             "urls": yaml.safe_dump(
                 {"comfyui": {"base_urls": ["file:///tmp/comfy"]}}
+            ).encode("utf-8"),
+            "tela_section": yaml.safe_dump({"tela": []}).encode("utf-8"),
+            "tela_urls": yaml.safe_dump(
+                {"tela": {"base_urls": ["file:///tmp/tela"]}}
+            ).encode("utf-8"),
+            "tela_enabled": yaml.safe_dump(
+                {"tela": {"enabled": "yes"}}
+            ).encode("utf-8"),
+            "tela_image_edit_enabled": yaml.safe_dump(
+                {"tela": {"image_edit_enabled": "yes"}}
+            ).encode("utf-8"),
+            "tela_model": yaml.safe_dump(
+                {"tela": {"model": ["invalid"]}}
             ).encode("utf-8"),
             "output_dir": yaml.safe_dump(
                 {"storage": {"output_dir": ["not", "a", "path"]}}
@@ -195,14 +223,22 @@ class DesktopSettingsTests(unittest.TestCase):
                     "desktop": {"auto_start": "yes", "custom_value": 7},
                     "tela": {
                         "enabled": True,
+                        "image_edit_enabled": True,
                         "base_urls": ["http://127.0.0.1:8765"],
+                        "api_key": "preserve-me",
                         "model": "h3-image",
                     },
                 }
             ).encode("utf-8")
             path.write_bytes(original)
             replacement = DesktopSettings(
-                ("https://comfy.example/prefix",), "recovered-output", False
+                ("https://comfy.example/prefix",),
+                "recovered-output",
+                False,
+                tela_enabled=True,
+                tela_image_edit_enabled=True,
+                tela_base_urls=("http://127.0.0.1:8765",),
+                tela_model="h3-image",
             )
 
             backup = save_desktop_settings(path, replacement)
@@ -221,7 +257,9 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
+                    "image_edit_enabled": True,
                     "base_urls": ["http://127.0.0.1:8765"],
+                    "api_key": "preserve-me",
                     "model": "h3-image",
                 },
             )

@@ -192,6 +192,7 @@ class SettingsDraftTests(QtTestCase):
             remove_background_notifications: list[None] = []
             panorama_notifications: list[None] = []
             layer_notifications: list[None] = []
+            tela_notifications: list[None] = []
             self.draft.urlsTextChanged.connect(lambda: notifications.append(None))
             self.draft.multiShotLocalChanged.connect(
                 lambda: multi_notifications.append(None)
@@ -223,6 +224,9 @@ class SettingsDraftTests(QtTestCase):
             self.draft.layerLocalChanged.connect(
                 lambda: layer_notifications.append(None)
             )
+            self.draft.telaEnabledChanged.connect(
+                lambda: tela_notifications.append(None)
+            )
             with patch.object(desktop_controller, "USER_CONFIG_PATH", root / "config.user.yaml"):
                 self.draft.load(settings, first_run=True)
                 self.assertTrue(self.draft.firstRun)
@@ -237,6 +241,10 @@ class SettingsDraftTests(QtTestCase):
                 self.assertTrue(self.draft.removeBackgroundLocal)
                 self.assertTrue(self.draft.panoramaLocal)
                 self.assertTrue(self.draft.layerLocal)
+                self.assertFalse(self.draft.telaEnabled)
+                self.assertFalse(self.draft.telaImageEditEnabled)
+                self.assertEqual(self.draft.telaUrlsText, "http://127.0.0.1:8765")
+                self.assertEqual(self.draft.telaModel, "")
                 self.assertTrue(notifications)
 
                 self.draft.urlsText = "http://127.0.0.1:8188\nhttp://127.0.0.1:8189"
@@ -252,6 +260,10 @@ class SettingsDraftTests(QtTestCase):
                 self.draft.removeBackgroundLocal = False
                 self.draft.panoramaLocal = False
                 self.draft.layerLocal = False
+                self.draft.telaEnabled = True
+                self.draft.telaImageEditEnabled = True
+                self.draft.telaUrlsText = "http://127.0.0.1:8765\nhttp://localhost:8766"
+                self.draft.telaModel = "h3-image"
                 self.assertTrue(multi_notifications)
                 self.assertTrue(relight_notifications)
                 self.assertTrue(storyboard_notifications)
@@ -262,6 +274,7 @@ class SettingsDraftTests(QtTestCase):
                 self.assertTrue(remove_background_notifications)
                 self.assertTrue(panorama_notifications)
                 self.assertTrue(layer_notifications)
+                self.assertTrue(tela_notifications)
                 self.draft.save()
                 self.assertTrue((root / "config.user.yaml").is_file())
 
@@ -278,6 +291,13 @@ class SettingsDraftTests(QtTestCase):
             self.assertFalse(saved.remove_background_local)
             self.assertFalse(saved.panorama_local)
             self.assertFalse(saved.layer_local)
+            self.assertTrue(saved.tela_enabled)
+            self.assertTrue(saved.tela_image_edit_enabled)
+            self.assertEqual(
+                saved.tela_base_urls,
+                ("http://127.0.0.1:8765", "http://localhost:8766"),
+            )
+            self.assertEqual(saved.tela_model, "h3-image")
             self.assertIsNone(self.draft._settings)
             self.assertIsNone(self.draft._first_run)
 
@@ -796,6 +816,29 @@ class QmlIntegrationTests(QtTestCase):
             self.app.processEvents()
             self.assertEqual(control.property("checked"), initial)
 
+        tela_enabled = settings_window.findChild(QQuickItem, "telaEnabledControl")
+        tela_edit = settings_window.findChild(QQuickItem, "telaImageEditControl")
+        tela_urls = settings_window.findChild(QQuickItem, "telaUrlsField")
+        tela_model = settings_window.findChild(QQuickItem, "telaModelField")
+        self.assertTrue(all((tela_enabled, tela_edit, tela_urls, tela_model)))
+        self.assertFalse(tela_enabled.property("checked"))
+        self.assertFalse(tela_edit.property("checked"))
+        self.assertEqual(tela_urls.property("text"), "http://127.0.0.1:8765")
+        self.assertEqual(tela_model.property("text"), "")
+        tela_click = tela_enabled.mapToItem(
+            settings_window.contentItem(),
+            QPointF(10, tela_enabled.height() / 2),
+        ).toPoint()
+        QTest.mouseClick(
+            settings_window, Qt.LeftButton, Qt.NoModifier, tela_click
+        )
+        self.app.processEvents()
+        self.assertTrue(tela_enabled.property("checked"))
+        self.assertTrue(self.controller.settingsDraft.telaEnabled)
+        self.controller.settingsDraft.telaEnabled = False
+        self.app.processEvents()
+        self.assertFalse(tela_enabled.property("checked"))
+
         self.assertEqual(controls[0].y(), controls[3].y())
         self.assertEqual(controls[0].y(), controls[9].y())
         self.assertLessEqual(
@@ -814,12 +857,15 @@ class QmlIntegrationTests(QtTestCase):
         self.assertEqual((output.height(), browse.height(), save.height()), (32, 32, 32))
         self.assertEqual(self.qml_warnings, [])
 
-    def test_settings_default_size_fits_without_scrolling(self) -> None:
+    def test_settings_scrolls_when_content_exceeds_window(self) -> None:
         self.controller.openSettings()
         self.app.processEvents()
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
         scroll = settings_window.findChild(QObject, "settingsScroll")
+        self.assertGreater(scroll.property("contentHeight"), scroll.height())
+        settings_window.setHeight(1200)
+        self.app.processEvents()
         self.assertLessEqual(scroll.property("contentHeight"), scroll.height())
         settings_window.setHeight(600)
         self.app.processEvents()

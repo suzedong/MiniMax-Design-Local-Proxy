@@ -3,7 +3,7 @@
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地代理及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
-> **核对日期**：2026-12-13。
+> **核对日期**：2026-12-14。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -110,7 +110,7 @@ MiniMax Design
 | 工具 | 当前 V3 主链 | 本地代理结果 |
 | --- | --- | --- |
 | 重绘 | `POST /api/v2/image/seedream/generate`，携带原图 `image_paths`、用户提示词和 `<bbox>` 区域标记 | 已知 Seedream 5.0 Pro、1–2 图、有效 bbox 且非固定擦除提示词的请求进入 `seedream_redraw`；代理下载首图，把 bbox 转为原图尺寸 mask 和框内涂黑的画布，保留其余重绘指令并追加区域约束，由 Qwen-Image-Edit-2511（4-step Lightning）整图重绘，最后只把框选区域合成回原图。关闭 `desktop.redraw_local` 时直接转发云端；其他请求透传云端。重绘只有这一条路径，任务失败直接返回错误，不切换其他模板或引擎。 |
-| 擦除 | 同一 Seedream 生成路径，使用固定擦除提示词和 `<bbox>` 区域标记 | 已知 Seedream 5.0 Pro、恰好 1 张原图、1–100 个有效 bbox 且使用固定擦除前缀的请求进入 `seedream_erase`；代理下载原图，把 bbox 转为原图尺寸 mask 和框内涂黑的画布，用固定擦除指令替换客户端提示词并追加区域约束，Qwen-Image-Edit-2511 整图重绘后只把框选区域合成回原图。关闭 `desktop.erase_local` 时直接转发云端；其他擦除形态透传云端。擦除只有这一条路径，任务失败直接返回错误，不切换其他模板或引擎。多框按并集一次生成，不逐框分别处理；下载输出后若检测到框内仍近似涂黑，代理在同一实例换 seed 重试一次，二次仍一致则任务失败并返回“擦除未生效”。 |
+| 擦除 | 同一 Seedream 生成路径，使用固定擦除提示词和 `<bbox>` 区域标记 | 已知 Seedream 5.0 Pro、恰好 1 张原图、1–100 个有效 bbox 且使用固定擦除前缀的请求进入 `seedream_erase`；代理下载原图，把 bbox 转为原图尺寸 mask 和框内涂黑的画布，用固定擦除指令替换客户端提示词并追加区域约束，Qwen-Image-Edit-2511 整图重绘后只把框选区域合成回原图。关闭 `desktop.erase_local` 时直接转发云端；其他擦除形态透传云端。擦除只有这一条路径，tela 不承接擦除；任务失败直接返回错误，不切换其他模板或引擎。多框按并集一次生成，不逐框分别处理；下载输出后若检测到框内仍近似涂黑，代理在同一实例换 seed 重试一次，二次仍一致则任务失败并返回“擦除未生效”。 |
 | 图层拆分 | 当前接管路径为 `POST /api/v1/image/seedream/layer-decompose`，body 使用单数 `image`；旧版生成路径仍可能存在 | 已知单图、`size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false` 请求由 Qwen-Image-Layered 本地处理，同步返回一张完整图和 `layers` 图层列表；默认 2 层，`layers` 可指定 1–16 层，`base_image_url` 不计入 `layers`。开关 `desktop.layer_local` 默认开启，关闭后转发云端；其他参数形态及旧版路径透传云端。 |
 | 全景图 | `POST /api/v2/image/openai/generate`，随后轮询 `/api/v2/image/openai/tasks/{task_id}` | `desktop.panorama_local` 默认开启，仅 `model=gpt-image-2`、2:1 视口、`n=1` 且提示词含全景标记的请求进入本地任务；关闭开关后按 `openai` provider 透传云端。带 1 张 data URL 参考图时，代理把参考图投影到纯绿 2:1 画布（2048×1024），用 Qwen-Image-2.1 + 360 outpaint LoRA 补全绿区，再由 SeedVR2 放大到请求宽高；无参考图时使用 H3 Image T2I 直接按 2:1 生成。两分支输出都在下载后做左右接缝镜像余弦混合。多参考图、非 2:1 视口、非 data URL 参考图及其他模型透传云端；本地任务失败不自动改用云端或 H3。接缝混合只能减轻边缘差异，不保证消除生成内容中的纹理或结构错位。 |
 | 高清 | `POST /api/v2/image/enhance/generate` | 满足第四节缩放参数时由 SeedVR2 接管；缺失或无效参数透传云端 |
@@ -140,7 +140,7 @@ MiniMax Design
 
 #### 可选 tela 文生图与参考图编辑执行器（编辑单独关闭）
 
-普通 minimax 图像任务默认仍使用 H3 ComfyUI 工作流。`tela.enabled=true` 时，符合条件的无参考图文生图可改由 tela 执行；只有再设置 `tela.image_edit_enabled=true`，1–16 张参考图的普通 minimax 图片编辑才可进入 tela。两个分支都不读取或渲染 ComfyUI 模板，不增加桌面控件，也不接管擦除、重绘、扩图、全景、图层、抠图、高清、多角度、Relight、Storyboard、Vibe、视频、音乐或其他 provider。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
+普通 minimax 图像任务默认仍使用 H3 ComfyUI 工作流。`tela.enabled=true` 时，符合条件的无参考图文生图可改由 tela 执行；只有再设置 `tela.image_edit_enabled=true`，1–16 张参考图的普通 minimax 图片编辑才可进入 tela。两个分支都不读取或渲染 ComfyUI 模板，也不接管擦除、重绘、扩图、全景、图层、抠图、高清、多角度、Relight、Storyboard、Vibe、视频、音乐或其他 provider。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
 
 文生图要求 `n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。编辑同样要求 `n` 和 prompt 合法、无 `workflow_provider`、无 `vibe_dag_id`，并排除 `_storyboard`、`erase_mask`、`inpaint_canvas`、`panorama_reference`、`mask`、`mask_image`、`org_input` 等专用标记，因此只有普通参考图编辑进入该分支。
 
@@ -158,6 +158,7 @@ tela:
 
 以上 `false`/`null` 是代码缺省示例；当前本机工作树已在 `config.yaml` 显式启用文生图并填写实际模型 ID，`image_edit_enabled` 仍为 `false`，部署时以该文件为准。
 
+- 桌面设置的“03 / TELA 本地图片”可维护总开关、普通参考图编辑开关、服务地址和模型标识。每个地址单独一行；保存时去除首尾空白和末尾 `/`、去重，并要求至少一个合法 HTTP(S) 地址。模型去除首尾空白后保存，留空写为 `null`，运行时仍按模型未配置处理；`api_key`、`quant`、`preflight_cache_seconds` 等高级键只由配置文件维护，桌面保存时保留。tela 开关、地址或模型变更需要重启代理后生效。
 - 启用后 `model` 必须设置为节点 `/v1/models` 返回的精确模型 ID。每个 base URL 的活动容量固定为 1，不占用 ComfyUI 实例计数；满载节点直接跳过。提交前依次请求 `GET /health` 和 `GET /v1/models`，成功与失败结果均按 `preflight_cache_seconds` 缓存（默认 30 秒）。节点不可用、模型不匹配、URL/API key 校验失败、容量已满或无法解析尺寸时，在 tela 提交前回退原有 ComfyUI 路径。非回环 URL 必须配置 `api_key`；`localhost` 和回环 IP 可豁免。
 - 文生图请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。
 - 编辑请求为 `POST /v1/images/edits`，以 JSON `images` 数组按 `reference_sources()` 的既有顺序发送各参考图的 data URI，不使用 multipart、`ref`、`refs` 或 mask。参考图通过现有 ComfyUI 素材下载实现获取，复用 URL、重定向、私网和大小校验，但不计入 ComfyUI 上传累计字节。编辑复用 H3 Image Edit 的比例、尺寸和 seed 规则：能确定有效宽高时发送 `size="<width>x<height>"`；没有比例、显式宽高或分辨率要求时省略 `size`；只有 `resolution`/`megapixels` 而没有比例或有效尺寸，以及比例、单边尺寸或显式尺寸非法时，在提交前回退 ComfyUI，避免静默忽略分辨率要求。
@@ -396,7 +397,7 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 
 - **无效覆盖配置**：`config.user.yaml` 无法解析、编码非法、顶层不是映射或桌面字段无效时，设置页载入可编辑的默认草稿并显示错误，非首次启动也自动打开设置；普通读取或权限错误只报错，不提供覆盖草稿。
 - **修复与保留**：保存前先验证新设置。若原覆盖层无效且无法保留高级值，桌面会再次明确提示重建范围；确认后才先备份为同目录 `<原文件名>.invalid-<time_ns>`，备份失败则拒绝覆盖，再原子写入，取消则不修改原文件。可解析配置中的高级值会保留；无法解析的原文备份后，新覆盖层只保留本次桌面设置。保存成功后清除错误，并按“自动启动”选项启动或接管代理。取消非首次修复不会恢复自动启动；首次设置取消仍可进入主界面。
-- **重启与停止**：修改 ComfyUI 地址或生成目录后，若代理在线会询问是否安全重启；“自动启动”、十个本地接管开关以及两个图片引擎选择通过桌面保存后，对后续新提交即时生效，不要求重启代理。各开关相互独立，影响范围和默认值见[图片工具路由](#21-minimax-design-图片工具路由)。活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
+- **重启与停止**：修改 ComfyUI 地址、生成目录或 tela 开关、地址、模型后，若代理在线会询问是否安全重启；“自动启动”、十个本地接管开关以及两个图片引擎选择通过桌面保存后，对后续新提交即时生效，不要求重启代理。各开关相互独立，影响范围和默认值见[图片工具路由](#21-minimax-design-图片工具路由)。活动任务阻止桌面发起停止。退出时可选择保留代理，或在无活动任务时停止本实例代理，不会静默中断任务。
 - **代理关闭排空**：进程收到可处理的退出信号，或 Windows 桌面调用仅回环、校验进程启动令牌的 `POST /__proxy/shutdown` 并进入 ASGI 正常关闭后，先标记 `draining` 并拒绝新的本地生成请求（HTTP 503），同时等待已进入的 HTTP 请求完成；`GET /__proxy/health` 不进入在途计数，`draining` 期间仍可访问。其他请求的计数在最终响应 body 发送后结束，不把响应后的后台生成 worker 算作 HTTP 在途。等待上限为 `server.shutdown_grace_seconds`（默认 10 秒），超时后取消 worker。尚未提交的 `pending` 任务安全失败；`submitting/running/unknown` 或已有 prompt id 的任务保留为 `unknown` 及实例/prompt 信息，供下次启动或后台对账，不会盲目重新提交。Windows 桌面在旧代理没有可用关闭入口时回退到原有终止方式；其他关闭拒绝不会强制结束，无法核验身份的自有子进程及超时后的强制 kill 不保证经过该排空。
 - **恢复客户端**：要求 Design 已退出、当前为已补丁文件且原始备份可用，并在确认对话框及正式恢复前再次检查（门禁见[Design 客户端启动与网关适配](#design-客户端启动与网关适配)）。恢复后若网关仍为修改状态，客户端可能无法联网。
 - **导出诊断**：递归脱敏运行时数据、用户配置和日志根目录、当前及常见用户目录（含 JSON 转义路径）、内网主机、URL 凭据与查询参数、令牌字段；损坏 URL 也不会中断导出，任务错误详情不包含在报告中。
@@ -406,16 +407,16 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 #### 窗口布局
 
 - 主控制台默认 `1440×900`，最小 `900×560`。高度低于 650 时最近任务压缩为一行，宽度低于 1040 时隐藏路由说明；管理操作、状态、双日志和任务表仍保留。
-- 设置窗口默认 `1120×900`，最小 `860×600`，品牌栏和底部操作固定。十个接管开关在“服务地址”“生成目录与启动”两栏下方单独占一整行：宽窗口 10 列一行，较窄窗口 3 列分行；档案目录默认折叠，展开后中部滚动并定位到目录，小窗口同样保留滚动。
+- 设置窗口默认 `1120×900`，最小 `860×600`，品牌栏和底部操作固定。“服务地址”“生成目录与启动”两栏下方是独立的 tela 本地图片面板，再下方是十个云端接管开关：宽窗口 10 列一行，较窄窗口 3 列分行。默认 900 高度下常规设置内容也需要纵向滚动；`1120×1200` 可完整显示档案目录折叠且无导入预览的常规内容，档案目录展开或显示导入预览后继续增加滚动范围。
 - 字体族按平台选择，控件字号由 QML 主题集中定义。
 
 主控制台界面静态设计基线（演示数据不代表运行状态）：
 
 ![主控制台界面设计基线：网关管理入口、四列状态区、最近任务与日志](docs/h3-console-visual-design.svg)
 
-设置窗口界面静态设计基线（演示数据不代表运行状态；宽窗十项接管开关一行、窄窗三列分行，档案目录默认折叠）：
+设置窗口界面静态设计基线（演示数据不代表运行状态；图中展开档案目录与导入预览，宽窗十项接管开关一行、窄窗三列分行）：
 
-![设置窗口界面设计基线：服务地址、生成目录与启动、十项接管开关](docs/h3-console-settings-design.svg)
+![设置窗口界面设计基线：服务地址、生成目录与启动、tela 本地图片、十项接管开关及档案目录](docs/h3-console-settings-design.svg)
 
 #### 构建桌面包（可选，本机或开发机）
 
@@ -528,7 +529,7 @@ python scripts/probe_storyboard_shots.py shots.json
 
 #### 状态、任务与日志显示
 
-- **状态卡片**：代理卡显示运行状态、任务与活动指标及地址；环境卡显示实例负载和预检、完成、失败、拒绝指标；Design 卡显示运行结论、接管来源或处理建议，以及版本/Build、文件状态、档案来源、转换器和备份状态。空间不足时省略文本，悬停可查看完整内容。
+- **状态卡片**：代理卡显示运行状态、任务与活动指标及地址；环境卡显示 ComfyUI 实例负载和预检、tela 开关及各节点活动/容量与缓存预检状态、完成、失败、拒绝指标；Design 卡显示运行结论、接管来源或处理建议，以及版本/Build、文件状态、档案来源、转换器和备份状态。空间不足时省略文本，悬停可查看完整内容。旧代理不返回 tela 状态时不显示该段。
 - **最近任务**：显示最近 8 条任务的时间、类型、提供方、参数、状态和错误摘要；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量、多角度水平/垂直/zoom 原始值、重打光灯数/背景以及 seed 或时长/fps，失败标红、成功标绿。
 - **运行日志**：显示运行事件及指标变化汇总，包括接收、复用、拒绝、请求体超限、完成、失败和实例切换；预检详细错误也进入运行日志。
 - **请求分类**：关键日志标注“接收 / 出站 / 取回 / 下载 / 运行 / 错误”，规范 `INFO:` 后的对齐空白。入站行显示客户端来源和监听地址，出站行保留实际目标 URL；ComfyUI `/view` 取回与客户端 `GET /__proxy/files/` 下载分别标注。健康检查、任务轮询和普通 HTTP 请求默认隐藏。
@@ -697,7 +698,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 健康状态、阶段指标与请求日志
 
-- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 `/object_info`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各实例当前活动任务数 `instances`，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，除 `GET /__proxy/health` 外，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成；健康检查始终可用于排空状态观测，不会阻止空闲代理停止。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
+- `/__proxy/health` 只读配置、进程/任务计数和内存预检缓存，不因健康请求触发 ComfyUI `/object_info` 或 tela `/health`、`/v1/models`，并返回项目根目录 `project_root`、生效的请求体、活动任务、图片、视频、音频、累计资产和输出限额摘要、各 ComfyUI 实例当前活动任务数 `instances`、tela 开关及各节点 `active`/`capacity`/`preflight`/`error` 快照，以及进程内指标计数 `metrics`（`accepted`、`reused`、`rejected`、`request_rejected`、`completed`、`failed`、`instance_switches`）。tela `preflight` 为 `unknown` 表示当前没有有效预检缓存，不代表节点离线；`failed` 时 `error` 保留缓存的错误摘要。`limits.max_cloud_concurrent_requests` 显示生效的云端透传并发上限，非正数表示不限制。`/__proxy/health` 返回的资源目录 `project_root`、稳定 `project_id`、安装实例 `instance_id`、数据目录 `data_dir`、监听 `pid`、`process_start_token`、`version`、`active_workers`、`inflight_requests`、`accepting_new` 和 `draining` 供控制台及 Design 适配器确认 8787 端口归属并观察停止排空状态，避免接管或停止其它代理；桌面兼容缺少新增字段的旧代理，不把字段缺失误判为异常。`active_workers` 包含执行/恢复 worker 及已调度但尚未启动的任务，除 `GET /__proxy/health` 外，HTTP 在途计数在最终响应 body 发送后结束，不包含响应后的后台生成；健康检查始终可用于排空状态观测，不会阻止空闲代理停止。`completed`/`failed` 在任务结束时按最终状态各计一次，重启恢复任务完成或失败同样计入。
 - 本地任务按阶段记录耗时日志：`prepare`（实例选择/预检、续片末帧、输入下载上传与模板渲染）、`submit`（`/prompt`）、`reconcile`（提交结果未知后的只读对账）、`recovery_probe`（重启后已有 prompt 的存活探测）、`queue_execute`（history/queue 轮询至输出可下载）和 `output_download`（输出流下载及重试）。日志关联 `task_id`、`prompt_id`、`instance_url`，并记录 `duration_ms`、`outcome`、`recovered` 和 `initial_status`；成功、失败、取消均尽量记录，观察回调异常不覆盖任务结果。恢复任务只记录重启后实际执行的阶段，不回填重启前的准备或提交耗时。Storyboard 父任务的图片提交、轮询和下载与其他图片任务一样记录上述阶段；其未完成任务在重启后直接失败，因此不产生恢复续查阶段。
 - `/__proxy/health` 的 `timings` 为上述六个阶段提供固定键的进程内聚合：`count`、`total_ms`、`avg_ms`、`max_ms`。耗时取整到毫秒后累计，进程重启即归零，不写入 SQLite，也不提供分位数或持久化性能历史。
 
@@ -749,10 +750,10 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 配置文件与存储路径
 
-- **源码模式**：默认读取项目 [config.yaml](config.yaml)，相对模板和存储路径均以主配置文件目录为基准；控制台日志写入项目 `logs/`，打开生成目录时读取实际 `storage.output_dir`。
+- **源码模式**：默认读取项目 [config.yaml](config.yaml)，再深度合并项目根目录的可选 `config.user.yaml`；相对模板和存储路径均以主配置文件目录为基准；控制台日志写入项目 `logs/`，打开生成目录时读取实际 `storage.output_dir`。
 - **打包模式**：只读应用资源与可写用户数据分离。默认加载应用内 `config.yaml`，再深度合并用户数据目录中的可选 `config.user.yaml`；相对存储路径以用户数据目录为基准。
-- **用户数据目录**：Windows 为 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`，macOS 为 `~/Library/Application Support/MiniMaxDesignLocalProxy`。
-- **诊断覆盖**：`H3_PROXY_CONFIG`、`H3_PROXY_USER_CONFIG` 和 `H3_PROXY_DATA_DIR` 可显式覆盖路径；显式指定主配置时，相对存储仍以主配置目录为基准。
+- **用户数据目录**：Windows 为 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy`，macOS 为 `~/Library/Application Support/MiniMaxDesignLocalProxy`。未显式指定主配置时，默认用户覆盖文件位于运行时数据目录；源码模式默认即项目根目录，设置 `H3_PROXY_DATA_DIR` 后改到该目录。
+- **诊断覆盖**：`H3_PROXY_CONFIG`、`H3_PROXY_USER_CONFIG` 和 `H3_PROXY_DATA_DIR` 可显式覆盖路径。只设置 `H3_PROXY_CONFIG` 时不自动合并默认 `config.user.yaml`，避免测试或诊断读取个人覆盖；需要独立覆盖层时同时设置 `H3_PROXY_USER_CONFIG`，其优先级高于默认路径。显式指定主配置时，相对存储仍以主配置目录为基准。
 
 #### 未知配置键提醒
 

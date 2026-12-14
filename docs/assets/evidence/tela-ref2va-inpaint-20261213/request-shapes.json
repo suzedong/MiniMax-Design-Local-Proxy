@@ -1,0 +1,64 @@
+{
+  "_note": "Exact JSON field shape with source/mask data URI payloads replaced by placeholders. request-metadata.json request_body_sha256 refers to the original request including base64 payloads.",
+  "run-001": {
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "prompt": "A small green potted plant with broad leaves in a terracotta pot, resting naturally on the surface, with believable daylight, shadow and perspective.",
+    "images": [
+      "data:image/png;base64,<run-001-source.png>"
+    ],
+    "mask": "data:image/png;base64,<run-001-mask.png>",
+    "size": "1024x1024",
+    "seed": 20261213,
+    "n": 1,
+    "response_format": "url",
+    "output_format": "png",
+    "options": [
+      "denoise=0.85",
+      "sampler=euler",
+      "steps=25",
+      "shift=3/3",
+      "cfg=1.0"
+    ]
+  },
+  "run-002": {
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "prompt": "A small green potted plant with broad leaves in a terracotta pot, resting naturally on the surface, with believable daylight, shadow and perspective.",
+    "images": [
+      "data:image/png;base64,<run-001-source.png>"
+    ],
+    "mask": "data:image/png;base64,<run-001-mask.png>",
+    "size": "1024x1024",
+    "seed": 20261213,
+    "n": 1,
+    "response_format": "url",
+    "output_format": "png",
+    "options": [
+      "lora=pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch",
+      "sampler=lcm",
+      "knots=1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0",
+      "cfg=1.0",
+      "denoise=0.85",
+      "diff-diffusion=auto"
+    ]
+  },
+  "run-003": {
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "prompt": "A small green potted plant with broad leaves in a terracotta pot, resting naturally on the surface, with believable daylight, shadow and perspective.",
+    "images": [
+      "data:image/png;base64,<run-001-source.png>"
+    ],
+    "mask": "data:image/png;base64,<run-001-mask.png>",
+    "size": "1024x1024",
+    "seed": 20261213,
+    "n": 1,
+    "response_format": "url",
+    "output_format": "png",
+    "options": [
+      "denoise=1.0",
+      "sampler=euler",
+      "steps=25",
+      "shift=3/3",
+      "cfg=1.0"
+    ]
+  }
+}

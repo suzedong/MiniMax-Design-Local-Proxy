@@ -2358,6 +2358,23 @@ async def recent_tasks(limit: int = 10) -> dict[str, Any]:
 @app.get("/__proxy/health")
 async def health() -> dict[str, Any]:
     comfy = manager.config.get("comfyui", {})
+    tela_active = tela_pool.active_counts()
+    tela_instances: dict[str, dict[str, Any]] = {}
+    for url in tela_pool.urls:
+        cached, error = tela_pool.cached_preflight(url)
+        if not cached:
+            status = "unknown"
+            error = None
+        elif error:
+            status = "failed"
+        else:
+            status = "passed"
+        tela_instances[url] = {
+            "active": tela_active.get(url, 0),
+            "capacity": 1,
+            "preflight": status,
+            "error": error,
+        }
     return {
         "status": "ok",
         "pid": os.getpid(),
@@ -2401,6 +2418,11 @@ async def health() -> dict[str, Any]:
         },
         "instances": comfy_pool.active_counts(),
         "preflight": preflight.summary(),
+        "tela": {
+            "enabled": tela_pool.enabled,
+            "image_edit_enabled": tela_pool.image_edit_enabled,
+            "instances": tela_instances,
+        },
         "metrics": dict(metrics),
         "timings": {phase: dict(values) for phase, values in timing_metrics.items()},
     }

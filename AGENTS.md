@@ -3,7 +3,7 @@
 > **适用范围**：当前目录中的 FastAPI 本地代理程序及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：程序按本地自用项目维护，不计划发布；不主动推进公开分发、签名、公证或发布前净机验收。现有打包配置仅作可选的本地运行与开发资产。
 > **Design 实例边界**：Windows 和 macOS 上的 MiniMax Design 不会出现两个版本并存，程序不允许，也不可能多开；不得把多版本安装、多 App 共存或多开列为兼容/验收目标。多版本网关档案仅用于顺序升级、版本哈希识别和备份隔离。Design 通过自动升级更新，没有旧版安装包；真实低版本拒绝、自然跨 Build 升级和安装器并发不能主动安排，不列为待办，只能在未来自动升级时顺带观察，不得用受控修改的启动记录冒充自然升级。
-> **核对日期**：2026-12-13。
+> **核对日期**：2026-12-14。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
@@ -23,7 +23,7 @@
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design、ComfyUI 与 tela 调研结论、四类能力—代理对照和代表模板候选；tela 章节保留静态调研与候选可行性，普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已接入，真实服务启动、模型预检、文生图少量尺寸/并发及一次双图编辑已有 Windows 证据，性能、画质和编辑泛化仍只有少量样本，其余候选能力未接入；能力对照表只写结论，验收明细维护在 VERIFICATION 系列 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及 `image.t2i`/`image.edit` 切片：资格过滤、参数映射、独立容量调度、提交后不回退、任务恢复、配置、后续路由与测试计划；两种普通图片链路的模拟协议、调度和状态分流已实现，真实服务预检、文生图少量样本和一次双图编辑已验证，其余图数/尺寸、长稳、资源风险与后续能力仍未验证或未实施；当前行为以 README 为准 |
+| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及 `image.t2i`/`image.edit` 切片：资格过滤、参数映射、独立容量调度、提交后不回退、任务恢复、配置、后续路由与测试计划；两种普通图片链路的模拟协议、调度和状态分流已实现，真实服务预检、文生图少量样本和一次双图编辑已验证；Ref2VA 局部重绘只保留少量直接 HTTP 历史探针；denoise=1.0 的一次单框合成样本生成了目标盆栽但残留红色内沿。tela 不承担擦除，也不安排 Ref2VA 擦除接入或边缘优化，尚未接入生产。其余图数/尺寸、长稳、资源风险与后续能力仍未验证或未实施；当前行为以 README 为准 |
 | [docs/project-memory.md](docs/project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
 | `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片及必要摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
@@ -31,7 +31,7 @@
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
-| `docs/h3-console-settings-design.svg` | 截至 2026-12-13 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方是独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1484` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`，两栏面板高度收回到内容所需，较矮窗口滚动内容；演示数据不代表运行状态 |
+| `docs/h3-console-settings-design.svg` | 截至 2026-12-14 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方依次是独立的 tela 本地图片面板和独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1686` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`；默认 900 高度下常规内容也需滚动，`1120×1200` 可容纳档案目录折叠且无导入预览的常规内容，展开档案或导入预览后继续增加滚动范围；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i`/`image.edit` 分支、tela 历史任务恢复/取消分流、特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
 | `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（多角度 LoRA 的 `<sks>` 触发词；重打光默认输出 2509 Relight LoRA 的描述式提示词与 `重新照明,` 触发词，显式选择 H3 引擎或存在非空灯光参考图时使用参数式 H3 提示词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
 | `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示组装（`1–5` 行列且总格数至少 2、按句分配各格、固定景别与连续性要求、按最大边长选 1K/2K/4K）；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |

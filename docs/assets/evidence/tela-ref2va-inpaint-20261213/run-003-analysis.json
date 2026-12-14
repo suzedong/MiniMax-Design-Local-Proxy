@@ -1,0 +1,28 @@
+{
+  "source_size": [
+    1024,
+    1024
+  ],
+  "output_size": [
+    1024,
+    1024
+  ],
+  "output_mode": "RGB",
+  "bbox_pixels_exclusive": [
+    368,
+    307,
+    656,
+    635
+  ],
+  "outside_mask_pixels": 954112,
+  "outside_mask_any_change_pixels": 0,
+  "outside_mask_any_change_share": 0.0,
+  "outside_mask_gt8_pixels": 0,
+  "outside_mask_max_channel_diff": 0,
+  "outside_core_32px_pixels": 910592,
+  "outside_core_32px_changed_pixels": 0,
+  "inside_mask_pixels": 94464,
+  "inside_mask_gt8_pixels": 94232,
+  "inside_mask_gt8_share": 0.9975440379403794,
+  "inside_mask_mean_abs_channel_diff": 75.22712708897922
+}

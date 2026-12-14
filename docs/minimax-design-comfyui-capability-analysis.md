@@ -1,7 +1,7 @@
 # MiniMax Design、ComfyUI 与 tela 能力调研及代理对照
 
 > **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研和候选可行性；普通 minimax `image.t2i` 与独立开关控制的 `image.edit` 已完成接入，总开关和编辑开关的代码缺省均为 `false`。Windows 已完成真实服务预检、1K/4MP/16MP 文生图、一组双任务并发调度及一次双图编辑样本，性能、画质和多图覆盖仍只有少量样本，其余候选能力均未接入。
-> **核对日期**：2026-12-13。
+> **核对日期**：2026-12-14。
 > **文档边界**：能力对照表只写结论；第二章起保留仍有参考价值的协议、入口和候选模板调研。真实生成、部署验收与未验证项统一维护在 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文只保留链接。当前路由、工作流和运行行为以 [README](../README.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。
 
 ## 一、四类能力与代理对照
@@ -299,9 +299,9 @@ POST /vibe/dag/522773312714575872/run
 
 ## 四、tela 候选节点调研与普通图片接入
 
-> **当前状态**：普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已完成代码及模拟协议、调度、状态回归，两个开关的代码缺省均为 `false`；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图、一组双任务并发调度和一次双图编辑已验证，生成效果和性能仍只有少量样本；文生图证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)，编辑证据见 [双图编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。4.3 下表除文生图和普通参考图编辑的已实施范围外，其余仍是候选设计，不代表当前接管状态。
+> **当前状态**：普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已完成代码及模拟协议、调度、状态回归，两个开关的代码缺省均为 `false`；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图、一组双任务并发调度和一次双图编辑已验证；Ref2VA 局部重绘另完成少量直接 HTTP 历史探针；denoise=1.0 的一次单框合成样本已生成目标盆栽，但 mask 内沿仍有明显红色残留，框外完全保持。tela 明确不承担擦除，不再规划擦除接入或边缘优化，局部重绘也尚未接入生产代理。生成效果和性能仍只有少量样本；文生图证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)，编辑证据见 [双图编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)，局部重绘证据见 [Ref2VA 探针记录](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)。4.3 下表除文生图和普通参考图编辑的已实施范围外，其余仍是候选设计，不代表当前接管状态。
 >
-> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 文生图记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)和 [Windows 编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
+> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 文生图记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[Windows 编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)和 [Ref2VA 局部重绘探针](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
 
 ### 4.1 运行时定位
 
@@ -333,7 +333,7 @@ POST /vibe/dag/522773312714575872/run
 | --- | --- | --- |
 | 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段已映射，并取得 `1536×864`、`2560×1440`、`5408×3040` 单次真实样本及一组双 1K 并发调度样本；其他提示词、比例、seed、连续高分辨率任务和长稳仍需抽样，现有输出后处理的适用边界见代理当前规则。 |
 | 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成一次两张 JPEG data URI、省略 `size` 的真实样本；1 图和 3–16 图、显式尺寸、真实 HTTP(S) 素材、`<Picture N>` 引用语义及长稳仍未抽样。 |
-| Seedream 擦除/重绘 | Ref2VA 系权重的 `canvas`/`mask` 局部编辑，而不是想当然使用纯图片 H3-Image | 上游 inpainting 示例使用 Ref2VA；HTTP 源码按活动模型族检查 canvas/mask 选项。需为该类任务单独配置权重，并验证 mask 语义、画布尺寸、框外保持和代理现有“合成回原图”后处理。 |
+| Seedream 局部重绘（tela 不做擦除） | Ref2VA 系权重的 `canvas`/`mask` 局部编辑，而不是想当然使用纯图片 H3-Image | 上游 inpainting 示例使用 Ref2VA；HTTP 源码按活动模型族检查 canvas/mask 选项。未显式传 `canvas` 时，路由可将第一张原图作为 canvas；mask 按 RGB luminance 解释，白色重绘、黑色保留、灰色软混合，PNG Alpha 不等同于这条灰度蒙版路径。两次 1024 单框真实请求均验证接线及框外零变化：`denoise=0.85` 未替换红块，`denoise=1.0` 的同输入样本生成了目标盆栽但残留明显红色内沿；另一次 `lora` 配方被 HTTP 策略拒绝。tela 擦除方向已取消；局部重绘的可用性、边缘融合、稳定配方和代理“合成回原图”后处理仍未验收，也未接入。 |
 | 多角度 / 重打光 DAG | 代理继续负责 DAG 与提示词转换，逐次调用图片编辑 | tela 不提供相机角度或灯光数值条件。现有多角度默认 Qwen 路径依赖 Qwen LoRA 与 `<sks>`，不能直接搬到 tela；选择 tela 时必须明确使用 H3 提示词路径，并继承第一章已记录的空间结构/身份保持风险。 |
 | 文生视频 | FL2VA 权重 + `/v1/videos` | `prompt`、`size`、`frames`、`seed`、`audio` 等可映射；实际帧数、音频生成和耗时待验证。 |
 | 首帧生视频 | FL2VA + `first_frame` 或首项参考图 | 字段优先级和首帧保持需实测；不能同时把“传入多张图”简单等同为 i2v。 |
@@ -349,4 +349,4 @@ POST /vibe/dag/522773312714575872/run
 - 节点选择必须先按 `kind/provider` 能力过滤，再考虑负载；不能把“tela 健康”当成“所有工作流都兼容”。ComfyUI 的模板预检与 tela 的模型族/权重预检应分开。
 - 同一 tela 进程可能在 H3-Image、Ref2VA、FL2VA 等权重间切换。切换是否卸载/重载、耗时多少、是否影响并发和显存，需要实机记录；仅按 URL 统计活动数不足以描述该成本。
 - 图片是同步请求，代理没有可按 `prompt_id` 对账的历史接口；视频 job id 可以落库并在重启后轮询，但受 TTL 和进程重启影响。提交结果未知时不应默认自动重试，以免重复出片。
-- 开发前的最小协议 spike 应覆盖：H3-Image 文生图与多图编辑、Ref2VA canvas/mask、FL2VA 首帧、Ref2VA 图音混合参考、帧数向上取整、本地路径开关和请求体上限。模拟测试可先验证代理映射；真实 GPU 结论必须等实机证据并写入 Windows 核验分册。
+- 后续最小协议 spike 还应覆盖：FL2VA 首帧、Ref2VA 图音混合参考、帧数向上取整、本地路径开关和请求体上限。Ref2VA canvas/mask 已完成少量单框 HTTP 历史探针，`denoise=1.0` 的一个合成样本出现目标内容替换但仍有红边；tela 擦除方向已取消，多框、灰度/Alpha、边缘处理、跨样本稳定性和可泛化采样配方仅在未来另行批准局部重绘时才需验收。模拟测试可先验证代理映射，真实 GPU 结论必须以实机证据写入 Windows 核验分册。

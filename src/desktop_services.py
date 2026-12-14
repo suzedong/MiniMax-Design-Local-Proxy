@@ -55,22 +55,28 @@ class DesktopSettings:
     remove_background_local: bool = True
     panorama_local: bool = True
     layer_local: bool = True
+    tela_enabled: bool = False
+    tela_image_edit_enabled: bool = False
+    tela_base_urls: tuple[str, ...] = ("http://127.0.0.1:8765",)
+    tela_model: str = ""
 
 
 def default_desktop_settings(packaged: bool) -> DesktopSettings:
     return DesktopSettings(("http://127.0.0.1:8188",), "generated_files", packaged)
 
 
-def validate_comfyui_urls(values: list[str] | tuple[str, ...]) -> tuple[str, ...]:
+def validate_http_urls(
+    values: list[str] | tuple[str, ...], label: str
+) -> tuple[str, ...]:
     urls = tuple(dict.fromkeys(value.strip().rstrip("/") for value in values if value.strip()))
     if not urls:
-        raise DesktopError("至少填写一个 ComfyUI 地址。")
+        raise DesktopError(f"至少填写一个 {label} 地址。")
     for url in urls:
         try:
             parsed = urlsplit(url)
             _ = parsed.port
         except ValueError as exc:
-            raise DesktopError(f"ComfyUI 地址无效：{url}") from exc
+            raise DesktopError(f"{label} 地址无效：{url}") from exc
         if (
             parsed.scheme not in {"http", "https"}
             or not parsed.hostname
@@ -79,7 +85,7 @@ def validate_comfyui_urls(values: list[str] | tuple[str, ...]) -> tuple[str, ...
             or parsed.query
             or parsed.fragment
         ):
-            raise DesktopError(f"ComfyUI 地址仅支持无账号、查询或片段的 HTTP/HTTPS URL：{url}")
+            raise DesktopError(f"{label} 地址仅支持无账号、查询或片段的 HTTP/HTTPS URL：{url}")
     return urls
 
 
@@ -106,11 +112,19 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
         comfyui = data.get("comfyui", {})
         storage = data.get("storage", {})
         desktop = data.get("desktop", {})
-        if not all(isinstance(value, dict) for value in (comfyui, storage, desktop)):
-            raise DesktopError("用户配置中的 comfyui、storage 和 desktop 必须是映射。")
+        tela = data.get("tela", {})
+        if not all(
+            isinstance(value, dict) for value in (comfyui, storage, desktop, tela)
+        ):
+            raise DesktopError("用户配置中的 comfyui、storage、desktop 和 tela 必须是映射。")
         raw_urls = comfyui.get("base_urls", list(defaults.comfyui_urls))
         if not isinstance(raw_urls, list) or not all(isinstance(value, str) for value in raw_urls):
             raise DesktopError("comfyui.base_urls 必须是字符串数组。")
+        raw_tela_urls = tela.get("base_urls", list(defaults.tela_base_urls))
+        if not isinstance(raw_tela_urls, list) or not all(
+            isinstance(value, str) for value in raw_tela_urls
+        ):
+            raise DesktopError("tela.base_urls 必须是字符串数组。")
         output_dir = storage.get("output_dir", defaults.output_dir)
         auto_start = desktop.get("auto_start", defaults.auto_start)
         multi_shot_local = desktop.get("multi_shot_local", defaults.multi_shot_local)
@@ -149,8 +163,21 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             raise DesktopError("desktop.panorama_local 必须是布尔值。")
         if not isinstance(layer_local, bool):
             raise DesktopError("desktop.layer_local 必须是布尔值。")
+        tela_enabled = tela.get("enabled", defaults.tela_enabled)
+        tela_image_edit_enabled = tela.get(
+            "image_edit_enabled", defaults.tela_image_edit_enabled
+        )
+        tela_model = tela.get("model", defaults.tela_model)
+        if not isinstance(tela_enabled, bool):
+            raise DesktopError("tela.enabled 必须是布尔值。")
+        if not isinstance(tela_image_edit_enabled, bool):
+            raise DesktopError("tela.image_edit_enabled 必须是布尔值。")
+        if tela_model is None:
+            tela_model = ""
+        if not isinstance(tela_model, str):
+            raise DesktopError("tela.model 必须是字符串或 null。")
         return DesktopSettings(
-            validate_comfyui_urls(raw_urls),
+            validate_http_urls(raw_urls, "ComfyUI"),
             output_dir.strip(),
             auto_start,
             multi_shot_local,
@@ -163,6 +190,10 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             remove_background_local,
             panorama_local,
             layer_local,
+            tela_enabled,
+            tela_image_edit_enabled,
+            validate_http_urls(raw_tela_urls, "tela"),
+            tela_model.strip(),
         )
     except InvalidUserConfig:
         raise
@@ -205,7 +236,11 @@ def _backup_invalid_config(path: Path) -> Path | None:
 def save_desktop_settings(
     path: Path, settings: DesktopSettings, *, allow_full_rebuild: bool = True
 ) -> Path | None:
-    urls = validate_comfyui_urls(settings.comfyui_urls)
+    urls = validate_http_urls(settings.comfyui_urls, "ComfyUI")
+    tela_urls = validate_http_urls(settings.tela_base_urls, "tela")
+    if not isinstance(settings.tela_model, str):
+        raise DesktopError("tela.model 必须是字符串或 null。")
+    tela_model = settings.tela_model.strip()
     output_dir = settings.output_dir.strip()
     if not output_dir or "\x00" in output_dir:
         raise DesktopError("输出目录不能为空。")
@@ -227,7 +262,7 @@ def save_desktop_settings(
     else:
         data = _read_user_config(path)
 
-    for section in ("comfyui", "storage", "desktop"):
+    for section in ("comfyui", "storage", "desktop", "tela"):
         if not isinstance(data.get(section), dict):
             data[section] = {}
     data["comfyui"]["base_urls"] = list(urls)
@@ -243,6 +278,10 @@ def save_desktop_settings(
     data["desktop"]["remove_background_local"] = bool(settings.remove_background_local)
     data["desktop"]["panorama_local"] = bool(settings.panorama_local)
     data["desktop"]["layer_local"] = bool(settings.layer_local)
+    data["tela"]["enabled"] = bool(settings.tela_enabled)
+    data["tela"]["image_edit_enabled"] = bool(settings.tela_image_edit_enabled)
+    data["tela"]["base_urls"] = list(tela_urls)
+    data["tela"]["model"] = tela_model or None
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
     try:
         _atomic_write(path, serialized)
