@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 690" width="920" height="690" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <title>文档体系：四类主文档</title>
+  <desc>按职责与变更频率划分四类主文档：当前行为主文档、后端主题文档、新服务对象主题文档、状态类文档；服务对象和后端是两个正交维度，不用于切分主文档。</desc>
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #1f2328; --muted: #59636e;
+      --card: #f6f8fa; --border: #d0d7de;
+      --teal-bg: #daf5ee; --teal-bd: #1a7f68; --teal-fg: #0b5c4a;
+      --pur-bg: #f0e6ff; --pur-bd: #8250df; --pur-fg: #6639ba;
+      --gry-bg: #eef1f4; --gry-bd: #8c959f; --gry-fg: #4a5259;
+      --cor-bg: #ffebe9; --cor-bd: #cf222e; --cor-fg: #a40e26;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1;
+        --card: #161b22; --border: #30363d;
+        --teal-bg: #0d2b25; --teal-bd: #39c5a0; --teal-fg: #7ee0c8;
+        --pur-bg: #211a33; --pur-bd: #a371f7; --pur-fg: #c9a7ff;
+        --gry-bg: #1c2128; --gry-bd: #6e7681; --gry-fg: #b1bac4;
+        --cor-bg: #2d1114; --cor-bd: #f85149; --cor-fg: #ff9b94;
+      }
+    }
+    .title { font-size: 21px; font-weight: 600; fill: var(--fg); }
+    .sub { font-size: 12px; fill: var(--muted); }
+    .sec { font-size: 14px; font-weight: 600; fill: var(--fg); }
+    .h { font-size: 14px; font-weight: 600; }
+    .sublabel { font-size: 11px; }
+    .t { font-size: 12px; fill: var(--fg); }
+    .tm { font-size: 11px; fill: var(--muted); }
+    .dim { font-size: 11px; fill: var(--muted); }
+    .box { fill: var(--card); stroke: var(--border); stroke-width: 1; }
+    .teal { fill: var(--teal-bg); stroke: var(--teal-bd); stroke-width: 1; }
+    .pur { fill: var(--pur-bg); stroke: var(--pur-bd); stroke-width: 1; }
+    .gry { fill: var(--gry-bg); stroke: var(--gry-bd); stroke-width: 1; }
+    .cor { fill: var(--cor-bg); stroke: var(--cor-bd); stroke-width: 1; }
+    .thin { fill: none; stroke: var(--border); stroke-width: 1; }
+  </style>
+
+  <rect x="0" y="0" width="920" height="690" fill="var(--bg)"/>
+  <text class="title" x="40" y="38">文档体系：四类主文档</text>
+  <text class="sub" x="40" y="60">按职责与变更频率切分，数量不随服务对象或执行后端增加</text>
+
+  <rect class="cor" x="40" y="76" width="840" height="122" rx="12"/>
+  <text class="sec" x="60" y="100" fill="var(--cor-fg)">两个正交维度 · 禁止按它们切分主文档</text>
+
+  <text class="dim" x="60" y="127">服务对象（谁来请求）</text>
+  <rect class="box" x="60" y="134" width="150" height="24" rx="6"/>
+  <text class="t" x="70" y="150">MiniMax Design</text>
+  <rect class="box" x="60" y="162" width="150" height="24" rx="6"/>
+  <text class="t" x="70" y="178">通用 Agent</text>
+  <rect class="box" x="60" y="190" width="150" height="24" rx="6"/>
+  <text class="t" x="70" y="206">桌面控制台</text>
+
+  <text x="248" y="180" font-size="26" font-weight="600" fill="var(--cor-fg)" text-anchor="middle">×</text>
+
+  <text class="dim" x="300" y="127">执行后端（谁来生成）</text>
+  <rect class="box" x="300" y="134" width="150" height="24" rx="6"/>
+  <text class="t" x="310" y="150">ComfyUI</text>
+  <rect class="box" x="300" y="162" width="150" height="24" rx="6"/>
+  <text class="t" x="310" y="178">tela</text>
+  <rect class="box" x="300" y="190" width="150" height="24" rx="6"/>
+  <text class="t" x="310" y="206">官方云端</text>
+
+  <line class="thin" x1="480" y1="120" x2="480" y2="214"/>
+  <text class="t" x="500" y="140" fill="var(--cor-fg)">按任一维度切分 → 文档数 = 服务 × 后端</text>
+  <text class="t" x="500" y="162" fill="var(--cor-fg)">维度值增加即成倍膨胀</text>
+  <text class="t" x="500" y="184" fill="var(--cor-fg)">两类信息统一在 README 按章节归并</text>
+  <text class="t" x="500" y="206" fill="var(--cor-fg)">只在“独立主题”维度建文档</text>
+
+  <rect class="teal" x="40" y="216" width="400" height="140" rx="12"/>
+  <text class="h" x="60" y="242" fill="var(--teal-fg)">① 当前行为主文档 · README.md</text>
+  <text class="sublabel" x="60" y="262" fill="var(--teal-fg)">唯一一份 · 变更频率高（常改常读）</text>
+  <text class="t" x="60" y="288">承载所有“服务 × 后端”组合下当前能做什么</text>
+  <text class="t" x="60" y="310">路由、输入、运行边界都以此为准</text>
+  <text class="t" x="60" y="332">当前行为的单一事实源</text>
+
+  <rect class="pur" x="460" y="216" width="400" height="140" rx="12"/>
+  <text class="h" x="480" y="242" fill="var(--pur-fg)">② 后端主题文档</text>
+  <text class="sublabel" x="480" y="262" fill="var(--pur-fg)">topic-minimax-design-capability.md</text>
+  <text class="t" x="480" y="288">能力调研、能力—代理对照</text>
+  <text class="t" x="480" y="310">各执行后端（ComfyUI / tela）接入设计结论</text>
+  <text class="t" x="480" y="332">只写结论与边界，不复制当前行为</text>
+
+  <rect class="pur" x="40" y="374" width="400" height="140" rx="12"/>
+  <text class="h" x="60" y="400" fill="var(--pur-fg)">③ 新服务对象主题文档</text>
+  <text class="sublabel" x="60" y="420" fill="var(--pur-fg)">如 topic-lan-agent-media-gateway.md</text>
+  <text class="t" x="60" y="446">某服务对象的需求 + 设计 + 计划 + 验收</text>
+  <text class="t" x="60" y="468">聚在一处，是该主题唯一主场</text>
+  <text class="t" x="60" y="490">开发期变更高，完成后冻结</text>
+
+  <rect class="gry" x="460" y="374" width="400" height="140" rx="12"/>
+  <text class="h" x="480" y="400" fill="var(--gry-fg)">④ 状态类文档</text>
+  <text class="sublabel" x="480" y="420" fill="var(--gry-fg)">AGENTS / DEVELOPMENT_PLAN / VERIFICATION</text>
+  <text class="t" x="480" y="446">规则、待办、历史证据</text>
+  <text class="t" x="480" y="468">只写摘要与链接</text>
+  <text class="t" x="480" y="490">不复制前三类正文</text>
+
+  <rect class="box" x="40" y="534" width="840" height="132" rx="12"/>
+  <text class="sec" x="60" y="560">归位规则</text>
+  <text class="t" x="60" y="588">新增执行后端 → 只在 ② 增章、① 补开关说明，不新建主文档</text>
+  <text class="t" x="60" y="614">新增服务对象 → 新建一份 ③，① 加入口，DEVELOPMENT_PLAN 放入口链接</text>
+  <text class="t" x="60" y="640">现有主题的新状态 → 并入 ①，不为单一功能或维度值建文件</text>
+  <text class="tm" x="60" y="658">判断标准：它是独立且会持续演进的主题吗？是则新建主题文档，否则并入 README。</text>
+</svg>

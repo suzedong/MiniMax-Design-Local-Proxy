@@ -5,7 +5,7 @@
 > **返回入口**：[共同开发计划与执行规则](DEVELOPMENT_PLAN.md) · [Windows 核验记录](VERIFICATION-WINDOWS.md)。
 > **职责边界**：本文件只维护 Windows 专属未完成任务和验收标准；已完成或已取消条目直接移除，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。双平台共同的任务与验收规则、网关共同验收标准及完成规则以 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 为准。
 
-tela 的结构、协议调研和保护边界见[能力分析与代理设计](docs/minimax-design-capability-analysis.md#45-代理接入设计)。下列事项是当前未完成的 Windows 接入与验证工作；重绘、擦除、带参考画布的 360° 全景、扩图、去背景、图层拆分、多角度和重打光明确不进入 tela，不在本计划中设置接入、优化或专项验收任务；无参考全景 T2I 仅按现有资格和全景负载策略进入。
+tela 的结构、协议调研和保护边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。下列事项是当前未完成的 Windows 接入与验证工作；重绘、擦除、带参考画布的 360° 全景、扩图、去背景、图层拆分、多角度和重打光明确不进入 tela，不在本计划中设置接入、优化或专项验收任务；无参考全景 T2I 仅按现有资格和全景负载策略进入。
 
 ## 一、P2：补齐 tela 普通图片边界、长稳与资源证据
 

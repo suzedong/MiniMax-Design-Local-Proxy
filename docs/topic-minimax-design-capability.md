@@ -16,7 +16,7 @@
 
 状态列格式为“接管程度（效果短语）”：✅ 完整替代表示该能力已识别的协议白名单可本地接管，非白名单和未知变体仍透传云端；🟡 部分替代表示同一能力仍有明确子能力或模型未等价接入；⛔ 未接入、❓ 待核实、🔵 Ark 直连、🖥️ Design 本地分别表示对应边界。效果短语只描述当前抽样结论，不改变接管状态。“当前结论与边界”列只写范围、效果和链接，不展开实现流程或历史指标；“tela 能力”列说明当前代理是否允许进入 tela，不等同于上游是否存在对应 HTTP 机制，未接入项的协议调研和候选边界见 4.3。tela 列使用 ✅ 已接入、🟡 仅部分子能力已接入或机制可行但尚未全部接入/放行、🧪 仅有探针或调研且未生产接入、⛔ 当前明确不接入或不代理、➖ 不涉及。
 
-验收口径见 [AGENTS.md](../AGENTS.md#35-验收口径)：当前代码与生产配置下的单元测试、协议回归、模板渲染和模拟链路均可作为验收证据。
+验收口径见 [AGENTS.md](../AGENTS.md#25-验收口径)：当前代码与生产配置下的单元测试、协议回归、模板渲染和模拟链路均可作为验收证据。
 
 | MiniMax Design 能力 | 状态 | 当前结论与边界 | tela 能力 |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 - H3 Max 另有 `text-to-video` 模式；`resolution=480p|768p`，默认 `480p`；时长 5–15；`prompt_expansion_mode=disabled|balanced|quality`。reference 至少需要 1 个图或视频，音频不能脱离视觉输入；text-to-video 要求固定比例。不能把这些字段和限制直接并入标准 H3 spec。
 - 网关静态 payload 已直接核对：普通 H3 生成写 `model`、`prompt`、`generate_audio`（H3 Max 系列除外）、`ratio`、`duration`、`resolution`；首末帧写 `first_frame_image`、`last_frame_image`；多参考写 `reference_images`、`reference_videos`、`reference_video_durations_ms`、`reference_audios`；H3 Max 还可写 `prompt_expansion_mode`。视频续写另有 `videoContinuationPath`，提交 `model`、`prompt`、`video_url`、`duration` 等字段及独立约束。
 
-当前 `WorkflowManager` 的选择和绑定仍以 T2V、首帧 I2V、R2V、恰好四图 multiframe、控制视频和 continuation 为准。`_populate_media_context()` 会建立 `reference_video_1..N`，但生产配置只有控制视频的 `174.inputs.file` 一个槽位，超过一个视频会报错；它不是上述最多三个参考视频的完整实现。`last_frame_image` 会保留在上下文里，但生产首帧 I2V 没有尾帧绑定。路由层也没有按 `model` 排除 H3 Max，因此“到达旧 endpoint 后进入标准 H3 spec”与“H3 Max 实际走该 endpoint”必须分开表述；按[验收口径](../AGENTS.md#35-验收口径)，H3 Max 的真实出站路径不验证，本地只保证到达后按请求内容选标准 H3 模板。
+当前 `WorkflowManager` 的选择和绑定仍以 T2V、首帧 I2V、R2V、恰好四图 multiframe、控制视频和 continuation 为准。`_populate_media_context()` 会建立 `reference_video_1..N`，但生产配置只有控制视频的 `174.inputs.file` 一个槽位，超过一个视频会报错；它不是上述最多三个参考视频的完整实现。`last_frame_image` 会保留在上下文里，但生产首帧 I2V 没有尾帧绑定。路由层也没有按 `model` 排除 H3 Max，因此“到达旧 endpoint 后进入标准 H3 spec”与“H3 Max 实际走该 endpoint”必须分开表述；按[验收口径](../AGENTS.md#25-验收口径)，H3 Max 的真实出站路径不验证，本地只保证到达后按请求内容选标准 H3 模板。
 
 #### 图片、视频和同步工具的新增参数
 
@@ -167,7 +167,7 @@ Design 静态代码显示的提交链路：
 
 - 核对对象为 Windows Design `4.0.22.184` 的渲染层与 `resources/gateway/dist/main.js`。高清面板按原图比例计算目标宽高，可见 `1K/2K/4K/8K` 选项；宫格切分的“生成高清图片”路径另可见 `multiple=2/4`。提交为 `POST /api/v2/image/enhance/generate`，请求包含单图 `image_url`、`tool_version="professional"`，并可能携带 `target_width`、`target_height` 和 `multiple`；目标宽高与倍数不是互斥字段。
 - 查询复用普通图片任务路径 `GET /api/v2/image/enhance/tasks/{task_id}`，网关 `parseEnhanceResult` 最终读取成功响应中的单数 `image_url`。现有通用图片查询同时返回 `image_url` 和 `image_urls`，因此本地任务只需匹配 kind/provider，无需另设查询响应。
-- 代理采用“完整目标宽高优先、倍数为辅”的归一化，并对缺失或无效缩放参数保留云端兜底；精确字段规则和当前接管范围以 [README](../README.md#二请求接管规则)及[输入与节点绑定](../README.md#四输入与节点绑定)为准。该结论来自静态协议核对和模拟回归，按[验收口径](../AGENTS.md#35-验收口径)即为该项验收依据，GUI 交互不作为验收门槛。
+- 代理采用“完整目标宽高优先、倍数为辅”的归一化，并对缺失或无效缩放参数保留云端兜底；精确字段规则和当前接管范围以 [README](../README.md#二请求接管规则)及[输入与节点绑定](../README.md#四输入与节点绑定)为准。该结论来自静态协议核对和模拟回归，按[验收口径](../AGENTS.md#25-验收口径)即为该项验收依据，GUI 交互不作为验收门槛。
 
 ### 2026-12-12 多角度 Multi-Shot 协议与代理链路
 
@@ -207,7 +207,7 @@ POST /vibe/dag/522773312714575872/run
 四个输入值均为字符串；没有自由提示词、预设 ID、模型 ID 或 seed。非 HTTP(S) 图片先经通用上传取得 URL。
 
 - 提交响应取 `data.run_id`，轮询 `GET /vibe/dag/run/{run_id}`。`data.status="finished"` 后，从 `data.asset_outputs` 中查找 `key="image_1"`，要求该输出 `status="finished"` 且存在 `url`；`sensitive`、`failed` 或缺少结果 URL 均按失败处理。完整原始响应未写入已检查日志，以上结构来自网关静态代码。
-- **接入前该链路绕过 `8787`**：Vibe base 由 `HILO_VIBE_BASE_URL` 或 `HILO_APP_API_BASE_URL` 决定，而接入前的 `cloud_gateway_env_v1` 补丁和启动环境只覆盖 `cloudGateway.baseUrl`。真实日志显示素材上传等请求经过 `8787`，DAG 提交和轮询则直接访问官方 `hailuoai.com`，代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`。因此，仅在 FastAPI 增加 DAG 路由不会自动接管；最小客户端改动也必须同时覆盖提交与查询，或让 `HILO_VIBE_BASE_URL` 指向代理并接受影响其他 Vibe 工具的范围。2026-12-12 已让适配器和控制台启动环境设置 `HILO_VIBE_BASE_URL`，并把目标 DAG 的本地任务状态和输出映射为上述查询协议；当前行为以 [README](../README.md#多角度-vibe-dag) 为准。安装版客户端对 `run_id` 和输出 URL 的具体解析及格式复核证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)；GUI 交互按[验收口径](../AGENTS.md#35-验收口径)不作为验收门槛。
+- **接入前该链路绕过 `8787`**：Vibe base 由 `HILO_VIBE_BASE_URL` 或 `HILO_APP_API_BASE_URL` 决定，而接入前的 `cloud_gateway_env_v1` 补丁和启动环境只覆盖 `cloudGateway.baseUrl`。真实日志显示素材上传等请求经过 `8787`，DAG 提交和轮询则直接访问官方 `hailuoai.com`，代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`。因此，仅在 FastAPI 增加 DAG 路由不会自动接管；最小客户端改动也必须同时覆盖提交与查询，或让 `HILO_VIBE_BASE_URL` 指向代理并接受影响其他 Vibe 工具的范围。2026-12-12 已让适配器和控制台启动环境设置 `HILO_VIBE_BASE_URL`，并把目标 DAG 的本地任务状态和输出映射为上述查询协议；当前行为以 [README](../README.md#多角度-vibe-dag) 为准。安装版客户端对 `run_id` 和输出 URL 的具体解析及格式复核证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)；GUI 交互按[验收口径](../AGENTS.md#25-验收口径)不作为验收门槛。
 - 客户端“单图输入”指用户提交的整张图片（一次真实云端任务的输入为整张 `2560×1440` 四格房间接触表），并不表示代理会自动拆成四个独立场景；该次任务证据和未验证边界见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)。
 
 ### 2026-12-12 重打光 Vibe DAG 输入协议静态核对
@@ -278,7 +278,7 @@ POST /vibe/dag/522773312714575872/run
 - 图层和抠图等专用工具候选包括 `image_qwen_image_layered`、`image_qwen_image_layered_control`、`utility_birefnet_v2_remove_background`、`utility_rmbg3_remove_background`、`image_qwen_image_2_1_background_removal`。
 - 重打光与扩图候选包括 `image_qwen_image_edit_2509_relight`、`api_bria_image_outpainting`；放大候选包括 `utility_seedvr2_3b_int8_upscale_image`、`utility_seedvr2_7b_int8_upscale_image`、`utility_seedvr2_3b_int8_upscale_video`；音乐封面可见 `audio_yue2_music_cover`。扩图未采用 `api_bria_image_outpainting`（外部付费 API），当前复用 Qwen-Image-Edit-2511 管线做指令式扩图；实际接管范围以 [README](../README.md) 为准。
 - H3 首末帧和 H3 Max 匹配到 `api_minimax_h3_flf2v`、`api_minimax_h3_max_flf2v` 及其他 `api_minimax_h3_max_*` 条目，本次未匹配到本地 `video_minimax_h3_flf2v`。这些 `api_` 条目是外部 API 模板，不作为本地接入候选；本地只按请求内容选标准 H3 模板、不为其他模型新增工作流。
-- 上述条目在该次索引复核时均未进行节点 `object_info` 全量核验、权重加载或真实生成，其中 SeedVR2、BiRefNet V2、Qwen-Image-Layered 的后续专项核验见下文。其他候选接入前仍需按 [README 接入流程](../AGENTS.md#二接入或调整官方模板)核对 `class_type`、模型文件、输入输出和代表性 payload，不能以模板索引存在替代验收；已有单次直接生成证据也不替代代理接入和代表性 payload 回归。
+- 上述条目在该次索引复核时均未进行节点 `object_info` 全量核验、权重加载或真实生成，其中 SeedVR2、BiRefNet V2、Qwen-Image-Layered 的后续专项核验见下文。其他候选接入前仍需按[模板接入流程](../_ref_官方模板/官方模板基准库总览.md#41-接入或调整模板的流程)核对 `class_type`、模型文件、输入输出和代表性 payload，不能以模板索引存在替代验收；已有单次直接生成证据也不替代代理接入和代表性 payload 回归。
 
 ### 2026-12-12 SeedVR2 本地放大映射
 

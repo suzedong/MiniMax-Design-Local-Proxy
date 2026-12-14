@@ -1,7 +1,7 @@
-# MiniMax Design 本地代理
+# MiniMax 本地生成代理
 
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
-> **适用范围**：当前目录中的 FastAPI 本地代理及 PySide6 + Qt Quick/QML 桌面管理器。
+> **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
 > **核对日期**：2026-12-14。
 
@@ -16,7 +16,7 @@
 | 查请求体、素材和输出限额 | [5.3 请求体与输入资产限制](#53-请求体与输入资产限制) |
 | 查配置覆盖和运行目录 | [5.4 运行路径与配置覆盖](#54-运行路径与配置覆盖) |
 
-相关资料：[AGENTS.md](AGENTS.md)（开发导航与文档治理）、[能力调研及代理对照](docs/minimax-design-capability-analysis.md)、[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)、[公共核验记录](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)。
+相关资料：[AGENTS.md](AGENTS.md)（开发导航与文档治理）、[能力调研及代理对照](docs/topic-minimax-design-capability.md)、[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)、[公共核验记录](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)。
 
 ## 快速开始
 
@@ -41,11 +41,11 @@
 
 ## 一、程序职责
 
-本程序默认监听 `127.0.0.1:8787`，作为 MiniMax Design 与官方云端、局域网 ComfyUI 之间的反向代理：
+本程序默认监听 `127.0.0.1:8787`，是一个本地生成代理与任务调度服务：对 MiniMax Design 客户端是夹在官方云端与局域网生成后端之间的反向代理；对局域网通用 Agent 则规划以媒体网关形态通过公共 HTTP API 与 MCP/Skill 提供生成能力，首期限于图片，该服务对象尚未开发，需求、设计与计划见[局域网 Agent 媒体网关](docs/topic-lan-agent-media-gateway.md)及 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。两类服务对象共用同一套任务调度与执行后端（ComfyUI，以及可选的 tela），未命中本地接管规则的请求按各自上游透传云端。
 
 **设计原则：仅接管本地免费能力，官方云端兜底。** 只有能够由局域网 ComfyUI 工作流（包括基于这些工作流派生的变体）实现、且不依赖付费外部服务的业务，才由本代理接管，以避免云端模型调用费用；其他业务继续透传 MiniMax Design 官方云端服务。工作流模板存在不代表业务已可本地接管，仍须完成路由、输入输出绑定与核验。
 
-![MiniMax Design 本地代理系统架构](docs/system-architecture.svg)
+![MiniMax 本地生成代理系统架构](docs/system-architecture.svg)
 
 [交互式架构图](docs/system-architecture.html) · [Archify 源文件](docs/system-architecture.json)
 
@@ -101,7 +101,7 @@ MiniMax Design
 
 当前 `minimax` 图片生成默认进入 H3 Image，符合[可选 tela 资格](#可选-tela-图片与-h3-视频执行器编辑单独关闭)的普通文生图或参考图编辑可改由 tela 执行；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务选择 Qwen-Image-Edit-2511 扩图工作流，其余已放行任务使用 H3 Image，Qwen 分支提交前几何不可恢复时转发云端；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
 
-视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 六类模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md)。
+视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 六类模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
 ### 2.1 MiniMax Design 图片工具路由
 
@@ -385,7 +385,7 @@ kind=audio，provider=minimax
 - **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，连接节点 `32` 的 `images.image_N`，不能合并为单个 IMAGE batch；节点 `34` 的 Qwen 文本扩写另接固定 `1 MP` 的缩放节点 `200`–`215`，不随输出分辨率升高，H3 图片条件链则使用请求对应的 `megapixels`。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
 - **Seedream 重绘与擦除**：重绘接受 1–2 张图，擦除只接受 1 张原图；两类 bbox 均使用 0–1000 归一化坐标，矩形右、下边界为排他边界，擦除最多 100 个框，重绘未设置独立框数上限。代理先下载首图并按 EXIF 方向解码（像素上限 8000 万，内部下载不计入素材累计总量），把多个框取并集，生成原图尺寸灰度 mask（白色为重绘区）和“框内涂黑”的画布 `inpaint_canvas`，两者先于参考图上传。提示词改为“只修改画面中黑色方块区域：<清理 bbox 后的指令>。区域外的其他画面内容保持不变。”，擦除使用固定指令，要求完整移除框内物体，并按四周地面、墙面或家具的纹理、材质和颜色延续，让地面与墙面的交界线、透视线、光照和阴影与画面其他部分对齐，禁止纯色/模糊/渐变色块与轮廓残影。模板节点 `8` 接收黑块画布、`9` 接收 mask、`7` 接收原图；`12`/`14` 分别编码正向和空负向提示，重绘第 2 张图经 `20` 作为 `image2` 附加参考；`16` 固定 4 steps、CFG 1、`euler`/`simple`，`22` 按 `21 GetImageSize` 还原到原图宽高，`18 ImageCompositeMasked` 以原图为底、按 mask 只合成框选区域。该模板不读取 `size`/`resolution`，输出保持首图原图尺寸，也不应用通用 Edit 的 `ratio_crop`、pad 或纯色填充。多个框共用同一段全局指令，不等价于官方逐框指令绑定。固定擦除指令不含具体被擦对象名称，只能依靠背景纹理、交界线、透视线和光照延续来补全，不保证目标物体一定被移除。mask 与画布注入发生在任务指纹和参数摘要计算之后，因此 PNG data URL 不会进入 SQLite 摘要；执行重试复用同一已准备 payload。
 - **Nano outpaint 几何恢复与整图重绘**：`nano_outpaint` Qwen 模板只使用 1 张烘焙画布作为节点 `7` 的输入；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。只有 `image_paths` 恰好 1 张且 `org_input` 非空时才进入该 Qwen 选择与几何判断；其他已放行的已知扩图请求使用 H3 默认图片工作流。Qwen 分支的两张分析图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时，在任务创建前放弃 Qwen 链路并转发云端；任务创建后发生的下载、解码或几何准备失败则令任务失败，不切换 H3 或云端。恢复成功后按上下左右扩展情况生成英文指令并覆盖客户端 `prompt`；模板 `FluxKontextImageScale` 把画布归一到约 1 MP，`11` 采样 4 steps、CFG 1，`13 ImageScale` 按 `14 GetImageSize` 还原到画布宽高，最终输出尺寸等于烘焙画布。原图区域会被整图重绘，不提供像素级保护，也没有 mask、羽化或原画布回贴。内部分析下载执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数，临时文件读取后删除，提示词覆盖也不进入任务指纹或参数摘要。
-- **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/minimax-design-capability-analysis.md)。
+- **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
 ### 4.2 模板绑定规则
 

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "MiniMax Design 本地代理系统架构（4153497）",
+    "title": "MiniMax 本地生成代理系统架构（4153497）",
     "locale": "zh-CN",
     "output": "docs/system-architecture.html",
     "quality_profile": "showcase",

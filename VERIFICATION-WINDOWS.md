@@ -3,7 +3,7 @@
 > **所属平台**：Windows。
 > **核对日期**：2026-12-14（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针，完成 tela 显式尺寸、真实 HTTPS 素材双图编辑及一次 `submitting` 中断恢复抽样，并完成一次直接 HTTP 最小 t2v 协议/GPU 探针及 T2V、首末帧和普通 R2V 生产接入的 Windows 模拟质量门禁）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
-> **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#35-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
+> **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
 ## 已核验
 
@@ -56,7 +56,7 @@
 
 #### 多角度 Vibe Multi-Shot 协议与链路核对（2026-12-12）
 
-- 对 Design `4.0.22.184` 的 `app.asar` 和网关 `main.js` 做只读静态调用链核对，确认单图输入、角度范围、九个预设、固定 DAG `522773312714575872`、提交/查询字段及 `image_1` 输出解析；完整结构和参数表见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-多角度-multi-shot-协议与代理链路)。本轮未修改客户端安装或代理代码。
+- 对 Design `4.0.22.184` 的 `app.asar` 和网关 `main.js` 做只读静态调用链核对，确认单图输入、角度范围、九个预设、固定 DAG `522773312714575872`、提交/查询字段及 `image_1` 输出解析；完整结构和参数表见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-多角度-multi-shot-协议与代理链路)。本轮未修改客户端安装或代理代码。
 - `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 记录了一次真实云端多角度任务：北京时间约 12:26:31 收到 `/api/v3/execute`，素材经 `8787` 上传，12:26:32 提交官方 Vibe DAG，随后直接轮询 `https://hailuoai.com/vibe/dag/run/{run_id}`，约 12:27:16 完成。日志中的参数长度和 SHA-256 与 `horizontal_angle="0"`、`vertical_angle="60"`、`zoom="0"` 一致，但没有明文预设 ID、完整请求体或 `asset_outputs` 响应体。
 - 上述日志中的素材 CDN URL 已实际下载并目视核对，确为整张 `2560×1440` 四格接触表。用户后续补充的该次正确结果为 `1672×936` PNG，与日志记录的输出尺寸一致；画面是高位斜俯视并伴随明显方位变化，不是严格垂直俯视或平面图。
 - 同一时段本地代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`，与独立 `vibe.baseUrl` 的静态代码一致，证明这次 DAG 提交和查询未经过 `8787`。完整 `/api/v3/execute` 外层 JSON 当时尚未还原，多角度 DAG 协议适配和实际接管当时尚未实现；后续程序接入及模拟回归见[公共记录](VERIFICATION.md#多角度-vibe-h3-接管自动化回归2026-12-12)。
@@ -84,7 +84,7 @@
 
 #### Seedream 重绘与 Nano 扩图协议核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 只读核对 Seedream body 构造和 Nano Banana V1 扩图同步响应；该文件 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日其他协议核对一致。字段、提示词哈希和 H3 语义边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-重绘擦除与扩图协议及本地边界)。
+- 对 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 只读核对 Seedream body 构造和 Nano Banana V1 扩图同步响应；该文件 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日其他协议核对一致。字段、提示词哈希和 H3 语义边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-重绘擦除与扩图协议及本地边界)。
 - `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 的一次 `generate_image:redraw` 记录与 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy\proxy_state.sqlite3` 相互印证：该请求使用 Seedream 5.0 Pro、一张原图和 bbox 提示词，V2 路由曾创建本地任务。这只证明当时请求进入旧的通用本地链路及用于还原协议，不证明生成成功或区域保持。
 - 2026-12-12 继续只读追踪 Nano 扩图静态调用链：`app.asar` 内 `out/renderer/assets/connector-reference-kgywtqKY.js` 的 `rectToPixelParams()`、`compositeOutpaintCanvas()` 和确认逻辑将归一化画布矩形转换为目标宽高及原图偏移，生成白色画布后按偏移绘制原图；`CanvasAreaV3-B0KAYvdu.js` 将导出的 `outpaint-input.png` 放在引用首位并保留原版本引用。网关 `main.js` 的 `submitCloud()` 最终发送 `prompt`、`model_name=nano_banana_2`、仅含烘焙画布图的 `image_paths`、可选 `org_input`、`aspect_ratio` 和 `resolution`；`org_input` 准备失败只记录日志并省略，`aspect_ratio` 由 `snapAspectRatio()` 吸附到最近预设。`PROMPT_OUTPAINT` 的 SHA-256 为 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`，与代理白名单一致。本轮 `main.js`、`CanvasAreaV3-B0KAYvdu.js`、`connector-reference-kgywtqKY.js` 的 SHA-256 分别为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`、`96b7de963349030cfe4f2216bc6ecc1b7a8cd7775d6176a7e29b21d9864257f3`、`8f64327c8bc7303a204594c21252327fa46ff161b8c0d6d53e162e7787e18fb3`。该证据只确认静态请求构造，不代表运行时 HAR、实际压缩结果或生成效果。
 - 本轮没有提交真实擦除或 Nano 扩图任务，也没有取得这两类请求的完整 HAR；未修改 Design 安装。新路由的自动化测试和共同未验证边界见公共核验记录。
@@ -174,12 +174,12 @@
 
 #### 高清增强 enhance 协议静态核对（2026-12-12）
 
-- 对真实安装的 Windows Design `4.0.22.184` 渲染层和 `resources/gateway/dist/main.js` 做只读静态调用链核对，确认 enhance 提交、目标宽高/倍数输入及查询后读取单数 `image_url` 的结构；协议结论见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-高清增强-enhance-协议与代理链路)。本轮未修改客户端安装，也未从普通高清面板或宫格 HD 子动作提交真实任务。
+- 对真实安装的 Windows Design `4.0.22.184` 渲染层和 `resources/gateway/dist/main.js` 做只读静态调用链核对，确认 enhance 提交、目标宽高/倍数输入及查询后读取单数 `image_url` 的结构；协议结论见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-高清增强-enhance-协议与代理链路)。本轮未修改客户端安装，也未从普通高清面板或宫格 HD 子动作提交真实任务。
 - 代理侧的目标优先渲染、云端兜底、模拟 `/prompt` 和查询回归，以及全量 462 项测试，见[公共核验记录](VERIFICATION.md#seedvr2-高清增强模拟接入2026-12-12)；这些不替代真实 GPU 生成验收。
 
 #### 重打光 relight 协议静态核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 只读核对重打光渲染层、Agent connector 和网关提交服务，确认双参考图、三路 JSON 灯参数、DAG ID 及输出键；结论见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-重打光-vibe-dag-输入协议静态核对)。
+- 对 Windows Design `4.0.22.184` 只读核对重打光渲染层、Agent connector 和网关提交服务，确认双参考图、三路 JSON 灯参数、DAG ID 及输出键；结论见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-重打光-vibe-dag-输入协议静态核对)。
 - 核验文件 SHA-256：`resources/gateway/dist/main.js` 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，`out/renderer/v3/assets/CanvasPage-CPjUMVMe.js` 为 `0b5843d3b8f6c0607fbacc49c570ebef2a6307d99b071f88f3af63a1dfced37e`（后者取自既有同版本 ASAR 解包目录）。未修改客户端安装；该静态核对阶段未提交真实重打光任务，也未取得运行时请求样本。后续 H3 探针生成见下。
 - 2026-12-12 新增 H3 近似探针 `scripts/probe_h3_relight.py` 及 5 个聚焦单元测试，覆盖 Design 请求解析、必填灯参数校验、本地图片 data URL、生产双参考 Edit 模板渲染和下载临时文件改名。验证命令和输出边界见 [README](README.md#h3-重打光近似探针)；当时 Ruff 与全量测试通过。
 - 同日使用同一房间原图、seed `20261212`、`1K`、`background=default` 完成 3 次真实 ComfyUI 生成；请求由独立探针直接提交到单个实例，未经过生产 relight 路由，也未提交官方云端。
@@ -209,7 +209,7 @@
 
 #### 多宫格 Storyboard 协议静态核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 只读检查 `resources/gateway/dist/main.js` 和 `resources/app.asar` 渲染层，确认 `generate_image:storyboard` 的默认网格、参数白名单、最终 DAG 输入、`508770976364388360` 提交路径、`storyboard_image` 输出及 `data.outputs.image` 兜底。`main.js` SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日重打光静态核对的文件一致。完整协议和 ComfyUI 方案边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对)。
+- 对 Windows Design `4.0.22.184` 只读检查 `resources/gateway/dist/main.js` 和 `resources/app.asar` 渲染层，确认 `generate_image:storyboard` 的默认网格、参数白名单、最终 DAG 输入、`508770976364388360` 提交路径、`storyboard_image` 输出及 `data.outputs.image` 兜底。`main.js` SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日重打光静态核对的文件一致。完整协议和 ComfyUI 方案边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对)。
 - 同步只读检查本仓库通用 Vibe 路由：未识别 DAG 的新提交转发官方，未知 run 查询在本地无任务时回官方。该结论是代码路径核对，不是真实 GUI 云端链路验收。该静态核对阶段未修改客户端或代理代码，未提交官方 Storyboard 或其他 GPU 生成任务；同日稍后的 H3 直接生成探针单独记录如下。
 - 首轮 H3 整图探针于 2026-12-12 完成，直接调用 ComfyUI，未经过本地代理或官方 Storyboard DAG。三组均使用同一 `reference.jpg` 房间单图、相同角色文字设定、seed `20261212`、`resolution=2K` 和当时的 H3 Image Edit 模板，均成功；输入与三张结果图已归档到下方证据目录。
 
@@ -239,7 +239,7 @@
 
 #### 统一能力目录与 H3 提交协议静态复核（2026-12-12）
 
-- 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
+- 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-统一能力注册表与提交协议复核)。
 - 本轮未修改客户端安装。目录中的 Design 内置本地工作流全部为 missing，不能据此记为已安装、可选择或已接入外部 ComfyUI。
 
 #### Design 图片工具入口结构与出站请求取证（2026-12-12）
@@ -247,7 +247,7 @@
 - 目的：确认 4.0.22 图片工具条的入口结构，并补抓扩图、多宫格、全景图的真实出站请求。做法是用 CDP `Input.dispatchMouseEvent` 投递真实指针事件操作画布（脚本对 `[data-action-ui-id="canvas.image-node"]` 的 `.click()` 无效），并把 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 与 `HILO_VIBE_BASE_URL` 同时指向本地记录代理 `generated_files/design-request-capture-20261212/record_proxy.py`（监听 `127.0.0.1:8899`，扩图和多宫格逐请求写 `capture.jsonl`，全景图写 `capture-panorama.jsonl`；非目标请求转发 `8787`）。记录代理是验收工具且为 **Mock 下游**：目标请求只记录不转发，返回合成任务标识。
 - 取得扩图真实请求 `POST /api/v1/image/nano_banana/generate`。原始捕获共有同一 `X-Client-Task-Id=tsk_d4e291a410c7` 的 `:generate:0:1` 与 `:generate:0:2` 两个 POST，`Content-Length` 均为 `8,925,539`；第一条被旧记录器截断在 4 MiB，第二条完整，现有证据不能区分自动重试与再次提交。以下字段来自完整的 `:2` 样本：体键 `prompt`/`model_name`/`image_paths`/`org_input`/`aspect_ratio`/`resolution`，`model_name=nano_banana_2`、`aspect_ratio=16:9`、`resolution=2K`；`prompt` 1304 字符、SHA-256 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`（与静态记录一致）；`image_paths` 为 1 张 `data:image/webp` 烘焙画布图（895,676 字节），`org_input` 为 5,797,371 字节原图 data URL，请求体 8.9 MB。脱敏归档 `outpaint-request-20261212.json`。
 - 取得多宫格真实请求 `POST /vibe/dag/508770976364388360/run` 两次：`inputs.grid_setting` 分别为 `{"rows":3,"cols":3,"cell_ratio":"16:9"}` 与 `{"rows":2,"cols":2,"cell_ratio":"16:9"}`，`aspect_ratio` 均为 `16:9`，`reference_image_2..4` 为空字符串，`reference_image_1` 来自前置 `POST /api/v1/files/upload`（体键 `file_data`、`file_prefix`）返回的 CDN 地址。脱敏归档 `storyboard-requests-20261212.json`。
-- 全景图改用一张已成功加载的普通 PNG 节点后，取得一次真实 `POST /api/v2/image/openai/generate`：`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`，带 1 张完整未截断的 PNG data URL；随后观察到任务轮询。生成与轮询均被 Mock 拦截；当时的脱敏临时归档现已随 `generated_files/` 清理，本文不再链接该文件。早期两次未出现生成 POST 的现象及 `referenceNotReady` 静态解释见[能力调研](docs/minimax-design-capability-analysis.md#2026-12-12-本地网关与图片工具入口结构cdp-真实指针取证)，不能据此排除其他模型或输入分支。
+- 全景图改用一张已成功加载的普通 PNG 节点后，取得一次真实 `POST /api/v2/image/openai/generate`：`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`，带 1 张完整未截断的 PNG data URL；随后观察到任务轮询。生成与轮询均被 Mock 拦截；当时的脱敏临时归档现已随 `generated_files/` 清理，本文不再链接该文件。早期两次未出现生成 POST 的现象及 `referenceNotReady` 静态解释见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-本地网关与图片工具入口结构cdp-真实指针取证)，不能据此排除其他模型或输入分支。
 - 排障记录：以 `HILO_BODY_DEBUG=1` 启动时，网关在 `formatBodyDebugLine` 抛 `TypeError: Cannot read properties of undefined (reading 'length')`，扩图提交等 POST 被吞掉且客户端无提示；去掉该变量后同一操作才产生上述请求。
 - 边界：上述三类目标生成/DAG 请求均已取得真实 Design GUI 提交，请求体是真实客户端发出的出站请求；已观察的生成/DAG 轮询同样被 Mock 拦截，**没有**真实云端计费、生成结果、Design 画布回写或质量验收。全景 `openai` 请求也未实际穿过 `8787`，不能记为通用透传已到达官方云端；本轮未修改客户端安装、代理路由或生产配置。
 - 2026-12-12 对本轮文档和取证执行验收复核：`scripts/check_quality.py` 实际运行 Ruff 与全量 unittest，**524 项全部通过**；临时只读脚本重新解析两个原始 JSONL，核对全景图片 SHA-256、UTF-8 请求体长度与 `Content-Length`、扩图两条 POST 的关系，以及多宫格 `3×3`/`2×2` 提交和轮询计数；三份脱敏 JSON 均可解析，README、能力调研和本记录的 143 个相对文件链接目标均存在（未逐一验证 Markdown 锚点 slug），`git diff --check` 通过。测试作用于整个当前工作树，不只覆盖本轮文档；这些结果不扩展真实云端、GPU、Design 回写或冻结包验收范围。
@@ -390,7 +390,7 @@
 - 健康、最近任务、Design 进程、启动记录和日志探测已逐项隔离并增加独立超时；任务失败保留上次成功结果，Design 进程失败显示未知并阻止启动，启动记录失败保留进程运行结论但不判断接管来源。无效 YAML、非法 UTF-8、顶层结构或桌面字段可在设置中恢复，保存前备份无效原文并保留可解析的高级配置。当前行为见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
 - 新增回归覆盖探测异常与超时、其他探针结果保留、任务旧行及恢复提示、Design 进程和记录异常、非首启取消阻塞与修复后自动启动，以及无效配置备份、高级值保留、不可解析 YAML 重建、新设置无效时不备份不覆盖和备份失败拒绝写入。两个离屏 QML 用例还实际检查默认草稿、警告、可编辑 URL、保存后错误清除，以及任务提示、空表文本和启动按钮状态恢复。
 - 实际执行 `.venv\Scripts\python.exe -m compileall -q src tests` 通过；`.venv\Scripts\python.exe -m unittest tests.test_desktop_services tests.test_desktop_runtime tests.test_proxy_state.ConsoleStateTests` 共 **54 项通过**。上述两个新增 QML 用例单独执行共 **2 项通过**。全量 `unittest discover -s tests` 共 **270 项，2 项失败**，失败仍为 `QmlIntegrationTests.test_settings_browse_uses_folder_dialog_and_updates_draft` 的 Windows 路径分隔符断言，以及 `DarwinCompatibilityTests.test_design_gateway_child_forwards_arguments_and_exit_code` 在 Windows 返回 0 而非预期 7；本轮未修改这两个既有平台问题，也未将全量结果记为通过。
-- 上述证据均为临时目录中的单元、会话状态和 offscreen QML 测试，界面行为按[验收口径](AGENTS.md#35-验收口径)由离屏用例覆盖；未重建 Windows `onedir`，现有 `dist/MiniMaxDesignLocalProxy` 仍是 P0 阶段构建、不含本轮修改；未执行真实 Design 补丁、启动或恢复、ComfyUI 生成及云端任务，未清除真实用户数据。
+- 上述证据均为临时目录中的单元、会话状态和 offscreen QML 测试，界面行为按[验收口径](AGENTS.md#25-验收口径)由离屏用例覆盖；未重建 Windows `onedir`，现有 `dist/MiniMaxDesignLocalProxy` 仍是 P0 阶段构建、不含本轮修改；未执行真实 Design 补丁、启动或恢复、ComfyUI 生成及云端任务，未清除真实用户数据。
 
 #### Windows 打包诊断导出与路径脱敏复核（2026-12-03）
 
@@ -424,7 +424,7 @@
 #### 任务数据库目录迁移（2026-12-02）
 
 - 迁移前确认 8787 无监听、无 `src/proxy.py` 进程，对根目录 `proxy_state.sqlite3` 执行 `PRAGMA wal_checkpoint(TRUNCATE)`，`integrity_check=ok`，含 34 条任务和 36 条文件索引。原 WAL/SHM 已随检查点合并，仅移走主文件到 `data/proxy_state.sqlite3`；迁移后再次校验 `integrity_check=ok`，任务数、文件索引和 45056 字节大小均保持一致，根目录不再生成数据库。数据库原被 Git 跟踪，本次已移出版本索引并新增 `data/` 忽略规则，未提交。
-- 源码模式默认数据库路径改为 `data/proxy_state.sqlite3`，打包模式仍为平台用户数据目录下的 `proxy_state.sqlite3`，不新增嵌套目录，也不自动迁移旧打包数据；`storage.state_db` 仍可覆盖。目录职责见 [AGENTS 文件职责](AGENTS.md#一文件职责)，当前行为见 [README 第 5.2 节](README.md#52-任务与产物)。
+- 源码模式默认数据库路径改为 `data/proxy_state.sqlite3`，打包模式仍为平台用户数据目录下的 `proxy_state.sqlite3`，不新增嵌套目录，也不自动迁移旧打包数据；`storage.state_db` 仍可覆盖。目录职责见 [文件职责索引](docs/file-map.md)，当前行为见 [README 第 5.2 节](README.md#52-任务与产物)。
 - 完整 unittest 回归 195 项全部通过：仓库内 13.396 秒，从仓库外工作目录再次运行 13.729 秒；新增断言覆盖源码默认路径、打包模式默认文件名及真实 `config.yaml` 不再覆盖数据库路径。本轮未重新构建或重新执行打包冒烟，打包布局结论来自上述单测断言，不替代隔离 EXE 验收。
 
 #### 回环请求防护、下载合并写盘与开发质量门禁（2026-12-03）
@@ -475,7 +475,7 @@
 
 #### 源码与打包目录整理回归（2026-12-01）
 
-- 十个生产 Python 模块移至 `src/`，`MiniMaxDesignLocalProxy.spec` 移至 `packaging/`；未创建 `src/__init__.py`，保留顶层模块导入。当前文件职责见 [AGENTS 文件职责](AGENTS.md#一文件职责)，启动和构建入口见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
+- 十个生产 Python 模块移至 `src/`，`MiniMaxDesignLocalProxy.spec` 移至 `packaging/`；未创建 `src/__init__.py`，保留顶层模块导入。当前文件职责见 [文件职责索引](docs/file-map.md)，启动和构建入口见 [README 第 5.1 节](README.md#51-桌面应用与源码入口)。
 - 整理后完整 unittest 回归为 **195 项全部通过**：仓库内运行耗时 14.965 秒；从仓库外临时工作目录、清除 `PYTHONPATH` 后再次运行，195 项全部通过，耗时 15.266 秒。3 个 PowerShell 脚本通过无执行语法解析，两个 Python 网关的直接 `--help` 入口通过；3 个 macOS `.command` 未在 macOS 实机执行。
 - 源码隔离冒烟使用端口 1838，实际读取全部 9 份生产模板；health 的资源根和实例 ID 均为仓库根，SQLite 与输出位于独立临时数据目录，既有源码数据未变化。PID 32192 经启动令牌复核后停止，端口无残留。结构化结果保存在 `C:\Users\SZD\AppData\Local\Temp\h3-src-layout-76eb4fb02d54436dba7e78510d22f6e7\source-smoke-result.json`。
 - 使用项目虚拟环境从 `packaging/MiniMaxDesignLocalProxy.spec` 在同一证据目录的 `package-build/` 中实际完成干净 `onedir` 重建，构建返回码为 0；出现非阻断警告 `Hidden import "tzdata" not found!`，不据此单独判定运行验收。新包仅写入临时目录，未覆盖仓库 `dist/`。

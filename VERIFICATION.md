@@ -1,16 +1,16 @@
-# MiniMax Design 本地代理核验记录
+# MiniMax 本地生成代理核验记录
 
-> **适用范围**：当前目录中的 FastAPI 本地代理程序及桌面管理器。
+> **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
 > **核对日期**：2026-12-14。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
-> **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理对照和接入设计见[能力调研及代理对照](docs/minimax-design-capability-analysis.md)。
-> **验收口径**：见 [AGENTS.md 验收口径](AGENTS.md#35-验收口径)。可模拟的链路以模拟测试为验收依据，模拟通过即记为验收；不通过 Design 发起生成或代理请求，ComfyUI 和 tela 可按需直接进行真实服务验证。
+> **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理对照和接入设计见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
+> **验收口径**：见 [AGENTS.md 验收口径](AGENTS.md#25-验收口径)。可模拟的链路以模拟测试为验收依据，模拟通过即记为验收；不通过 Design 发起生成或代理请求，ComfyUI 和 tela 可按需直接进行真实服务验证。
 
 ## 已核验
 
-以下按能力域归并公共及跨平台历史证据，日期表示证据取得时间。真实生成、模拟回归、静态检查和预检按证据类型分别记录：按[验收口径](AGENTS.md#35-验收口径)，模拟回归通过即可支撑验收，真实生成只作补充证据。当前路由、模板、输入绑定和运行行为见 [请求接管规则](README.md#二请求接管规则)、[当前工作流](README.md#三当前工作流)、[输入与节点绑定](README.md#四输入与节点绑定)及[启动与运行边界](README.md#五启动与运行边界)，此处不复制完整功能说明。Windows、macOS 专属记录见各自分册。
+以下按能力域归并公共及跨平台历史证据，日期表示证据取得时间。真实生成、模拟回归、静态检查和预检按证据类型分别记录：按[验收口径](AGENTS.md#25-验收口径)，模拟回归通过即可支撑验收，真实生成只作补充证据。当前路由、模板、输入绑定和运行行为见 [请求接管规则](README.md#二请求接管规则)、[当前工作流](README.md#三当前工作流)、[输入与节点绑定](README.md#四输入与节点绑定)及[启动与运行边界](README.md#五启动与运行边界)，此处不复制完整功能说明。Windows、macOS 专属记录见各自分册。
 
 ### 真实生成、图片工具与客户端链路
 
@@ -118,7 +118,7 @@
 #### 重打光 Vibe H3 回退自动化回归（2026-12-12）
 
 - 在 Windows 开发环境执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **484 项测试通过**。新增或扩展的回归覆盖重打光默认值与参数校验、`45°` 角度字符串原样进入提示词、提交/查询处理器及 `relight_image_v4`、开关覆盖与关闭后的云端转发、SQLite `vibe_dag_id` 迁移和重开持久化、桌面设置/QML 双向同步，以及真实 `config.yaml` 下 H3 Image Edit 节点 `43`、`45`、`100` 的提示词和双参考图渲染。
-- 这些测试使用模拟任务、Fake ComfyUI、临时 SQLite 配置及 offscreen QML；生产模板渲染测试会调用真实 `WorkflowManager` 和主配置，但不提交 GPU。按[验收口径](AGENTS.md#35-验收口径)，它们可支撑对应链路验收，但不代表真实 GPU 生成或官方云端返回。当前默认 Qwen-2509 引擎及后续抽样以 [README](README.md#重打光-vibe-dag) 和 [Windows 分册](VERIFICATION-WINDOWS.md)为准。
+- 这些测试使用模拟任务、Fake ComfyUI、临时 SQLite 配置及 offscreen QML；生产模板渲染测试会调用真实 `WorkflowManager` 和主配置，但不提交 GPU。按[验收口径](AGENTS.md#25-验收口径)，它们可支撑对应链路验收，但不代表真实 GPU 生成或官方云端返回。当前默认 Qwen-2509 引擎及后续抽样以 [README](README.md#重打光-vibe-dag) 和 [Windows 分册](VERIFICATION-WINDOWS.md)为准。
 
 #### Storyboard 单张多格模拟回归与真实抽样（2026-12-13）
 
@@ -142,7 +142,7 @@
 
 - 桌面设置新增 tela 总开关、普通参考图编辑开关、多行服务地址和模型标识。`test_desktop_services` 覆盖默认值、YAML 往返、URL 规范化/非法值、空模型与 `null`、无效配置修复及 `api_key` 等高级键保留；`test_desktop_qt` 覆盖属性通知、加载保存、真实鼠标点击和草稿同步；`test_desktop_state` 覆盖四个 tela 字段各自要求重启代理，而十项接管开关的即时语义不变。
 - 在 Windows 工作树执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 598 tests`、`OK`。QML 布局回归确认默认 `1120×900` 内容区需要滚动，`1120×1200` 可完整显示档案目录折叠且无导入预览的常规内容，高度 600 时仍需滚动。
-- 以上为配置和 offscreen QML 模拟回归，不代表真实 tela GPU 生成、Design 客户端端到端操作或 macOS 原生窗口验收。当前设置规则见 [README](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)，接入设计见 [能力分析与代理设计](docs/minimax-design-capability-analysis.md#45-代理接入设计)。
+- 以上为配置和 offscreen QML 模拟回归，不代表真实 tela GPU 生成、Design 客户端端到端操作或 macOS 原生窗口验收。当前设置规则见 [README](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)，接入设计见 [能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。
 
 #### tela 节点健康与负载展示回归（2026-12-14）
 
@@ -432,7 +432,7 @@
 
 #### ComfyUI 模板索引只读复核（2026-12-12）
 
-- 对三个外部 ComfyUI 实例只读查询系统信息和 `/templates/index.json`，三份索引均成功取得。版本、候选模板名称及其适用边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-三实例版本与候选模板索引)。本轮未做全量 `object_info`、权重或鉴权核验，未提交这些候选工作流的真实生成。
+- 对三个外部 ComfyUI 实例只读查询系统信息和 `/templates/index.json`，三份索引均成功取得。版本、候选模板名称及其适用边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-12-三实例版本与候选模板索引)。本轮未做全量 `object_info`、权重或鉴权核验，未提交这些候选工作流的真实生成。
 
 #### 多角度 Vibe Qwen 引擎模板回归（2026-12-12）
 
@@ -468,7 +468,7 @@
 
 ## 未验证
 
-截至 2026-12-13，本清单只保留可能影响本机功能、兼容或安全的共同证据边界；Windows、macOS 专属项分别列在对应平台分册。它们不是公开发布前的待办清单，也不要求通过 Design 发起生成补证。路由、参数、模板和任务调度已按[验收口径](AGENTS.md#35-验收口径)由模拟覆盖的，不再仅因缺少真实 GPU、Design GUI 或云端样本而重复列为功能未验证；ComfyUI 和 tela 的真实调用按实际样本范围单独记录。
+截至 2026-12-13，本清单只保留可能影响本机功能、兼容或安全的共同证据边界；Windows、macOS 专属项分别列在对应平台分册。它们不是公开发布前的待办清单，也不要求通过 Design 发起生成补证。路由、参数、模板和任务调度已按[验收口径](AGENTS.md#25-验收口径)由模拟覆盖的，不再仅因缺少真实 GPU、Design GUI 或云端样本而重复列为功能未验证；ComfyUI 和 tela 的真实调用按实际样本范围单独记录。
 
 - Python 3.10 不安排实际解释器验证；当前开发与测试以 Python 3.12 为准，现有 3.10+ 启动检查及依赖解析不代表已完成 3.10 运行验收。
 - 回环请求防护尚未在真实浏览器恶意页面或 DNS rebinding 环境实测；ASGI/Uvicorn 结果只覆盖构造的 Host/Origin 与 API 场景。
