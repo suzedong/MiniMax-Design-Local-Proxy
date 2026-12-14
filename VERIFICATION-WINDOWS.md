@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-14（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针）。
+> **核对日期**：2026-12-14（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针，完成 tela 显式尺寸、真实 HTTPS 素材双图编辑及一次 `submitting` 中断恢复抽样，并完成一次直接 HTTP 最小 t2v 协议/GPU 探针及 T2V、首末帧和普通 R2V 生产接入的 Windows 模拟质量门禁）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#35-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -56,7 +56,7 @@
 
 #### 多角度 Vibe Multi-Shot 协议与链路核对（2026-12-12）
 
-- 对 Design `4.0.22.184` 的 `app.asar` 和网关 `main.js` 做只读静态调用链核对，确认单图输入、角度范围、九个预设、固定 DAG `522773312714575872`、提交/查询字段及 `image_1` 输出解析；完整结构和参数表见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多角度-multi-shot-协议与代理链路)。本轮未修改客户端安装或代理代码。
+- 对 Design `4.0.22.184` 的 `app.asar` 和网关 `main.js` 做只读静态调用链核对，确认单图输入、角度范围、九个预设、固定 DAG `522773312714575872`、提交/查询字段及 `image_1` 输出解析；完整结构和参数表见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-多角度-multi-shot-协议与代理链路)。本轮未修改客户端安装或代理代码。
 - `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 记录了一次真实云端多角度任务：北京时间约 12:26:31 收到 `/api/v3/execute`，素材经 `8787` 上传，12:26:32 提交官方 Vibe DAG，随后直接轮询 `https://hailuoai.com/vibe/dag/run/{run_id}`，约 12:27:16 完成。日志中的参数长度和 SHA-256 与 `horizontal_angle="0"`、`vertical_angle="60"`、`zoom="0"` 一致，但没有明文预设 ID、完整请求体或 `asset_outputs` 响应体。
 - 上述日志中的素材 CDN URL 已实际下载并目视核对，确为整张 `2560×1440` 四格接触表。用户后续补充的该次正确结果为 `1672×936` PNG，与日志记录的输出尺寸一致；画面是高位斜俯视并伴随明显方位变化，不是严格垂直俯视或平面图。
 - 同一时段本地代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`，与独立 `vibe.baseUrl` 的静态代码一致，证明这次 DAG 提交和查询未经过 `8787`。完整 `/api/v3/execute` 外层 JSON 当时尚未还原，多角度 DAG 协议适配和实际接管当时尚未实现；后续程序接入及模拟回归见[公共记录](VERIFICATION.md#多角度-vibe-h3-接管自动化回归2026-12-12)。
@@ -84,7 +84,7 @@
 
 #### Seedream 重绘与 Nano 扩图协议核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 只读核对 Seedream body 构造和 Nano Banana V1 扩图同步响应；该文件 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日其他协议核对一致。字段、提示词哈希和 H3 语义边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-重绘擦除与扩图协议及本地边界)。
+- 对 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 只读核对 Seedream body 构造和 Nano Banana V1 扩图同步响应；该文件 SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日其他协议核对一致。字段、提示词哈希和 H3 语义边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-重绘擦除与扩图协议及本地边界)。
 - `%APPDATA%\@hilo\desktop\logs\gateway\gateway-2026-12-12.log` 的一次 `generate_image:redraw` 记录与 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy\proxy_state.sqlite3` 相互印证：该请求使用 Seedream 5.0 Pro、一张原图和 bbox 提示词，V2 路由曾创建本地任务。这只证明当时请求进入旧的通用本地链路及用于还原协议，不证明生成成功或区域保持。
 - 2026-12-12 继续只读追踪 Nano 扩图静态调用链：`app.asar` 内 `out/renderer/assets/connector-reference-kgywtqKY.js` 的 `rectToPixelParams()`、`compositeOutpaintCanvas()` 和确认逻辑将归一化画布矩形转换为目标宽高及原图偏移，生成白色画布后按偏移绘制原图；`CanvasAreaV3-B0KAYvdu.js` 将导出的 `outpaint-input.png` 放在引用首位并保留原版本引用。网关 `main.js` 的 `submitCloud()` 最终发送 `prompt`、`model_name=nano_banana_2`、仅含烘焙画布图的 `image_paths`、可选 `org_input`、`aspect_ratio` 和 `resolution`；`org_input` 准备失败只记录日志并省略，`aspect_ratio` 由 `snapAspectRatio()` 吸附到最近预设。`PROMPT_OUTPAINT` 的 SHA-256 为 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`，与代理白名单一致。本轮 `main.js`、`CanvasAreaV3-B0KAYvdu.js`、`connector-reference-kgywtqKY.js` 的 SHA-256 分别为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`、`96b7de963349030cfe4f2216bc6ecc1b7a8cd7775d6176a7e29b21d9864257f3`、`8f64327c8bc7303a204594c21252327fa46ff161b8c0d6d53e162e7787e18fb3`。该证据只确认静态请求构造，不代表运行时 HAR、实际压缩结果或生成效果。
 - 本轮没有提交真实擦除或 Nano 扩图任务，也没有取得这两类请求的完整 HAR；未修改 Design 安装。新路由的自动化测试和共同未验证边界见公共核验记录。
@@ -174,12 +174,12 @@
 
 #### 高清增强 enhance 协议静态核对（2026-12-12）
 
-- 对真实安装的 Windows Design `4.0.22.184` 渲染层和 `resources/gateway/dist/main.js` 做只读静态调用链核对，确认 enhance 提交、目标宽高/倍数输入及查询后读取单数 `image_url` 的结构；协议结论见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-高清增强-enhance-协议与代理链路)。本轮未修改客户端安装，也未从普通高清面板或宫格 HD 子动作提交真实任务。
+- 对真实安装的 Windows Design `4.0.22.184` 渲染层和 `resources/gateway/dist/main.js` 做只读静态调用链核对，确认 enhance 提交、目标宽高/倍数输入及查询后读取单数 `image_url` 的结构；协议结论见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-高清增强-enhance-协议与代理链路)。本轮未修改客户端安装，也未从普通高清面板或宫格 HD 子动作提交真实任务。
 - 代理侧的目标优先渲染、云端兜底、模拟 `/prompt` 和查询回归，以及全量 462 项测试，见[公共核验记录](VERIFICATION.md#seedvr2-高清增强模拟接入2026-12-12)；这些不替代真实 GPU 生成验收。
 
 #### 重打光 relight 协议静态核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 只读核对重打光渲染层、Agent connector 和网关提交服务，确认双参考图、三路 JSON 灯参数、DAG ID 及输出键；结论见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-重打光-vibe-dag-输入协议静态核对)。
+- 对 Windows Design `4.0.22.184` 只读核对重打光渲染层、Agent connector 和网关提交服务，确认双参考图、三路 JSON 灯参数、DAG ID 及输出键；结论见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-重打光-vibe-dag-输入协议静态核对)。
 - 核验文件 SHA-256：`resources/gateway/dist/main.js` 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，`out/renderer/v3/assets/CanvasPage-CPjUMVMe.js` 为 `0b5843d3b8f6c0607fbacc49c570ebef2a6307d99b071f88f3af63a1dfced37e`（后者取自既有同版本 ASAR 解包目录）。未修改客户端安装；该静态核对阶段未提交真实重打光任务，也未取得运行时请求样本。后续 H3 探针生成见下。
 - 2026-12-12 新增 H3 近似探针 `scripts/probe_h3_relight.py` 及 5 个聚焦单元测试，覆盖 Design 请求解析、必填灯参数校验、本地图片 data URL、生产双参考 Edit 模板渲染和下载临时文件改名。验证命令和输出边界见 [README](README.md#h3-重打光近似探针)；当时 Ruff 与全量测试通过。
 - 同日使用同一房间原图、seed `20261212`、`1K`、`background=default` 完成 3 次真实 ComfyUI 生成；请求由独立探针直接提交到单个实例，未经过生产 relight 路由，也未提交官方云端。
@@ -209,7 +209,7 @@
 
 #### 多宫格 Storyboard 协议静态核对（2026-12-12）
 
-- 对 Windows Design `4.0.22.184` 只读检查 `resources/gateway/dist/main.js` 和 `resources/app.asar` 渲染层，确认 `generate_image:storyboard` 的默认网格、参数白名单、最终 DAG 输入、`508770976364388360` 提交路径、`storyboard_image` 输出及 `data.outputs.image` 兜底。`main.js` SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日重打光静态核对的文件一致。完整协议和 ComfyUI 方案边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对)。
+- 对 Windows Design `4.0.22.184` 只读检查 `resources/gateway/dist/main.js` 和 `resources/app.asar` 渲染层，确认 `generate_image:storyboard` 的默认网格、参数白名单、最终 DAG 输入、`508770976364388360` 提交路径、`storyboard_image` 输出及 `data.outputs.image` 兜底。`main.js` SHA-256 为 `521ea2850c887442001dc52f2cc58a40ec1606333b18cbe455de353d66b2362b`，与同日重打光静态核对的文件一致。完整协议和 ComfyUI 方案边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-多宫格-storyboard-vibe-dag-协议静态核对)。
 - 同步只读检查本仓库通用 Vibe 路由：未识别 DAG 的新提交转发官方，未知 run 查询在本地无任务时回官方。该结论是代码路径核对，不是真实 GUI 云端链路验收。该静态核对阶段未修改客户端或代理代码，未提交官方 Storyboard 或其他 GPU 生成任务；同日稍后的 H3 直接生成探针单独记录如下。
 - 首轮 H3 整图探针于 2026-12-12 完成，直接调用 ComfyUI，未经过本地代理或官方 Storyboard DAG。三组均使用同一 `reference.jpg` 房间单图、相同角色文字设定、seed `20261212`、`resolution=2K` 和当时的 H3 Image Edit 模板，均成功；输入与三张结果图已归档到下方证据目录。
 
@@ -239,7 +239,7 @@
 
 #### 统一能力目录与 H3 提交协议静态复核（2026-12-12）
 
-- 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
+- 本机安装版本仍为 Windows `4.0.22.184`，未发现或安装更高版本客户端。从运行中 Design 的 `GET /api/v3/capabilities` 只读取得 HTTP 200 快照，并静态核对安装版网关及同版本 ASAR 中的 H3/H3 Max payload 字段；能力分类、参数限制和新旧提交入口边界见[能力调研及代理对照](docs/minimax-design-capability-analysis.md#2026-12-12-统一能力注册表与提交协议复核)。
 - 本轮未修改客户端安装。目录中的 Design 内置本地工作流全部为 missing，不能据此记为已安装、可选择或已接入外部 ComfyUI。
 
 #### Design 图片工具入口结构与出站请求取证（2026-12-12）
@@ -247,7 +247,7 @@
 - 目的：确认 4.0.22 图片工具条的入口结构，并补抓扩图、多宫格、全景图的真实出站请求。做法是用 CDP `Input.dispatchMouseEvent` 投递真实指针事件操作画布（脚本对 `[data-action-ui-id="canvas.image-node"]` 的 `.click()` 无效），并把 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 与 `HILO_VIBE_BASE_URL` 同时指向本地记录代理 `generated_files/design-request-capture-20261212/record_proxy.py`（监听 `127.0.0.1:8899`，扩图和多宫格逐请求写 `capture.jsonl`，全景图写 `capture-panorama.jsonl`；非目标请求转发 `8787`）。记录代理是验收工具且为 **Mock 下游**：目标请求只记录不转发，返回合成任务标识。
 - 取得扩图真实请求 `POST /api/v1/image/nano_banana/generate`。原始捕获共有同一 `X-Client-Task-Id=tsk_d4e291a410c7` 的 `:generate:0:1` 与 `:generate:0:2` 两个 POST，`Content-Length` 均为 `8,925,539`；第一条被旧记录器截断在 4 MiB，第二条完整，现有证据不能区分自动重试与再次提交。以下字段来自完整的 `:2` 样本：体键 `prompt`/`model_name`/`image_paths`/`org_input`/`aspect_ratio`/`resolution`，`model_name=nano_banana_2`、`aspect_ratio=16:9`、`resolution=2K`；`prompt` 1304 字符、SHA-256 `2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d`（与静态记录一致）；`image_paths` 为 1 张 `data:image/webp` 烘焙画布图（895,676 字节），`org_input` 为 5,797,371 字节原图 data URL，请求体 8.9 MB。脱敏归档 `outpaint-request-20261212.json`。
 - 取得多宫格真实请求 `POST /vibe/dag/508770976364388360/run` 两次：`inputs.grid_setting` 分别为 `{"rows":3,"cols":3,"cell_ratio":"16:9"}` 与 `{"rows":2,"cols":2,"cell_ratio":"16:9"}`，`aspect_ratio` 均为 `16:9`，`reference_image_2..4` 为空字符串，`reference_image_1` 来自前置 `POST /api/v1/files/upload`（体键 `file_data`、`file_prefix`）返回的 CDN 地址。脱敏归档 `storyboard-requests-20261212.json`。
-- 全景图改用一张已成功加载的普通 PNG 节点后，取得一次真实 `POST /api/v2/image/openai/generate`：`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`，带 1 张完整未截断的 PNG data URL；随后观察到任务轮询。生成与轮询均被 Mock 拦截；当时的脱敏临时归档现已随 `generated_files/` 清理，本文不再链接该文件。早期两次未出现生成 POST 的现象及 `referenceNotReady` 静态解释见[能力调研](docs/minimax-design-comfyui-capability-analysis.md#2026-12-12-本地网关与图片工具入口结构cdp-真实指针取证)，不能据此排除其他模型或输入分支。
+- 全景图改用一张已成功加载的普通 PNG 节点后，取得一次真实 `POST /api/v2/image/openai/generate`：`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`，带 1 张完整未截断的 PNG data URL；随后观察到任务轮询。生成与轮询均被 Mock 拦截；当时的脱敏临时归档现已随 `generated_files/` 清理，本文不再链接该文件。早期两次未出现生成 POST 的现象及 `referenceNotReady` 静态解释见[能力调研](docs/minimax-design-capability-analysis.md#2026-12-12-本地网关与图片工具入口结构cdp-真实指针取证)，不能据此排除其他模型或输入分支。
 - 排障记录：以 `HILO_BODY_DEBUG=1` 启动时，网关在 `formatBodyDebugLine` 抛 `TypeError: Cannot read properties of undefined (reading 'length')`，扩图提交等 POST 被吞掉且客户端无提示；去掉该变量后同一操作才产生上述请求。
 - 边界：上述三类目标生成/DAG 请求均已取得真实 Design GUI 提交，请求体是真实客户端发出的出站请求；已观察的生成/DAG 轮询同样被 Mock 拦截，**没有**真实云端计费、生成结果、Design 画布回写或质量验收。全景 `openai` 请求也未实际穿过 `8787`，不能记为通用透传已到达官方云端；本轮未修改客户端安装、代理路由或生产配置。
 - 2026-12-12 对本轮文档和取证执行验收复核：`scripts/check_quality.py` 实际运行 Ruff 与全量 unittest，**524 项全部通过**；临时只读脚本重新解析两个原始 JSONL，核对全景图片 SHA-256、UTF-8 请求体长度与 `Content-Length`、扩图两条 POST 的关系，以及多宫格 `3×3`/`2×2` 提交和轮询计数；三份脱敏 JSON 均可解析，README、能力调研和本记录的 143 个相对文件链接目标均存在（未逐一验证 Markdown 锚点 slug），`git diff --check` 通过。测试作用于整个当前工作树，不只覆盖本轮文档；这些结果不扩展真实云端、GPU、Design 回写或冻结包验收范围。
@@ -599,7 +599,17 @@
 
 ![tela 双图编辑真实输出预览](docs/assets/evidence/tela-edit-20261213/tela-edit-20261213-preview.jpg)
 
-- 资格、顺序、尺寸/seed、禁用、提交前回退、提交后不回退、协议解析和请求体校验的模拟覆盖，以及全量 592 项测试结果，见 [公共核验记录](VERIFICATION.md#tela-图片编辑资格协议与提交边界回归2026-12-13)。模拟中的恢复、取消和故障注入不等于真实 tela 服务上的取消、重启或断连验收；本次也没有评估多图语义保持、画质分布或 16 图上限。
+- 资格、顺序、尺寸/seed、禁用、提交前回退、提交后不回退、协议解析和请求体校验的模拟覆盖，以及全量 592 项测试结果，见 [公共核验记录](VERIFICATION.md#tela-图片编辑资格协议与提交边界回归2026-12-13)。模拟中的恢复、取消和故障注入不等于真实 tela 服务上的取消、重启或断连验收；2026-12-13 该次也没有评估多图语义保持、画质分布或 16 图上限。
+- **2026-12-14 追加：显式尺寸、真实 HTTPS 素材与中断恢复。** 使用 HEAD `457bdfcf04b88aa84cdb39730d2591ab40404e51` 的源码另起 `127.0.0.1:8791` 隔离代理、独立 SQLite 和输出目录，仅在临时配置中开启编辑，并把 ComfyUI 设为不可达的 `http://127.0.0.1:1`；运行时未修改 `src/`。两张 `640×480` JPEG 分别从 `https://picsum.photos/id/237/640/480` 和 `https://picsum.photos/id/1025/640/480` 经真实 HTTPS 重定向下载，原始大小为 `50,098` 和 `54,441` 字节。代理实际发往 tela 的两张 data URL 解码结果与公网原始文件逐张 SHA-256、顺序和字节数一致；请求显式发送 `size="1536x864"`、`seed=20261214` 和两张参考图，未经过 Design。
+- 任务 `comfy_53bd26e0e62b4a378b4757af5085e043` 的 `task_executor=tela`，最终 `success`，tela 图片 ID 为 `img_00000167_0bd5d89e`，返回实际尺寸 `1536x864`。编辑请求耗时 `40.891` 秒，从提交到查询到 success 约 `45.938` 秒；单次耗时不代表性能分布。代理下载文件 `comfy_file_86705ed7d15643babc62e59e928111d8` 为 `2,641,693` 字节 PNG，SHA-256 `a3ad21de15347877923d429deede559b9f25ef537630fdf302c2a292d3f2a157`，Pillow 识别为 `1536×864`。完整请求、素材哈希、状态变化和源码基线见 [成功样本记录](docs/assets/evidence/tela-edit-20261214-explicit-size/acceptance-result.json)。
+
+![2026-12-14 tela 双图编辑第一参考图](docs/assets/evidence/tela-edit-20261214-explicit-size/reference-1.jpg)
+
+![2026-12-14 tela 双图编辑第二参考图](docs/assets/evidence/tela-edit-20261214-explicit-size/reference-2.jpg)
+
+![2026-12-14 tela 双图编辑真实输出，1536×864](docs/assets/evidence/tela-edit-20261214-explicit-size/output.png)
+
+- 第二个相同素材、尺寸和顺序、`seed=20261215` 的真实编辑任务 `comfy_f113f9f6e18e499a87dff1b1f8ee7c8a`，在探针确认新的 tela 请求已在途且任务仍为 `submitting` 时强制结束隔离代理进程。重启后任务最终为 `failed`，错误为“tela 同步生成任务在代理重启或状态未知后不可自动恢复；请检查 tela 节点并重新提交”，`provider_task_id=null`，执行器记录仍为 tela，未进入 ComfyUI。详见 [中断恢复记录](docs/assets/evidence/tela-edit-20261214-explicit-size/interrupt-recovery-result.json)。该样本只覆盖一次低负载 `submitting` 强制中断后的重启分流；没有检查或显式取消远端 tela 任务，也没有验证正常关闭时的在途取消、客户端断连、`running`/`unknown`、高负载或长稳恢复。
 
 ### tela Ref2VA 局部重绘协议探针（2026-12-13）
 
@@ -620,7 +630,16 @@
 
 ![run-003 原图与 Ref2VA denoise=1.0 输出对比：盆栽生成但 bbox 内沿残留红边](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-comparison.jpg)
 
-- 本样本只证明提高去噪强度后，这一张合成图和固定 seed 可以产生目标内容，同时保持硬边 mask 外像素不变；**不代表擦除、泛化主体、多 bbox、边缘融合或画质已通过**，也不证明 `denoise=1.0` 是其他请求的合适默认值。本轮未接入生产路由、未修改模板或配置。2026-12-14 已明确 tela 不承担擦除，后续不再安排擦除提示词、mask 扩张/羽化、残边优化或更多擦除样本；若未来另行研究局部重绘，需重新批准范围。
+- 本样本只证明提高去噪强度后，这一张合成图和固定 seed 可以产生目标内容，同时保持硬边 mask 外像素不变；**不代表擦除、泛化主体、多 bbox、边缘融合或画质已通过**，也不证明 `denoise=1.0` 是其他请求的合适默认值。本轮未接入生产路由、未修改模板或配置。2026-12-14 已明确 tela 不承担重绘或擦除，后续不再安排相关提示词、mask 扩张/羽化、残边优化或更多重绘/擦除样本；这些能力继续使用既有 Qwen/ComfyUI 或云端路径。
+
+#### tela 最小 T2V 视频协议/GPU 探针（2026-12-14）
+
+- 直接请求本机 `http://127.0.0.1:8765`，不经过 Design 或生产代理，未修改代理代码、配置，也未停止或重启旧 tela。提交前 `/health` 为 `ok=true`、`ready=true`、`version=0.5.19`、`jobs_queued=0`、`jobs_in_progress=0`。目标模型为 `minimax-h3-fl2va-int4.safetensors`；成功请求只含 `model`、`prompt`、`size=512x288`、`frames=72`、`seed=20261214` 和 `audio=generate`，见[请求 JSON](docs/assets/evidence/tela-t2v-20261214/run-002-request.json)。
+- 首次 `run-001` 额外传入 `sampler=euler`、`cfg=1.0` 和含 `lora` 的 `options`，`POST /v1/videos` 在创建任务前返回 HTTP 400：`option 'lora' is not allowed over HTTP`。没有 `vid_...`、排队或 GPU 生成。[首次请求](docs/assets/evidence/tela-t2v-20261214/run-001-request.json)和[400 错误](docs/assets/evidence/tela-t2v-20261214/run-001-error.json)已保留。该结果只证明此版本禁止经 HTTP 设置 LoRA，不证明视频接口或 FL2VA 不支持，也不代表同次请求的其他字段已通过完整校验。
+- 修正后的 `run-002` 删除 `sampler`、`cfg` 和 `options`，只发送一次 POST，HTTP 202 返回 `vid_00000188_2fa821b6` / `queued`；这是修正已知协议错误后的唯一入队尝试，未因轮询、下载或处理问题重复提交。任务约 40 秒完成，最终状态 `completed`、`progress=100`，`elapsed_s=35.276`；客户端从提交到完成及下载的总墙钟时间为 40.297 秒，下载耗时 0.015 秒。时间仅为这一台机器的单样本，不是性能分布或并发容量结论。见[运行摘要](docs/assets/evidence/tela-t2v-20261214/run-002-summary.json)和[最终任务 JSON](docs/assets/evidence/tela-t2v-20261214/run-002-final-job.json)。
+- ffprobe 确认输出为 **512×288、73 帧、24 fps、3.041667 秒**的 H.264 / `yuv420p` 视频，以及 32 kHz、双声道 AAC 音轨；请求的 72 帧按 H3 网格对齐为 73 帧。MP4 为 327,259 字节，SHA-256 `6a1b3cb872045b7d03848188ff5e3f889bcd9445b5268402893d4be90ffa09ad`，FFmpeg 完整解码以退出码 0 结束且无错误输出。可直接查看[输出 MP4](docs/assets/evidence/tela-t2v-20261214/output.mp4)，核验记录见[解码结果](docs/assets/evidence/tela-t2v-20261214/decode-result.json)。未做画面美观、运动合理性、音频内容或音画同步的主观质量评价。
+- 服务日志确认本次未加载 Turbo LoRA，使用 `schedule source=default steps=6 shift=12/3` 和音频 VAE；渲染阶段 30.5 秒，其中 DiT 16.6 秒、编码 5.9 秒、VAE 解码 7.2 秒，记录峰值 6643 MiB。见[服务日志摘录](docs/assets/evidence/tela-t2v-20261214/run-002-server-log-excerpt.txt)。结束健康状态仍为 `degraded_reason=host_ram_insufficient`，`spill_bytes` 从 2,466,250,752 增至 2,708,167,680，`heap_parks` 从 13 增至 15；这不能证明长稳或更大视频的资源可行性。
+- 随后 `DELETE /v1/videos/vid_00000188_2fa821b6` 返回 200 和 `deleted=true`，见[删除结果](docs/assets/evidence/tela-t2v-20261214/run-002-delete-result.json)；下载的 MP4 和上述摘要保留在证据目录。该样本只覆盖一次最小 t2v 的提交、轮询、下载、解码和删除，不覆盖 i2v、R2V、续片、参考素材、其他尺寸/时长、并发、取消、服务重启恢复或生产代理调度。
 
 ## 未验证
 
@@ -630,4 +649,4 @@
 - **冻结包运行边界**：2026-12-13 的真实冻结复验仅覆盖空闲代理关闭、打包资源和 offscreen QML，未在冻结包内执行 4K、图片工具或可选 tela 的真实生成，也未实测活动生成请求期间退出和排空。
 - **网关真机路径（按需）**：4.0.22 的替换和首次档案登记未在本轮 QML 原生确认路径复验；该路径可用当前版本执行，但不设主动待办，仅在修改网关、档案或排查实际故障时复验。真实低版本 Design 的 inspect、启动和恢复拒绝、自然跨 Build 升级及升级并发没有旧版或安装包可供主动安排；未来自动升级时可顺带观察，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
 
-tela 文生图已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。普通参考图编辑仅有一次两张 JPEG、固定 seed、省略 `size` 的真实成功样本；1 图和 3–16 图、比例/显式尺寸、HTTP(S) 参考图、48/64 MiB 边界以及真实服务上的取消、断连和重启恢复尚未抽样，模拟回退与状态分流不能替代这些真实服务边界。Ref2VA 局部编辑只有上述两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝记录。2026-12-14 已明确 **tela 不承担擦除**，因此擦除提示词、多 bbox 擦除、擦除边缘处理及相关代理提交/恢复/取消不再列为 tela 待验证或待接入事项；其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图、采样配方和重复模型切换仅在未来另行批准局部重绘时才需评估，当前没有 Ref2VA 生产接入计划。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
+tela 视频目前只有上述一次直接 HTTP 最小成功样本；标准 H3 无参考 T2V 的生产代理路由、Design 参数转换、轮询/下载/删除、取消及有 job ID 后的恢复已有[公共模拟回归](VERIFICATION.md#tela-标准-h3-t2v-design-转换与异步任务回归2026-12-14)，但尚无经生产代理的真实 GPU 样本。标准 T2V、首末帧和普通图音 R2V 的生产代理资格、参数/素材转换及状态分流已有公共模拟回归，其中首末帧和 R2V 见[本轮记录](VERIFICATION.md#tela-首末帧与普通-r2v-模拟回归2026-12-14)；三类均无经生产代理的真实 GPU 样本，首末帧和 R2V 也没有独立直接 tela GPU 样本。真实代理出片、其他尺寸/帧数/时长、画质与音画同步、连续任务和并发、资源长稳、真实取消及重启恢复仍未验证；固定四关键帧、控制/参考视频和续片尚未接入 tela，继续使用现有 ComfyUI 路径。tela 文生图已取得 1K、4MP、16MP 单次出图及一组双 1K 并发调度样本，但其他比例、超过 16MP、连续高分辨率任务、多节点或更高并发、长稳以及高负载恢复/取消/重启仍未验证，`host_ram_insufficient` 资源降级风险尚未排除。普通参考图编辑已有两次双图真实成功样本，其中 2026-12-14 样本覆盖显式 `size=1536x864` 和真实 HTTPS 参考图；另完成一次低负载 `submitting` 阶段强制中断及重启后的失败分流。1 图和 3–16 图、其他比例/尺寸组合、真实大参考图及 48 MiB 累计参考图/64 MiB 请求体边界、真实在途请求下的正常关闭/客户端断连取消、远端任务取消，以及 `running`/`unknown`、多节点、高负载和长稳恢复仍未取得真实证据。Design `<Picture N>` 与 tela 提示引用语法的对应关系也未抽样；精确 Storyboard 转换图和独立 upscaler 高清目前只有模拟证据，尚无经生产代理的真实 tela GPU 样本。素材读取、累计大小回退、请求体校验和共享状态分流的既有及新增模拟覆盖见 [2026-12-13 公共记录](VERIFICATION.md#tela-图片编辑资格协议与提交边界回归2026-12-13)和 [2026-12-14 补充记录](VERIFICATION.md#tela-编辑素材准备与累计大小回退回归2026-12-14)，但不能替代这些真实服务边界。Ref2VA 局部编辑只有上述两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝记录。2026-12-14 已明确 **tela 不代理重绘、擦除、带参考画布的 360° 全景、扩图、去背景、图层拆分、多角度或重打光**，因此这些能力的专用提示词、mask/几何/Alpha/接缝/多层后处理、相关代理提交/恢复/取消及其他输入组合不再列为 tela 待验证或待接入事项；它们继续使用既有 ComfyUI 专用工作流、DAG 转换或云端路径。无参考全景 T2I 不在此排除范围，目前只有[公共资格、调度、生产参数和接缝调用模拟回归](VERIFICATION.md#tela-无参考全景-t2i-模拟回归2026-12-14)，尚无真实 tela 2:1 出图及下载后接缝样本。Ref2VA 的其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图、采样配方和重复模型切换仅保留为历史探针未覆盖项，当前没有生产接入计划。多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露的效果问题保留在上文和[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。

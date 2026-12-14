@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-14",
+  "ffmpeg": "D:\\Tela-H3-Studio-v0.4.11\\bin\\ffmpeg.exe",
+  "args": [
+    "-v",
+    "error",
+    "-i",
+    "generated_files/tela-real-20261214-t2v/run-002-default-lcm/output.mp4",
+    "-f",
+    "null",
+    "-"
+  ],
+  "exit_code": 0,
+  "stderr": "",
+  "archived_input": "output.mp4",
+  "bytes": 327259,
+  "sha256": "6a1b3cb872045b7d03848188ff5e3f889bcd9445b5268402893d4be90ffa09ad"
+}

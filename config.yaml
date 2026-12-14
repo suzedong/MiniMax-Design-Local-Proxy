@@ -42,18 +42,26 @@ comfyui:
   output_download_retries: 2
   output_download_retry_backoff_seconds: 0.5
 
-# 实验性 tela 节点；总开关缺省关闭。启用后接管符合条件的普通 minimax 文生图，
-# 普通参考图编辑还需显式打开 image_edit_enabled。
+# 实验性 tela 节点；总开关缺省关闭。启用后接管符合条件的普通 minimax 文生图、
+# openai 无参考全景 T2I、Storyboard 单张多格图片和高清放大；普通参考图编辑还需显式打开 image_edit_enabled。
 tela:
   enabled: true
-  # 普通 minimax 参考图编辑的独立能力开关；缺省为 false，不影响文生图。
+  # 普通 minimax 参考图编辑（含带参考图的 Storyboard）的独立开关；缺省为 false。
   image_edit_enabled: false
+  # 已由 desktop.enhance_local 接管的高清是否优先尝试 tela 独立 upscaler；缺省为 true。
+  enhance_enabled: true
+  # 接管标准 H3 文生视频、首末帧及普通图片/音频 R2V；多帧、控制视频和续片仍走 ComfyUI。
+  video_enabled: true
+  video_model: "minimax-h3-fl2va-int4.safetensors"
+  video_ref_model: "minimax-h3-ref2va-int4.safetensors"
   base_urls:
     - "http://127.0.0.1:8765"
   # 配置后发送 Authorization: Bearer；非回环地址必须配置。
   api_key: null
   # 必须填写 GET /v1/models 中可见的 H3-Image 模型标识。
   model: "minimax-h3-image-int4.safetensors"
+  # 高清使用 /v1/models 中标记 upscaler=true 的独立模型，不发送 model/prompt。
+  upscaler: "seedvr2_3b_int8_convrot.safetensors"
   # 为 null 时不发送 quant，继承 tela serve 启动参数。
   quant: null
   preflight_cache_seconds: 30
@@ -116,7 +124,7 @@ desktop:
   # 设置窗口“图层拆分”；关闭后已知图层拆分请求转发云端。
   layer_local: true
   # 设置窗口“全景”；关闭后 360 全景请求转发云端。本地主方案为 Qwen-Image-2.1 + 360 outpaint LoRA，
-  # 无参考图时改用 H3 Image T2I；两类权重都需手动安装到 ComfyUI。
+  # 无参考图时改用 H3 Image T2I；使用 ComfyUI 时两类权重都需手动安装。
   panorama_local: true
 
 # ComfyUI ResolutionSelector 使用的选项，与三个在线实例的实际节点定义一致。

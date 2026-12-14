@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import BackgroundTasks
 from proxy_state_support import (
     ROOT,
@@ -16,6 +18,7 @@ from proxy_state_support import (
     proxy,
 )
 
+import storyboard
 import tela
 from workflows import WorkflowManager
 
@@ -25,12 +28,25 @@ class FakeTelaClient:
     preflight_error: Exception | None = None
     generate_error: Exception | None = None
     edit_error: Exception | None = None
+    upscale_error: Exception | None = None
     download_error: Exception | None = None
+    video_create_error: Exception | None = None
+    video_wait_error: Exception | None = None
+    video_download_error: Exception | None = None
+    video_id = "vid-fake"
     generate_started: asyncio.Event | None = None
     block_generate: asyncio.Event | None = None
+    video_wait_started: asyncio.Event | None = None
+    block_video_wait: asyncio.Event | None = None
     generate_calls: list[dict] = []
     edit_calls: list[dict] = []
+    upscale_calls: list[dict] = []
     download_calls: list[str] = []
+    preflight_calls: list[str] = []
+    create_video_calls: list[dict] = []
+    wait_video_calls: list[str] = []
+    download_video_calls: list[str] = []
+    delete_video_calls: list[str] = []
     close_calls: list[str] = []
 
     @classmethod
@@ -39,18 +55,34 @@ class FakeTelaClient:
         cls.preflight_error = None
         cls.generate_error = None
         cls.edit_error = None
+        cls.upscale_error = None
         cls.download_error = None
+        cls.video_create_error = None
+        cls.video_wait_error = None
+        cls.video_download_error = None
+        cls.video_id = "vid-fake"
         cls.generate_started = None
         cls.block_generate = None
+        cls.video_wait_started = None
+        cls.block_video_wait = None
         cls.generate_calls = []
         cls.edit_calls = []
+        cls.upscale_calls = []
         cls.download_calls = []
+        cls.preflight_calls = []
+        cls.create_video_calls = []
+        cls.wait_video_calls = []
+        cls.download_video_calls = []
+        cls.delete_video_calls = []
         cls.close_calls = []
 
     def __init__(self, base_url: str, settings: dict, output_dir: Path):
         self.base_url = base_url
         self.settings = settings
         self.output_dir = output_dir
+        self.upscaler = settings.get(
+            "upscaler", tela.DEFAULT_TELA_UPSCALER
+        )
         self.closed = False
         type(self).clients.append(self)
 
@@ -64,7 +96,8 @@ class FakeTelaClient:
         self.closed = True
         type(self).close_calls.append(self.base_url)
 
-    async def preflight(self) -> None:
+    async def preflight(self, capability: str = "image") -> None:
+        type(self).preflight_calls.append(capability)
         if type(self).preflight_error is not None:
             raise type(self).preflight_error
 
@@ -106,6 +139,18 @@ class FakeTelaClient:
             "img-edit-fake", f"{self.base_url}/v1/images/img-edit-fake/content", "64x48"
         )
 
+    async def upscale(
+        self, *, body: dict, deadline: float
+    ) -> tela.TelaImage:
+        type(self).upscale_calls.append({"body": body, "deadline": deadline})
+        if type(self).upscale_error is not None:
+            raise type(self).upscale_error
+        return tela.TelaImage(
+            "img-upscale-fake",
+            f"{self.base_url}/v1/images/img-upscale-fake/content",
+            "2048x2048",
+        )
+
     async def download(
         self, image: tela.TelaImage, deadline: float
     ) -> tela.TelaOutputFile:
@@ -115,6 +160,39 @@ class FakeTelaClient:
         path = self.output_dir / f".tela-{uuid.uuid4().hex}.png"
         path.write_bytes(b"tela-generated-content")
         return tela.TelaOutputFile(path=path, filename="tela-img-fake.png")
+
+    async def create_video(self, body: dict, deadline: float) -> str:
+        type(self).create_video_calls.append({"body": body, "deadline": deadline})
+        if type(self).video_create_error is not None:
+            raise type(self).video_create_error
+        return type(self).video_id
+
+    async def wait_video(self, video_id: str, deadline: float) -> dict:
+        type(self).wait_video_calls.append(video_id)
+        if type(self).video_wait_started is not None:
+            type(self).video_wait_started.set()
+        if type(self).block_video_wait is not None:
+            await type(self).block_video_wait.wait()
+        if type(self).video_wait_error is not None:
+            raise type(self).video_wait_error
+        return {"id": video_id, "status": "completed"}
+
+    async def download_video(
+        self, video_id: str, deadline: float
+    ) -> tela.TelaOutputFile:
+        type(self).download_video_calls.append(video_id)
+        if type(self).video_download_error is not None:
+            raise type(self).video_download_error
+        path = self.output_dir / f".tela-{uuid.uuid4().hex}.mp4"
+        path.write_bytes(b"tela-video-content")
+        return tela.TelaOutputFile(
+            path=path,
+            filename=f"tela-{video_id}.mp4",
+            media_type="video/mp4",
+        )
+
+    async def delete_video(self, video_id: str, deadline: float) -> None:
+        type(self).delete_video_calls.append(video_id)
 
 
 class TelaEligibilityAndParametersTests(unittest.TestCase):
@@ -153,6 +231,34 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         for n in (0, 2, 4, "1"):
             with self.subTest(n=n):
                 self.assertIsNone(route({"prompt": "cat", "n": n}))
+
+    def test_panorama_t2i_is_allowed_without_reference_canvas(self) -> None:
+        def route(payload: dict, **overrides):
+            values = {
+                "enabled": True,
+                "kind": "image",
+                "provider": "openai",
+                "payload": payload,
+                "vibe_dag_id": None,
+                "workflow_provider": "panorama",
+                "is_t2i": True,
+            }
+            values.update(overrides)
+            return tela.t2i_route_key(**values)
+
+        self.assertEqual(route({"prompt": "panorama"}), "image.t2i")
+        self.assertIsNone(route({"prompt": "panorama"}, enabled=False))
+        self.assertIsNone(route({"prompt": "panorama"}, provider="minimax"))
+        self.assertIsNone(
+            route({"prompt": "panorama"}, workflow_provider="qwen")
+        )
+        self.assertIsNone(route({"prompt": "panorama"}, is_t2i=False))
+        self.assertIsNone(
+            route(
+                {"prompt": "panorama", "panorama_reference": "data:image/png;base64,"}
+            )
+        )
+        self.assertIsNone(route({"prompt": "panorama", "n": 2}))
 
     def test_reference_payload_is_not_t2i(self) -> None:
         manager = proxy.manager
@@ -206,6 +312,349 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         for n in (0, 2, 4, "1"):
             with self.subTest(n=n):
                 self.assertIsNone(route({"prompt": "cat", "n": n}))
+
+    def test_exact_storyboard_dag_can_use_t2i_and_edit(self) -> None:
+        payload = {"prompt": "四格故事板", "_storyboard": {"rows": 2}}
+        self.assertEqual(
+            tela.t2i_route_key(
+                enabled=True,
+                kind="image",
+                provider="minimax",
+                payload=payload,
+                vibe_dag_id=storyboard.DAG_ID,
+                workflow_provider="storyboard",
+                is_t2i=True,
+            ),
+            "image.t2i",
+        )
+        self.assertEqual(
+            tela.edit_route_key(
+                enabled=True,
+                image_edit_enabled=True,
+                kind="image",
+                provider="minimax",
+                payload=payload,
+                vibe_dag_id=storyboard.DAG_ID,
+                workflow_provider="storyboard",
+                is_t2i=False,
+                reference_count=1,
+            ),
+            "image.edit",
+        )
+        self.assertIsNone(
+            tela.t2i_route_key(
+                enabled=True,
+                kind="image",
+                provider="minimax",
+                payload={"prompt": "四格故事板", "_storyboard": "invalid"},
+                vibe_dag_id=storyboard.DAG_ID,
+                workflow_provider="storyboard",
+                is_t2i=True,
+            )
+        )
+        self.assertIsNone(
+            tela.t2i_route_key(
+                enabled=True,
+                kind="image",
+                provider="minimax",
+                payload={**payload, "erase_mask": {}},
+                vibe_dag_id=storyboard.DAG_ID,
+                workflow_provider="storyboard",
+                is_t2i=True,
+            )
+        )
+
+    def test_enhance_route_requires_single_image_and_valid_resize(self) -> None:
+        def route(payload: dict, **overrides):
+            values = {
+                "enabled": True,
+                "enhance_enabled": True,
+                "kind": "image",
+                "provider": "enhance",
+                "workflow_provider": None,
+                "is_t2i": False,
+                "reference_count": 1,
+                "payload": payload,
+            }
+            values.update(overrides)
+            return tela.enhance_route_key(**values)
+
+        self.assertEqual(
+            route({"target_width": 2048, "target_height": 1024}),
+            "image.enhance",
+        )
+        self.assertEqual(route({"multiple": 2}), "image.enhance")
+        self.assertEqual(route({"multiple": 2.5}), "image.enhance")
+        self.assertIsNone(route({"multiple": 2}, enabled=False))
+        self.assertIsNone(route({"multiple": 2}, enhance_enabled=False))
+        self.assertIsNone(route({"multiple": 2}, provider="minimax"))
+        self.assertIsNone(route({"multiple": 2}, workflow_provider="enhance"))
+        self.assertIsNone(route({"multiple": 2}, is_t2i=True))
+        self.assertIsNone(route({"multiple": 2}, reference_count=0))
+        self.assertIsNone(route({"multiple": 2}, reference_count=2))
+        self.assertIsNone(route({"multiple": 2, "n": 2}))
+        self.assertIsNone(route({}))
+        self.assertIsNone(route({"target_width": 2048}))
+        for value in (0, -1, "invalid", float("nan"), float("inf")):
+            with self.subTest(multiple=value):
+                self.assertIsNone(route({"multiple": value}))
+        for width, height in ((0, 1024), (2048, -1), ("bad", 1024)):
+            with self.subTest(width=width, height=height):
+                self.assertIsNone(
+                    route({"target_width": width, "target_height": height})
+                )
+
+    def test_video_route_distinguishes_supported_and_unsupported_modes(self) -> None:
+        def route(payload: dict, **overrides):
+            references = proxy.manager.reference_sources(payload)
+            values = {
+                "enabled": True,
+                "video_enabled": True,
+                "kind": "video",
+                "provider": "minimax_v3",
+                "payload": payload,
+                "workflow_provider": None,
+                "workflow_mode": proxy.manager.video_workflow_mode(
+                    payload, references
+                ),
+                "reference_count": len(references),
+            }
+            values.update(overrides)
+            return tela.video_route_key(**values)
+
+        self.assertEqual(route({"prompt": "cat"}), "video.t2v")
+        self.assertEqual(
+            route({"prompt": "cat", "model": "MiniMax_H3"}), "video.t2v"
+        )
+        self.assertIsNone(route({"prompt": "cat"}, enabled=False))
+        self.assertIsNone(route({"prompt": "cat"}, video_enabled=False))
+        self.assertIsNone(route({"prompt": "cat"}, kind="image"))
+        self.assertIsNone(route({"prompt": "cat"}, provider="continuation"))
+        self.assertIsNone(route({"prompt": "cat"}, workflow_provider="r2v"))
+        self.assertIsNone(route({"prompt": "cat", "model": "h3-max"}))
+        self.assertIsNone(route({"prompt": " "}))
+
+        for key in ("first_frame_image", "last_frame_image"):
+            with self.subTest(keyframe=key):
+                self.assertEqual(
+                    route({"prompt": "cat", key: "media"}),
+                    tela.TELA_KEYFRAME_ROUTE,
+                )
+        self.assertEqual(
+            route(
+                {
+                    "prompt": "cat",
+                    "first_frame_image": "first",
+                    "last_frame_image": "last",
+                }
+            ),
+            tela.TELA_KEYFRAME_ROUTE,
+        )
+        for key in (
+            "reference_images",
+            "image_paths",
+            "image_urls",
+            "images",
+            "reference_image_urls",
+            "image_url",
+            "image",
+        ):
+            with self.subTest(reference=key):
+                self.assertEqual(
+                    route({"prompt": "cat", key: ["media"]}),
+                    tela.TELA_R2V_ROUTE,
+                )
+        self.assertEqual(
+            route(
+                {
+                    "prompt": "cat",
+                    "reference_images": ["a", "b", "c", "d"],
+                }
+            ),
+            None,
+        )
+        self.assertEqual(
+            route(
+                {
+                    "prompt": "cat",
+                    "reference_images": ["a", "b", "c", "d"],
+                    "reference_audios": ["audio"],
+                }
+            ),
+            tela.TELA_R2V_ROUTE,
+        )
+        self.assertEqual(
+            route(
+                {
+                    "prompt": "cat",
+                    "reference_images": ["a"],
+                    "reference_mode": "multiframe_reference",
+                }
+            ),
+            None,
+        )
+        for key in (
+            "reference_videos",
+            "reference_audios",
+            "video_url",
+            "videoContinuationPath",
+        ):
+            with self.subTest(unsupported=key):
+                self.assertIsNone(route({"prompt": "cat", key: ["media"]}))
+        self.assertEqual(
+            route(
+                {
+                    "prompt": "cat",
+                    "first_frame_image": None,
+                    "reference_images": [],
+                    "reference_videos": [],
+                    "reference_audios": [],
+                }
+            ),
+            "video.t2v",
+        )
+
+    def test_design_t2v_parameters_and_request_body_conversion(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+        payload = {
+            "prompt": "一只猫在窗边转身",
+            "model": "minimax-h3",
+            "duration": 6,
+            "resolution": "2K",
+            "ratio": "16:9",
+            "generate_audio": True,
+            "seed": 7,
+        }
+        spec = manager.spec_for("video", "minimax_v3", payload)
+        parameters = manager.tela_video_parameters(spec, payload)
+        self.assertEqual(parameters, (1536, 864, 144, 7))
+        body = tela.build_video_body(
+            model="minimax-h3-fl2va-int4.safetensors",
+            prompt=payload["prompt"],
+            width=parameters[0],
+            height=parameters[1],
+            frames=parameters[2],
+            seed=parameters[3],
+            audio=proxy._tela_audio_mode(payload),
+        )
+        self.assertEqual(
+            body,
+            {
+                "model": "minimax-h3-fl2va-int4.safetensors",
+                "prompt": payload["prompt"],
+                "size": "1536x864",
+                "frames": 144,
+                "seed": 7,
+                "audio": "generate",
+            },
+        )
+        default_payload = dict(payload)
+        default_payload.pop("seed")
+        default_parameters = manager.tela_video_parameters(spec, default_payload)
+        self.assertIsNotNone(default_parameters)
+        self.assertIsInstance(default_parameters[3], int)
+
+        adaptive_payload = dict(payload, ratio="adaptive")
+        adaptive_spec = manager.spec_for("video", "minimax_v3", adaptive_payload)
+        self.assertIsNone(
+            manager.tela_video_parameters(adaptive_spec, adaptive_payload)
+        )
+
+    def test_tela_video_audio_mapping(self) -> None:
+        self.assertEqual(proxy._tela_audio_mode({}), "generate")
+        self.assertEqual(
+            proxy._tela_audio_mode({"generate_audio": False}), "none"
+        )
+        self.assertEqual(proxy._tela_audio_mode({"audio": "none"}), "none")
+        self.assertEqual(
+            proxy._tela_audio_mode(
+                {"generate_audio": True, "audio": "none"}
+            ),
+            "generate",
+        )
+        self.assertIsNone(proxy._tela_audio_mode({"generate_audio": "invalid"}))
+
+    def test_enhance_parameters_prefer_target_dimensions(self) -> None:
+        manager = proxy.manager
+        self.assertEqual(
+            manager.tela_enhance_parameters(
+                {
+                    "target_width": "2048",
+                    "target_height": 1024,
+                    "multiple": 4,
+                }
+            ),
+            (2048, 1024, None),
+        )
+        self.assertEqual(
+            manager.tela_enhance_parameters({"multiple": 2.5}),
+            (None, None, 2.5),
+        )
+        self.assertEqual(
+            manager.tela_enhance_parameters({}),
+            (None, None, None),
+        )
+
+    def test_eight_specialized_image_capabilities_are_excluded_from_tela(self) -> None:
+        cases = (
+            (
+                "redraw",
+                {
+                    "provider": "seedream",
+                    "workflow_provider": "seedream_redraw",
+                    "payload": {"prompt": "cat", "erase_mask": {}},
+                },
+            ),
+            (
+                "erase",
+                {
+                    "provider": "seedream",
+                    "workflow_provider": "seedream_erase",
+                    "payload": {"prompt": "cat", "erase_mask": {}},
+                },
+            ),
+            (
+                "panorama",
+                {
+                    "provider": "openai",
+                    "workflow_provider": "panorama",
+                    "payload": {"prompt": "cat", "panorama_reference": "reference"},
+                },
+            ),
+            (
+                "outpaint",
+                {
+                    "provider": "nano_banana",
+                    "workflow_provider": "nano_outpaint",
+                    "payload": {"prompt": "cat", "org_input": "reference"},
+                },
+            ),
+            ("remove_background", {"provider": "remove-background"}),
+            ("layer_decompose", {"provider": "layer-decompose"}),
+            ("multi_shot", {"vibe_dag_id": proxy.design_vibe.DAG_ID}),
+            ("relight", {"vibe_dag_id": proxy.design_vibe.RELIGHT_DAG_ID}),
+        )
+        base = {
+            "enabled": True,
+            "kind": "image",
+            "provider": "minimax",
+            "payload": {"prompt": "cat"},
+            "vibe_dag_id": None,
+            "workflow_provider": None,
+        }
+        for name, overrides in cases:
+            values = {**base, **overrides}
+            with self.subTest(capability=name, route="t2i"):
+                self.assertIsNone(tela.t2i_route_key(**values, is_t2i=True))
+            with self.subTest(capability=name, route="edit"):
+                self.assertIsNone(
+                    tela.edit_route_key(
+                        **values,
+                        image_edit_enabled=True,
+                        is_t2i=False,
+                        reference_count=1,
+                    )
+                )
 
     def test_edit_dimension_mapping_preserves_free_size_and_rejects_unknowns(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
@@ -332,6 +781,28 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         parameters(payload)
         self.assertEqual(payload, {"prompt": "cat", "seed": 3})
 
+    def test_production_panorama_t2i_dimensions_match_comfy_context(self) -> None:
+        manager = WorkflowManager(ROOT / "config.yaml")
+        for size, expected in (
+            ("2880x1440", (2880, 1440)),
+            ("4096x2048", (4096, 2048)),
+        ):
+            with self.subTest(size=size):
+                payload = {
+                    "prompt": "360-degree equirectangular panorama",
+                    "model": "gpt-image-2",
+                    "size": size,
+                    "target_width": expected[0],
+                    "target_height": expected[1],
+                    "seed": 11,
+                    "n": 1,
+                }
+                spec = manager.spec_for("image", "panorama", payload)
+                self.assertEqual(
+                    manager.tela_t2i_parameters(spec, payload),
+                    (*expected, 11),
+                )
+
 
 class ProxyTelaTests(ProxyStateTestCase):
     def setUp(self) -> None:
@@ -398,30 +869,87 @@ class ProxyTelaTests(ProxyStateTestCase):
         disabled = await proxy.health()
         self.assertFalse(disabled["tela"]["enabled"])
 
-    def spec_for_scheduler(self):
+    def spec_for_scheduler(
+        self, reference_capacity: int = 1, audio_capacity: int | None = None
+    ):
         original = proxy.manager.spec_for
 
         def spec_for(kind: str, mode: str, payload: dict):
-            spec = original(kind, mode, payload)
+            validation_payload = payload
+            if (
+                kind == "video"
+                and audio_capacity is not None
+                and payload.get("reference_audios")
+            ):
+                # 基础夹具的视频模板没有音频节点；这里按生产 R2V 配置补上校验能力。
+                validation_payload = {**payload, "reference_audios": []}
+            lookup_mode = "default" if kind == "image" and mode == "panorama" else mode
+            spec = original(kind, lookup_mode, validation_payload)
             if kind == "image":
+                bindings = dict(spec.get("bindings", {}))
+                if reference_capacity != 1:
+                    bindings["reference_images"] = [
+                        f"2.inputs.reference_{index}"
+                        for index in range(reference_capacity)
+                    ]
                 return {
                     **spec,
+                    "bindings": bindings,
                     "ratio_dimensions": {
                         "default_megapixels": 1,
                         "width_binding": "1.inputs.width",
                         "height_binding": "1.inputs.height",
                     },
                 }
+            if kind == "video":
+                bindings = dict(spec.get("bindings", {}))
+                bindings.setdefault("seed", "3.inputs.seed")
+                result = {**spec, "fps": spec.get("fps", 24), "bindings": bindings}
+                if audio_capacity is not None:
+                    result["max_reference_audios"] = audio_capacity
+                    bindings["reference_audios"] = [
+                        f"147.inputs.audio_{index}"
+                        for index in range(audio_capacity)
+                    ]
+                return result
             return spec
 
         return patch.object(proxy.manager, "spec_for", side_effect=spec_for)
 
-    async def schedule(self, payload: dict, background: BackgroundTasks | None = None):
+    async def schedule(
+        self,
+        payload: dict,
+        background: BackgroundTasks | None = None,
+        *,
+        kind: str = "image",
+        provider: str = "minimax",
+        workflow_provider: str | None = None,
+    ):
         background = background or BackgroundTasks()
-        result = proxy.schedule_generation("image", "minimax", payload, background)
+        result = proxy.schedule_generation(
+            kind,
+            provider,
+            payload,
+            background,
+            workflow_provider=workflow_provider,
+        )
         self.assertIsInstance(result, dict)
         self.assertIn("task_id", result)
         return result, background
+
+    @staticmethod
+    def video_payload(**overrides) -> dict:
+        payload = {
+            "prompt": "一只猫在窗边转身",
+            "model": "minimax-h3",
+            "duration": 6,
+            "resolution": "2K",
+            "ratio": "16:9",
+            "generate_audio": True,
+            "seed": 7,
+        }
+        payload.update(overrides)
+        return payload
 
     async def test_disabled_tela_has_no_client_or_network_and_uses_comfyui(self) -> None:
         with (
@@ -474,6 +1002,75 @@ class ProxyTelaTests(ProxyStateTestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(body, b"tela-generated-content")
+
+    @staticmethod
+    def panorama_payload() -> dict:
+        return {
+            "prompt": (
+                "Generate a 360-degree equirectangular panorama with seamless "
+                "left and right edges."
+            ),
+            "model": "gpt-image-2",
+            "size": "2880x1440",
+            "target_width": 2880,
+            "target_height": 1440,
+            "n": 1,
+        }
+
+    async def test_panorama_uses_comfyui_when_it_has_an_idle_instance(self) -> None:
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(
+                self.panorama_payload(),
+                provider="openai",
+                workflow_provider="panorama",
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_panorama_uses_idle_tela_when_all_comfyui_instances_are_active(self) -> None:
+        for url in proxy.comfy_pool.urls:
+            proxy.comfy_pool.acquire(url)
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch(
+                "proxy.blend_panorama_seam_bytes",
+                side_effect=lambda data: data,
+            ) as blend,
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(
+                self.panorama_payload(),
+                provider="openai",
+                workflow_provider="panorama",
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(task.instance_url, "http://tela.test")
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(
+            (
+                FakeTelaClient.generate_calls[0]["width"],
+                FakeTelaClient.generate_calls[0]["height"],
+            ),
+            (2880, 1440),
+        )
+        blend.assert_called_once_with(b"tela-generated-content")
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_edit_success_prepares_images_in_order_and_persists_executor(self) -> None:
         references = [
@@ -577,6 +1174,76 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
+    async def test_edit_preparation_reads_http_https_and_data_urls(self) -> None:
+        requested: list[tuple[str, str]] = []
+        contents = {
+            "/http.png": (b"http-reference", "image/png"),
+            "/https.jpg": (b"https-reference", "image/jpeg"),
+        }
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requested.append((request.url.scheme, request.url.path))
+            content, media_type = contents[request.url.path]
+            return httpx.Response(200, content=content, headers={"content-type": media_type})
+
+        client = await self.download_client(handler, allow_private_inputs=True)
+        input_paths = self.track_input_files(client)
+        data_bytes = b"data-reference"
+        data_url = "data:image/webp;base64," + base64.b64encode(data_bytes).decode("ascii")
+        payload = {
+            "reference_images": [
+                "http://127.0.0.1:8765/http.png",
+                "https://127.0.0.1:8765/https.jpg",
+                data_url,
+            ]
+        }
+        with patch("proxy.ComfyUIClient", return_value=client):
+            images = await proxy._prepare_tela_edit_images(payload)
+
+        self.assertEqual(
+            requested,
+            [("http", "/http.png"), ("https", "/https.jpg")],
+        )
+        self.assertEqual(
+            images,
+            [
+                "data:image/png;base64,"
+                + base64.b64encode(b"http-reference").decode("ascii"),
+                "data:image/jpeg;base64,"
+                + base64.b64encode(b"https-reference").decode("ascii"),
+                data_url,
+            ],
+        )
+        self.assertEqual(len(input_paths), 3)
+        self.assertFalse(any(path.exists() for path in input_paths))
+
+    async def test_edit_reference_total_size_limit_falls_back_before_commit(self) -> None:
+        payload = {
+            "prompt": "edit cat",
+            "reference_images": [
+                "https://example.test/a.png",
+                "https://example.test/b.png",
+            ],
+        }
+        with (
+            self.spec_for_scheduler(reference_capacity=2),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch.object(FakeComfyUIClient, "image_bytes", b"12345"),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch("tela.TELA_MAX_EDIT_REFERENCE_BYTES", 8),
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            result, background = await self.schedule(payload)
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(len(FakeComfyUIClient.fetch_image_calls), 2)
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
     async def test_edit_body_validation_failure_falls_back_before_commit(self) -> None:
         payload = {
             "prompt": "edit cat",
@@ -626,6 +1293,146 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         schedule_recovery.assert_not_called()
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_enhance_target_size_uses_independent_upscaler_body(self) -> None:
+        source = "https://example.test/input.png"
+        payload = {
+            "image_url": source,
+            "target_width": 2048,
+            "target_height": 1024,
+            "multiple": 4,
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(payload, provider="enhance")
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.provider_task_id, "img-upscale-fake")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeTelaClient.preflight_calls, ["upscaler"])
+        self.assertEqual(FakeTelaClient.generate_calls, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeTelaClient.upscale_calls), 1)
+        encoded = base64.b64encode(FakeComfyUIClient.image_bytes).decode("ascii")
+        self.assertEqual(
+            FakeTelaClient.upscale_calls[0]["body"],
+            {
+                "images": [f"data:image/png;base64,{encoded}"],
+                "upscaler": "seedvr2_3b_int8_convrot.safetensors",
+                "size": "2048x1024",
+                "response_format": "url",
+                "output_format": "png",
+            },
+        )
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [source])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
+    async def test_enhance_multiple_and_disabled_switch_are_respected(self) -> None:
+        payload = {
+            "image_url": "https://example.test/input.png",
+            "multiple": 2.5,
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(payload, provider="enhance")
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(len(FakeTelaClient.upscale_calls), 1)
+        self.assertEqual(
+            FakeTelaClient.upscale_calls[0]["body"]["upscaler"],
+            "seedvr2_3b_int8_convrot.safetensors:x2.5",
+        )
+
+        FakeTelaClient.reset()
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(enhance_enabled=False)
+            disabled_payload = {
+                **payload,
+                "image_url": "https://example.test/input-disabled.png",
+                "multiple": 3,
+            }
+            result, background = await self.schedule(
+                disabled_payload, provider="enhance"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.upscale_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_enhance_failure_after_commit_is_not_retried_on_comfyui(self) -> None:
+        FakeTelaClient.upscale_error = tela.TelaSubmissionUnknown("response lost")
+        payload = {
+            "image_url": "https://example.test/input.png",
+            "multiple": 2,
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(payload, provider="enhance")
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(len(FakeTelaClient.upscale_calls), 1)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+
+    async def test_storyboard_asgi_uses_production_dag_payload_on_tela(self) -> None:
+        from test_storyboard_dag import make_payload
+
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "storyboard_local_enabled", return_value=True),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(image_edit_enabled=True)
+            request = self.json_request(
+                make_payload(references=["https://assets.test/ref.png"])
+            )
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                storyboard.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+            task = proxy.store.get(run_id)
+            self.assertEqual(task.status, "success")
+            self.assertEqual(task.vibe_dag_id, storyboard.DAG_ID)
+            self.assertEqual(proxy.store.task_executor(task.id), "tela")
+
+        self.assertEqual(FakeTelaClient.generate_calls, [])
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        edit_body = FakeTelaClient.edit_calls[0]["body"]
+        self.assertIn("一张 2×2 分镜排版图", edit_body["prompt"])
+        self.assertEqual(len(edit_body["images"]), 1)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
 
     async def test_existing_active_task_is_reused_without_recomputing_route(self) -> None:
         payload = {"prompt": "same cat"}
@@ -775,6 +1582,292 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(cancelled.status, "failed")
         self.assertEqual(proxy.store.task_executor(task.id), "tela")
         schedule_recovery.assert_not_called()
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_video_success_polls_downloads_and_returns_design_file(self) -> None:
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(
+                video_enabled=True,
+                video_model="minimax-h3-fl2va-int4.safetensors",
+            )
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task_id = result["task_id"]
+        task = proxy.store.get(task_id)
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.provider_task_id, "vid-fake")
+        self.assertEqual(task.instance_url, "http://tela.test")
+        self.assertEqual(proxy.store.task_executor(task_id), "tela")
+        self.assertEqual(FakeTelaClient.preflight_calls, ["video"])
+        self.assertEqual(
+            FakeTelaClient.create_video_calls[0]["body"],
+            {
+                "model": "minimax-h3-fl2va-int4.safetensors",
+                "prompt": "一只猫在窗边转身",
+                "size": "1536x864",
+                "frames": 144,
+                "seed": 7,
+                "audio": "generate",
+            },
+        )
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+        query = await proxy.query_video_task(task_id, None)
+        self.assertEqual(query["status"], "success")
+        file_id = query["file_id"]
+        status, body, _ = await self.asgi_call(
+            proxy.app, [b""], f"/__proxy/files/{file_id}", method="GET"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"tela-video-content")
+        stored = proxy.store.get_file(file_id)
+        self.assertEqual(stored.media_type, "video/mp4")
+        self.assertTrue(stored.filename.endswith(".mp4"))
+
+    async def test_video_first_and_last_frames_are_sent_as_data_uris(self) -> None:
+        first = "https://example.test/first.png"
+        last = "https://example.test/last.png"
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(
+                    first_frame_image=first,
+                    last_frame_image=last,
+                ),
+                kind="video",
+                provider="minimax_v3",
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        body = FakeTelaClient.create_video_calls[0]["body"]
+        encoded = base64.b64encode(FakeComfyUIClient.image_bytes).decode("ascii")
+        self.assertEqual(body["first_frame"], f"data:image/png;base64,{encoded}")
+        self.assertEqual(body["last_frame"], f"data:image/png;base64,{encoded}")
+        self.assertNotIn("refs", body)
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [first, last])
+        self.assertEqual(FakeTelaClient.preflight_calls, ["video"])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
+    async def test_video_r2v_images_and_audio_keep_type_order_in_refs(self) -> None:
+        images = [
+            "https://example.test/ref-a.png",
+            "https://example.test/ref-b.png",
+        ]
+        audios = ["https://example.test/ref-audio.mp3"]
+        with (
+            self.spec_for_scheduler(audio_capacity=3),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(
+                video_enabled=True,
+                video_model="fl-model",
+                video_ref_model="ref-model",
+            )
+            result, background = await self.schedule(
+                self.video_payload(
+                    reference_images=images,
+                    reference_audios=audios,
+                ),
+                kind="video",
+                provider="minimax_v3",
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        body = FakeTelaClient.create_video_calls[0]["body"]
+        image_data = base64.b64encode(FakeComfyUIClient.image_bytes).decode("ascii")
+        audio_data = b"fake-audio-content"
+        audio_encoded = base64.b64encode(audio_data).decode("ascii")
+        self.assertEqual(body["model"], "ref-model")
+        self.assertEqual(
+            body["refs"],
+            [f"data:image/png;base64,{image_data}"] * 2
+            + [f"data:audio/mpeg;base64,{audio_encoded}"],
+        )
+        self.assertNotIn("first_frame", body)
+        self.assertNotIn("last_frame", body)
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, images)
+        self.assertEqual(FakeComfyUIClient.fetch_audio_calls, audios)
+        self.assertEqual(FakeTelaClient.preflight_calls, ["video_ref"])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
+    async def test_unsupported_reference_audio_format_falls_back_to_comfyui(self) -> None:
+        FakeComfyUIClient.audio_media_type = "audio/mp4"
+        with (
+            self.spec_for_scheduler(audio_capacity=3),
+            patch("proxy.manager.render", new=AsyncMock(return_value={"prompt": {}})),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(
+                video_enabled=True,
+                video_model="fl-model",
+                video_ref_model="ref-model",
+            )
+            result, background = await self.schedule(
+                self.video_payload(
+                    reference_images=["https://example.test/ref.png"],
+                    reference_audios=["https://example.test/ref.m4a"],
+                ),
+                kind="video",
+                provider="minimax_v3",
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(FakeTelaClient.create_video_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_unsupported_video_modes_or_parameters_fall_back_to_comfyui(self) -> None:
+        for overrides in (
+            {
+                "reference_images": [
+                    "https://example.test/a.png",
+                    "https://example.test/b.png",
+                    "https://example.test/c.png",
+                    "https://example.test/d.png",
+                ]
+            },
+            {"reference_videos": ["https://example.test/reference.mp4"]},
+            {"generate_audio": "invalid"},
+            {"ratio": "adaptive"},
+        ):
+            with (
+                self.subTest(overrides=overrides),
+                self.spec_for_scheduler(),
+                patch(
+                    "proxy.manager.render",
+                    new=AsyncMock(return_value={"prompt": {}}),
+                ),
+                patch("proxy.ComfyUIClient", FakeComfyUIClient),
+                patch("proxy.tela.TelaClient", FakeTelaClient),
+            ):
+                self.enable_tela(video_enabled=True, video_model="video-model")
+                result, background = await self.schedule(
+                    self.video_payload(**overrides),
+                    kind="video",
+                    provider="minimax_v3",
+                )
+                await background()
+
+            task = proxy.store.get(result["task_id"])
+            self.assertEqual(task.status, "success")
+            self.assertEqual(FakeTelaClient.create_video_calls, [])
+            self.assertIsNone(proxy.store.task_executor(task.id))
+            self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+            FakeComfyUIClient.submit_calls.clear()
+
+    async def test_video_wait_unknown_is_recovered_by_provider_id_after_disable(self) -> None:
+        FakeTelaClient.video_wait_error = tela.TelaSubmissionUnknown("poll timeout")
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task_id = result["task_id"]
+        unknown = proxy.store.get(task_id)
+        self.assertEqual(unknown.status, "unknown")
+        self.assertEqual(unknown.provider_task_id, "vid-fake")
+        self.assertIn("待恢复", unknown.error)
+        schedule_recovery.assert_called_once()
+        self.assertTrue(schedule_recovery.call_args.kwargs["force"])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+        FakeTelaClient.video_wait_error = None
+        proxy.tela_pool = tela.TelaPool({})
+        with patch("proxy.tela.TelaClient", FakeTelaClient):
+            await proxy.recover_task(task_id)
+
+        recovered = proxy.store.get(task_id)
+        self.assertEqual(recovered.status, "success")
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake", "vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
+
+    async def test_video_create_unknown_without_id_fails_without_duplicate_recovery(self) -> None:
+        FakeTelaClient.video_create_error = tela.TelaSubmissionUnknown("connection lost")
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIsNone(task.provider_task_id)
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeTelaClient.wait_video_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+
+    async def test_video_cancellation_after_create_preserves_recovery(self) -> None:
+        FakeTelaClient.video_wait_started = asyncio.Event()
+        FakeTelaClient.block_video_wait = asyncio.Event()
+        payload = self.video_payload()
+        with self.spec_for_scheduler():
+            spec = proxy.manager.spec_for("video", "minimax_v3", payload)
+        with patch("proxy.tela.TelaClient", FakeTelaClient):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            task, _ = proxy.store.get_or_create(
+                "video", "minimax_v3", "tela-video-cancel", max_active=10
+            )
+            worker = asyncio.create_task(
+                proxy.process_task(
+                    task.id,
+                    "video",
+                    "minimax_v3",
+                    payload,
+                    spec,
+                    route_key="video.t2v",
+                )
+            )
+            await asyncio.wait_for(
+                FakeTelaClient.video_wait_started.wait(), timeout=1
+            )
+            with patch.object(proxy, "_schedule_recovery") as schedule_recovery:
+                worker.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await worker
+
+        cancelled = proxy.store.get(task.id)
+        self.assertEqual(cancelled.status, "unknown")
+        self.assertEqual(cancelled.provider_task_id, "vid-fake")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        schedule_recovery.assert_called_once()
+        self.assertTrue(schedule_recovery.call_args.kwargs["force"])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_recovery_uses_executor_history_even_after_tela_disabled(self) -> None:

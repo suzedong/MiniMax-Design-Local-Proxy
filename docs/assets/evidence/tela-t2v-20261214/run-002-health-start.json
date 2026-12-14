@@ -1,0 +1,25 @@
+{
+  "abi_version": 5,
+  "gpu": "RTX 4060",
+  "jobs_in_progress": 0,
+  "jobs_queued": 0,
+  "ok": true,
+  "preload_codecs": false,
+  "ready": true,
+  "renders": 9,
+  "residency": {
+    "aux_evictions": 5,
+    "aux_resident": false,
+    "aux_tier": "disk",
+    "degraded_reason": "host_ram_insufficient",
+    "has_aux_stages": true,
+    "heap_parks": 13,
+    "host_resident_bytes": 256901120,
+    "preload_requested": true,
+    "spill_bytes": 2466250752
+  },
+  "status": "ok",
+  "version": "0.5.19",
+  "vram_free_mb": 61,
+  "vram_total_mb": 8187
+}

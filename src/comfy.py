@@ -691,14 +691,29 @@ class ComfyUIClient:
         raise ComfyUIError(f"下载{label}失败：{last_error}")
 
     async def fetch_image_with_media_type(
-        self, source: Any
+        self, source: Any, *, count_asset: bool = False
     ) -> tuple[bytes, str]:
-        asset = await self._fetch(source, "image", count_asset=False)
+        asset = await self._fetch(source, "image", count_asset=count_asset)
         try:
             data = await asyncio.to_thread(asset.path.read_bytes)
             media_type = asset.media_type.split(";", 1)[0].strip().lower()
             if not media_type.startswith("image/"):
                 media_type = "image/png"
+            return data, media_type
+        finally:
+            await asyncio.to_thread(self._discard_input, asset.path)
+
+    async def fetch_audio_with_media_type(
+        self, source: Any, *, count_asset: bool = False
+    ) -> tuple[bytes, str]:
+        asset = await self._fetch(source, "audio", count_asset=count_asset)
+        try:
+            data = await asyncio.to_thread(asset.path.read_bytes)
+            media_type = asset.media_type.split(";", 1)[0].strip().lower()
+            if not media_type.startswith("audio/") or media_type == "audio/octet-stream":
+                guessed, _ = mimetypes.guess_type(asset.filename)
+                if guessed and guessed.startswith("audio/"):
+                    media_type = guessed
             return data, media_type
         finally:
             await asyncio.to_thread(self._discard_input, asset.path)

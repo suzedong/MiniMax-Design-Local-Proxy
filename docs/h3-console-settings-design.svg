@@ -216,7 +216,7 @@
   <rect class="raised" x="954" y="424" width="20" height="20" rx="5" stroke="#36F1FF"/>
   <path d="M957 434 L962 439 L971 428" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   <text class="check-label" x="978" y="439">图层拆分</text>
-  <text class="micro" x="68" y="474">关闭后新任务走云端；故事板支持 1–5 行 / 列且至少 2 格，按最大边长选 1K/2K/4K 一次出整张；全景需 Qwen-Image-2.1 与全景 LoRA。</text>
+  <text class="micro" x="68" y="474">关闭后新任务走云端；故事板支持 1–5 行 / 列且至少 2 格，按最大边长选 1K/2K/4K 一次出整张；有参考全景需 Qwen-Image-2.1 与全景 LoRA。</text>
   </g>
 
   <g id="settings-below-takeover-row" transform="translate(0 326)">

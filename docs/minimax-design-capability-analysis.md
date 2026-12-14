@@ -1,6 +1,6 @@
 # MiniMax Design、ComfyUI 与 tela 能力调研及代理对照
 
-> **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研和候选可行性；普通 minimax `image.t2i` 与独立开关控制的 `image.edit` 已完成接入，总开关和编辑开关的代码缺省均为 `false`。Windows 已完成真实服务预检、1K/4MP/16MP 文生图、一组双任务并发调度及一次双图编辑样本，性能、画质和多图覆盖仍只有少量样本，其余候选能力均未接入。
+> **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研、能力对照和接入设计；普通 minimax `image.t2i`、`openai` 无参考全景 T2I、独立开关控制的 `image.edit`（含精确 Storyboard 转换图）、独立开关控制的单图高清及标准 H3 `video.t2v`、首末帧 `video.keyframes`、普通图音 `video.r2v` 已完成代码接入，总开关、编辑开关和视频开关的代码缺省均为 `false`，高清开关缺省为 `true` 但仍受总开关约束。Windows 已完成真实服务预检、1K/4MP/16MP 文生图、一组双任务并发调度、两次双图编辑样本及一次图片 `submitting` 中断恢复，性能、画质和多图覆盖仍只有少量样本；标准 T2V 已有一次直接 HTTP GPU 探针和生产代理模拟回归，但尚无经生产代理的真实 GPU 样本；首末帧和普通 R2V 只有模拟及生产配置回归，尚无真实 GPU 样本；Storyboard、高清和无参考全景只有模拟回归，尚无真实 tela GPU 样本。固定四关键帧、控制/参考视频和完整续片不进入 tela，其余候选能力未接入，重绘、擦除、有参考全景、扩图、去背景、图层拆分、多角度和重打光则明确不交给 tela。
 > **核对日期**：2026-12-14。
 > **文档边界**：能力对照表只写结论；第二章起保留仍有参考价值的协议、入口和候选模板调研。真实生成、部署验收与未验证项统一维护在 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文只保留链接。当前路由、工作流和运行行为以 [README](../README.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。
 
@@ -14,33 +14,33 @@
 
 下表按 2026-12-12 统一能力目录重新归并；“命中通用路由”只表示请求可能进入现有 H3 模板，不表示该能力的全部参数、输出语义和模型差异已经适配。准确的路径、provider、开关和兜底规则以 [README](../README.md#二请求接管规则) 为准，图片工具的路由与开关另见 [README 图片工具路由](../README.md#21-minimax-design-图片工具路由)。
 
-状态列格式为“接管程度（效果短语）”：✅ 完整替代表示该能力已识别的协议白名单可本地接管，非白名单和未知变体仍透传云端；🟡 部分替代表示同一能力仍有明确子能力或模型未等价接入；⛔ 未接入、❓ 待核实、🔵 Ark 直连、🖥️ Design 本地分别表示对应边界。效果短语只描述当前抽样结论，不改变接管状态。“当前实现”列只写范围、效果和链接，不展开实现流程或历史指标。
+状态列格式为“接管程度（效果短语）”：✅ 完整替代表示该能力已识别的协议白名单可本地接管，非白名单和未知变体仍透传云端；🟡 部分替代表示同一能力仍有明确子能力或模型未等价接入；⛔ 未接入、❓ 待核实、🔵 Ark 直连、🖥️ Design 本地分别表示对应边界。效果短语只描述当前抽样结论，不改变接管状态。“当前结论与边界”列只写范围、效果和链接，不展开实现流程或历史指标；“tela 能力”列说明当前代理是否允许进入 tela，不等同于上游是否存在对应 HTTP 机制，未接入项的协议调研和候选边界见 4.3。tela 列使用 ✅ 已接入、🟡 仅部分子能力已接入或机制可行但尚未全部接入/放行、🧪 仅有探针或调研且未生产接入、⛔ 当前明确不接入或不代理、➖ 不涉及。
 
 验收口径见 [AGENTS.md](../AGENTS.md#35-验收口径)：当前代码与生产配置下的单元测试、协议回归、模板渲染和模拟链路均可作为验收证据。
 
-| 类别 | 状态 | MiniMax Design 能力 | 当前结论与边界 |
+| MiniMax Design 能力 | 状态 | 当前结论与边界 | tela 能力 |
 | --- | --- | --- | --- |
-| 文本 | 🔵 Ark 直连 | Agent、LLM，M3、K3 等 | 使用 Design 原生第三方接入，不经过 FastAPI 和 ComfyUI |
-| 图片主模型 | 🟡 部分替代 | H3 Image、H3 Image Highspeed、Design Image、Seedream、悠船等模型目录条目 | `provider=minimax` 的已放行生成与编辑请求按内容进入同一套 H3 Image T2I/Edit 工作流，不读 `model`，也没有各版本独立的步数、分辨率或模型映射；未命中放行规则的请求继续云端 |
-| 图片编辑 | ✅ 已知范围接管 | 单图与多图编辑 | H3 Image Edit 支持 1–16 张参考图；更多图、未知参数或非放行形态不承诺等价支持 |
-| Redraw（重绘） | ✅ 白名单接管（效果良好） | Seedream V2 重绘 | 已知请求默认由 Qwen-Image-Edit-2511 局部重绘链路处理，其余请求云端；框外保持不变，复杂区域仍有模型质量波动 |
-| Erase（擦除） | ✅ 白名单接管（效果需优化） | Seedream V2 擦除、多 bbox | 已知请求默认由 Qwen-2511 擦除链路处理，支持多框和框内合成；大目标通常有效，小物体或高对比边界易出现平色块 |
-| 360° 全景 | ✅ 白名单接管 | 2:1 全景、有/无参考图 | 有参考图使用 Qwen-Image-2.1 全景 LoRA，无参考图使用 H3 Image T2I；下载后混合左右接缝。非 2:1、多参考图和未知参数走云端 |
-| Outpaint（扩图） | ✅ 已知范围接管（效果一般） | Nano Banana V1 扩图 | 单画布图且带非空 `org_input` 时使用 Qwen-2511 扩图；提交前几何预检或素材读取失败时走云端，任务创建后的准备失败则标记失败。其他已放行形态仍按默认 H3 Image 处理。Qwen 路径会重绘原图区，不能保证原图像素不变 |
-| Super resolution（图片高清） | ✅ 白名单接管 | 目标宽高或倍数高清 | 有效请求由 SeedVR2 放大；缺失或无效参数走云端 |
-| Remove background（去背景） | ✅ 白名单接管 | 已知单图去背景 | BiRefNet V2 本地处理；发丝、透明物体和复杂背景的质量分布仍需抽样 |
-| Layer decompose（图层拆分） | ✅ 白名单接管 | 单图多层拆分 | Qwen-Image-Layered 默认返回 2 层，`layers` 可指定 1–16，基底图不计入层数；其他参数形态走云端 |
-| Multi-shot（多角度） | ✅ 固定 DAG 接管（效果一般） | Vibe Multi-Shot | 默认 Qwen-2511 + 多角度 LoRA，可配置 H3；只接管该固定 DAG。角度、景别由提示词近似，不保证精确机位、透视和遮挡 |
-| Storyboard（故事板／多宫格） | ✅ 固定 DAG 接管（效果良好） | Vibe Storyboard 单张多格 | 支持 1–5 行、1–5 列且总格数至少 2；`2×2`–`5×5` 是已有真实抽样范围，不是支持边界。句子少于格数时尾部可能重复构图 |
-| Relight（重打光） | ✅ 固定 DAG 接管（效果需优化） | Vibe Relight | 默认 Qwen-Image-Edit-2509 + Relight LoRA，可配置 H3；带灯光参考图时固定使用 H3。灯参数只转成提示词，不保证物理正确的方向、阴影和材质响应 |
-| 图片画布操作 | 🖥️ Design 本地 | 裁剪、旋转、翻转等 | 属于客户端本地操作，无需代理或 ComfyUI |
-| 视频主链路 | ✅ 六类工作流接管 | T2V、首帧 I2V、R2V、多帧参考、控制视频、续片 | 按请求内容选择六类标准 H3 工作流；R2V 支持 1–9 张参考图和 0–3 路独立音频 |
-| 视频新增边界 | ⛔ 未等价接入 | 首末帧、最多 3 个参考视频及组合媒体 | `last_frame_image` 和多参考视频没有完整的专用绑定及输出语义；控制视频不能视为多参考视频，未绑定字段也不会自动透传 |
-| 视频模型 | 🟡 部分替代 | 标准 H3、H3 Max、Wan、Kling 等 | 不为 H3 Max、Wan、Kling 等新增专用模型路线；请求若到达旧 H3 endpoint，仍按内容选择标准 H3 六类模板近似执行，模型级参数和同名模型效果不等价 |
-| 视频工具 | ⛔ 未接入 | 视频 Enhance、H3 Super Resolution、Erase subtitles | 没有专用路由、工作流和输出协议转换；不能与图片高清接口混用 |
-| 音乐 | 🟡 部分替代 | Music-3.0、Eleven Music V2 等 | 按 `model` 仅接管 `music-3.0` 的器乐或带非空歌词人声；其他模型、参考音频和歌词生成接口走云端 |
-| 语音 | ❓ 入口待核实 | Speech、Seed Audio、Voice Isolator、声音克隆等 | 没有本地 TTS、克隆或人声隔离工作流；未命中本地规则时按现有转发逻辑处理，新统一入口路径尚未逐项确认 |
-| 媒体同步 | ❓ 待核实 | `edit_media:transcribe`、歌词/字幕和语言选择 | 没有本地转写工作流，实际请求、时间轴、字幕格式和回写协议尚未确认 |
+| **文本**：Agent、LLM，M3、K3 等 | 🔵 Ark 直连 | 使用 Design 原生第三方接入，不经过 FastAPI 和 ComfyUI | ➖ 不涉及文本或 LLM |
+| **图片主模型**：H3 Image、H3 Image Highspeed、Design Image、Seedream、悠船等模型目录条目 | 🟡 部分替代 | `provider=minimax` 的已放行生成与编辑请求按内容进入同一套 H3 Image T2I/Edit 工作流，不读 `model`，也没有各版本独立的步数、分辨率或模型映射；未命中放行规则的请求继续云端 | ✅ 普通 `minimax` 文生图可按资格进入，另仅开放下述无参考全景的精确 `openai` 例外；代码默认关闭，不扩展其他 provider 或模型目录 |
+| **图片编辑**：单图与多图编辑 | ✅ 已知范围接管 | H3 Image Edit 支持 1–16 张参考图；更多图、未知参数或非放行形态不承诺等价支持 | ✅ 仅普通 `minimax` 参考图编辑可进入，资格上限 1–16 图，独立开关默认关闭 |
+| **Redraw（重绘）**：Seedream V2 重绘 | ✅ 白名单接管（效果良好） | 已知请求默认由 Qwen-Image-Edit-2511 局部重绘链路处理，其余请求云端；框外保持不变，复杂区域仍有模型质量波动 | ⛔ 不代理；继续使用现有 Qwen 重绘链路或云端 |
+| **Erase（擦除）**：Seedream V2 擦除、多 bbox | ✅ 白名单接管（效果需优化） | 已知请求默认由 Qwen-2511 擦除链路处理，支持多框和框内合成；大目标通常有效，小物体或高对比边界易出现平色块 | ⛔ 不代理；继续使用现有 Qwen 擦除链路或云端 |
+| **360° 全景**：2:1 全景、有/无参考图 | ✅ 白名单接管 | 有参考图使用 Qwen-Image-2.1 全景 LoRA，无参考图使用 H3 Image T2I；下载后混合左右接缝。非 2:1、多参考图和未知参数走云端 | 🟡 仅无参考 T2I 可按全景负载策略进入；有参考 Qwen 画布分支及 `panorama_reference` 明确排除 |
+| **Outpaint（扩图）**：Nano Banana V1 扩图 | ✅ 已知范围接管（效果一般） | 单画布图且带非空 `org_input` 时使用 Qwen-2511 扩图；提交前几何预检或素材读取失败时走云端，任务创建后的准备失败则标记失败。其他已放行形态仍按默认 H3 Image 处理。Qwen 路径会重绘原图区，不能保证原图像素不变 | ⛔ 不代理；继续使用扩图专用工作流、H3 或云端 |
+| **Super resolution（图片高清）**：目标宽高或倍数高清 | ✅ 白名单接管 | 有效请求本地处理：符合 tela 资格时优先独立 upscaler，提交前不可用或未开启时回退 SeedVR2；缺失或无效参数走云端 | ✅ 仅单图、`provider=enhance` 且目标宽高/倍数有效的任务；`enhance_enabled` 缺省开启但仍需 tela 总开关，已有模拟回归，尚无真实 GPU 样本 |
+| **Remove background（去背景）**：已知单图去背景 | ✅ 白名单接管 | BiRefNet V2 本地处理；发丝、透明物体和复杂背景的质量分布仍需抽样 | ⛔ 不代理；继续使用 BiRefNet 或云端 |
+| **Layer decompose（图层拆分）**：单图多层拆分 | ✅ 白名单接管 | Qwen-Image-Layered 默认返回 2 层，`layers` 可指定 1–16，基底图不计入层数；其他参数形态走云端 | ⛔ 不代理；继续使用图层拆分工作流或云端 |
+| **Multi-shot（多角度）**：Vibe Multi-Shot | ✅ 固定 DAG 接管（效果一般） | 默认 Qwen-2511 + 多角度 LoRA，可配置 H3；只接管该固定 DAG。角度、景别由提示词近似，不保证精确机位、透视和遮挡 | ⛔ 不代理；继续使用 Qwen/H3 DAG 转换或云端 |
+| **Storyboard（故事板／多宫格）**：Vibe Storyboard 单张多格 | ✅ 固定 DAG 接管（效果良好） | 支持 1–5 行、1–5 列且总格数至少 2；`2×2`–`5×5` 是已有真实抽样范围，不是支持边界。句子少于格数时尾部可能重复构图 | ✅ 仅精确 DAG `508770976364388360` 转换后的单张多格任务；当前合法请求带 1–4 张参考图，因此实际走 `image.edit` 并受编辑开关控制，已有 ASGI/Fake tela 回归，尚无真实 GPU 样本 |
+| **Relight（重打光）**：Vibe Relight | ✅ 固定 DAG 接管（效果需优化） | 默认 Qwen-Image-Edit-2509 + Relight LoRA，可配置 H3；带灯光参考图时固定使用 H3。灯参数只转成提示词，不保证物理正确的方向、阴影和材质响应 | ⛔ 不代理；继续使用 Qwen/H3 DAG 转换或云端 |
+| **图片画布操作**：裁剪、旋转、翻转等 | 🖥️ Design 本地 | 属于客户端本地操作，无需代理或 ComfyUI | ➖ 不涉及；属于 Design 客户端本地操作 |
+| **视频主链路**：T2V、首帧 I2V、R2V、多帧参考、控制视频、续片 | ✅ 六类工作流接管 | 按请求内容选择六类标准 H3 工作流；R2V 支持 1–9 张参考图和 0–3 路独立音频 | 🟡 T2V、首末帧和普通图音 R2V 已接入；首末帧/R2V 尚无真实 GPU 样本。固定多帧、控制/参考视频和续片仍走 ComfyUI，不做等价接管 |
+| **视频新增边界**：首末帧、最多 3 个参考视频及组合媒体 | ⛔ 未等价接入 | `last_frame_image` 和多参考视频没有完整的专用 ComfyUI 绑定及输出语义；控制视频不能视为多参考视频，未绑定字段也不会自动透传 | 🟡 首末帧已映射到 tela 独立字段但未真实抽样；参考视频及包含 `reference_videos` 的组合未接入，非空即回退，普通图片/音频 R2V 不受此排除 |
+| **视频模型**：标准 H3、H3 Max、Wan、Kling 等 | 🟡 部分替代 | 不为 H3 Max、Wan、Kling 等新增专用模型路线；请求若到达旧 H3 endpoint，仍按内容选择标准 H3 六类模板近似执行，模型级参数和同名模型效果不等价 | 🟡 标准 H3 T2V/首末帧使用 `video_model`，普通 R2V 使用 `video_ref_model`；不扩展 H3 Max、Wan、Kling 等路线 |
+| **视频工具**：视频 Enhance、H3 Super Resolution、Erase subtitles | ⛔ 未接入 | 没有专用路由、工作流和输出协议转换；不能与图片高清接口混用 | ⛔ 未接入；视频 Enhance/字幕工具没有生产映射，图片 upscaler 不扩展到视频 |
+| **音乐**：Music-3.0、Eleven Music V2 等 | 🟡 部分替代 | 按 `model` 仅接管 `music-3.0` 的器乐或带非空歌词人声；其他模型、参考音频和歌词生成接口走云端 | ⛔ 无独立音乐生成接口，不接入；继续现有 Music-3.0 路径 |
+| **语音**：Speech、Seed Audio、Voice Isolator、声音克隆等 | ❓ 入口待核实 | 没有本地 TTS、克隆或人声隔离工作流；未命中本地规则时按现有转发逻辑处理，新统一入口路径尚未逐项确认 | ⛔ 未接入；继续现有云端转发边界 |
+| **媒体同步**：`edit_media:transcribe`、歌词/字幕和语言选择 | ❓ 待核实 | 没有本地转写工作流，实际请求、时间轴、字幕格式和回写协议尚未确认 | ⛔ 未接入；继续现有转发边界 |
 
 最小建设范围：
 
@@ -297,11 +297,11 @@ POST /vibe/dag/522773312714575872/run
 - 真实样本能跟随部分方位与俯视程度，但门、墙面、家具和房间形状仍可能被重绘。Qwen LoRA 与 H3 自然语言转换都不是显式三维相机条件，不能保证精确角度、透视、遮挡修复或主体身份保持。
 - 当前质量结论只来自少量图片和 seed，不能计算整体成功率或外推到任意主体；更多角度、zoom、构图和跨 seed 稳定性仍需抽样。证据索引见 [公共核验记录](../VERIFICATION.md#未验证)。
 
-## 四、tela 候选节点调研与普通图片接入
+## 四、tela 节点调研与图片/视频接入
 
-> **当前状态**：普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已完成代码及模拟协议、调度、状态回归，两个开关的代码缺省均为 `false`；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-文生图与参考图编辑执行器编辑单独关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图、一组双任务并发调度和一次双图编辑已验证；Ref2VA 局部重绘另完成少量直接 HTTP 历史探针；denoise=1.0 的一次单框合成样本已生成目标盆栽，但 mask 内沿仍有明显红色残留，框外完全保持。tela 明确不承担擦除，不再规划擦除接入或边缘优化，局部重绘也尚未接入生产代理。生成效果和性能仍只有少量样本；文生图证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)，编辑证据见 [双图编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)，局部重绘证据见 [Ref2VA 探针记录](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)。4.3 下表除文生图和普通参考图编辑的已实施范围外，其余仍是候选设计，不代表当前接管状态。
+> **当前状态**：普通 minimax `image.t2i`、`openai` 无参考全景 T2I、独立开关控制的 `image.edit`、标准 H3 `video.t2v`、首末帧 `video.keyframes` 和普通图音 `video.r2v` 已完成代码及模拟协议、调度、取消与恢复回归，总开关、编辑开关和视频开关的代码缺省均为 `false`；请求边界与运行行为以 [README 的 tela 章节](../README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)为准。真实 Windows 服务启动、模型列表、提交前预检及 1K、4MP、16MP 单次出图、一组双任务并发调度、两次双图编辑及一次 `submitting` 中断恢复已验证；Ref2VA 局部重绘另完成少量直接 HTTP 历史探针；denoise=1.0 的一次单框合成样本已生成目标盆栽，但 mask 内沿仍有明显红色残留，框外完全保持。tela 明确不代理重绘、擦除、带参考画布的 360° 全景、扩图、去背景、图层拆分、多角度或重打光；这些能力继续使用既有 ComfyUI 工作流、DAG 转换或云端路径，Ref2VA 局部编辑探针仅保留历史证据，不规划生产接入或边缘优化。标准 T2V 已有一次直接 HTTP GPU 探针；生产代理的 Design 字段转换和任务生命周期、首末帧及普通 R2V 目前只有模拟与生产配置回归，尚无真实代理 GPU 样本，也没有 FL2VA 首末帧或 Ref2VA 图音混合生成样本。固定四关键帧、控制/参考视频和完整续片不进入 tela。生成效果和性能仍只有少量样本；文生图证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)，编辑证据见 [双图编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)，局部重绘证据见 [Ref2VA 探针记录](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)。4.3 下表除文生图、无参考全景、普通参考图编辑、Storyboard、高清、T2V、首末帧和普通 R2V 的已实施范围，以及明确标注“不接入”的能力外，其余未实施项仍是候选设计，不代表当前接管状态；后续任务和验收标准见 [Windows 开发计划](../DEVELOPMENT_PLAN-WINDOWS.md)。
 >
-> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 文生图记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[Windows 编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)和 [Ref2VA 局部重绘探针](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。目标实现见 [tela 节点接入方案](tela-node-integration-plan.md)。
+> **证据边界**：2026-12-13 对上游 `sfumato-ai/tela` commit [`a9334f4`](https://github.com/sfumato-ai/tela/tree/a9334f49798acdb0d9679583847c962dd4f3e87b) 的 [HTTP/CLI 文档](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/docs/cli.md)、[H3 模型说明](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/skills/tela/models/minimax-h3.md)及 [`native/apps/tela/serve/routes.cpp`](https://github.com/sfumato-ai/tela/blob/a9334f49798acdb0d9679583847c962dd4f3e87b/native/apps/tela/serve/routes.cpp) 做静态核对。本机 `v0.5.19` 服务已完成模型列表/预检；真实生成样本范围以 [Windows 文生图记录](../VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[Windows 编辑记录](../VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)和 [Ref2VA 局部重绘探针](../VERIFICATION-WINDOWS.md#tela-ref2va-局部重绘协议探针2026-12-13)为准。下文“可映射”只表示请求层面存在对应入口，不表示效果、稳定性或完整参数已验收，也不改变第一章的当前接管状态。代理接入的模块边界、容量与恢复设计见 [4.5 代理接入设计](#45-代理接入设计)，未完成任务和验收标准见 [Windows 开发计划](../DEVELOPMENT_PLAN-WINDOWS.md)。
 
 ### 4.1 运行时定位
 
@@ -316,37 +316,99 @@ POST /vibe/dag/522773312714575872/run
 | --- | --- |
 | 健康与模型 | `GET /health`、`GET /v1/models` 可用于进程和权重预检；生成请求的模型名必须在服务端模型根中可见。 |
 | 图片 | `POST /v1/images/generations` 与 `POST /v1/images/edits` 均为同步请求；`response_format=url` 时从 `/v1/images/{id}/content` 下载，也可返回 base64。图片端点强制 `frames=1`。 |
-| 视频 | `POST /v1/videos` 创建异步任务，`GET /v1/videos/{id}` 查询状态，`GET /v1/videos/{id}/content` 下载，`DELETE /v1/videos/{id}` 清理；状态为 `queued`、`in_progress`、`completed`、`failed`。 |
-| 参考素材 | 图片编辑 JSON 使用 `image`/`images` 字符串或数组，顶层 `mask` 只在 edits 处理；视频和通用选项还可经 `options` 传递。Design 的 `<Picture N>` 与 tela 参考顺序、提示引用语法必须逐例核对，必要时由代理改写提示词。 |
-| 局部重绘 | 服务端会把带 `mask` 且未显式给 `canvas` 的首个参考图作为 canvas，并从参考列表移除。代理现有 mask 是 RGB 白区编辑图，而 tela 还会尝试转换 OpenAI 风格 RGBA mask；两种颜色/Alpha 语义及是否反相必须用最小样本确认。 |
-| 本地路径 | JSON/ multipart 中的本地路径受 `--allow-local-paths` 控制，不能仅因代理与 tela 同机就假定可用；跨机地址更不能传代理本机路径。 |
-| 请求大小 | HTTP body 上限由 `--max-body-mb` 决定，不应把某个默认值写成所有部署的固定 64 MiB。使用 data URI 前仍需同时遵守代理的素材预算和目标 tela 配置。 |
-| 尺寸与帧数 | 图片/视频尺寸须满足 H3 模型族的 32 像素几何约束，代理应先按现有面积与比例逻辑对齐，并记录响应中的实际 `size`。显式视频 `frames>1` 会由上游向上取整到其要求的 `17k+5` 网格，代理无需再发明一套对齐规则，但必须记录实际输出帧数并检查续片拼接。 |
+| 视频 | `POST /v1/videos` 创建异步任务，`GET /v1/videos/{id}` 查询状态，`GET /v1/videos/{id}/content` 下载，`DELETE /v1/videos/{id}` 清理；状态为 `queued`、`in_progress`、`completed`、`failed`。v0.5.19 禁止经 HTTP 设置 `lora`，不能直接照搬 CLI/启动时的 LoRA 配方。 |
+| 参考素材 | 图片编辑 JSON 使用 `image`/`images` 字符串或数组，顶层 `mask` 只在 edits 处理；视频使用顶层 `first_frame`、`last_frame`、`refs`，`options` 是 `key=value` 字符串数组。Design 的 `<Picture N>`/`<Audio N>` 与 tela 参考顺序、提示引用语法尚未由真实混合样本证实；当前代理只保持同类素材顺序，不做全局重编号或提示词改写。 |
+| 本地路径 | JSON/multipart 中的本地路径受 `--allow-local-paths` 控制，不能仅因代理与 tela 同机就假定可用；跨机地址更不能传代理本机路径。当前代理下载素材后发送 data URI，因此不依赖该开关。 |
+| 请求大小 | v0.5.19 上游源码的 HTTP body 默认上限为 256 MiB，且整个 JSON body（含 base64 膨胀）计入；部署可用 `--max-body-mb` 改变。代理按 256 MiB 在提交前构造检查，同时仍遵守自身素材预算；若节点配置更小，实际请求仍可能被拒绝。 |
+| 尺寸与帧数 | 图片/视频尺寸须满足 H3 模型族的 32 像素几何约束，代理应先按现有面积与比例逻辑对齐，并记录响应中的实际 `size`。显式视频 `frames>1` 会由上游向上取整到其要求的 `17k+5` 网格，代理无需再发明一套对齐规则，但必须记录实际输出帧数；续片仍走既有 FFmpeg 末帧提取和 ComfyUI 路径。 |
 | 任务保留 | 视频队列上限、完成任务 TTL、工作磁盘占用和图片 artifact 数量均有服务端配置；不能假定固定保留 64 个视频或 32 张图片。代理下载后应尽力删除视频 job，重启恢复时遇到过期/淘汰按失败处理。 |
 | 鉴权 | `--api-key`、`--api-key-file` 或 `TELA_API_KEY` 可保护生成路由；代理配置必须脱敏。非回环监听缺少 key 时上游只告警，因此跨机部署还需网络访问控制。 |
 
 ### 4.3 Design 能力映射结论
 
-文生图和普通参考图编辑首片已实施；下表这两行只说明已映射范围及剩余抽样边界，其他行仍是**候选设计**，不代表第一章的当前接管状态。
+文生图、无参考全景 T2I、普通参考图编辑、精确 Storyboard 转换图、图片高清、标准 T2V、首末帧和普通图音 R2V 已实施；下表对应行只说明已映射范围及剩余抽样边界。明确标注“不接入”的图片工具和视频模式不是默认后续候选，其余未实施行仍是**候选设计**，不代表第一章的当前接管状态。
 
 | Design 能力 | tela 对应机制 | 静态判断与关键限制 |
 | --- | --- | --- |
 | 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段已映射，并取得 `1536×864`、`2560×1440`、`5408×3040` 单次真实样本及一组双 1K 并发调度样本；其他提示词、比例、seed、连续高分辨率任务和长稳仍需抽样，现有输出后处理的适用边界见代理当前规则。 |
-| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成一次两张 JPEG data URI、省略 `size` 的真实样本；1 图和 3–16 图、显式尺寸、真实 HTTP(S) 素材、`<Picture N>` 引用语义及长稳仍未抽样。 |
-| Seedream 局部重绘（tela 不做擦除） | Ref2VA 系权重的 `canvas`/`mask` 局部编辑，而不是想当然使用纯图片 H3-Image | 上游 inpainting 示例使用 Ref2VA；HTTP 源码按活动模型族检查 canvas/mask 选项。未显式传 `canvas` 时，路由可将第一张原图作为 canvas；mask 按 RGB luminance 解释，白色重绘、黑色保留、灰色软混合，PNG Alpha 不等同于这条灰度蒙版路径。两次 1024 单框真实请求均验证接线及框外零变化：`denoise=0.85` 未替换红块，`denoise=1.0` 的同输入样本生成了目标盆栽但残留明显红色内沿；另一次 `lora` 配方被 HTTP 策略拒绝。tela 擦除方向已取消；局部重绘的可用性、边缘融合、稳定配方和代理“合成回原图”后处理仍未验收，也未接入。 |
-| 多角度 / 重打光 DAG | 代理继续负责 DAG 与提示词转换，逐次调用图片编辑 | tela 不提供相机角度或灯光数值条件。现有多角度默认 Qwen 路径依赖 Qwen LoRA 与 `<sks>`，不能直接搬到 tela；选择 tela 时必须明确使用 H3 提示词路径，并继承第一章已记录的空间结构/身份保持风险。 |
-| 文生视频 | FL2VA 权重 + `/v1/videos` | `prompt`、`size`、`frames`、`seed`、`audio` 等可映射；实际帧数、音频生成和耗时待验证。 |
-| 首帧生视频 | FL2VA + `first_frame` 或首项参考图 | 字段优先级和首帧保持需实测；不能同时把“传入多张图”简单等同为 i2v。 |
-| 参考生视频 | Ref2VA + 图片/视频/音频 refs | 与 Design 多参考请求存在概念对应；参考数量、顺序、音频混合及 `prompt-refs` 语法是协议适配重点。 |
-| 续片 | 沿用代理 FFmpeg 抽取上一视频末帧，再走首帧视频 | 不依赖 tela 的视频 remake/上下文能力；需验证末帧编码、输出帧率、帧数取整和拼接处连续性。 |
-| Storyboard、扩图、全景、抠图、图层拆分及其他专用图片工具 | 不进入首批 | 虽然部分能力可由通用编辑近似，但用户未列入首批，且各自有几何、mask、Alpha、接缝或多层输出后处理；未完成专项设计前不得被通用能力过滤器误路由到 tela。 |
-| enhance / SeedVR2 | HTTP 已存在 job `upscaler` 选项和独立放大校验 | “完全不能透传 upscaler”已不符合该版本源码；但代理的目标尺寸、模型配置、图片/视频输入输出和下载语义尚未适配，仍按后续专项处理。 |
-| 固定 4 关键帧、控制视频 | `first_frame`/`last_frame`/`pins` 与 ControlNet 只提供部分底层机制 | 不等于支持 Design 的完整关键帧 DAG 或控制视频协议；ControlNet 还有模型和组合限制，首批不接管。 |
+| 无参考 360° 全景 T2I（已实施） | H3-Image + `/v1/images/generations` | 仅 `provider=openai`、`workflow_provider=panorama` 且无参考画布的 T2I 进入；复用全景 `ratio_dimensions` 与 seed，下载后同样进行左右接缝混合。调度采用 ComfyUI 活动计数优先，具体条件见 [README](../README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)；已有模拟回归，尚无真实 tela 全景样本。 |
+| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成两次双图真实样本，其中 2026-12-14 样本覆盖显式尺寸和真实 HTTPS 素材，另完成一次 `submitting` 中断恢复；1 图和 3–16 图、其他比例/尺寸组合、正常/远端取消、`<Picture N>` 引用语义及长稳仍未抽样。 |
+| Redraw（重绘）/ Erase（擦除） | 不接入 | 两类请求均不进入 tela；现有 Seedream 重绘、擦除继续使用 Qwen-Image-Edit-2511，关闭本地开关或未命中白名单时走云端。Ref2VA canvas/mask 仅保留少量历史探针，不规划生产接入、擦除或边缘优化。 |
+| Multi-shot（多角度）/ Relight（重打光） | 不接入 | DAG 编排、提示词转换和逐次图片生成继续使用现有 ComfyUI Qwen/H3 工作流；本地开关关闭时走云端，不调用 tela。 |
+| 文生视频 | FL2VA 权重 + `/v1/videos` | 无媒体参考的标准 H3 T2V 已接入，Design 的 `prompt`、比例/分辨率、时长、seed 和音频开关已转换为 `prompt`、`size`、`frames`、`seed`、`audio`；异步轮询、MP4 下载、job 删除及有 ID 后的恢复已有模拟回归。一次直接 HTTP 真实样本确认了 72→73 帧、音轨、下载和删除，但不经过生产代理；代理真实 GPU 输出、画质、长稳、并发及其他参数仍待验证。见 [Windows 探针记录](../VERIFICATION-WINDOWS.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)和[公共模拟核验](../VERIFICATION.md)。 |
+| 首帧/首尾帧视频（已实施映射） | FL2VA + 顶层 `first_frame`/`last_frame` data URI | `first_frame_image`、`last_frame_image` 已分别映射到独立字段，使用 `video_model` 和 `video` 预检；可只提供末帧。已有下载、字段、参数和回退模拟，尚无真实首末帧样本，字段保持、提示词语义和实际首尾约束未验证。现有 ComfyUI 模板没有 `last_frame_image` 绑定，提交前失败回退后不能等价保留末帧控制。 |
+| 普通参考生视频（已实施图片/音频映射） | Ref2VA + 顶层 `refs` 图片/音频 data URI 数组 | `reference_to_video` 且有图、无首末帧时使用 `video_ref_model` 和独立 `video_ref` 预检；图片在前、音频在后并保留各自顺序。已覆盖 2 图 1 音模拟和不支持音频格式回退；真实参考数量、顺序、音频混合及 `<Picture N>`/`<Audio N>` 提示词语义未验证。`reference_videos` 不进入该分支；恰好 4 图无音频按固定多帧处理。 |
+| 续片（不接入 tela） | 无已证实的 continuation 同义字段 | `provider=continuation`、非空 `video_url`/`videoContinuationPath` 均不进入 tela，继续现有 FFmpeg 抽取末帧后走 ComfyUI I2V。把原视频放入 `refs` 只是参考生成，不能保证续片的运动、剧情和原声连续性；只传末帧则与现有 ComfyUI 一样不携带完整上下文，因此本轮不擅自改变语义。 |
+| Storyboard（已实施） | 通用 H3 图片编辑承载精确 DAG 转换后的单张多格任务 | 仅 DAG `508770976364388360` 且 `_storyboard` 为对象时豁免对应标记，其他专用排除仍保留。当前请求必须有 1–4 张参考图，所以生产 ASGI 走 `image.edit`，受 `image_edit_enabled` 控制；网格提示词、1K/2K/4K 尺寸和单张总图响应沿用转换结果。已有资格、生产 DAG ASGI、执行器和 ComfyUI 不提交回归，尚无真实 tela 多格出图样本。 |
+| Outpaint（扩图）、有参考图 360° 全景、Remove background（去背景）、Layer decompose（图层拆分） | 不接入 | 各自继续使用现有 ComfyUI 专用工作流或云端路径，不进入 tela 候选，也不得被通用图片编辑过滤器误路由；无参考全景 T2I 见上一行，不适用本行。 |
+| 图片高清 / SeedVR2（已实施） | HTTP 图片编辑接口支持独立 `upscaler` 选项和放大校验 | 仅图片 `provider=enhance`、恰好 1 张参考图、`n=1` 且缩放参数有效的任务进入 tela；`enhance_enabled` 缺省为 `true`，但仍需 tela 总开关。宽高同时有效时发送 `size=WxH` 并忽略 `multiple`，否则发送 `<upscaler>:x<multiple>`；预检要求模型条目 `"upscaler": true`。不发送 `model`、`prompt`、`seed` 或 `quant`。已有 HTTP 协议、路由、提交后不回退和 ASGI 回退模拟；真实权重、输出尺寸、小数倍数和画质尚未验证。视频 enhance 不在此范围。 |
+| 固定四关键帧/多帧参考（不接入） | `first_frame`/`last_frame` 与未证实足够语义的 `pins` 不能等价表达四个时间点 | 自动选择下恰好 4 图且无音频会进入 `multiframe_reference`，显式该模式也一律排除；普通 `refs` 不等于固定四关键帧模板，无法证明现有时间点、提示词和节点语义可复现，继续 ComfyUI。 |
+| 控制视频/参考视频（不接入） | 未发现 `control_video`、ControlNet 类型/强度或等价控制参数 | 带 `reference_videos` 的请求优先按现有 control 边界处理；把视频放入 `refs` 只能表达参考媒体，不能证明是运动/深度/姿态等控制信号，且无法仅凭字段区分 R2V 视频参考与控制视频，因此非空 `reference_videos` 一律不进入 tela。 |
 | Music3 | 无对应独立音乐生成接口 | 继续现有路径，不因接入 tela 改变。 |
 
 ### 4.4 对调度与恢复的约束
 
 - 节点选择必须先按 `kind/provider` 能力过滤，再考虑负载；不能把“tela 健康”当成“所有工作流都兼容”。ComfyUI 的模板预检与 tela 的模型族/权重预检应分开。
 - 同一 tela 进程可能在 H3-Image、Ref2VA、FL2VA 等权重间切换。切换是否卸载/重载、耗时多少、是否影响并发和显存，需要实机记录；仅按 URL 统计活动数不足以描述该成本。
-- 图片是同步请求，代理没有可按 `prompt_id` 对账的历史接口；视频 job id 可以落库并在重启后轮询，但受 TTL 和进程重启影响。提交结果未知时不应默认自动重试，以免重复出片。
-- 后续最小协议 spike 还应覆盖：FL2VA 首帧、Ref2VA 图音混合参考、帧数向上取整、本地路径开关和请求体上限。Ref2VA canvas/mask 已完成少量单框 HTTP 历史探针，`denoise=1.0` 的一个合成样本出现目标内容替换但仍有红边；tela 擦除方向已取消，多框、灰度/Alpha、边缘处理、跨样本稳定性和可泛化采样配方仅在未来另行批准局部重绘时才需验收。模拟测试可先验证代理映射，真实 GPU 结论必须以实机证据写入 Windows 核验分册。
+- 普通图片、无参考全景、Storyboard 和高清都是同步请求，代理没有可按 `prompt_id` 对账的历史接口；T2V、首末帧和 R2V 的 job id 均已落库并支持重启后轮询，但受 TTL 和进程重启影响。提交结果未知时不应默认自动重试，以免重复出片。
+- 后续真实视频样本应覆盖 FL2VA 首末帧保持、Ref2VA 图音混合参考及 `<Picture N>`/`<Audio N>` 顺序、实际输出帧数和音轨；部署侧还需核对 `--max-body-mb` 是否小于代理默认的 256 MiB 检查。Ref2VA canvas/mask 已完成少量单框 HTTP 历史探针，`denoise=1.0` 的一个合成样本出现目标内容替换但仍有红边；重绘和擦除均已明确不进入 tela，多框、灰度/Alpha、边缘处理、跨样本稳定性和可泛化采样配方不再列为待验收事项。模拟测试可先验证代理映射，真实 GPU 结论必须以实机证据写入 Windows 核验分册。
+
+### 4.5 代理接入设计
+
+本节记录 tela 接入的结构与保护边界。具体请求字段、配置缺省值、体积限制、桌面行为和当前已验证范围以 [README 的 tela 章节](../README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)为准；未完成事项和验收标准统一维护在 [Windows 开发计划](../DEVELOPMENT_PLAN-WINDOWS.md)，完成证据写入 VERIFICATION 系列，不在计划文档保留已完成清单。
+
+#### 4.5.1 模块边界
+
+| 模块 | 设计职责 |
+| --- | --- |
+| `src/proxy.py` | 路由资格、素材准备、提交前后状态分流、输出下载、取消/恢复入口和任务响应映射 |
+| `src/tela.py` | t2i/edit、openai 无参考全景 T2I、精确 Storyboard、图片高清、T2V/首末帧/普通 R2V 资格判断，base URL 与 API key 校验，按 `image`/`upscaler`/`video`/`video_ref` 隔离的模型预检缓存，节点活动计数，OpenAI 风格图片与独立 upscaler 请求，可选 `first_frame`/`last_frame`/`refs` 的视频提交及 job 轮询/删除/同源内容下载；不负责 SQLite 任务存储或 ComfyUI 调度 |
+| `src/workflows.py` | 复用现有视频模式选择、图片/全景比例与分辨率、时长、fps、seed、参考图/音频顺序、高清目标参数和专用请求标记解析；不把 ComfyUI 模板渲染引入 tela 分支 |
+| `src/tasks.py` | 持久化 `task_executors` 执行器记录，使重启恢复和取消能够区分 tela 与 ComfyUI |
+| `src/desktop_*.py`、`src/qml/` | 维护 tela 总开关、图片编辑开关、地址和图片模型草稿；`video_enabled`/`video_model`/`video_ref_model`、`enhance_enabled`/`upscaler` 由配置文件维护，桌面保存时保留已有高级键；配置变更后的重启提示与代理进程管理沿用桌面设置机制 |
+| `config.yaml` | 保存实际部署配置；代码缺省与当前工作树显式配置分别以代码和该文件为准 |
+
+路由必须先按 `kind`、`provider`、DAG/专用标记和 `workflow_provider` 过滤，再按节点容量选择，不能因 tela 健康或空闲就把所有图片/视频请求交由它尝试。只有新建任务计算一次路由资格；活动任务复用和重启恢复不重新选择执行器。
+
+#### 4.5.2 容量、预检与提交后不回退
+
+- 每个 tela base URL 的活动容量固定为 1，不占用 ComfyUI 三实例计数；满载节点直接跳过，而不是排队或阻塞 ComfyUI 调度。多地址只表示多个独立节点，不代表单节点可并行执行多个 GPU job。无参考全景 T2I 额外采用 ComfyUI 同负载优先，只有全部 ComfyUI 实例均有活动任务时才让空闲 tela 成为候选；没有因此新增跨执行器 FIFO 或等待队列。
+- ComfyUI 模板/权重预检与 tela 的 `/health`、`/v1/models` 预检分开。tela 的图片、FL2VA 视频、Ref2VA 视频和 upscaler 模型 ID 分别精确匹配，upscaler 条目还必须声明 `"upscaler": true`；预检缓存按 `(base_url, capability)` 隔离为 `image`、`upscaler`、`video`、`video_ref`，成功和失败结果只在短缓存期内复用，不能把一次成功预检当成长期健康证明。
+- 节点不可用、模型不匹配、URL/API key 不合法、容量已满，以及提交前的尺寸或素材准备失败，可以回退原有 ComfyUI 路径。
+- 远程调用前写入 tela `submitting` 和执行器记录。此后无论 HTTP 错误、超时、断连、输出下载失败还是取消，都不回退 ComfyUI、不跨 tela 节点重试，避免重复生成和双份计费/资源占用。
+- `submitting` 表示远端可能已经收到请求。重启后只有执行器记录可用于识别 tela；没有可对账图片 ID 或视频 job ID 时，不得猜测远端结果或自动重提。视频 job 的恢复规则见 4.5.4。
+- 同一进程在 H3-Image、FL2VA、Ref2VA 等模型族之间切换可能涉及卸载和重载；仅统计 HTTP 活动数不能描述切换成本。后续多模型设计必须把该成本和显存风险纳入实测，而不是假定不同模型可瞬时并发。
+
+#### 4.5.3 图片请求与素材设计
+
+- 普通文生图与无参考全景 T2I 使用 `/v1/images/generations`；普通多参考图编辑、精确 Storyboard 和图片高清使用 `/v1/images/edits` 的 `images` 数组。它们均不读取或渲染 ComfyUI workflow，也不发送 mask、`ref`、`refs` 或视频帧；高清不发送 `model`、`prompt`、`seed`、`quant`，而发送独立 `upscaler`。
+- 编辑和高清参考图沿用 `reference_sources()` 的既有顺序、URL/重定向/私网/大小校验和下载逻辑，但不计入 ComfyUI 上传累计字节。请求以 data URI 发送，不依赖 tela 的 `--allow-local-paths`，也不把代理本机路径传给跨机节点。Storyboard 只豁免精确 DAG 的自身标记，其他专用过滤不放开。
+- 普通文生图、无参考全景、普通编辑与 Storyboard 的尺寸、比例、分辨率要求和 seed 复用对应生产 spec 的只读解析；全景直接复用 `panorama` 的 `ratio_dimensions` 与 seed，不渲染 ComfyUI workflow。能够确定有效宽高时发送 `size="<width>x<height>"`；编辑在没有任何比例、尺寸或分辨率要求时可省略 `size`。无法可靠解析且存在明确分辨率要求时必须在提交前回退，不能静默丢弃用户要求。
+- 高清在目标宽高同时有效时发送 `size="<width>x<height>"` 并忽略 `multiple`；否则以有限正数倍数发送 `<upscaler>:x<multiple>`。其开关为 `enhance_enabled`，缺省 `true` 但仍受 tela 总开关约束；`upscaler` 缺省使用代码内置模型 ID。
+- 参考图累计大小和序列化请求体上限是代理侧保护，不等同于 tela 的 `--max-body-mb`；节点限制更小时仍可能拒绝。相关预算以 README 当前值为准，调整时需同步配置说明和测试。
+- 图片响应 URL 必须与配置的 base URL 同源，或能由响应中的图片 ID 构造同源内容地址；不跟随指向其他主机的重定向。输出采用有界流式下载、`.part` 临时文件和既有文件索引/清理机制。无参考全景在下载后、任务完成前复用现有左右条带镜像余弦混合；tela 不另设全景输出协议。
+- 本地任务 ID、请求指纹、去重、查询和文件下载沿用现有任务体系；`route_key` 只作为 worker 内存参数，不写入任务 payload、参数摘要或指纹，避免改变既有协议和恢复语义。
+
+#### 4.5.4 视频与续片接入边界
+
+标准 H3 T2V、首末帧和普通图音 R2V 已按异步 job 模型接入；具体资格、字段映射、配置缺省值和恢复条件以 [README](../README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)为准。下表前三类表示已实施映射，真实 GPU 核验仍有限；续片、固定多帧和控制视频不进入 tela。未完成任务与验收要求见 Windows 开发计划。
+
+| 类型 | 预期映射 | 必须先确认的边界 |
+| --- | --- | --- |
+| 文生视频（已实施） | FL2VA + `POST /v1/videos`，映射 prompt、size、frames、seed、audio | Design 标准请求转换、轮询、下载、删除和有 job ID 后的恢复已有模拟回归；一次直接 HTTP 真实样本确认 72→73 帧、音轨、下载和删除，但尚无经生产代理的真实 GPU 样本 |
+| 首末帧视频（已实施映射） | FL2VA + 顶层 `first_frame`/`last_frame` data URI | 已覆盖单首帧、单末帧、首+末帧下载和字段转换；真实首末帧保持、提示词语义和帧数取整未验证。ComfyUI 回退没有末帧节点绑定 |
+| 普通参考生视频（已实施图片/音频映射） | Ref2VA + 顶层 `refs` 图片/音频 data URI 数组和独立 `video_ref` 预检 | 已覆盖 2 图 1 音的顺序、模型选择和不支持音频 MIME 回退；真实参考数量、音频混合及 `<Picture N>`/`<Audio N>` 提示引用未验证，视频 refs 不接管 |
+| 续片（不接入） | 继续既有 FFmpeg 提取末帧 + ComfyUI I2V | 没有已证实的 continuation 等价字段；原视频 refs 不等于续片，仅末帧会丢失完整运动、剧情和原声上下文，`provider=continuation` 与 `video_url` 均排除 |
+| 固定四关键帧、控制视频（不接入） | 继续既有 `multiframe_reference`/control_video ComfyUI 路径 | 普通 refs 或首末帧不能复现四个时间点、ControlNet 类型/强度及组合语义；非空 `reference_videos` 无法仅凭字段区分 R2V 视频参考与控制信号，因此一并排除 |
+
+三类 tela 视频均将 job id 写入任务的 `provider_task_id`，并与 `instance_url` 一起用于恢复。轮询状态兼容 `queued`、`pending`、`in_progress`、`running`、`completed`、`succeeded`、`success`、`failed`、`cancelled`、`canceled`；完成后下载内容并尽力 `DELETE /v1/videos/{id}`。重启后可对已有 job id 对账，但 job 过期、被淘汰或无法识别时按失败处理，不能自动重新提交；没有 job ID 的提交未知也不自动重提。取消只撤销/清理可确认的远端 job；提交结果未知时不得把本地取消误写成远端一定停止。真实样本必须记录实际输出帧数和音轨，不能只检查 HTTP 成功；续片拼接仍属于既有 ComfyUI/FFmpeg 链路。
+
+v0.5.19 禁止经 HTTP 设置 `lora`，视频映射不能照搬 CLI 或启动时的 LoRA 配方。`multiframe_reference` 的 `first_frame`/`last_frame`/`pins` 和 `control_video` 的 ControlNet 只是部分底层机制，不等于 Design 的完整关键帧 DAG 或控制视频协议；当前资格判断显式排除这些模式，不能由通用 t2v/keyframes/r2v 过滤器顺带接管。视频素材在标记 `submitting` 前完成下载、MIME 校验和 JSON 编码；所有提交前失败只回退 ComfyUI，取得 job ID 后不得换执行器重复生成。
+
+#### 4.5.5 配置、安全与文档边界
+
+- tela URL 仅允许 HTTP(S)，会去除末尾 `/` 和重复项；非回环地址必须配置 API key，回环地址可豁免。密钥只从配置文件或既有高级配置入口维护，日志、诊断和桌面导出必须脱敏。
+- 不向 tela 传递代理本机文件路径；图片和视频素材均由代理下载后发送 data URI，不依赖 `--allow-local-paths`。
+- 请求体、参考图/音频、输出大小、等待时间和下载总量均使用有界限制；视频紧凑 JSON 在代理侧另有 256 MiB 上限检查。错误日志只记录安全摘要，不记录 data URI、完整素材内容或 API key。
+- tela 开关、地址或模型变更需要重启代理后生效；仅影响新任务，不迁移活动任务。桌面保存需保留 `api_key`、`quant`、`video_enabled`、`video_model`、`video_ref_model`、`enhance_enabled`、`upscaler`、`preflight_cache_seconds` 等未在图片面板编辑的键。
+- 重绘、擦除、有参考图 360° 全景、扩图、去背景、图层拆分、多角度、重打光和 Music3 不进入 tela 通用分支。无参考全景只对 `provider=openai`、`workflow_provider=panorama` 且不含 `panorama_reference` 的 T2I 开放，其他 openai 工具和非全景 workflow 不因此豁免。Storyboard 只对精确 DAG `508770976364388360` 和自身 `_storyboard` 标记豁免；高清只对 `provider=enhance` 的单图有效缩放请求开放。不得因复用图片或视频 endpoint 放开其他专用标记、其他 Vibe/DAG、视频 enhance 或上述排除项。

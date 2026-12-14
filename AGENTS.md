@@ -6,7 +6,7 @@
 > **核对日期**：2026-12-14。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
 > **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
-> **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系统一维护在[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)。
+> **调研、对照与设计**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系和 tela 接入设计统一维护在[能力分析与代理设计](docs/minimax-design-capability-analysis.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
 ## 一、文件职责
@@ -21,18 +21,18 @@
 | `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
 | [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) | Windows 专属 Design 客户端、桌面、打包、平台测试证据及未验证项 |
 | [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
-| `docs/minimax-design-comfyui-capability-analysis.md` | MiniMax Design、ComfyUI 与 tela 调研结论、四类能力—代理对照和代表模板候选；tela 章节保留静态调研与候选可行性，普通 minimax `image.t2i` 和独立开关控制的 `image.edit` 已接入，真实服务启动、模型预检、文生图少量尺寸/并发及一次双图编辑已有 Windows 证据，性能、画质和编辑泛化仍只有少量样本，其余候选能力未接入；能力对照表只写结论，验收明细维护在 VERIFICATION 系列 |
+| [docs/minimax-design-capability-analysis.md](docs/minimax-design-capability-analysis.md) | MiniMax Design、ComfyUI、tela 与其他相关运行时的调研、能力—代理对照及 tela 接入设计；当前行为以 README 为准，未完成事项见 Windows 开发计划，验收明细见 VERIFICATION 系列 |
+| [docs/lan-agent-image-gateway.md](docs/lan-agent-image-gateway.md) | 尚未开发的局域网 Agent 图片生成网关需求、公共 `/v1` API、MCP/Skill 方案和实施计划；不是当前行为说明，完成后当前行为以 README 为准 |
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
-| [docs/tela-node-integration-plan.md](docs/tela-node-integration-plan.md) | Windows 本机 tela 节点接入总体方案及 `image.t2i`/`image.edit` 切片：资格过滤、参数映射、独立容量调度、提交后不回退、任务恢复、配置、后续路由与测试计划；两种普通图片链路的模拟协议、调度和状态分流已实现，真实服务预检、文生图少量样本和一次双图编辑已验证；Ref2VA 局部重绘只保留少量直接 HTTP 历史探针；denoise=1.0 的一次单框合成样本生成了目标盆栽但残留红色内沿。tela 不承担擦除，也不安排 Ref2VA 擦除接入或边缘优化，尚未接入生产。其余图数/尺寸、长稳、资源风险与后续能力仍未验证或未实施；当前行为以 README 为准 |
 | [docs/project-memory.md](docs/project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
-| `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片及必要摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
+| `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片、必要音视频样本及摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
 | `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | [docs/code-architecture-analysis.html](docs/code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 2026-12-14 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方依次是独立的 tela 本地图片面板和独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1686` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`；默认 900 高度下常规内容也需滚动，`1120×1200` 可容纳档案目录折叠且无导入预览的常规内容，展开档案或导入预览后继续增加滚动范围；演示数据不代表运行状态 |
-| `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i`/`image.edit` 分支、tela 历史任务恢复/取消分流、特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
+| `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i`/`image.edit`/`image.enhance`/`video.t2v`/`video.keyframes`/`video.r2v` 分支、首末帧及 R2V 图音素材下载转 data URI、精确 Storyboard 转换图分流、tela 视频 job 轮询、下载、取消分流及按 provider job ID 恢复，特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
 | `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（多角度 LoRA 的 `<sks>` 触发词；重打光默认输出 2509 Relight LoRA 的描述式提示词与 `重新照明,` 触发词，显式选择 H3 引擎或存在非空灯光参考图时使用参数式 H3 提示词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
 | `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示组装（`1–5` 行列且总格数至少 2、按句分配各格、固定景别与连续性要求、按最大边长选 1K/2K/4K）；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |
 | `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到原图尺寸 PNG mask 与框内涂黑画布的编码、内部 `erase_mask`、`inpaint_canvas` 和区域约束提示词准备，以及框内输出是否仍为涂黑画布的自检；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
@@ -41,12 +41,12 @@
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
-| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供 tela t2i/edit 的资格辅助及复用比例/分辨率规则的只读参数解析 |
-| `src/tela.py` | 默认关闭的 tela 普通文生图/参考图编辑资格判断、节点 URL/API key 校验、独立活动容量与预检缓存、OpenAI 风格图片生成/编辑和同源下载、提交未知错误；不负责 HTTP 路由、SQLite 任务存储、ComfyUI 调度或其他能力 |
-| `src/comfy.py` | 三实例负载选择与活动计数、素材 URL 校验、安全下载和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
+| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供视频模式选择、参考图/音频来源及 tela 请求的比例/分辨率/时长/seed 与高清目标参数只读解析 |
+| `src/tela.py` | 默认关闭的 tela 普通文生图、openai 无参考全景 T2I/参考图编辑（含精确 Storyboard 转换图）/单图高清/标准 H3 T2V、首末帧和普通图音 R2V 资格判断、节点 URL/API key 校验、独立活动容量与按 `image`/`upscaler`/`video`/`video_ref` 隔离的预检缓存、OpenAI 风格图片生成/编辑与独立 upscaler 请求、可选 `first_frame`/`last_frame`/`refs` 的视频 job 提交/轮询/内容下载/删除和同源输出下载、提交未知错误；不负责 HTTP 路由、素材下载、SQLite 任务存储、ComfyUI 调度或固定多帧/控制/续片模式 |
+| `src/comfy.py` | 三实例负载选择与活动计数、图片/音频素材 URL 校验、安全下载及 MIME 识别和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、Vibe DAG 标识与参数摘要、活动请求指纹、`task_executors` 执行器旁路记录、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
 | `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
-| `config.yaml` | ComfyUI、可选 tela 文生图/编辑执行器、云端、监听地址、存储目录和工作流绑定配置 |
+| `config.yaml` | ComfyUI、可选 tela 文生图/编辑/高清/视频执行器、云端、监听地址、存储目录和工作流绑定配置 |
 | `requirements.txt` | 代理核心运行依赖，供 `requirements-desktop.txt` 引用及无界面启动脚本安装 |
 | `requirements-desktop.txt` | 引用核心依赖并增加 PySide6-Essentials，仅桌面控制台启动和构建需要 |
 | `requirements-dev.txt` | 引用桌面测试依赖并增加 Ruff，供开发质量门禁使用 |
@@ -115,10 +115,11 @@
 
 ### 3.2 单一来源与去重
 
-- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，Design、ComfyUI、tela 等运行时调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-comfyui-capability-analysis.md)为准，公共/跨平台历史核验证据写入 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据分别写入对应平台分册。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
+- 同一事实只保留一个权威位置：使用说明和当前行为写入 [README.md](README.md) 对应主题章节，官方模板清单以[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)为准，Design、ComfyUI、tela 等运行时调研和能力—代理对照以[能力调研及代理对照](docs/minimax-design-capability-analysis.md)为准，公共/跨平台历史核验证据写入 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据分别写入对应平台分册。其他位置使用相对链接引用，不复制清单、默认值、大段规则或核验明细。
 - 新增内容前先搜索现有文档，优先更新原章节，不另建并行说明、重复摘要或一次性变更文档；确需新增长期文档时，必须明确其独立职责和权威范围。
 - 删除或替换过时内容，不让新旧规则并存。确需保留已失效的历史结论时，标注失效原因、日期及当前说明链接，不得继续将其作为当前行为引用。
 - [VERIFICATION.md](VERIFICATION.md) 及其 Windows/macOS 分册是带日期的历史证据，不是当前行为说明书；公共/跨平台证据只写入索引文件，平台专属证据写入对应分册，同一事实只保留一份。新记录只写验证范围、结果和必要证据，并链接对应当前章节，不重复整套功能说明；平台分册可链接公共记录，不复制其全文。
+- 核验记录是持续累积的冷归档，按需检索而非整体预加载。开发和阅读时默认不整篇读取 VERIFICATION 系列，只在需要追溯某条历史结论时按能力域、日期或任务 ID 等关键词定位到相关段落后局部阅读；判断当前行为、规则和待办分别以 README、本文和 DEVELOPMENT_PLAN 为准，不从核验记录推导。写入新证据时仍遵守本节前序规则，不因检索便利而复制、摘要或拆分历史明细到热路径文档。
 
 ### 3.3 完整性与关联性
 

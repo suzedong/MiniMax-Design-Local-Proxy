@@ -1,0 +1,130 @@
+{
+  "result": "completed",
+  "job_id": "vid_00000188_2fa821b6",
+  "submitted_response": {
+    "completed_at": null,
+    "created_at": 1797224422,
+    "elapsed_s": 0.0,
+    "error": null,
+    "expires_at": null,
+    "frames": 72,
+    "id": "vid_00000188_2fa821b6",
+    "model": "minimax-h3-fl2va-int4.safetensors",
+    "object": "video",
+    "progress": 0,
+    "remixed_from_video_id": null,
+    "seconds": "3",
+    "size": "512x288",
+    "status": "queued"
+  },
+  "total_elapsed_seconds": 40.297,
+  "download_seconds": 0.015,
+  "output": "d:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\tela-real-20261214-t2v\\run-002-default-lcm\\output.mp4",
+  "bytes": 327259,
+  "sha256": "6a1b3cb872045b7d03848188ff5e3f889bcd9445b5268402893d4be90ffa09ad",
+  "format_duration": "3.041667",
+  "streams": [
+    {
+      "index": 0,
+      "codec_type": "video",
+      "codec_name": "h264",
+      "width": 512,
+      "height": 288,
+      "pix_fmt": "yuv420p",
+      "r_frame_rate": "24/1",
+      "avg_frame_rate": "24/1",
+      "nb_frames": "73",
+      "nb_read_frames": "73",
+      "duration": "3.041667"
+    },
+    {
+      "index": 1,
+      "codec_type": "audio",
+      "codec_name": "aac",
+      "r_frame_rate": "0/0",
+      "avg_frame_rate": "0/0",
+      "nb_frames": "97",
+      "nb_read_frames": "96",
+      "duration": "3.041656",
+      "sample_rate": "32000",
+      "channels": 2
+    }
+  ],
+  "delete": {
+    "attempted": true,
+    "http_status": 200,
+    "body": "{\"deleted\":true,\"id\":\"vid_00000188_2fa821b6\",\"object\":\"video.deleted\"}"
+  },
+  "health_start_residency": {
+    "aux_evictions": 5,
+    "aux_resident": false,
+    "aux_tier": "disk",
+    "degraded_reason": "host_ram_insufficient",
+    "has_aux_stages": true,
+    "heap_parks": 13,
+    "host_resident_bytes": 256901120,
+    "preload_requested": true,
+    "spill_bytes": 2466250752
+  },
+  "health_end_residency": {
+    "aux_evictions": 6,
+    "aux_resident": false,
+    "aux_tier": "disk",
+    "degraded_reason": "host_ram_insufficient",
+    "has_aux_stages": true,
+    "heap_parks": 15,
+    "host_resident_bytes": 40674304,
+    "preload_requested": true,
+    "spill_bytes": 2708167680
+  },
+  "timeline": [
+    {
+      "at": "2026-12-14T05:00:22.486397+00:00",
+      "elapsed_seconds": 0.016,
+      "status": "in_progress",
+      "progress": 1
+    },
+    {
+      "at": "2026-12-14T05:00:27.498934+00:00",
+      "elapsed_seconds": 5.016,
+      "status": "in_progress",
+      "progress": 5
+    },
+    {
+      "at": "2026-12-14T05:00:37.524338+00:00",
+      "elapsed_seconds": 15.047,
+      "status": "in_progress",
+      "progress": 35
+    },
+    {
+      "at": "2026-12-14T05:00:42.525840+00:00",
+      "elapsed_seconds": 20.047,
+      "status": "in_progress",
+      "progress": 58
+    },
+    {
+      "at": "2026-12-14T05:00:47.538101+00:00",
+      "elapsed_seconds": 25.063,
+      "status": "in_progress",
+      "progress": 80
+    },
+    {
+      "at": "2026-12-14T05:00:52.563706+00:00",
+      "elapsed_seconds": 30.094,
+      "status": "in_progress",
+      "progress": 86
+    },
+    {
+      "at": "2026-12-14T05:00:57.589877+00:00",
+      "elapsed_seconds": 35.11,
+      "status": "in_progress",
+      "progress": 99
+    },
+    {
+      "at": "2026-12-14T05:01:02.592444+00:00",
+      "elapsed_seconds": 40.11,
+      "status": "completed",
+      "progress": 100
+    }
+  ]
+}

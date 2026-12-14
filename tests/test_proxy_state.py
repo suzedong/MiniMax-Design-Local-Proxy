@@ -2864,7 +2864,7 @@ class ProxyStateTests(ProxyStateTestCase):
         with patch.object(
             proxy, "forward", new=AsyncMock(return_value=expected)
         ) as forward:
-            for payload in (
+            invalid_payloads = (
                 {"image_url": "https://example.test/source.png"},
                 {
                     "image_url": "https://example.test/source.png",
@@ -2874,12 +2874,30 @@ class ProxyStateTests(ProxyStateTestCase):
                     "image_url": "https://example.test/source.png",
                     "multiple": "invalid",
                 },
-            ):
+                {
+                    "image_url": "https://example.test/source.png",
+                    "multiple": 0,
+                },
+                {
+                    "image_url": "https://example.test/source.png",
+                    "multiple": float("nan"),
+                },
+                {
+                    "image_url": "https://example.test/source.png",
+                    "multiple": float("inf"),
+                },
+                {
+                    "image_url": "https://example.test/source.png",
+                    "target_width": float("inf"),
+                    "target_height": 2160,
+                },
+            )
+            for payload in invalid_payloads:
                 response = await proxy.generate_image(
                     "enhance", self.json_request(payload), BackgroundTasks()
                 )
                 self.assertIs(response, expected)
-        self.assertEqual(forward.await_count, 3)
+        self.assertEqual(forward.await_count, len(invalid_payloads))
 
         with (
             patch.object(proxy, "enhance_local_enabled", return_value=False),

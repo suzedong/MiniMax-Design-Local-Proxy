@@ -1027,7 +1027,7 @@ ApplicationWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    text: "关闭后新任务走云端；故事板支持 2×2–5×5，按格数自动用 1K/2K/4K 一次出整张；全景需先安装 Qwen-Image-2.1 与全景 LoRA。"
+                                    text: "关闭后新任务走云端；故事板支持 2×2–5×5，按格数自动用 1K/2K/4K 一次出整张；有参考全景需先安装 Qwen-Image-2.1 与全景 LoRA。"
                                     color: Theme.muted
                                     font.family: Theme.sansFamily
                                     font.pixelSize: Theme.fontMicro

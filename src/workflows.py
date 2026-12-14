@@ -31,9 +31,14 @@ _CONFIG_SECTION_KEYS = {
         {
             "enabled",
             "image_edit_enabled",
+            "enhance_enabled",
+            "video_enabled",
             "base_urls",
             "api_key",
             "model",
+            "video_model",
+            "video_ref_model",
+            "upscaler",
             "quant",
             "preflight_cache_seconds",
         }
@@ -521,6 +526,40 @@ class WorkflowManager:
             errors.append(f"{template_path}：{kind} 工作流缺少 {output_type} 输出节点")
         return errors
 
+    def video_workflow_mode(
+        self, payload: dict[str, Any], references: list[Any] | None = None
+    ) -> str:
+        if references is None:
+            references = self.reference_sources(payload)
+        if payload.get("reference_videos"):
+            if references or payload.get("first_frame_image"):
+                raise WorkflowError("控制视频模板不支持同时使用首帧或参考图片")
+            return "control_video"
+        if references:
+            if payload.get("first_frame_image"):
+                raise WorkflowError("参考生视频模板不支持同时使用 first_frame_image")
+            reference_mode = payload.get("reference_mode", "auto")
+            if reference_mode not in {
+                "auto",
+                "reference_to_video",
+                "multiframe_reference",
+            }:
+                raise WorkflowError(
+                    "reference_mode 仅支持 auto、reference_to_video 或 multiframe_reference"
+                )
+            if reference_mode == "auto":
+                return (
+                    "multiframe_reference"
+                    if len(references) == 4 and not self.audio_sources(payload)
+                    else "reference_to_video"
+                )
+            return reference_mode
+        return (
+            "image_to_video"
+            if payload.get("first_frame_image")
+            else "text_to_video"
+        )
+
     def spec_for(
         self, kind: str, provider: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
@@ -529,28 +568,7 @@ class WorkflowManager:
         references = self.reference_sources(payload)
         if isinstance(spec, dict) and not spec.get("template"):
             if kind == "video":
-                if payload.get("reference_videos"):
-                    if references or payload.get("first_frame_image"):
-                        raise WorkflowError("控制视频模板不支持同时使用首帧或参考图片")
-                    mode = "control_video"
-                elif references:
-                    if payload.get("first_frame_image"):
-                        raise WorkflowError("参考生视频模板不支持同时使用 first_frame_image")
-                    reference_mode = payload.get("reference_mode", "auto")
-                    if reference_mode not in {"auto", "reference_to_video", "multiframe_reference"}:
-                        raise WorkflowError(
-                            "reference_mode 仅支持 auto、reference_to_video 或 multiframe_reference"
-                        )
-                    if reference_mode == "auto":
-                        mode = (
-                            "multiframe_reference"
-                            if len(references) == 4 and not self._audio_sources(payload)
-                            else "reference_to_video"
-                        )
-                    else:
-                        mode = reference_mode
-                else:
-                    mode = "image_to_video" if payload.get("first_frame_image") else "text_to_video"
+                mode = self.video_workflow_mode(payload, references)
             elif kind == "image":
                 mode = "edit" if references else "t2i"
             elif kind == "audio":
@@ -562,7 +580,7 @@ class WorkflowManager:
             raise WorkflowError(f"config.yaml 未配置 {kind}/{provider} 对应模式的工作流模板")
         selected = copy.deepcopy(spec)
         self._validate_reference_support(selected, references)
-        self._validate_audio_support(selected, self._audio_sources(payload))
+        self._validate_audio_support(selected, self.audio_sources(payload))
         return selected
 
     @staticmethod
@@ -610,7 +628,7 @@ class WorkflowManager:
 
         references = self.reference_sources(payload)
         self._validate_reference_support(spec, references)
-        reference_audios = self._audio_sources(payload)
+        reference_audios = self.audio_sources(payload)
         self._validate_audio_support(spec, reference_audios)
         self._validate_audio_uploader(reference_audios, upload_audio)
         videos = self._populate_media_context(
@@ -997,6 +1015,18 @@ class WorkflowManager:
             return None
         return width, height, seed
 
+    def tela_enhance_parameters(
+        self, payload: dict[str, Any]
+    ) -> tuple[int | None, int | None, float | None]:
+        target_width = payload.get("target_width")
+        target_height = payload.get("target_height")
+        if target_width is not None and target_height is not None:
+            return int(target_width), int(target_height), None
+        multiple = payload.get("multiple")
+        if multiple is not None:
+            return None, None, float(multiple)
+        return None, None, None
+
     def tela_edit_parameters(
         self, spec: dict[str, Any], payload: dict[str, Any]
     ) -> tuple[int | None, int | None, int] | None:
@@ -1045,12 +1075,50 @@ class WorkflowManager:
             return None
         return target_width, target_height, seed
 
+    def tela_video_parameters(
+        self, spec: dict[str, Any], payload: dict[str, Any]
+    ) -> tuple[int, int, int, int] | None:
+        """把 Design 的比例、分辨率、时长和 seed 转为 tela 视频参数。"""
+        context_payload = dict(payload)
+        if context_payload.get("ratio") in (None, "") and context_payload.get(
+            "aspect_ratio"
+        ) in (None, ""):
+            context_payload["ratio"] = "16:9"
+        video_spec = dict(spec)
+        ratio_dimensions = dict(spec.get("ratio_dimensions") or {})
+        ratio_dimensions.setdefault("default_megapixels", 1)
+        video_spec["ratio_dimensions"] = ratio_dimensions
+        bindings = spec.get("bindings")
+        if not isinstance(bindings, dict):
+            return None
+        context = self._context(video_spec, context_payload, bindings)
+        width = context.get("image_width")
+        height = context.get("image_height")
+        frames = context.get("frames")
+        if (
+            type(width) is not int
+            or type(height) is not int
+            or width <= 0
+            or height <= 0
+            or type(frames) is not int
+            or frames <= 1
+        ):
+            return None
+        seed = context.get("seed")
+        if seed is None:
+            seed = secrets.randbelow(2**31)
+        try:
+            seed = int(seed)
+        except (TypeError, ValueError):
+            return None
+        return width, height, frames, seed
+
     @staticmethod
     def reference_sources(payload: dict[str, Any]) -> list[Any]:
         return _reference_values(payload)
 
     @staticmethod
-    def _audio_sources(payload: dict[str, Any]) -> list[Any]:
+    def audio_sources(payload: dict[str, Any]) -> list[Any]:
         value = payload.get("reference_audios")
         if value is None:
             return []

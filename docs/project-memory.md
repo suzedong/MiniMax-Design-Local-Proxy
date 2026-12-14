@@ -4,7 +4,7 @@
 > TRAE 项目记忆镜像：内容是 TRAE 本机项目记忆的只读快照，用于跨机器同步；需要修改时在本机 TRAE 中更新记忆，然后重新运行 `python scripts/sync_project_memory.py`。
 
 ## Hard Constraints
-- tela 不承担擦除；不规划、不实施 tela 的 erase、擦除 mask/边缘优化或 Ref2VA 擦除接入。现有擦除继续仅走 Qwen-Image-Edit-2511 或云端，Ref2VA 探针记录只保留为历史证据，不自动扩展为局部重绘接入任务
+- tela 承担普通 minimax `image.t2i`、`openai` 无参考全景 T2I、独立开关控制的 `image.edit`（含精确 Storyboard DAG `508770976364388360` 转换图）、独立 `enhance_enabled` 控制的单图高清 upscaler 和独立 `video_enabled` 控制的标准 H3 无参考 T2V；不代理 Redraw（重绘）、Erase（擦除）、带参考画布的 360° 全景、Outpaint（扩图）、Remove background（去背景）、Layer decompose（图层拆分）、Multi-shot（多角度）、Relight（重打光）。无参考全景仅在全部 ComfyUI 实例都有活动任务且 tela 空闲时进入，不优先于活动计数为 0 的 ComfyUI 实例，不新增跨执行器等待队列；下载后复用全景接缝混合。Storyboard 只豁免其自身精确 DAG 和内部标记，当前合法生产请求带 1–4 张参考图，因此实际走 image.edit；enhance 只接受有效目标宽高或正数倍数。上述排除项继续走既有 ComfyUI 专用工作流、DAG 转换或云端，音乐不进入 tela；Ref2VA 探针仅保留历史证据，不规划重绘/擦除生产接入、mask/边缘优化或相关专项验收
 - Windows 和 macOS 上的 MiniMax Design 不会出现两个版本并存，程序不允许，也不可能多开；不得将多版本安装、多 App 共存或多开列为兼容/验收目标。多版本网关档案仅用于顺序升级、版本哈希识别和备份隔离
 - Design 通过自动升级更新，用户没有旧版或历史安装包；真实低版本拒绝、自然跨 Build 升级和安装器并发无法主动安排，不列为待办，只能在未来自动升级时顺带观察，不能用受控修改的启动记录冒充自然升级
 - Storyboard 路由仅接管 1–5 行/列、总格数 ≥2 的合法请求，不合法参数直接返回 Vibe 参数错误，不回退云端

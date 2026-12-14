@@ -214,6 +214,9 @@ class FakeComfyUIClient:
     object_info_calls: list[str] = []
     upload_calls: list[str] = []
     fetch_image_calls: list[str] = []
+    fetch_audio_calls: list[str] = []
+    image_media_type = "image/png"
+    audio_media_type = "audio/mpeg"
     deadline_calls: list[tuple[str, float]] = []
     clients: list[FakeComfyUIClient] = []
     close_calls: list[str] = []
@@ -234,6 +237,9 @@ class FakeComfyUIClient:
         cls.object_info_calls = []
         cls.upload_calls = []
         cls.fetch_image_calls = []
+        cls.fetch_audio_calls = []
+        cls.image_media_type = "image/png"
+        cls.audio_media_type = "audio/mpeg"
         cls.deadline_calls = []
         cls.clients = []
         cls.close_calls = []
@@ -342,9 +348,17 @@ class FakeComfyUIClient:
     async def fetch_image_bytes(self, source) -> bytes:
         return type(self).image_bytes
 
-    async def fetch_image_with_media_type(self, source) -> tuple[bytes, str]:
+    async def fetch_image_with_media_type(
+        self, source, *, count_asset=False
+    ) -> tuple[bytes, str]:
         type(self).fetch_image_calls.append(str(source))
-        return type(self).image_bytes, "image/png"
+        return type(self).image_bytes, type(self).image_media_type
+
+    async def fetch_audio_with_media_type(
+        self, source, *, count_asset=False
+    ) -> tuple[bytes, str]:
+        type(self).fetch_audio_calls.append(str(source))
+        return b"fake-audio-content", type(self).audio_media_type
 
 
 class ProxyStateTestCase(IsolatedAsyncioTestCase):

@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import proxy_state_support  # noqa: F401
@@ -59,7 +59,69 @@ class TelaNodeTests(unittest.TestCase):
         self.assertEqual(pool.cached_preflight(first), (True, None))
         pool.cache_preflight(first, "model missing")
         self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
+        self.assertEqual(pool.cached_preflight(first, "video"), (False, None))
+        pool.cache_preflight(first, None, "video")
+        self.assertEqual(pool.cached_preflight(first, "video"), (True, None))
+        self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
+        self.assertEqual(pool.cached_preflight(first, "video_ref"), (False, None))
+        pool.cache_preflight(first, "ref model missing", "video_ref")
+        self.assertEqual(
+            pool.cached_preflight(first, "video_ref"),
+            (True, "ref model missing"),
+        )
+        self.assertEqual(pool.cached_preflight(first, "video"), (True, None))
+        self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
+        self.assertEqual(pool.cached_preflight(first, "upscaler"), (False, None))
+        pool.cache_preflight(first, None, "upscaler")
+        self.assertEqual(pool.cached_preflight(first, "upscaler"), (True, None))
+        self.assertEqual(pool.cached_preflight(first), (True, "model missing"))
 
+
+    def test_build_upscale_body_uses_size_or_model_multiple(self) -> None:
+        image = "data:image/png;base64,QQ=="
+        sized = tela.build_upscale_body(
+            upscaler="seedvr2",
+            image=image,
+            width=2048,
+            height=1024,
+            multiple=4,
+        )
+        self.assertEqual(
+            sized,
+            {
+                "images": [image],
+                "upscaler": "seedvr2",
+                "size": "2048x1024",
+                "response_format": "url",
+                "output_format": "png",
+            },
+        )
+        multiple = tela.build_upscale_body(
+            upscaler="seedvr2",
+            image=image,
+            width=None,
+            height=None,
+            multiple=2.5,
+        )
+        self.assertEqual(multiple["upscaler"], "seedvr2:x2.5")
+        self.assertNotIn("size", multiple)
+        self.assertNotIn("model", multiple)
+        self.assertNotIn("prompt", multiple)
+        for width, height, value in (
+            (2048, None, None),
+            (None, None, None),
+            (None, None, 0),
+            (None, None, float("nan")),
+        ):
+            with self.subTest(width=width, height=height, multiple=value):
+                with self.assertRaises(tela.TelaError):
+                    tela.build_upscale_body(
+                        upscaler="seedvr2",
+                        image=image,
+                        width=width,
+                        height=height,
+                        multiple=value,
+                    )
 
     def test_build_edit_body_validates_images_dimensions_and_request_size(self) -> None:
         images = ["data:image/png;base64,QQ=="]
@@ -131,6 +193,35 @@ class TelaNodeTests(unittest.TestCase):
                     seed=1,
                 )
 
+    def test_build_video_body_adds_keyframes_and_refs_only_when_present(self) -> None:
+        base = {
+            "model": "video-model",
+            "prompt": "cat",
+            "width": 512,
+            "height": 288,
+            "frames": 73,
+            "seed": 7,
+            "audio": "generate",
+        }
+        plain = tela.build_video_body(**base)
+        self.assertNotIn("first_frame", plain)
+        self.assertNotIn("last_frame", plain)
+        self.assertNotIn("refs", plain)
+
+        first = "data:image/png;base64,QQ=="
+        last = "data:image/jpeg;base64,Qg=="
+        refs = [first, "data:audio/mpeg;base64,Qw=="]
+        body = tela.build_video_body(
+            **base, first_frame=first, last_frame=last, refs=refs
+        )
+        self.assertEqual(body["first_frame"], first)
+        self.assertEqual(body["last_frame"], last)
+        self.assertEqual(body["refs"], refs)
+
+        with patch("tela.TELA_MAX_VIDEO_REQUEST_BODY_BYTES", 1):
+            with self.assertRaisesRegex(tela.TelaError, "256 MiB"):
+                tela.build_video_body(**base)
+
 
 class TelaClientTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
@@ -188,6 +279,162 @@ class TelaClientTests(unittest.IsolatedAsyncioTestCase):
             ) as client:
                 with self.assertRaisesRegex(tela.TelaPreflightError, "h3-image"):
                     await client.preflight()
+
+    async def test_upscaler_preflight_requires_upscaler_capability(self) -> None:
+        entries = [{"id": "seedvr2", "upscaler": False}]
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"ok": True})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": entries})
+            return httpx.Response(404)
+
+        settings = {**self.settings, "upscaler": "seedvr2"}
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaPreflightError, "seedvr2"):
+                    await client.preflight("upscaler")
+
+            entries[0]["upscaler"] = True
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                await client.preflight("upscaler")
+
+    async def test_video_ref_preflight_requires_ref2va_model(self) -> None:
+        entries = [{"id": "fl-model"}]
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"ok": True})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": entries})
+            return httpx.Response(404)
+
+        settings = {
+            **self.settings,
+            "video_model": "fl-model",
+            "video_ref_model": "ref-model",
+        }
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaPreflightError, "ref-model"):
+                    await client.preflight("video_ref")
+
+            entries.append({"id": "ref-model"})
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                await client.preflight("video_ref")
+
+    async def test_upscale_posts_independent_upscaler_contract(self) -> None:
+        requests = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "img-upscale",
+                            "url": "/v1/images/img-upscale/content",
+                            "size": "2048x1024",
+                        }
+                    ]
+                },
+            )
+
+        body = tela.build_upscale_body(
+            upscaler="seedvr2",
+            image="data:image/png;base64,QQ==",
+            width=2048,
+            height=1024,
+            multiple=None,
+        )
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                image = await client.upscale(
+                    body=body, deadline=time.monotonic() + 10
+                )
+
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].method, "POST")
+        self.assertEqual(requests[0].url.path, "/v1/images/edits")
+        self.assertEqual(json.loads(requests[0].content), body)
+        self.assertNotIn("model", json.loads(requests[0].content))
+        self.assertNotIn("prompt", json.loads(requests[0].content))
+        self.assertEqual(image.image_id, "img-upscale")
+        self.assertEqual(image.actual_size, "2048x1024")
+
+    async def test_video_create_poll_download_and_delete_contract(self) -> None:
+        requests = []
+        polls = 0
+        body = {
+            "model": "h3-video",
+            "prompt": "cat turns",
+            "size": "1536x864",
+            "frames": 144,
+            "seed": 7,
+            "audio": "generate",
+        }
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal polls
+            requests.append((request.method, request.url.path))
+            self.assertEqual(request.headers["authorization"], "Bearer tela-secret")
+            if request.method == "POST" and request.url.path == "/v1/videos":
+                self.assertEqual(json.loads(request.content), body)
+                return httpx.Response(200, json={"id": "vid-http"})
+            if request.method == "GET" and request.url.path == "/v1/videos/vid-http":
+                polls += 1
+                status = "queued" if polls == 1 else "completed"
+                return httpx.Response(200, json={"id": "vid-http", "status": status})
+            if (
+                request.method == "GET"
+                and request.url.path == "/v1/videos/vid-http/content"
+            ):
+                return httpx.Response(
+                    200, content=b"video-bytes", headers={"content-type": "video/mp4"}
+                )
+            if request.method == "DELETE" and request.url.path == "/v1/videos/vid-http":
+                return httpx.Response(200, json={"deleted": True})
+            return httpx.Response(404)
+
+        settings = {**self.settings, "video_model": "h3-video"}
+        with self.mount(handler), patch("tela.asyncio.sleep", new=AsyncMock()):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                deadline = time.monotonic() + 10
+                video_id = await client.create_video(body, deadline)
+                self.assertEqual(video_id, "vid-http")
+                job = await client.wait_video(video_id, deadline)
+                self.assertEqual(job["status"], "completed")
+                output = await client.download_video(video_id, deadline)
+                self.assertEqual(output.path.read_bytes(), b"video-bytes")
+                self.assertEqual(output.filename, "tela-vid-http.mp4")
+                self.assertEqual(output.media_type, "video/mp4")
+                await client.delete_video(video_id, deadline)
+
+        self.assertEqual(polls, 2)
+        self.assertEqual(
+            requests,
+            [
+                ("POST", "/v1/videos"),
+                ("GET", "/v1/videos/vid-http"),
+                ("GET", "/v1/videos/vid-http"),
+                ("GET", "/v1/videos/vid-http/content"),
+                ("DELETE", "/v1/videos/vid-http"),
+            ],
+        )
 
     async def test_generate_posts_t2i_request_and_parses_relative_content_url(self) -> None:
         requests = []

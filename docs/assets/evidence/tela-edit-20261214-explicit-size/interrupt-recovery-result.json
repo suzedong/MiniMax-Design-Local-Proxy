@@ -1,0 +1,49 @@
+{
+  "sample": "forced isolated-proxy interruption during real tela image.edit and restart",
+  "date": "2026-12-14",
+  "source_baseline_at_run": {
+    "head": "457bdfcf04b88aa84cdb39730d2591ab40404e51",
+    "uncommitted_files_at_run": [
+      "VERIFICATION-WINDOWS.md",
+      "VERIFICATION.md",
+      "docs/tela-node-integration-plan.md",
+      "tests/test_proxy_tela.py"
+    ],
+    "note": "No src/ file was modified at run time; uncommitted changes were tests/docs."
+  },
+  "task_id": "comfy_f113f9f6e18e499a87dff1b1f8ee7c8a",
+  "task_executor": "tela",
+  "status_before_restart": "submitting",
+  "interrupted_at": "2026-12-14T03:12:56.200025+00:00",
+  "proxy_pid_stopped": 39840,
+  "tela_request_at_interruption": {
+    "size": "1536x864",
+    "image_count": 2,
+    "images": [
+      {
+        "index": 1,
+        "data_url": true,
+        "media_type": "image/jpeg",
+        "decoded_bytes": 50098,
+        "sha256": "348b37c13b46dad026a35270f1741aa07f8ea9818e2f0932b0875dc20cf2ae38"
+      },
+      {
+        "index": 2,
+        "data_url": true,
+        "media_type": "image/jpeg",
+        "decoded_bytes": 54441,
+        "sha256": "1cd26ebd12ab7c29b1a5f7ce35ba2bdedcc9917c0b9e188a5916b6cbf38d162f"
+      }
+    ],
+    "seed": 20261215
+  },
+  "status_after_restart": "failed",
+  "error_after_restart": "tela 同步生成任务在代理重启或状态未知后不可自动恢复；请检查 tela 节点并重新提交",
+  "provider_task_id_after_restart": null,
+  "verified_at": "2026-12-14T03:13:23.791046+00:00",
+  "limitations": [
+    "The remote tela process was not inspected or explicitly cancelled; remote generation cancellation is unverified.",
+    "Graceful proxy-shutdown cancellation wording was not exercised with a real in-flight request.",
+    "Real 48 MiB cumulative-reference and 64 MiB request-body boundaries were not exercised; their evidence remains simulated."
+  ]
+}
