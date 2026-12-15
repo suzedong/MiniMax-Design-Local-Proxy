@@ -49,7 +49,7 @@
 
 [交互式架构图](docs/system-architecture.html) · [Archify 源文件](docs/system-architecture.json)
 
-架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、官方云端、工作流渲染和持久化之间的关系。图中源码固定为 `4153497`（2026-12-10 刷新），不会随工作区改动自动更新；内部模块也未全部展开，当前路由与行为以本文为准。本地生成请求的主链路为：
+架构图展示桌面控制台、Design 网关、FastAPI 代理、ComfyUI、可选 tela、官方云端、工作流渲染和持久化之间的关系。图中源码固定为 `3cbba98`（2026-12-15 刷新），不会随工作区改动自动更新；内部模块也未全部展开，当前路由与行为以本文为准。本地生成请求的主链路为：
 
 ```text
 MiniMax Design

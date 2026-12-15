@@ -2,7 +2,7 @@
 
 > **定位**：这是从 [AGENTS.md](../AGENTS.md) 拆出的逐文件职责清单，供需要定位"某个职责在哪个文件"时按需查阅。AGENTS.md 只保留入口指针，不在每次对话中加载本表；新增、重命名或删除文件时仍须同步本表与所有反向引用。
 > **文档边界**：本表只描述文件职责，不写当前行为、规则或历史证据。程序职责、路由、工作流、输入、启动和运行边界以 [README.md](../README.md) 为准；开发导航、模板调整和文档治理以 [AGENTS.md](../AGENTS.md) 为准；未完成任务见 [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) 及平台分册；核验证据见 [VERIFICATION.md](../VERIFICATION.md) 及平台分册。
-> **核对日期**：2026-12-14。
+> **核对日期**：2026-12-15。
 
 ## 一、逐文件职责
 
@@ -21,11 +21,11 @@
 | `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
 | [docs/project-memory.md](project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
 | `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片、必要音视频样本及摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
-| `docs/system-architecture.html` | 固定源码 revision `4153497`（2026-12-10 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
+| `docs/system-architecture.html` | 固定源码 revision `3cbba98`（2026-12-15 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、可选 tela、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
 | `docs/doc-architecture.svg` | 文档体系架构图：四类主文档（当前行为、后端主题、新服务对象主题、状态类）的职责与关系，以及服务对象与执行后端两个正交维度的说明；表达的是文档治理结构，与系统运行架构图无关 |
-| [docs/code-architecture-analysis.html](code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `dcc68c8` 及同工作树的 `_summarize_preflight` 复杂度收敛，2026-12-10 重新生成）：Python 模块依赖、复杂度热点及目标分层检查，当前 0 error、2 个文件集中度 warning；仅作该基线的静态维护参考，不替代当前行为说明 |
+| [docs/code-architecture-analysis.html](code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `3cbba98`，2026-12-15 重新生成）：`src` 下 24 个 Python 文件、24 个模块、51 条模块依赖，含复杂度热点及目标分层检查，当前 0 error、12 warning（3 项文件集中度 + 9 项函数复杂度）与 47 info；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 2026-12-14 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方依次是独立的 tela 本地图片面板和独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1686` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`；默认 900 高度下常规内容也需滚动，`1120×1200` 可容纳档案目录折叠且无导入预览的常规内容，展开档案或导入预览后继续增加滚动范围；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i`/`image.edit`/`image.enhance`/`video.t2v`/`video.keyframes`/`video.r2v` 分支、首末帧及 R2V 图音素材下载转 data URI、精确 Storyboard 转换图分流、tela 视频 job 轮询、下载、取消分流及按 provider job ID 恢复，特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
