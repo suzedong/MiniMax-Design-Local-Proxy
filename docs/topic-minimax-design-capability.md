@@ -8,9 +8,9 @@
 
 文本走 Ark，图片主生成走 H3 Image，专用图片工具分别使用 Qwen、SeedVR2、BiRefNet 等工作流，视频按内容使用标准 H3 六类模板，音乐仅接管 Music-3.0 的已知生成形态。统一能力目录中的 H3 Max、首末帧、多参考视频、视频增强/擦字幕、语音隔离和媒体转写等，不能由“主业务已接管”推定为均已支持。Ark 链路不属于本仓库代理。
 
-[查看 SVG 原图](minimax-design-capability-proxy-map.svg)
+[查看 SVG 原图](topic-minimax-design-capability-map.svg)
 
-![MiniMax Design 四类模型能力与本地代理关系图](minimax-design-capability-proxy-map.svg)
+![MiniMax Design 四类模型能力与本地代理关系图](topic-minimax-design-capability-map.svg)
 
 下表按 2026-12-12 统一能力目录重新归并；“命中通用路由”只表示请求可能进入现有 H3 模板，不表示该能力的全部参数、输出语义和模型差异已经适配。准确的路径、provider、开关和兜底规则以 [README](../README.md#二请求接管规则) 为准，图片工具的路由与开关另见 [README 图片工具路由](../README.md#21-minimax-design-图片工具路由)。
 

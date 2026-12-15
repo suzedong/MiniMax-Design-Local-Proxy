@@ -18,7 +18,7 @@
 | [VERIFICATION-MACOS.md](../VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | [docs/topic-minimax-design-capability.md](topic-minimax-design-capability.md) | MiniMax Design、ComfyUI、tela 与其他相关运行时的调研、能力—代理对照及 tela 接入设计；当前行为以 README 为准，未完成事项见 Windows 开发计划，验收明细见 VERIFICATION 系列 |
 | [docs/topic-lan-agent-media-gateway.md](topic-lan-agent-media-gateway.md) | 尚未开发的局域网 Agent 媒体网关需求、公共 `/v1` API、MCP/Skill 方案和实施计划；首期聚焦图片，视频、音频、音乐等媒体能力按同一公共契约后续扩展；不是当前行为说明，完成后当前行为以 README 为准 |
-| `docs/minimax-design-capability-proxy-map.svg` | 能力调研及代理对照文档引用的关系图 |
+| `docs/topic-minimax-design-capability-map.svg` | 能力调研及代理对照文档引用的关系图 |
 | [docs/project-memory.md](project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
 | `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片、必要音视频样本及摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
 | `docs/system-architecture.html` | 固定源码 revision `3cbba98`（2026-12-15 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、可选 tela、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
