@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 690" width="920" height="690" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 728" width="920" height="728" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
   <title>文档体系：四类主文档</title>
   <desc>按职责与变更频率划分四类主文档：当前行为主文档、后端主题文档、新服务对象主题文档、状态类文档；服务对象和后端是两个正交维度，不用于切分主文档。</desc>
   <style>
@@ -36,11 +36,11 @@
     .thin { fill: none; stroke: var(--border); stroke-width: 1; }
   </style>
 
-  <rect x="0" y="0" width="920" height="690" fill="var(--bg)"/>
+  <rect x="0" y="0" width="920" height="728" fill="var(--bg)"/>
   <text class="title" x="40" y="38">文档体系：四类主文档</text>
   <text class="sub" x="40" y="60">按职责与变更频率切分，数量不随服务对象或执行后端增加</text>
 
-  <rect class="cor" x="40" y="76" width="840" height="122" rx="12"/>
+  <rect class="cor" x="40" y="76" width="840" height="152" rx="12"/>
   <text class="sec" x="60" y="100" fill="var(--cor-fg)">两个正交维度 · 禁止按它们切分主文档</text>
 
   <text class="dim" x="60" y="127">服务对象（谁来请求）</text>
@@ -67,38 +67,38 @@
   <text class="t" x="500" y="184" fill="var(--cor-fg)">两类信息统一在 README 按章节归并</text>
   <text class="t" x="500" y="206" fill="var(--cor-fg)">只在“独立主题”维度建文档</text>
 
-  <rect class="teal" x="40" y="216" width="400" height="140" rx="12"/>
-  <text class="h" x="60" y="242" fill="var(--teal-fg)">① 当前行为主文档 · README.md</text>
-  <text class="sublabel" x="60" y="262" fill="var(--teal-fg)">唯一一份 · 变更频率高（常改常读）</text>
-  <text class="t" x="60" y="288">承载所有“服务 × 后端”组合下当前能做什么</text>
-  <text class="t" x="60" y="310">路由、输入、运行边界都以此为准</text>
-  <text class="t" x="60" y="332">当前行为的单一事实源</text>
+  <rect class="teal" x="40" y="248" width="400" height="140" rx="12"/>
+  <text class="h" x="60" y="274" fill="var(--teal-fg)">① 当前行为主文档 · README.md</text>
+  <text class="sublabel" x="60" y="294" fill="var(--teal-fg)">唯一一份 · 变更频率高（常改常读）</text>
+  <text class="t" x="60" y="320">承载所有“服务 × 后端”组合下当前能做什么</text>
+  <text class="t" x="60" y="342">路由、输入、运行边界都以此为准</text>
+  <text class="t" x="60" y="364">当前行为的单一事实源</text>
 
-  <rect class="pur" x="460" y="216" width="400" height="140" rx="12"/>
-  <text class="h" x="480" y="242" fill="var(--pur-fg)">② 后端主题文档</text>
-  <text class="sublabel" x="480" y="262" fill="var(--pur-fg)">topic-minimax-design-capability.md</text>
-  <text class="t" x="480" y="288">能力调研、能力—代理对照</text>
-  <text class="t" x="480" y="310">各执行后端（ComfyUI / tela）接入设计结论</text>
-  <text class="t" x="480" y="332">只写结论与边界，不复制当前行为</text>
+  <rect class="pur" x="460" y="248" width="400" height="140" rx="12"/>
+  <text class="h" x="480" y="274" fill="var(--pur-fg)">② 后端主题文档</text>
+  <text class="sublabel" x="480" y="294" fill="var(--pur-fg)">topic-minimax-design-capability.md</text>
+  <text class="t" x="480" y="320">能力调研、能力—代理对照</text>
+  <text class="t" x="480" y="342">各执行后端（ComfyUI / tela）接入设计结论</text>
+  <text class="t" x="480" y="364">只写结论与边界，不复制当前行为</text>
 
-  <rect class="pur" x="40" y="374" width="400" height="140" rx="12"/>
-  <text class="h" x="60" y="400" fill="var(--pur-fg)">③ 新服务对象主题文档</text>
-  <text class="sublabel" x="60" y="420" fill="var(--pur-fg)">如 topic-lan-agent-media-gateway.md</text>
-  <text class="t" x="60" y="446">某服务对象的需求 + 设计 + 计划 + 验收</text>
-  <text class="t" x="60" y="468">聚在一处，是该主题唯一主场</text>
-  <text class="t" x="60" y="490">开发期变更高，完成后冻结</text>
+  <rect class="pur" x="40" y="406" width="400" height="140" rx="12"/>
+  <text class="h" x="60" y="432" fill="var(--pur-fg)">③ 新服务对象主题文档</text>
+  <text class="sublabel" x="60" y="452" fill="var(--pur-fg)">如 topic-lan-agent-media-gateway.md</text>
+  <text class="t" x="60" y="478">某服务对象的需求 + 设计 + 计划 + 验收</text>
+  <text class="t" x="60" y="500">聚在一处，是该主题唯一主场</text>
+  <text class="t" x="60" y="522">开发期变更高，完成后冻结</text>
 
-  <rect class="gry" x="460" y="374" width="400" height="140" rx="12"/>
-  <text class="h" x="480" y="400" fill="var(--gry-fg)">④ 状态类文档</text>
-  <text class="sublabel" x="480" y="420" fill="var(--gry-fg)">AGENTS / DEVELOPMENT_PLAN / VERIFICATION</text>
-  <text class="t" x="480" y="446">规则、待办、历史证据</text>
-  <text class="t" x="480" y="468">只写摘要与链接</text>
-  <text class="t" x="480" y="490">不复制前三类正文</text>
+  <rect class="gry" x="460" y="406" width="400" height="140" rx="12"/>
+  <text class="h" x="480" y="432" fill="var(--gry-fg)">④ 状态类文档</text>
+  <text class="sublabel" x="480" y="452" fill="var(--gry-fg)">AGENTS / DEVELOPMENT_PLAN / VERIFICATION</text>
+  <text class="t" x="480" y="478">规则、待办、历史证据</text>
+  <text class="t" x="480" y="500">只写摘要与链接</text>
+  <text class="t" x="480" y="522">不复制前三类正文</text>
 
-  <rect class="box" x="40" y="534" width="840" height="132" rx="12"/>
-  <text class="sec" x="60" y="560">归位规则</text>
-  <text class="t" x="60" y="588">新增执行后端 → 只在 ② 增章、① 补开关说明，不新建主文档</text>
-  <text class="t" x="60" y="614">新增服务对象 → 新建一份 ③，① 加入口，DEVELOPMENT_PLAN 放入口链接</text>
-  <text class="t" x="60" y="640">现有主题的新状态 → 并入 ①，不为单一功能或维度值建文件</text>
-  <text class="tm" x="60" y="658">判断标准：它是独立且会持续演进的主题吗？是则新建主题文档，否则并入 README。</text>
+  <rect class="box" x="40" y="566" width="840" height="140" rx="12"/>
+  <text class="sec" x="60" y="592">归位规则</text>
+  <text class="t" x="60" y="620">新增执行后端 → 只在 ② 增章、① 补开关说明，不新建主文档</text>
+  <text class="t" x="60" y="646">新增服务对象 → 新建一份 ③，① 加入口，DEVELOPMENT_PLAN 放入口链接</text>
+  <text class="t" x="60" y="672">现有主题的新状态 → 并入 ①，不为单一功能或维度值建文件</text>
+  <text class="tm" x="60" y="690">判断标准：它是独立且会持续演进的主题吗？是则新建主题文档，否则并入 README。</text>
 </svg>
