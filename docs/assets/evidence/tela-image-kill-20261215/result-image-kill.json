@@ -1,0 +1,155 @@
+{
+  "sample": "图片任务 running 阶段强杀代理后的重启恢复分流",
+  "recorded_at": "2026-12-15T00:24:38.211763+00:00",
+  "health_before": {
+    "status": "ok",
+    "pid": 33808,
+    "process_start_token": 134417678476515959,
+    "tasks": 101,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "tela_active": 0
+  },
+  "request": {
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "ratio": "16:9",
+    "resolution": "1K",
+    "seed": 20261226,
+    "n": 1
+  },
+  "submit": {
+    "status_code": 200,
+    "elapsed_seconds": 0.578,
+    "body": {
+      "task_id": "comfy_7dbbd23f66824f2b9933859475ddfdd4",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_7dbbd23f66824f2b9933859475ddfdd4",
+  "row_before_kill": {
+    "id": "comfy_7dbbd23f66824f2b9933859475ddfdd4",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "submitting",
+    "created_at": 1797294278.8268774,
+    "updated_at": 1797294279.1316266,
+    "fingerprint": "27f4f8e739001477cd445e927ee085ec11ba03eadd9de72be49ad16f81af18b5",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": null,
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261226",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "health_before_kill": {
+    "status": "ok",
+    "pid": 33808,
+    "process_start_token": 134417678476515959,
+    "tasks": 102,
+    "active_tasks": 1,
+    "active_workers": 1,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 1,
+        "capacity": 1,
+        "preflight": "passed",
+        "error": null
+      }
+    },
+    "tela_active": 1
+  },
+  "kill": {
+    "pid": 33808,
+    "returncode": 0,
+    "stdout": "killed=33808",
+    "stderr": "",
+    "elapsed_seconds": 0.343
+  },
+  "health_after_kill": {
+    "error": "ConnectError: [WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+  },
+  "row_after_kill": {
+    "id": "comfy_7dbbd23f66824f2b9933859475ddfdd4",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "submitting",
+    "created_at": 1797294278.8268774,
+    "updated_at": 1797294279.1316266,
+    "fingerprint": "27f4f8e739001477cd445e927ee085ec11ba03eadd9de72be49ad16f81af18b5",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": null,
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261226",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "port_closed": true,
+  "row_after_restart": {
+    "id": "comfy_7dbbd23f66824f2b9933859475ddfdd4",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797294278.8268774,
+    "updated_at": 1797294287.700205,
+    "fingerprint": "27f4f8e739001477cd445e927ee085ec11ba03eadd9de72be49ad16f81af18b5",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": "tela 同步图片任务或缺少远端任务 ID 的记录不可自动恢复；请检查 tela 节点并重新提交",
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261226",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "health_after_restart": {
+    "pid": 27076,
+    "tasks": 102,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "tela": {
+      "enabled": true,
+      "image_edit_enabled": false,
+      "instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    "instances": {
+      "http://10.203.3.52:8000": 0,
+      "http://10.203.3.52:8001": 0,
+      "http://10.203.3.52:8002": 0
+    }
+  },
+  "query_response": {
+    "status": "failed",
+    "base_resp": {
+      "status_code": 500,
+      "status_msg": "tela 同步图片任务或缺少远端任务 ID 的记录不可自动恢复；请检查 tela 节点并重新提交"
+    },
+    "base": {
+      "message": "tela 同步图片任务或缺少远端任务 ID 的记录不可自动恢复；请检查 tela 节点并重新提交",
+      "user_message": "tela 同步图片任务或缺少远端任务 ID 的记录不可自动恢复；请检查 tela 节点并重新提交"
+    }
+  },
+  "task_count_after_restart": 102,
+  "no_new_task_created": true
+}

@@ -1,0 +1,90 @@
+{
+  "health_before": {
+    "enabled": true,
+    "image_edit_enabled": false,
+    "instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      },
+      "http://127.0.0.1:8799": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    }
+  },
+  "submit": {
+    "status": 200,
+    "elapsed": 1.015,
+    "body": {
+      "task_id": "comfy_ba3147d8585442a8a4e4ec98835a9610",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_ba3147d8585442a8a4e4ec98835a9610",
+  "transitions": [
+    {
+      "elapsed": 1.515,
+      "status": "pending"
+    },
+    {
+      "elapsed": 18.0,
+      "status": "success"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_ba3147d8585442a8a4e4ec98835a9610",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797294213.4143903,
+    "updated_at": 1797294230.1118445,
+    "fingerprint": "b179737db310ed6f3711d939ef95fcee9f8e4fc0e4fc656cd64608c02001909c",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00001731_ba958f1d",
+    "error": null,
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261225",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_4fcdab82fc1e4d769e171d2c210376ec",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_4fcdab82fc1e4d769e171d2c210376ec.png",
+        "filename": "tela-img_00001731_ba958f1d.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  },
+  "health_after": {
+    "enabled": true,
+    "image_edit_enabled": false,
+    "instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "passed",
+        "error": null
+      },
+      "http://127.0.0.1:8799": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "failed",
+        "error": "tela 预检失败：All connection attempts failed"
+      }
+    }
+  },
+  "output": {
+    "file": "output-two-nodes-2.png",
+    "bytes": 1994932,
+    "sha256": "090bb6fdedb7fff5626d43b1b4c2473016d856e0738f97077e7fe921296604af"
+  }
+}

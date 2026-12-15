@@ -1,0 +1,12 @@
+INFO:     Started server process [33808]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8787 (Press CTRL+C to quit)
+2026-12-15 08:24:10,017 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8002 method=GET path=/object_info status=200 duration_ms=796
+2026-12-15 08:24:10,064 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8001 method=GET path=/object_info status=200 duration_ms=1000
+2026-12-15 08:24:10,081 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8000 method=GET path=/object_info status=200 duration_ms=1156
+2026-12-15 08:24:11,292 INFO ComfyUI http://10.203.3.52:8002 的 17 个工作流兼容性预检通过
+2026-12-15 08:24:11,492 INFO ComfyUI http://10.203.3.52:8000 的 17 个工作流兼容性预检通过
+2026-12-15 08:24:11,555 INFO ComfyUI http://10.203.3.52:8001 的 17 个工作流兼容性预检通过
+2026-12-15 08:24:38,833 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_7dbbd23f66824f2b9933859475ddfdd4 kind=image provider=minimax
+2026-12-15 08:24:39,135 INFO 任务 comfy_7dbbd23f66824f2b9933859475ddfdd4 阶段耗时：task_id=comfy_7dbbd23f66824f2b9933859475ddfdd4 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=296 outcome=success recovered=false initial_status=-

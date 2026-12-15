@@ -1,0 +1,109 @@
+{
+  "sample": "real tela image.edit 4-reference via production proxy",
+  "recorded_at": "2026-12-15T08:26:37+0800",
+  "inputs": [
+    {
+      "file": "inputs/input-1-red-circle.png",
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "file": "inputs/input-2-blue-triangle.png",
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    },
+    {
+      "file": "inputs/input-3-green-square.png",
+      "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+    },
+    {
+      "file": "inputs/input-4-purple-hexagon.png",
+      "sha256": "9fefd90a04d017964b61137823c40e1b4a8876bae8d6052fb04e378053403d1a"
+    }
+  ],
+  "submit": {
+    "status": 200,
+    "elapsed": 0.407,
+    "body": {
+      "task_id": "comfy_7de29af6158247baab4f434533506be6",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_7de29af6158247baab4f434533506be6",
+  "transitions": [
+    {
+      "elapsed": 0.828,
+      "status": "pending"
+    },
+    {
+      "elapsed": 64.969,
+      "status": "success"
+    }
+  ],
+  "total_elapsed_s": 65.297,
+  "final_row": {
+    "id": "comfy_7de29af6158247baab4f434533506be6",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797294332.8623416,
+    "updated_at": 1797294396.8899472,
+    "fingerprint": "8a14a8c212c60702e6ddd75aa9c66a3dd6a6d114725c5e2840721a366fc8f613",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00001744_3fa362f7",
+    "error": null,
+    "prompt": "以 <Picture 1> 的红色实心圆为主体并保持居中，背景使用 <Picture 2> 的深蓝色，在画面左上角放置 <Picture 3> 的绿色正方形，在画面右下角放置 <Picture 4> 的紫色六边形；保持四个元素的颜色和形状，输出 16:9 横幅画面。",
+    "params": "16:9 · 1536×864 · 1.33MP · 4 图 · seed 20261227",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_9f946e4210e845fe8432b75cf837b447",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_9f946e4210e845fe8432b75cf837b447.png",
+        "filename": "tela-img_00001744_3fa362f7.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  },
+  "health_before": {
+    "tela": {
+      "enabled": true,
+      "image_edit_enabled": true,
+      "instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    "renders": 30
+  },
+  "health_after": {
+    "tela": {
+      "enabled": true,
+      "image_edit_enabled": true,
+      "instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    "renders": 30
+  },
+  "output": {
+    "file": "output-four.png",
+    "bytes": 1257095,
+    "sha256": "7fa4d5c33f65c88f813d6fba3d884f8da7145874953399e6b0c0be4ff0b5b0cc",
+    "width": 1536,
+    "height": 864,
+    "task_file_id": "comfy_file_9f946e4210e845fe8432b75cf837b447",
+    "task_file_filename": "tela-img_00001744_3fa362f7.png"
+  }
+}

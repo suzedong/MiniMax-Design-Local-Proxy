@@ -1,0 +1,14 @@
+INFO:     Started server process [28448]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8787 (Press CTRL+C to quit)
+2026-12-15 08:27:17,466 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8001 method=GET path=/object_info status=200 duration_ms=938
+2026-12-15 08:27:17,498 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8000 method=GET path=/object_info status=200 duration_ms=1063
+2026-12-15 08:27:17,500 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8002 method=GET path=/object_info status=200 duration_ms=875
+2026-12-15 08:27:18,692 INFO ComfyUI http://10.203.3.52:8002 的 17 个工作流兼容性预检通过
+2026-12-15 08:27:18,727 INFO ComfyUI http://10.203.3.52:8001 的 17 个工作流兼容性预检通过
+2026-12-15 08:27:19,302 INFO ComfyUI http://10.203.3.52:8000 的 17 个工作流兼容性预检通过
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [28448]

@@ -332,7 +332,7 @@ POST /vibe/dag/522773312714575872/run
 | --- | --- | --- |
 | 文生图 | H3-Image 权重 + `/v1/images/generations` | 请求字段已映射，并取得 `1536×864`、`2560×1440`、`5408×3040` 单次真实样本及一组双 1K 并发调度样本；其他提示词、比例、seed、连续高分辨率任务和长稳仍需抽样，现有输出后处理的适用边界见代理当前规则。 |
 | 无参考 360° 全景 T2I（已实施） | H3-Image + `/v1/images/generations` | 仅 `provider=openai`、`workflow_provider=panorama` 且无参考画布的 T2I 进入；复用全景 `ratio_dimensions` 与 seed，下载后同样进行左右接缝混合。调度采用 ComfyUI 活动计数优先，具体条件见 [README](../README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)；已有模拟回归，尚无真实 tela 全景样本。 |
-| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成两次双图真实样本（其中 2026-12-14 样本覆盖显式尺寸和真实 HTTPS 素材）及 2026-12-15 一次 1 图、一次 3 图样本（显式 `1024×1024`/`1536×864`、合成 data URL，`<Picture 1>`–`<Picture 3>` 做了一次对应抽样，见 [Windows 编辑数量记录](../VERIFICATION-WINDOWS.md#tela-参考图编辑-1-图与-3-图经生产代理的真实样本2026-12-15)），另完成一次 `submitting` 中断恢复；4–16 图、其他排列/比例/尺寸组合、正常/远端取消、引用语义泛化及长稳仍未抽样。 |
+| 多图图片编辑 | H3-Image + `/v1/images/edits` 的有序 `images` | 首片已复用 Design 参考图顺序、H3 提示词及尺寸/seed 解析，并完成两次双图真实样本（其中 2026-12-14 样本覆盖显式尺寸和真实 HTTPS 素材）及 2026-12-15 一次 1 图、一次 3 图、一次 4 图样本（显式 `1024×1024`/`1536×864`、合成 data URL，`<Picture 1>`–`<Picture 4>` 做了一次对应抽样，4 图样本四个元素按编号全部落位，见 [Windows 编辑数量记录](../VERIFICATION-WINDOWS.md#tela-参考图编辑-1-图与-3-图经生产代理的真实样本2026-12-15)），另完成一次 `submitting` 中断恢复；5–16 图、其他排列/比例/尺寸组合、正常/远端取消、引用语义泛化及长稳仍未抽样。 |
 | Redraw（重绘）/ Erase（擦除） | 不接入 | 两类请求均不进入 tela；现有 Seedream 重绘、擦除继续使用 Qwen-Image-Edit-2511，关闭本地开关或未命中白名单时走云端。Ref2VA canvas/mask 仅保留少量历史探针，不规划生产接入、擦除或边缘优化。 |
 | Multi-shot（多角度）/ Relight（重打光） | 不接入 | DAG 编排、提示词转换和逐次图片生成继续使用现有 ComfyUI Qwen/H3 工作流；本地开关关闭时走云端，不调用 tela。 |
 | 文生视频 | FL2VA 权重 + `/v1/videos` | 无媒体参考的标准 H3 T2V 已接入，Design 的 `prompt`、比例/分辨率、时长、seed 和音频开关已转换为 `prompt`、`size`、`frames`、`seed`、`audio`；异步轮询、MP4 下载、job 删除及有 ID 后的恢复已有模拟回归。一次直接 HTTP 真实样本确认了 72→73 帧、音轨、下载和删除，但不经过生产代理；代理真实 GPU 输出、画质、长稳、并发及其他参数仍待验证。见 [Windows 探针记录](../VERIFICATION-WINDOWS.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)和[公共模拟核验](../VERIFICATION.md)。 |
@@ -372,7 +372,7 @@ POST /vibe/dag/522773312714575872/run
 
 #### 4.5.2 容量、预检与提交后不回退
 
-- 每个 tela base URL 的活动容量固定为 1，不占用 ComfyUI 三实例计数；满载节点直接跳过，而不是排队或阻塞 ComfyUI 调度。多地址只表示多个独立节点，不代表单节点可并行执行多个 GPU job。无参考全景 T2I 额外采用 ComfyUI 同负载优先，只有全部 ComfyUI 实例均有活动任务时才让空闲 tela 成为候选；没有因此新增跨执行器 FIFO 或等待队列。
+- 每个 tela base URL 的活动容量固定为 1，不占用 ComfyUI 三实例计数；满载节点直接跳过，而不是排队或阻塞 ComfyUI 调度。多地址只表示多个独立节点，不代表单节点可并行执行多个 GPU job。2026-12-15 已实测容量在图片与视频之间共用（视频占满时图片任务跳过 tela 回退 ComfyUI，结束后容量归零并重新命中 tela），并实测多 base URL 下预检失效的节点被跳过、任务回落到健康节点，见 [Windows 容量抽样记录](../VERIFICATION-WINDOWS.md#tela-单节点容量跨类型共用满载跳过与多-base-url-失效节点回落2026-12-15)。无参考全景 T2I 额外采用 ComfyUI 同负载优先，只有全部 ComfyUI 实例均有活动任务时才让空闲 tela 成为候选；没有因此新增跨执行器 FIFO 或等待队列。
 - ComfyUI 模板/权重预检与 tela 的 `/health`、`/v1/models` 预检分开。tela 的图片、FL2VA 视频、Ref2VA 视频和 upscaler 模型 ID 分别精确匹配，upscaler 条目还必须声明 `"upscaler": true`；预检缓存按 `(base_url, capability)` 隔离为 `image`、`upscaler`、`video`、`video_ref`，成功和失败结果只在短缓存期内复用，不能把一次成功预检当成长期健康证明。
 - 节点不可用、模型不匹配、URL/API key 不合法、容量已满，以及提交前的尺寸或素材准备失败，可以回退原有 ComfyUI 路径。
 - 远程调用前写入 tela `submitting` 和执行器记录。此后无论 HTTP 错误、超时、断连、输出下载失败还是取消，都不回退 ComfyUI、不跨 tela 节点重试，避免重复生成和双份计费/资源占用。
