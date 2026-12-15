@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 728" width="920" height="728" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 920" width="920" height="920" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
   <title>文档体系：四类主文档</title>
-  <desc>按职责与变更频率划分四类主文档：当前行为主文档、后端主题文档、新服务对象主题文档、状态类文档；服务对象和后端是两个正交维度，不用于切分主文档。</desc>
+  <desc>按职责与变更频率划分四类主文档：当前行为主文档、后端主题文档、新服务对象主题文档、状态类文档；服务对象和后端是两个正交维度，不用于切分主文档。四类主文档之外另列辅助资料（索引与流程、镜像与快照、专题图），不单独成类，不改变归位规则。</desc>
   <style>
     :root {
       --bg: #ffffff; --fg: #1f2328; --muted: #59636e;
@@ -36,7 +36,7 @@
     .thin { fill: none; stroke: var(--border); stroke-width: 1; }
   </style>
 
-  <rect x="0" y="0" width="920" height="728" fill="var(--bg)"/>
+  <rect x="0" y="0" width="920" height="920" fill="var(--bg)"/>
   <text class="title" x="40" y="38">文档体系：四类主文档</text>
   <text class="sub" x="40" y="60">按职责与变更频率切分，数量不随服务对象或执行后端增加</text>
 
@@ -91,9 +91,9 @@
   <rect class="gry" x="460" y="406" width="400" height="140" rx="12"/>
   <text class="h" x="480" y="432" fill="var(--gry-fg)">④ 状态类文档</text>
   <text class="sublabel" x="480" y="452" fill="var(--gry-fg)">AGENTS / DEVELOPMENT_PLAN / VERIFICATION</text>
-  <text class="t" x="480" y="478">规则、待办、历史证据</text>
-  <text class="t" x="480" y="500">只写摘要与链接</text>
-  <text class="t" x="480" y="522">不复制前三类正文</text>
+  <text class="t" x="480" y="478">规则、待办、历史证据（冷归档）</text>
+  <text class="t" x="480" y="500">规则与待办只写摘要与链接</text>
+  <text class="t" x="480" y="522">核验证据存原始明细，不复制前三类正文</text>
 
   <rect class="box" x="40" y="566" width="840" height="140" rx="12"/>
   <text class="sec" x="60" y="592">归位规则</text>
@@ -101,4 +101,12 @@
   <text class="t" x="60" y="646">新增服务对象 → 新建一份 ③，① 加入口，DEVELOPMENT_PLAN 放入口链接</text>
   <text class="t" x="60" y="672">现有主题的新状态 → 并入 ①，不为单一功能或维度值建文件</text>
   <text class="tm" x="60" y="690">判断标准：它是独立且会持续演进的主题吗？是则新建主题文档，否则并入 README。</text>
+
+  <rect class="box" x="40" y="726" width="840" height="174" rx="12"/>
+  <text class="sec" x="60" y="752">四类之外的辅助资料（不单独成类，不改变归位规则）</text>
+  <text class="t" x="60" y="778">索引与流程：docs/file-map.md（逐文件职责索引）、_ref_官方模板/官方模板基准库总览.md（模板清单与接入流程）</text>
+  <text class="t" x="60" y="802">镜像与快照：docs/project-memory.md（TRAE 记忆只读镜像）</text>
+  <text class="t" x="60" y="826">架构与诊断：docs/system-architecture.*、docs/code-architecture-analysis.html（只作静态参考）</text>
+  <text class="t" x="60" y="850">专题图：docs/topic-*-map.svg、docs/doc-architecture.svg 等随各自的宿主文档维护</text>
+  <text class="tm" x="60" y="878">以上仅被主文档或索引引用，不承载当前行为结论。</text>
 </svg>

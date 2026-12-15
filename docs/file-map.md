@@ -24,13 +24,13 @@
 | `docs/system-architecture.html` | 固定源码 revision `3cbba98`（2026-12-15 刷新）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、可选 tela、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一 revision 静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，固定同一 revision 的组件、连接和说明卡片 |
-| `docs/doc-architecture.svg` | 文档体系架构图：四类主文档（当前行为、后端主题、新服务对象主题、状态类）的职责与关系，以及服务对象与执行后端两个正交维度的说明；表达的是文档治理结构，与系统运行架构图无关 |
+| `docs/doc-architecture.svg` | 文档体系架构图：四类主文档（当前行为、后端主题、新服务对象主题、状态类）的职责与关系，服务对象与执行后端两个正交维度的说明，以及四类之外辅助资料（索引与流程、镜像与快照、专题图）的定位；表达的是文档治理结构，与系统运行架构图无关 |
 | [docs/code-architecture-analysis.html](code-architecture-analysis.html) | Archify 代码架构诊断快照（代码基线 `3cbba98`，2026-12-15 重新生成）：`src` 下 24 个 Python 文件、24 个模块、51 条模块依赖，含复杂度热点及目标分层检查，当前 0 error、12 warning（3 项文件集中度 + 9 项函数复杂度）与 47 info；仅作该基线的静态维护参考，不替代当前行为说明 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 2026-12-14 工作树的设置窗口 QML 静态设计基线：ComfyUI 服务地址、生成目录与启动两栏下方依次是独立的 tela 本地图片面板和独占一整行的十项接管开关（多角度、重打光、故事板、重绘、擦除、扩图、高清、去背景、全景、图层拆分），宽窗 10 列一行、窄窗 3 列分行；采用 `1120×1686` 加高画布同时展示展开的档案目录和导入预览，默认窗口为 `1120×900`；默认 900 高度下常规内容也需滚动，`1120×1200` 可容纳档案目录折叠且无导入预览的常规内容，展开档案或导入预览后继续增加滚动范围；演示数据不代表运行状态 |
 | `src/proxy.py` | FastAPI 路由、本地健康与经令牌校验的回环关闭接口、官方云端转发（含普通 Design 与独立 Vibe 上游）、本地任务调度（含可选 tela `image.t2i`/`image.edit`/`image.enhance`/`video.t2v`/`video.keyframes`/`video.r2v` 分支、首末帧及 R2V 图音素材下载转 data URI、精确 Storyboard 转换图分流、tela 视频 job 轮询、下载、取消分流及按 provider job ID 恢复，特定图像执行错误与擦除框内未重绘的一次同实例重试）、全景输出下载后的左右镜像接缝混合与文件下载 |
 | `src/design_vibe.py` | Multi-Shot 与 Relight Vibe DAG 请求校验、角度/zoom 和灯光参数到提示词的转换（多角度 LoRA 的 `<sks>` 触发词；重打光默认输出 2509 Relight LoRA 的描述式提示词与 `重新照明,` 触发词，显式选择 H3 引擎或存在非空灯光参考图时使用参数式 H3 提示词）及 Vibe 响应 envelope；不负责 HTTP 路由、任务存储或 ComfyUI 调度 |
-| `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示组装（`1–5` 行列且总格数至少 2、按句分配各格、固定景别与连续性要求、按最大边长选 1K/2K/4K）；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |
+| `src/storyboard.py` | 实验性 Storyboard Vibe DAG 请求校验/转换，以及单张多格提示词组装；不负责 HTTP 路由、任务存储或 ComfyUI 调度，也不再做逐镜生成与 FFmpeg 拼版 |
 | `src/image_erase.py` | Seedream 重绘/擦除 bbox 白名单校验、归一化多框到原图尺寸 PNG mask 与框内涂黑画布的编码、内部 `erase_mask`、`inpaint_canvas` 和区域约束提示词准备，以及框内输出是否仍为涂黑画布的自检；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
 | `src/image_outpaint.py` | Nano 扩图画布与 `org_input` 的解码、非白内容几何估计、小范围位置配准、扩展方向判定及固定英文扩图提示词生成；任务提交前的下载、解码、几何估计或配准不可恢复时返回失败，由路由转发云端，任务创建后的准备失败则标记任务失败；不负责 HTTP 路由、素材上传或 ComfyUI 调度 |
 | `src/image_panorama.py` | 360 全景请求的 2:1 宽高解析、全景提示词识别、参考图居中投影到纯绿 ERP 画布（已是 2:1 时铺满）、固定补全提示词构造及输出左右条带镜像余弦混合的接缝后处理；不负责 HTTP 路由、素材下载或 ComfyUI 调度 |
@@ -38,7 +38,7 @@
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
 | `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供视频模式选择、参考图/音频来源及 tela 请求的比例/分辨率/时长/seed 与高清目标参数只读解析 |
-| `src/tela.py` | 默认关闭的 tela 普通文生图、openai 无参考全景 T2I/参考图编辑（含精确 Storyboard 转换图）/单图高清/标准 H3 T2V、首末帧和普通图音 R2V 资格判断、节点 URL/API key 校验、独立活动容量与按 `image`/`upscaler`/`video`/`video_ref` 隔离的预检缓存、OpenAI 风格图片生成/编辑与独立 upscaler 请求、可选 `first_frame`/`last_frame`/`refs` 的视频 job 提交/轮询/内容下载/删除和同源输出下载、提交未知错误；不负责 HTTP 路由、素材下载、SQLite 任务存储、ComfyUI 调度或固定多帧/控制/续片模式 |
+| `src/tela.py` | tela 普通文生图、openai 无参考全景 T2I/参考图编辑（含精确 Storyboard 转换图）/单图高清/标准 H3 T2V、首末帧和普通图音 R2V 资格判断、节点 URL/API key 校验、独立活动容量与按 `image`/`upscaler`/`video`/`video_ref` 隔离的预检缓存、OpenAI 风格图片生成/编辑与独立 upscaler 请求、可选 `first_frame`/`last_frame`/`refs` 的视频 job 提交/轮询/内容下载/删除和同源输出下载、提交未知错误；不负责 HTTP 路由、素材下载、SQLite 任务存储、ComfyUI 调度或固定多帧/控制/续片模式 |
 | `src/comfy.py` | 三实例负载选择与活动计数、图片/音频素材 URL 校验、安全下载及 MIME 识别和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
 | `src/tasks.py` | SQLite 任务状态、Vibe DAG 标识与参数摘要、活动请求指纹、`task_executors` 执行器旁路记录、本地输出文件索引和待删除路径；带可信输出根校验的一键清除 JSON 清单 |
 | `src/app_version.py` | 桌面、代理健康接口和打包元数据共用的唯一应用版本源 |
