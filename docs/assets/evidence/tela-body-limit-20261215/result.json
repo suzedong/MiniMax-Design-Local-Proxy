@@ -1,0 +1,113 @@
+{
+  "recorded_at": "2026-12-14T23:32:31.667684+00:00",
+  "limit_bytes": 268435456,
+  "health_before": {
+    "tela": {
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 17,
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "degraded_reason": "host_ram_insufficient",
+      "host_resident_bytes": 3969122304
+    },
+    "proxy": {
+      "status": "ok",
+      "pid": 29048,
+      "tasks": 87,
+      "active_tasks": 0,
+      "accepting_new": true,
+      "max_request_body_bytes": 268435456
+    }
+  },
+  "cases": {
+    "tela_declared_plus1_headers_only": {
+      "content_length": 268435457,
+      "waited_s": 2.999,
+      "got_response": false,
+      "read_note": "timeout",
+      "status": null,
+      "body": ""
+    },
+    "tela_exact_headers_only": {
+      "content_length": 268435456,
+      "waited_s": 3.012,
+      "got_response": false,
+      "read_note": "timeout",
+      "status": null,
+      "body": ""
+    },
+    "tela_declared_plus1_full_body": {
+      "content_length": 268435457,
+      "send_elapsed_s": 1.541,
+      "total_elapsed_s": 1.547,
+      "send_error": null,
+      "read_note": null,
+      "status": 413,
+      "body": "{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    },
+    "tela_exact_valid_json": {
+      "content_length": 268435456,
+      "send_elapsed_s": 1.267,
+      "total_elapsed_s": 2.317,
+      "send_error": null,
+      "read_note": null,
+      "status": 404,
+      "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"model not found: no-such-model\",\"param\":\"model\",\"type\":\"invalid_request_error\"}}"
+    },
+    "tela_chunked_257mib": {
+      "chunks_sent_mib": 257,
+      "send_elapsed_s": 1.279,
+      "total_elapsed_s": 1.284,
+      "send_error": null,
+      "read_note": null,
+      "status": 413,
+      "body": "{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    },
+    "proxy_declared_plus1_headers_only": {
+      "content_length": 268435457,
+      "waited_s": 0.001,
+      "got_response": true,
+      "read_note": null,
+      "status": 413,
+      "body": "{\"base_resp\":{\"status_code\":413,\"status_msg\":\"请求体超过 268435456 字节上限\"}}"
+    },
+    "proxy_exact_256mib_body": {
+      "content_length": 268435456,
+      "send_elapsed_s": 0.538,
+      "total_elapsed_s": 1.04,
+      "send_error": null,
+      "read_note": null,
+      "status": 400,
+      "body": "{\"base_resp\":{\"status_code\":400,\"status_msg\":\"生成请求不是有效的 JSON\"}}"
+    },
+    "proxy_chunked_257mib": {
+      "chunks_sent_mib": 257,
+      "send_elapsed_s": 0.652,
+      "total_elapsed_s": 0.674,
+      "send_error": null,
+      "read_note": null,
+      "status": 413,
+      "body": "{\"base_resp\":{\"status_code\":413,\"status_msg\":\"请求体超过 268435456 字节上限\"}}"
+    }
+  },
+  "health_after": {
+    "tela": {
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 17,
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "degraded_reason": "host_ram_insufficient",
+      "host_resident_bytes": 3969122304
+    },
+    "proxy": {
+      "status": "ok",
+      "pid": 29048,
+      "tasks": 87,
+      "active_tasks": 0,
+      "accepting_new": true,
+      "max_request_body_bytes": 268435456
+    }
+  }
+}

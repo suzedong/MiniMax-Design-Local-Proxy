@@ -1,0 +1,118 @@
+{
+  "_note": "2026-12-15 tela 在 degraded_reason=host_ram_insufficient 状态下 H3-Image 与视频模型切换成本单次取样；经生产代理提交 3 个任务，运行期间约每 1.3-1.5s 采样 tela /health 与 nvidia-smi（脚本 measure_switch.py）。",
+  "baseline": {
+    "tela_version": "0.5.19",
+    "degraded_reason": "host_ram_insufficient",
+    "gpu": "NVIDIA RTX 4060 8GB（整卡显存含其它 WDDM 进程占用）",
+    "tela_process_cmdline": "\"D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe\" serve --models D:\\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765",
+    "max_body_mb_check": "命令行未显式设置 --max-body-mb；v0.5.19 默认 HTTP body 上限 256 MiB，与代理提交前 256 MiB 检查一致；本轮未做 256 MiB 边界实测（2026-12-15 已另行补测，见 ../tela-body-limit-20261215/result.json）"
+  },
+  "cases": [
+    {
+      "label": "image-cold",
+      "description": "从上一任务的 Ref2VA 视频模型切到 H3-Image 1K 文生图",
+      "task_id": "comfy_69e5e7965ea345dbab15d9639eb4a7f0",
+      "provider_task_id": "img_00001105_2eb55a4e",
+      "executor": "tela",
+      "request": "POST /api/v2/image/minimax/generate ratio=16:9 resolution=1K seed=20261215",
+      "task_wall_created_to_downloaded": 20.707,
+      "proxy_phase_ms": {
+        "prepare": 265,
+        "submit": 20438,
+        "output_download": 125
+      },
+      "output": {
+        "filename": "tela-img_00001105_2eb55a4e.png",
+        "media_type": "image/png",
+        "bytes": 2227605,
+        "sha256": "4fe5a9f9e44de46d4a4de223ba150124864a57b143cc66b05860294b17e9f99d"
+      },
+      "observed_switch": {
+        "unload_old_starts_t_s": 3.6,
+        "vram_free_after_unload_mib": 7082,
+        "gpu_mem_after_unload_mib": 1208,
+        "load_new_window_s": "4.7-7.0 (vram_free 7082->1316)",
+        "stale_spill_cleared_s": "7.0-8.1 (2156->0 MiB)",
+        "inference_full_gpu_from_t_s": 12.5,
+        "residency_delta": {
+          "heap_parks": "20->22",
+          "aux_evictions": "10->11",
+          "host_resident_mb": "1708->899"
+        }
+      }
+    },
+    {
+      "label": "image-warm",
+      "description": "H3-Image 已加载时的同参数 1K 文生图",
+      "task_id": "comfy_18b5fdfb934d4356afc426566170a1f4",
+      "provider_task_id": "img_00001131_fbbd573a",
+      "executor": "tela",
+      "request": "POST /api/v2/image/minimax/generate ratio=16:9 resolution=1K seed=20261215",
+      "task_wall_created_to_downloaded": 12.138,
+      "proxy_phase_ms": {
+        "prepare": 250,
+        "submit": 11828,
+        "output_download": 47
+      },
+      "output": {
+        "filename": "tela-img_00001131_fbbd573a.png",
+        "media_type": "image/png",
+        "bytes": 2227605,
+        "sha256": "4fe5a9f9e44de46d4a4de223ba150124864a57b143cc66b05860294b17e9f99d"
+      },
+      "observed_switch": {
+        "unload_old_starts_t_s": null,
+        "inference_full_gpu_from_t_s": 3.6,
+        "residency_delta": {
+          "heap_parks": "22->23"
+        }
+      }
+    },
+    {
+      "label": "video-switch",
+      "description": "从 H3-Image 切回 FL2VA 标准 T2V（768P/16:9/4s，带音频）",
+      "task_id": "comfy_2f34b09dfd1e493f883409d6b43dc0b2",
+      "provider_task_id": "vid_00001151_94838dc5",
+      "executor": "tela",
+      "request": "POST /api/v1/video/minimax-v3/generate model=minimax-h3 duration=4 resolution=768p ratio=16:9 generate_audio=true seed=20261215",
+      "task_wall_created_to_downloaded": 331.06,
+      "proxy_phase_ms": {
+        "prepare": 266,
+        "submit": 0,
+        "queue_execute": 330766,
+        "output_download": 31
+      },
+      "output": {
+        "filename": "tela-vid_00001151_94838dc5.mp4",
+        "media_type": "video/mp4",
+        "bytes": 2874439,
+        "sha256": "025dd9d118fe50f211ce18fdab4eb4ec7ca2a1099d2ddd6b67045e6b2bd11308"
+      },
+      "observed_switch": {
+        "unload_old_starts_t_s": 3.6,
+        "vram_free_after_unload_mib": 7086,
+        "gpu_mem_after_unload_mib": 1204,
+        "load_new_window_s": "4.7-9.3 (vram_free ->763, gpu_mem 7464)",
+        "inference_full_gpu_from_t_s": 10.4,
+        "switch_window_estimate_s": 6.5,
+        "residency_delta": {
+          "heap_parks": "23->25",
+          "host_resident_mb": "899->3969",
+          "spill_bytes": "0 全程"
+        },
+        "health_sample_timeouts": "248 次 /health 采样中 11 次未在 2 秒内返回"
+      }
+    }
+  ],
+  "comparisons": {
+    "image_cold_vs_warm_submit_ms": "20438 - 11828 = 8610 (≈8.6 s 冷切换/加载差)",
+    "image_task_wall_cold_vs_warm_s": "20.707 vs 12.138",
+    "video_switch_vs_prev_0035_t2v_queue_execute_ms": "330766 vs 330406（相差 360 ms，处于单样本噪声范围）",
+    "historical_warm_1k_16x9_tela_task_wall_s": "13.044（2026-12-13 tela-boundary，H3-Image 已加载）"
+  },
+  "caveats": [
+    "各 1 个样本、固定 seed、单提示词，不是性能基线或切换次数上限结论；本机有其它 WDDM 进程占用显存。",
+    "切换窗口按 1.3-1.5 s 采样的 vram_free/显存突变估算，未做内部埋点。",
+    "未验证多任务连续切换、高分辨率/长视频下切换成本或降级风险的排除。"
+  ]
+}

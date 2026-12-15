@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-15",
+  "scope": "FL2VA 首末帧（first_frame + last_frame）经生产代理 8787 的最小真实 tela 样本，附一次只给首帧的 I2V 差分对照",
+  "inputs": {
+    "size": "1536x864",
+    "first": {"file": "inputs/first.png", "bytes": 7640, "sha256": "f139ee35082a5b534acf2a96a46c5303736e286f8cafb7f8cd2d2aa57765af48", "content": "浅蓝渐变天空 + 深灰地平线 + 右侧固定深色方块 + 白球位于 x=0.22W"},
+    "last": {"file": "inputs/last.png", "bytes": 7646, "sha256": "4cc34cb0da31e63813917981078aaea0910493dec42c02e116cff046c82d716a", "content": "同背景，白球移到 x=0.76W"},
+    "note": "合成帧，仅用于验证首末帧约束与链路；不代表真实照片输入"
+  },
+  "runs": [
+    {
+      "name": "keyframes",
+      "request": "request.json",
+      "task_id": "comfy_bc631e5709ad4d798cc716fe884f7553",
+      "status": "success",
+      "executor": "tela",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000442_3d745ed9",
+      "created_at": "2026-12-15 00:52:50",
+      "updated_at": "2026-12-15 00:59:23",
+      "phases_ms": {"prepare": 453, "submit": 0, "queue_execute": 392625, "output_download": 0},
+      "output": {
+        "file": "output-keyframes.mp4",
+        "bytes": 1283308,
+        "sha256": "8acbaac722d626c1eea0a8bdb3167dce0a0f43b93a5d09fca2cef617e9dc0f13",
+        "probe": {"width": 1536, "height": 864, "frames": 107, "fps": 24, "duration_s": 4.458333, "video_codec": "h264", "audio_codec": "aac"}
+      },
+      "remote_delete": "GET /v1/videos/vid_00000442_3d745ed9 -> 404 video job not found",
+      "frame_adherence": {
+        "ball_centroid_x": {
+          "input_first_ratio": 0.2194,
+          "video_first_ratio": 0.2196,
+          "input_last_ratio": 0.7598,
+          "video_last_ratio": 0.7602,
+          "offset_px": {"first": 0.3, "last": 0.6}
+        },
+        "ball_region_mae_260px": {"first": 2.99, "last": 3.00},
+        "white_px_sampled": {"input": 8584, "video_first": 8098, "video_last": 8100}
+      },
+      "luma": {
+        "source": "frame-luma.csv（ffprobe signalstats YAVG）",
+        "yavg_min": 31.98,
+        "yavg_max": 211.44,
+        "yavg_mean": 94.39,
+        "dark_frames_below_40": 34,
+        "dark_range_s": "1.04-2.42",
+        "finding": "中段整体黑场（YAVG 由 211 降到约 32 再回升），画面连续性不合格"
+      }
+    },
+    {
+      "name": "i2v_only",
+      "request": "request-i2v-only.json",
+      "task_id": "comfy_aaa5da73478c472f957b7e218c4b2484",
+      "status": "success",
+      "executor": "tela",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000673_1e770838",
+      "phases_ms": {"prepare": 407, "submit": 0, "queue_execute": 360547, "output_download": 16},
+      "output": {
+        "file": "i2v-only.mp4",
+        "bytes": 1474612,
+        "sha256": "4c1b62a777f8d11da8158131b3c4a1b5efd1763118b88634845a52018dd4588f",
+        "probe": {"width": 1536, "height": 864, "frames": 107, "fps": 24}
+      },
+      "remote_delete": "GET /v1/videos/vid_00000673_1e770838 -> 404 video job not found",
+      "luma": {
+        "source": "i2v-only-luma.csv",
+        "yavg_min": 100.88,
+        "yavg_max": 211.41,
+        "yavg_mean": 121.04,
+        "dark_frames_below_40": 0,
+        "finding": "无黑场，但中段出现幻觉云/山体并整体变暗（YAVG 211 -> 约 101），末帧未回到首帧亮度（119）"
+      }
+    }
+  ],
+  "conclusion": {
+    "pipeline": "链路正确：生产代理资格判定命中 tela 关键帧路由，首末帧以 data URL 传入并被 tela 接受，107 帧 / 24 fps / 1536×864 输出与输入尺寸一致，下载与远端删除完成，无回退 ComfyUI、无重复提交",
+    "adherence": "首末帧约束在像素级生效：白球质心与输入分别相差 0.3 与 0.6 像素，球区 MAE 约 3.0",
+    "quality_problem": "双帧条件下中段 1.04–2.42 秒整体黑场（34 帧 YAVG<40）；只给首帧时无黑场但出现幻觉场景与曝光偏移。合成纯色输入下的画面连续性不达标",
+    "boundaries": [
+      "各 1 个样本，固定 seed、768P/16:9/4 秒，单实例 127.0.0.1:8765",
+      "不能外推到真实照片、其他尺寸/时长、其他 seed 或连续任务",
+      "黑场与幻觉可能由合成输入导致，未区分模型行为与输入分布的影响"
+    ]
+  }
+}

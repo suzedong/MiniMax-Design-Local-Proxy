@@ -1,0 +1,10 @@
+{
+  "prompt": "a calm blue sky with slow drifting clouds",
+  "model": "minimax-h3",
+  "duration": 1,
+  "ratio": "16:9",
+  "width": 512,
+  "height": 288,
+  "generate_audio": false,
+  "seed": 20261217
+}

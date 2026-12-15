@@ -33,9 +33,12 @@ class FakeTelaClient:
     video_create_error: Exception | None = None
     video_wait_error: Exception | None = None
     video_download_error: Exception | None = None
+    video_delete_error: Exception | None = None
     video_id = "vid-fake"
     generate_started: asyncio.Event | None = None
     block_generate: asyncio.Event | None = None
+    video_create_started: asyncio.Event | None = None
+    block_video_create: asyncio.Event | None = None
     video_wait_started: asyncio.Event | None = None
     block_video_wait: asyncio.Event | None = None
     generate_calls: list[dict] = []
@@ -60,9 +63,12 @@ class FakeTelaClient:
         cls.video_create_error = None
         cls.video_wait_error = None
         cls.video_download_error = None
+        cls.video_delete_error = None
         cls.video_id = "vid-fake"
         cls.generate_started = None
         cls.block_generate = None
+        cls.video_create_started = None
+        cls.block_video_create = None
         cls.video_wait_started = None
         cls.block_video_wait = None
         cls.generate_calls = []
@@ -163,6 +169,10 @@ class FakeTelaClient:
 
     async def create_video(self, body: dict, deadline: float) -> str:
         type(self).create_video_calls.append({"body": body, "deadline": deadline})
+        if type(self).video_create_started is not None:
+            type(self).video_create_started.set()
+        if type(self).block_video_create is not None:
+            await type(self).block_video_create.wait()
         if type(self).video_create_error is not None:
             raise type(self).video_create_error
         return type(self).video_id
@@ -193,6 +203,8 @@ class FakeTelaClient:
 
     async def delete_video(self, video_id: str, deadline: float) -> None:
         type(self).delete_video_calls.append(video_id)
+        if type(self).video_delete_error is not None:
+            raise type(self).video_delete_error
 
 
 class TelaEligibilityAndParametersTests(unittest.TestCase):
@@ -1635,6 +1647,81 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(stored.media_type, "video/mp4")
         self.assertTrue(stored.filename.endswith(".mp4"))
 
+    async def test_video_create_http_error_after_submit_fails_without_fallback_or_recovery(self) -> None:
+        FakeTelaClient.video_create_error = tela.TelaError(
+            "tela 视频提交失败（HTTP 413）：request payload too large"
+        )
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIn("HTTP 413", task.error)
+        self.assertIsNone(task.provider_task_id)
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(len(FakeTelaClient.create_video_calls), 1)
+        self.assertEqual(FakeTelaClient.wait_video_calls, [])
+        self.assertEqual(FakeTelaClient.download_video_calls, [])
+        self.assertEqual(FakeTelaClient.delete_video_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_video_download_failure_fails_without_fallback_or_delete(self) -> None:
+        FakeTelaClient.video_download_error = tela.TelaError("tela 视频下载失败")
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIn("视频下载失败", task.error)
+        self.assertEqual(task.provider_task_id, "vid-fake")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_video_delete_failure_keeps_completed_task(self) -> None:
+        FakeTelaClient.video_delete_error = tela.TelaError("tela 视频删除失败（HTTP 500）")
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.provider_task_id, "vid-fake")
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
     async def test_video_first_and_last_frames_are_sent_as_data_uris(self) -> None:
         first = "https://example.test/first.png"
         last = "https://example.test/last.png"
@@ -1811,6 +1898,45 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
         self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
 
+    async def test_video_unknown_recovery_survives_store_reopen_without_duplicate_create(self) -> None:
+        FakeTelaClient.video_wait_error = tela.TelaSubmissionUnknown("poll timeout")
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task_id = result["task_id"]
+        self.assertEqual(proxy.store.get(task_id).status, "unknown")
+        schedule_recovery.assert_called_once()
+        db_path = proxy.store.state_db
+        output_dir = proxy.store.output_dir
+        proxy.store.close()
+        proxy.store = type(proxy.store)(output_dir, db_path)
+        reopened = proxy.store.get(task_id)
+        self.assertEqual(reopened.status, "unknown")
+        self.assertEqual(reopened.provider_task_id, "vid-fake")
+        self.assertEqual(proxy.store.task_executor(task_id), "tela")
+
+        FakeTelaClient.video_wait_error = None
+        proxy.tela_pool = tela.TelaPool({})
+        with patch("proxy.tela.TelaClient", FakeTelaClient):
+            await proxy.recover_task(task_id)
+
+        recovered = proxy.store.get(task_id)
+        self.assertEqual(recovered.status, "success")
+        self.assertEqual(recovered.provider_task_id, "vid-fake")
+        self.assertEqual(len(FakeTelaClient.create_video_calls), 1)
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake", "vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
+
     async def test_video_create_unknown_without_id_fails_without_duplicate_recovery(self) -> None:
         FakeTelaClient.video_create_error = tela.TelaSubmissionUnknown("connection lost")
         with (
@@ -1832,6 +1958,74 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeTelaClient.wait_video_calls, [])
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         schedule_recovery.assert_not_called()
+
+    async def test_video_job_expired_fails_without_duplicate_recovery(self) -> None:
+        FakeTelaClient.video_wait_error = tela.TelaError(
+            "tela 视频任务 vid-fake 不存在或已过期"
+        )
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+            patch.object(proxy, "_schedule_recovery") as schedule_recovery,
+        ):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIn("不存在或已过期", task.error)
+        self.assertEqual(task.provider_task_id, "vid-fake")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, [])
+        self.assertEqual(FakeTelaClient.delete_video_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        schedule_recovery.assert_not_called()
+
+    async def test_video_cancellation_before_create_returns_fails_without_recovery(self) -> None:
+        FakeTelaClient.video_create_started = asyncio.Event()
+        FakeTelaClient.block_video_create = asyncio.Event()
+        payload = self.video_payload()
+        with self.spec_for_scheduler():
+            spec = proxy.manager.spec_for("video", "minimax_v3", payload)
+        with patch("proxy.tela.TelaClient", FakeTelaClient):
+            self.enable_tela(video_enabled=True, video_model="video-model")
+            task, _ = proxy.store.get_or_create(
+                "video", "minimax_v3", "tela-video-create-cancel", max_active=10
+            )
+            worker = asyncio.create_task(
+                proxy.process_task(
+                    task.id,
+                    "video",
+                    "minimax_v3",
+                    payload,
+                    spec,
+                    route_key="video.t2v",
+                )
+            )
+            await asyncio.wait_for(
+                FakeTelaClient.video_create_started.wait(), timeout=1
+            )
+            with patch.object(proxy, "_schedule_recovery") as schedule_recovery:
+                worker.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await worker
+
+        cancelled = proxy.store.get(task.id)
+        self.assertEqual(cancelled.status, "failed")
+        self.assertIn("取得远端任务 ID 前已取消", cancelled.error)
+        self.assertIsNone(cancelled.provider_task_id)
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        schedule_recovery.assert_not_called()
+        self.assertEqual(FakeTelaClient.wait_video_calls, [])
+        self.assertEqual(FakeTelaClient.download_video_calls, [])
+        self.assertEqual(FakeTelaClient.delete_video_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_video_cancellation_after_create_preserves_recovery(self) -> None:
         FakeTelaClient.video_wait_started = asyncio.Event()
@@ -1869,6 +2063,19 @@ class ProxyTelaTests(ProxyStateTestCase):
         schedule_recovery.assert_called_once()
         self.assertTrue(schedule_recovery.call_args.kwargs["force"])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+        FakeTelaClient.block_video_wait = None
+        proxy.tela_pool = tela.TelaPool({})
+        with patch("proxy.tela.TelaClient", FakeTelaClient):
+            await proxy.recover_task(task.id)
+
+        recovered = proxy.store.get(task.id)
+        self.assertEqual(recovered.status, "success")
+        self.assertEqual(recovered.provider_task_id, "vid-fake")
+        self.assertEqual(len(FakeTelaClient.create_video_calls), 1)
+        self.assertEqual(FakeTelaClient.wait_video_calls, ["vid-fake", "vid-fake"])
+        self.assertEqual(FakeTelaClient.download_video_calls, ["vid-fake"])
+        self.assertEqual(FakeTelaClient.delete_video_calls, ["vid-fake"])
 
     async def test_recovery_uses_executor_history_even_after_tela_disabled(self) -> None:
         for status in ("submitting", "running", "unknown"):

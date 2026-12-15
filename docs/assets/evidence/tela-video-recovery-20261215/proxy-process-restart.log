@@ -1,0 +1,21 @@
+INFO:     Started server process [30792]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8787 (Press CTRL+C to quit)
+2026-12-15 07:45:52,281 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8002 method=GET path=/object_info status=200 duration_ms=813
+2026-12-15 07:45:52,313 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8001 method=GET path=/object_info status=200 duration_ms=922
+2026-12-15 07:45:53,153 INFO ComfyUI http://10.203.3.52:8002 的 17 个工作流兼容性预检通过
+2026-12-15 07:45:53,153 INFO ComfyUI API task_id=- instance=http://10.203.3.52:8000 method=GET path=/object_info status=200 duration_ms=1860
+2026-12-15 07:45:53,423 INFO ComfyUI http://10.203.3.52:8001 的 17 个工作流兼容性预检通过
+2026-12-15 07:45:53,852 INFO ComfyUI http://10.203.3.52:8000 的 17 个工作流兼容性预检通过
+2026-12-15 07:45:58,994 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_308ba9c23e3f45689973449d05b547b4 task_id=comfy_308ba9c23e3f45689973449d05b547b4 kind=video status=success
+2026-12-15 07:46:37,597 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 kind=video provider=minimax_v3
+2026-12-15 07:46:37,853 INFO 任务 comfy_c0e9dcae10f04ec0a4f7cc511a288404 阶段耗时：task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=250 outcome=success recovered=false initial_status=-
+2026-12-15 07:46:37,866 INFO 任务 comfy_c0e9dcae10f04ec0a4f7cc511a288404 阶段耗时：task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 prompt_id=vid_00001630_18aa9b77 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=15 outcome=success recovered=false initial_status=-
+2026-12-15 07:46:53,910 INFO 任务 comfy_c0e9dcae10f04ec0a4f7cc511a288404 阶段耗时：task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 prompt_id=vid_00001630_18aa9b77 instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=16047 outcome=success recovered=false initial_status=-
+2026-12-15 07:46:53,910 INFO 任务 comfy_c0e9dcae10f04ec0a4f7cc511a288404 阶段耗时：task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 prompt_id=vid_00001630_18aa9b77 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=0 outcome=success recovered=false initial_status=-
+2026-12-15 07:46:54,290 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_c0e9dcae10f04ec0a4f7cc511a288404 task_id=comfy_c0e9dcae10f04ec0a4f7cc511a288404 kind=video status=success
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [30792]

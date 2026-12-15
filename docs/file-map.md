@@ -10,7 +10,7 @@
 | --- | --- |
 | `README.md` | 使用说明及当前行为：程序职责、路由、工作流、输入、启动和运行边界 |
 | `AGENTS.md` | 开发导航、模板调整规范和文档治理 |
-| [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) | 双平台共同未完成任务、共同验收标准、执行规则及平台计划索引；已完成条目直接移除，不在计划文档中保留 |
+| [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) | 双平台共同未完成任务、共同验收标准、执行规则及平台计划索引；待办条目完成后移除，第一节网关与档案共同验收约束为常驻准入规则、不适用移除 |
 | [DEVELOPMENT_PLAN-WINDOWS.md](../DEVELOPMENT_PLAN-WINDOWS.md) | Windows 专属未完成任务和验收标准 |
 | [DEVELOPMENT_PLAN-MACOS.md](../DEVELOPMENT_PLAN-MACOS.md) | macOS 专属未完成任务和验收标准 |
 | `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
@@ -52,6 +52,7 @@
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
 | `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
+| `scripts/diagnose_proxy.py` | 本机只读诊断工具：聚合配置摘要（凭据脱敏）、任务库状态分布与最近失败原因、代理日志尾部错误行、ComfyUI/tela 节点只读可达性；SQLite 以 `mode=ro` 打开，不启动代理、不改状态、不发生成请求，支持 `--json` 与 `--no-probe`；不是质量门禁或健康检查接口的替代 |
 | `scripts/sync_project_memory.py` | 把本项目的 TRAE 项目记忆单向覆盖写入 `docs/project-memory.md`：按项目目录名自动定位记忆文件，可用 `--source` 指定；不回写记忆、不做校验或合并 |
 | `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟 |
 | `scripts/probe_h3_relight.py` | 独立的 H3 Image Edit 重打光近似效果探针：复用 `design_vibe` 的生产校验和提示词转换，读取 Design relight 请求或手动灯参数，离线渲染或提交单个 ComfyUI 实例，并归档请求、工作流、prompt id 和输出；不是生产路由本身或等价性证明 |

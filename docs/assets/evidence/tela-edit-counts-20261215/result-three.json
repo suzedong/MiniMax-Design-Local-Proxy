@@ -1,0 +1,207 @@
+{
+  "sample": "real tela image.edit three-reference via production proxy",
+  "recorded_at": "2026-12-15T00:00:18.592406+00:00",
+  "started_at": "2026-12-15T00:00:18.214830+00:00",
+  "inputs": [
+    {
+      "file": "inputs/input-1-red-circle.png",
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "file": "inputs/input-2-blue-triangle.png",
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    },
+    {
+      "file": "inputs/input-3-green-square.png",
+      "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+    }
+  ],
+  "health_before": {
+    "proxy": {
+      "status": "ok",
+      "pid": 36556,
+      "tasks": 92,
+      "active_tasks": 0,
+      "active_workers": 0,
+      "accepting_new": true,
+      "process_start_token": 134417663726112224,
+      "tela": {
+        "enabled": true,
+        "image_edit_enabled": true,
+        "instances": {
+          "http://127.0.0.1:8765": {
+            "active": 0,
+            "capacity": 1,
+            "preflight": "unknown",
+            "error": null
+          }
+        }
+      }
+    },
+    "tela": {
+      "status": 200,
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 21,
+      "jobs_in_progress": 0,
+      "residency": {
+        "aux_evictions": 12,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 30,
+        "host_resident_bytes": 899153920,
+        "preload_requested": true,
+        "spill_bytes": 0
+      }
+    }
+  },
+  "submit": {
+    "elapsed_seconds": 0.375,
+    "status_code": 200,
+    "body": {
+      "task_id": "comfy_983410d7a14641c795316e95f08b7822",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_983410d7a14641c795316e95f08b7822",
+  "transitions": [
+    {
+      "elapsed": 0.375,
+      "http_status": 200,
+      "status": "pending",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      },
+      "image_urls": null
+    },
+    {
+      "elapsed": 47.203,
+      "http_status": 200,
+      "status": "success",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      },
+      "image_urls": [
+        "http://127.0.0.1:8787/__proxy/files/comfy_file_3fa046f636bd4790ad2a82a76b69d65b"
+      ]
+    }
+  ],
+  "poll_errors": [],
+  "running_row": {
+    "id": "comfy_983410d7a14641c795316e95f08b7822",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "pending",
+    "created_at": 1797292818.4822457,
+    "updated_at": 1797292818.4822457,
+    "fingerprint": "ac3cb5864dec811a54d2928379a9bf6e862b50d24f61ff342bef55afc73a7fde",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": null,
+    "prompt": "以 <Picture 1> 的红色实心圆为主体，背景使用 <Picture 2> 的深蓝色，并在画面右上角放置 <Picture 3> 的紫色正方形；保持三个元素的颜色和形状。",
+    "params": "16:9 · 1536×864 · 1.33MP · 3 图 · seed 20261220",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": [],
+    "task_count": 93
+  },
+  "total_elapsed_s": 47.5,
+  "final_query": {
+    "status": "success",
+    "image_urls": [
+      "http://127.0.0.1:8787/__proxy/files/comfy_file_3fa046f636bd4790ad2a82a76b69d65b"
+    ],
+    "image_url": "http://127.0.0.1:8787/__proxy/files/comfy_file_3fa046f636bd4790ad2a82a76b69d65b",
+    "provider_task_id": "img_00001660_c37de7e8",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "final_row": {
+    "id": "comfy_983410d7a14641c795316e95f08b7822",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797292818.4822457,
+    "updated_at": 1797292865.1268382,
+    "fingerprint": "ac3cb5864dec811a54d2928379a9bf6e862b50d24f61ff342bef55afc73a7fde",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00001660_c37de7e8",
+    "error": null,
+    "prompt": "以 <Picture 1> 的红色实心圆为主体，背景使用 <Picture 2> 的深蓝色，并在画面右上角放置 <Picture 3> 的紫色正方形；保持三个元素的颜色和形状。",
+    "params": "16:9 · 1536×864 · 1.33MP · 3 图 · seed 20261220",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_3fa046f636bd4790ad2a82a76b69d65b",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_3fa046f636bd4790ad2a82a76b69d65b.png",
+        "filename": "tela-img_00001660_c37de7e8.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ],
+    "task_count": 93
+  },
+  "health_after": {
+    "proxy": {
+      "status": "ok",
+      "pid": 36556,
+      "tasks": 93,
+      "active_tasks": 0,
+      "active_workers": 0,
+      "accepting_new": true,
+      "process_start_token": 134417663726112224,
+      "tela": {
+        "enabled": true,
+        "image_edit_enabled": true,
+        "instances": {
+          "http://127.0.0.1:8765": {
+            "active": 0,
+            "capacity": 1,
+            "preflight": "unknown",
+            "error": null
+          }
+        }
+      }
+    },
+    "tela": {
+      "status": 200,
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 22,
+      "jobs_in_progress": 0,
+      "residency": {
+        "aux_evictions": 13,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 31,
+        "host_resident_bytes": 1104674816,
+        "preload_requested": true,
+        "spill_bytes": 0
+      }
+    }
+  },
+  "output": {
+    "file": "output-three.png",
+    "bytes": 1217667,
+    "sha256": "87118ee377be47efac385b0c18400b395356496e1db1a0197514eb8980bf16f0",
+    "format": "PNG",
+    "mode": "RGB",
+    "width": 1536,
+    "height": 864,
+    "task_file_id": "comfy_file_3fa046f636bd4790ad2a82a76b69d65b",
+    "task_file_filename": "tela-img_00001660_c37de7e8.png",
+    "source_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_3fa046f636bd4790ad2a82a76b69d65b.png"
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "recorded_at": "2026-12-14T23:45:58.736292+00:00",
+  "startup_health": {
+    "pid": 30792,
+    "tasks": 90,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "process_start_token": 134417655502720252,
+    "started_at": 1797291950.7443385
+  },
+  "events": [
+    {
+      "t": 0.296,
+      "status": "success",
+      "error": null,
+      "provider_task_id": "vid_00001611_15538eab",
+      "files": 1,
+      "updated_at": 1797291955.5009708
+    }
+  ],
+  "samples": [],
+  "startup_elapsed_s": 0.293,
+  "row_after_restart_before_recovery": {
+    "id": "comfy_308ba9c23e3f45689973449d05b547b4",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797291937.3284452,
+    "updated_at": 1797291955.5009708,
+    "fingerprint": "a6d617b7ce59cbe786b8707e3c4e321a565647bbd36c8ef8a2807c40e1d9130e",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00001611_15538eab",
+    "error": null,
+    "prompt": "a calm blue sky with slow drifting clouds",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261217 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_8144627967bb432a885cd06c032b33e6",
+        "filename": "tela-vid_00001611_15538eab.mp4",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_8144627967bb432a885cd06c032b33e6.mp4",
+        "media_type": "video/mp4"
+      }
+    ],
+    "task_count": 90
+  },
+  "final_row": {
+    "id": "comfy_308ba9c23e3f45689973449d05b547b4",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797291937.3284452,
+    "updated_at": 1797291955.5009708,
+    "fingerprint": "a6d617b7ce59cbe786b8707e3c4e321a565647bbd36c8ef8a2807c40e1d9130e",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00001611_15538eab",
+    "error": null,
+    "prompt": "a calm blue sky with slow drifting clouds",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261217 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_8144627967bb432a885cd06c032b33e6",
+        "filename": "tela-vid_00001611_15538eab.mp4",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_8144627967bb432a885cd06c032b33e6.mp4",
+        "media_type": "video/mp4"
+      }
+    ],
+    "task_count": 90
+  },
+  "proxy_query": {
+    "status": 200,
+    "body": {
+      "status": "success",
+      "file_id": "comfy_file_8144627967bb432a885cd06c032b33e6",
+      "provider_task_id": "vid_00001611_15538eab",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "tela_job_after": {
+    "status": 404,
+    "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"video job not found: vid_00001611_15538eab\",\"param\":\"id\",\"type\":\"invalid_request_error\"}}"
+  },
+  "tela_after": {
+    "ok": true,
+    "renders": 19,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 921,
+    "residency": {
+      "aux_evictions": 11,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 27,
+      "host_resident_bytes": 475267072,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "health_after": {
+    "pid": 30792,
+    "tasks": 90,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "process_start_token": 134417655502720252
+  },
+  "output": {
+    "exists": true,
+    "bytes": 72738,
+    "sha256": "a6859b36a94cbfc38bc79f93add8fee9096827cfc04afc5c18f6b45ea5e5a9d2",
+    "filename": "tela-vid_00001611_15538eab.mp4"
+  },
+  "ffprobe_summary": {
+    "format": {
+      "duration": "1.625000",
+      "size": "72738"
+    },
+    "streams": [
+      {
+        "codec_type": "video",
+        "codec_name": "h264",
+        "width": 512,
+        "height": 288,
+        "nb_frames": "39"
+      }
+    ]
+  }
+}

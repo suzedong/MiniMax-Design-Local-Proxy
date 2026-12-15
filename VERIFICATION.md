@@ -388,6 +388,12 @@
 - 定向 `test_proxy_tela`、`test_tela_client`、`test_storyboard_dag`、`test_proxy_state` 均通过。最终执行 `scripts/check_quality.py`：Ruff `All checks passed!`，`Ran 623 tests in 29.816s`，结果 `OK`。
 - 本轮全部为单元、ASGI、生产配置选择和 Fake tela 模拟证据，没有真实 Storyboard/高清 tela GPU 样本，也没有 Design 端到端验收；既有 SeedVR2 ComfyUI 真实放大记录不等同于 tela upscaler 验证。当前资格、协议、配置和恢复边界见 [README tela 执行器](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)。
 
+#### tela 取消、恢复与错误分支补充回归（2026-12-15）
+
+- `tests/test_tela_client.py` 新增/增强：`test_build_video_body_adds_keyframes_and_refs_only_when_present` 断言紧凑 JSON 字节数恰好等于 `TELA_MAX_VIDEO_REQUEST_BODY_BYTES` 时通过、少 1 字节抛 `TelaError`（含 “256 MiB”）；`test_video_wait_status_errors_retries_and_timeout` 覆盖 `failed`/`cancelled`/`canceled`、404、403、未知状态、500 重试后成功及截止时间已过直接抛 `TelaSubmissionUnknown("等待超时")` 且不再请求；`test_video_create_and_delete_errors` 覆盖 create 连接错误（`TelaSubmissionUnknown`，结果未知）、HTTP 413（`TelaError` 且仅请求一次）、DELETE 404 忽略和 DELETE 400 抛错。
+- `tests/test_proxy_tela.py` 新增/增强：create 阶段 `TelaError`（HTTP 413）直接失败、无 `provider_task_id`、`executor=tela`、无 wait/download/delete、无 ComfyUI 提交、不调度恢复；`video_download_error` 失败保留 `provider_task_id`、不删除远端 job、不调度恢复；`delete_video` 抛错仍保持 `success`；`block_video_create` 期间取消得到 `failed`（“取得远端任务 ID 前已取消，不进入自动恢复”）、`provider_task_id is None`、无恢复、活动计数归零；删除阻塞后 `recover_task` 直接成功且 `create_video` 仍只调用 1 次、`wait_video` 2 次、download/delete 各 1 次；`unknown` 后关闭并重开 `TaskStore(output_dir, db_path)`，状态、`provider_task_id` 与执行器记录保持，`recover_task` 成功且无重复 create。
+- 2026-12-15 在 Windows 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 `Ran 660 tests`，结果 `OK`，退出码 0（较上一轮基线的 653 项增加 7 项）。本轮只补充模拟断言，未改变生产路由或恢复语义；真实服务抽样（远端 job 被删、强杀重启恢复、优雅关停排空、客户端 RST 断连）见 [Windows 恢复抽样记录](VERIFICATION-WINDOWS.md#tela-视频远端取消重启恢复与客户端断连真实抽样2026-12-15)，模拟通过不代表真实 GPU 取消或重启验收。
+
 #### SeedVR2 高清增强模拟接入（2026-12-12）
 
 - 新增 3 项隔离回归，覆盖目标宽高规范化及无效/缺失参数云端透传、目标宽高优先于 `multiple` 的模板裁剪、倍数模式、任务尺寸摘要，以及模拟 `/prompt`、history 成功后的文件记录和 enhance 查询响应。生产 `config.yaml` 可加载并渲染 `image.enhance`；模拟执行只提交一次，目标模式保留宽高/crop 且删除 multiplier，倍数模式反之。

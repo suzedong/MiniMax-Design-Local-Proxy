@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-12-14T23:45:45.571301+00:00",
+  "row_after_kill": {
+    "id": "comfy_308ba9c23e3f45689973449d05b547b4",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "running",
+    "created_at": 1797291937.3284452,
+    "updated_at": 1797291937.5968804,
+    "fingerprint": "a6d617b7ce59cbe786b8707e3c4e321a565647bbd36c8ef8a2807c40e1d9130e",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00001611_15538eab",
+    "error": null,
+    "prompt": "a calm blue sky with slow drifting clouds",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261217 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela"
+  },
+  "job_after_kill": {
+    "completed_at": null,
+    "created_at": 1797291937,
+    "elapsed_s": 7.695,
+    "error": null,
+    "expires_at": null,
+    "frames": 24,
+    "id": "vid_00001611_15538eab",
+    "model": "minimax-h3-fl2va-int4.safetensors",
+    "object": "video",
+    "progress": 58,
+    "remixed_from_video_id": null,
+    "seconds": "1",
+    "size": "512x288",
+    "status": "in_progress"
+  },
+  "tela_after_kill": {
+    "ok": true,
+    "renders": 18,
+    "jobs_in_progress": 1,
+    "jobs_queued": 0,
+    "vram_free_mb": 904,
+    "residency": {
+      "aux_evictions": 11,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 26,
+      "host_resident_bytes": 475267072,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  }
+}

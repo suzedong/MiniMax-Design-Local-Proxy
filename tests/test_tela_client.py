@@ -222,6 +222,24 @@ class TelaNodeTests(unittest.TestCase):
             with self.assertRaisesRegex(tela.TelaError, "256 MiB"):
                 tela.build_video_body(**base)
 
+        exact_size = len(
+            json.dumps(
+                body, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        )
+        with patch("tela.TELA_MAX_VIDEO_REQUEST_BODY_BYTES", exact_size):
+            self.assertEqual(
+                tela.build_video_body(
+                    **base, first_frame=first, last_frame=last, refs=refs
+                ),
+                body,
+            )
+        with patch("tela.TELA_MAX_VIDEO_REQUEST_BODY_BYTES", exact_size - 1):
+            with self.assertRaisesRegex(tela.TelaError, "256 MiB"):
+                tela.build_video_body(
+                    **base, first_frame=first, last_frame=last, refs=refs
+                )
+
 
 class TelaClientTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
@@ -435,6 +453,142 @@ class TelaClientTests(unittest.IsolatedAsyncioTestCase):
                 ("DELETE", "/v1/videos/vid-http"),
             ],
         )
+
+    async def test_video_wait_status_errors_retries_and_timeout(self) -> None:
+        settings = {**self.settings, "video_model": "h3-video"}
+
+        async def wait_error(
+            response_factory, expected_error: type[Exception], pattern: str
+        ) -> int:
+            calls = 0
+
+            async def handler(request: httpx.Request) -> httpx.Response:
+                nonlocal calls
+                calls += 1
+                return response_factory(request, calls)
+
+            with self.mount(handler):
+                async with tela.TelaClient(
+                    "http://tela.test", settings, self.output_dir
+                ) as client:
+                    with self.assertRaisesRegex(expected_error, pattern):
+                        await client.wait_video("vid-1", time.monotonic() + 10)
+            return calls
+
+        for status in ("failed", "cancelled", "canceled"):
+            with self.subTest(status=status):
+                calls = await wait_error(
+                    lambda request, calls, status=status: httpx.Response(
+                        200,
+                        json={"status": status, "error": {"message": "boom"}},
+                    ),
+                    tela.TelaError,
+                    "tela 视频生成失败：boom",
+                )
+                self.assertEqual(calls, 1)
+
+        calls = await wait_error(
+            lambda request, calls: httpx.Response(404, json={"error": "not_found"}),
+            tela.TelaError,
+            "不存在或已过期",
+        )
+        self.assertEqual(calls, 1)
+        calls = await wait_error(
+            lambda request, calls: httpx.Response(403, text="forbidden"),
+            tela.TelaError,
+            "HTTP 403",
+        )
+        self.assertEqual(calls, 1)
+        calls = await wait_error(
+            lambda request, calls: httpx.Response(200, json={"status": "paused"}),
+            tela.TelaError,
+            "状态无法识别",
+        )
+        self.assertEqual(calls, 1)
+
+        polls = 0
+
+        async def retry_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal polls
+            polls += 1
+            if polls == 1:
+                return httpx.Response(500, text="busy")
+            return httpx.Response(200, json={"id": "vid-1", "status": "completed"})
+
+        with self.mount(retry_handler), patch("tela.asyncio.sleep", new=AsyncMock()):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                job = await client.wait_video("vid-1", time.monotonic() + 10)
+        self.assertEqual(job["status"], "completed")
+        self.assertEqual(polls, 2)
+
+        called = False
+
+        async def timeout_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal called
+            called = True
+            return httpx.Response(200, json={"status": "completed"})
+
+        with self.mount(timeout_handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaSubmissionUnknown, "等待超时"):
+                    await client.wait_video("vid-1", time.monotonic() - 1)
+        self.assertFalse(called)
+
+    async def test_video_create_and_delete_errors(self) -> None:
+        settings = {**self.settings, "video_model": "h3-video"}
+        body = {
+            "model": "h3-video",
+            "prompt": "cat",
+            "size": "512x288",
+            "frames": 73,
+            "seed": 7,
+            "audio": "none",
+        }
+
+        async def disconnected(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("connection reset", request=request)
+
+        with self.mount(disconnected):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaSubmissionUnknown, "结果未知"):
+                    await client.create_video(body, time.monotonic() + 10)
+
+        calls = 0
+
+        async def rejects(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            return httpx.Response(
+                413, json={"error": {"code": "payload_too_large"}}
+            )
+
+        with self.mount(rejects):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaError, "HTTP 413"):
+                    await client.create_video(body, time.monotonic() + 10)
+        self.assertEqual(calls, 1)
+
+        statuses = [404, 400]
+
+        async def delete_handler(request: httpx.Request) -> httpx.Response:
+            status = statuses.pop(0)
+            return httpx.Response(status, json={"error": "test"})
+
+        with self.mount(delete_handler):
+            async with tela.TelaClient(
+                "http://tela.test", settings, self.output_dir
+            ) as client:
+                await client.delete_video("vid-1", time.monotonic() + 10)
+                with self.assertRaisesRegex(tela.TelaError, "视频删除失败（HTTP 400）"):
+                    await client.delete_video("vid-1", time.monotonic() + 10)
 
     async def test_generate_posts_t2i_request_and_parses_relative_content_url(self) -> None:
         requests = []

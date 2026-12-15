@@ -1,0 +1,66 @@
+{
+  "_note": "2026-12-15 经生产代理提交的 Ref2VA 图音 R2V 最小真实样本，2 张参考图 + 1 段参考音频。",
+  "task_id": "comfy_644f7fdc0693426dbb1d12b8b8830330",
+  "provider_task_id": "vid_00000865_8a405cc5",
+  "executor": "tela",
+  "instance_url": "http://127.0.0.1:8765",
+  "status": "success",
+  "created_at": "2026-12-15 07:02:29",
+  "updated_at": "2026-12-15 07:09:14",
+  "request_summary": {
+    "model": "minimax-h3",
+    "resolution": "768p",
+    "ratio": "16:9",
+    "duration": 4,
+    "generate_audio": true,
+    "seed": 20261215,
+    "reference_images": 2,
+    "reference_audios": 1
+  },
+  "tela_job_observed": {
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "size": "1536x864",
+    "frames_field": 96,
+    "status_sequence": "in_progress -> success",
+    "progress_last_seen_before_done": 86,
+    "progress_first_seen": {
+      "elapsed_s": 56.9,
+      "progress": 25
+    }
+  },
+  "timings_ms": {
+    "prepare": 375,
+    "submit": 16,
+    "queue_execute": 404437,
+    "output_download": 16
+  },
+  "output": {
+    "file": "output.mp4",
+    "bytes": 1091761,
+    "sha256": "f893e138adf51afc92d4a505e193042e604a1fa850dd69a9041044bf0f4c1049",
+    "video": {
+      "codec": "h264",
+      "width": 1536,
+      "height": 864,
+      "frames": 107,
+      "fps": 24,
+      "duration_s": 4.458333
+    },
+    "audio": {
+      "codec": "aac",
+      "sample_rate": 32000,
+      "channels": 2,
+      "duration_s": 4.45,
+      "bit_rate": 191152
+    },
+    "decode_exit_code": 0,
+    "decode_stderr_bytes": 0
+  },
+  "remote_job_after_download": "GET /v1/videos/vid_00000865_8a405cc5 -> 404 (deleted)",
+  "observations": {
+    "refs_order_evidence": "代理把 2 张参考图（data:image/png）在前、1 段参考音频（data:audio/wav）在后写入顶层 refs；真实样本被 tela 接受并成功出片，未走 ComfyUI。",
+    "prompt_tokens": "<Picture 1>、<Picture 2>、<Audio 1> 原样透传，未改写。",
+    "visual": "首/中/末帧均为深蓝背景（对应 <Picture 2> 底色）+ 红色球体（对应 <Picture 1> 红色圆形）；<Picture 2> 的黄色三角形未出现（prompt 只要求其 dark blue scene）；球体位移很小，运动表现弱。",
+    "audio": "输出音轨存在且为 AAC 32kHz 双声道；频谱主峰 440Hz 与 880Hz 与参考 <Audio 1> 一致（参考为 0-2s 440Hz + 2-4s 880Hz），但输出 rms 仅 0.0103/0.0056（参考 0.0884），且 0-2s 段同时含 440/880，参考音频的分段时序未保留。"
+  }
+}

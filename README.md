@@ -3,7 +3,7 @@
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
-> **核对日期**：2026-12-14。
+> **核对日期**：2026-12-15。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -186,12 +186,12 @@ tela:
 - 高清请求同样为 `POST /v1/images/edits`，但只发送单张 data URI、`response_format="url"`、`output_format="png"` 和独立 `upscaler`，不发送 `model`、`prompt`、`seed` 或 `quant`。目标宽高存在时发送 `size="<width>x<height>"` 及配置的 upscaler，忽略 `multiple`；否则发送 `upscaler="<配置模型>:x<multiple>"`，不发送 `size`。
 - 编辑（含 Storyboard）原始参考图累计超过 48 MiB 时停止准备，高清输入使用同一素材下载和总大小保护；紧凑 JSON 请求体序列化后超过 64 MiB 时在提交前回退。64 MiB 只是代理首版限制，不是所有 tela 部署的统一服务端上限；节点自身 `--max-body-mb` 更小时仍可能在收到请求后拒绝。参考图下载、参数转换和请求体构造均在 `mark_tela_submitting()` 前完成，这些阶段失败可回退 ComfyUI。
 - 图片响应 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。任务写入 tela submitting 和执行器记录后才调用生成、编辑或高清接口。此后的请求失败、HTTP 错误、超时、断连、取消和输出下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试。生成、编辑、高清与下载共用 `comfyui.image_max_wait_seconds`；未配置该覆盖项时回落 `comfyui.max_wait_seconds`（代码缺省 1800 秒，当前配置显式设为 3600 秒，图片覆盖为 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
-- 视频提交为 `POST /v1/videos`，基础字段为 `model`、`prompt`、`size="<width>x<height>"`、`frames`、`seed` 和 `audio`；首末帧分支附加非空 `first_frame`/`last_frame`，R2V 分支附加 `refs` 数组。紧凑 JSON 整体超过 256 MiB 或无法序列化时在提交前回退。取得 job ID 后持久化到任务记录，并每 2 秒请求 `GET /v1/videos/{id}`：`queued`/`pending`/`in_progress`/`running` 继续等待，`completed`/`succeeded`/`success` 完成，`failed`/`cancelled`/`canceled` 失败；404 和其他 4xx 终止，5xx 与网络错误重试。完成后从 `GET /v1/videos/{id}/content` 下载 `video/mp4`，成功保存任务结果后尽力 `DELETE /v1/videos/{id}`。等待和下载使用 `comfyui.video_max_wait_seconds`，输出大小限制与图片相同；取得 ID 后的等待超时或连接中断进入 unknown/恢复，取得 ID 前的提交中断不自动重提。
+- 视频提交为 `POST /v1/videos`，基础字段为 `model`、`prompt`、`size="<width>x<height>"`、`frames`、`seed` 和 `audio`；首末帧分支附加非空 `first_frame`/`last_frame`，R2V 分支附加 `refs` 数组。紧凑 JSON 整体超过 256 MiB 或无法序列化时在提交前回退；构造前检查的序列化参数与实际发送一致（`ensure_ascii=False`、无空格分隔、禁止 NaN），恰好等于 256 MiB 时允许提交。本机 tela 默认 256 MiB 上限的 HTTP 边界实测为恰好等于上限通过、超 1 字节返回 413 且无挂起，但 tela 不按 `Content-Length` 提前拒绝而是读完请求体后才返回 413（见 [边界记录](VERIFICATION-WINDOWS.md#tela-与代理-256-mib-请求体边界实测2026-12-15)）。取得 job ID 后持久化到任务记录，并每 2 秒请求 `GET /v1/videos/{id}`：`queued`/`pending`/`in_progress`/`running` 继续等待，`completed`/`succeeded`/`success` 完成，`failed`/`cancelled`/`canceled` 失败；404 和其他 4xx 终止，5xx 与网络错误重试。完成后从 `GET /v1/videos/{id}/content` 下载 `video/mp4`，成功保存任务结果后尽力 `DELETE /v1/videos/{id}`。等待和下载使用 `comfyui.video_max_wait_seconds`，输出大小限制与图片相同；取得 ID 后的等待超时或连接中断进入 unknown/恢复，取得 ID 前的提交中断不自动重提。
 - tela 任务的本地 ID 仍为 `comfy_<uuid>`；普通 minimax 与 Storyboard 转换任务的 `provider` 仍为 `minimax`，无参考全景仍为 `openai`，高清任务仍为 `enhance`，请求指纹和去重规则不变。`instance_url` 保存 tela base URL，`provider_task_id` 保存图片 ID 或视频 job ID。`route_key` 只作为后台 worker 的内存参数，不写入任务 payload、params、指纹或主任务表；重启恢复和取消只依据执行器记录分流。图片是同步请求，没有远端 job ID；重启后与既有 tela 图片一样按未完成任务直接失败，取消不查询或改投 ComfyUI，视频 job 轮询机制不适用于普通图片或高清。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。
-- 真实 Windows 验证已覆盖文生图服务启动、模型预检、代理重启、`1536×864`、`2560×1440` 和 `5408×3040` 单次出图及下载，以及一组同时提交两个 1K 任务时的 tela/ComfyUI 忙时分配；普通编辑已有两次双图真实成功样本，其中 2026-12-14 样本覆盖显式 `1536×864` 和真实 HTTPS 参考图，另完成一次 `submitting` 强制中断后的重启恢复抽样。这些少量样本不代表其他图数或尺寸组合、连续高分辨率任务、长稳、多节点、正常/远端取消、`running`/`unknown` 或高负载恢复均已验证，`host_ram_insufficient` 资源降级风险仍未排除。详见 [首次真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)、[4MP/16MP 与并发边界抽样](VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[真实双图编辑记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)及[未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 真实 Windows 验证已覆盖文生图服务启动、模型预检、代理重启、`1536×864`、`2560×1440` 和 `5408×3040` 单次出图及下载，以及一组同时提交两个 1K 任务时的 tela/ComfyUI 忙时分配；普通编辑已有两次双图以及一次 1 图、一次 3 图真实成功样本，其中 2026-12-14 样本覆盖显式 `1536×864` 和真实 HTTPS 参考图，2026-12-15 的 1 图/3 图样本覆盖显式 `1024×1024`/`1536×864` 与 `<Picture 1>`–`<Picture 3>` 引用（见[编辑数量记录](VERIFICATION-WINDOWS.md#tela-参考图编辑-1-图与-3-图经生产代理的真实样本2026-12-15)），另完成一次 `submitting` 强制中断后的重启恢复抽样。这些少量样本不代表 4–16 图等其他图数或尺寸组合、连续高分辨率任务、长稳、多节点、正常/远端取消、`running`/`unknown` 或高负载恢复均已验证，`host_ram_insufficient` 资源降级风险仍未排除；2026-12-15 已取得一次降级状态下的模型切换成本单样本（见[切换成本记录](VERIFICATION-WINDOWS.md#tela-降级状态下模型切换成本单样本2026-12-15)）。详见 [首次真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)、[4MP/16MP 与并发边界抽样](VERIFICATION-WINDOWS.md#tela-4mp16mp-与并发边界抽样2026-12-13)、[真实双图编辑记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)及[未验证项](VERIFICATION-WINDOWS.md#未验证)。
 - Storyboard 和高清的 tela 分支目前只有单元测试、ASGI 路由回归及 Fake tela 模拟证据；尚未用真实 tela upscaler 验证权重、目标尺寸、小数倍数或画质，也没有 Storyboard/高清的真实代理 GPU 样本或 Design 端到端验收。
 - 无参考全景 tela 分支目前只有资格、生产配置尺寸/seed、Fake tela/ComfyUI 调度和接缝后处理模拟证据；没有真实 tela 全景 GPU 样本或 Design 端到端验收，既有 ComfyUI 全景样本不能替代该证据。
-- 标准 T2V 已于 2026-12-14 完成一次直接 tela HTTP 真实 GPU 探针并归档[请求](docs/assets/evidence/tela-t2v-20261214/run-002-request.json)、[最终 job](docs/assets/evidence/tela-t2v-20261214/run-002-final-job.json)和[输出摘要](docs/assets/evidence/tela-t2v-20261214/run-002-summary.json)；该探针不经过生产代理。生产代理的 Design 字段转换、提交/轮询/下载、取消和恢复目前只有模拟回归，尚无真实代理 GPU 样本或 Design 端到端验收。首末帧和普通图音 R2V 也已完成生产配置与 Fake tela 模拟接入，但尚无真实 GPU 样本；见[本轮公共模拟核验](VERIFICATION.md#tela-首末帧与普通-r2v-模拟回归2026-12-14)。
+- 标准 T2V 已于 2026-12-14 完成一次直接 tela HTTP 真实 GPU 探针并归档[请求](docs/assets/evidence/tela-t2v-20261214/run-002-request.json)、[最终 job](docs/assets/evidence/tela-t2v-20261214/run-002-final-job.json)和[输出摘要](docs/assets/evidence/tela-t2v-20261214/run-002-summary.json)；该探针不经过生产代理。2026-12-15 代理重启使 tela 配置生效后，完成了**一次经生产代理的 768P/16:9/4 秒真实 tela 样本**（`executor=tela`、任务 `vid_00000243_071b0946`、107 帧带 AAC 音轨、下载后远端 job 已删除），详见 [Windows 核验记录](VERIFICATION-WINDOWS.md#tela-标准-t2v-经生产代理的真实样本2026-12-15)；同一请求在 tela 与 ComfyUI 两后端输出尺寸不同（1536×864 与 1376×768），尚未统一。其他尺寸与时长仍只有模拟回归；视频远端 job 被删按失败、代理强杀后重启恢复、优雅关停短任务排空与客户端 RST 断连不取消任务已在 2026-12-15 各取得一次小尺寸真实样本（见 [Windows 核验记录](VERIFICATION-WINDOWS.md#tela-视频远端取消重启恢复与客户端断连真实抽样2026-12-15)），真实 `unknown` 中间状态、轮询/下载失败、真实客户端取消及 Design 端到端验收仍未验证。首末帧已完成生产配置、Fake tela 模拟接入和两次经生产代理的真实样本（合成输入下中段出现黑场，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#tela-fl2va-首末帧真实样本与黑场观察2026-12-15)）；普通图音 R2V 已完成生产配置、Fake tela 模拟接入并取得一次经生产代理的 2 图 1 音最小真实样本（`<Picture 1>`/`<Picture 2>`/`<Audio 1>` 原样透传，输出出现对应红球与深蓝背景、音频主频吻合，但运动与音频时序遵循有限，见 [Windows 核验记录](VERIFICATION-WINDOWS.md#tela-ref2va-图音-r2v-经生产代理的真实样本2026-12-15)），其他参考数量、顺序与提示引用语义尚未验证；模拟范围见[本轮公共模拟核验](VERIFICATION.md#tela-首末帧与普通-r2v-模拟回归2026-12-14)。
 
 #### 多角度 Vibe DAG
 
@@ -477,6 +477,26 @@ spec 收集 `config.yaml`、生产配置实际引用的模板、`src/qml/`、应
 .\scripts\start_design.ps1 -InspectGateway
 ```
 
+##### 代理状态只读诊断
+
+`scripts/diagnose_proxy.py` 汇总配置摘要、任务库状态分布与最近失败原因、代理日志尾部错误行，以及 ComfyUI/tela 节点的只读可达性，用于本机排障。它只读取配置、SQLite（`mode=ro`，不建表、不写库）和日志，不启动代理、不改任务状态、不发生成请求；后端探测仅做短超时 GET，可用 `--no-probe` 关闭：ComfyUI 探测根路径，tela 探测 `GET /health`（tela 不在根路径注册 handler，直接探测会误报 404）。配置中的 `api_key`、`access_token` 等凭据及日志里的内联 `token=...` 均被脱敏，输出不会出现明文。
+
+```bash
+# 文本摘要（含后端探测，默认每 URL 超时 2 秒）
+python scripts/diagnose_proxy.py
+
+# 结构化 JSON，便于脚本消费或归档
+python scripts/diagnose_proxy.py --json
+
+# 不探测后端，只读取本地配置/任务库/日志
+python scripts/diagnose_proxy.py --no-probe
+
+# 显式指定路径（源码或打包环境、迁移过的数据目录）
+python scripts/diagnose_proxy.py --config path/to/config.yaml --data-dir path/to/data --state-db path/to/proxy_state.sqlite3
+```
+
+路径默认按 [5.4 运行路径与配置覆盖](#54-运行路径与配置覆盖) 解析，源码模式任务库为 `data/proxy_state.sqlite3`；`--tail` / `--error-limit` 控制日志扫描与展示行数。任务库缺失、配置损坏或节点不可达只会在报告中标记，不会中断诊断。该脚本不是质量门禁的一部分，也不替代 `GET /__proxy/health` 健康检查接口或核验记录。
+
 Windows 适配器 `src/windows_gateway.py` 直接读取 EXE 版本资源并核验网关哈希，不再由控制台调用 PowerShell 适配器；支持范围由下述 Windows 内置及本地档案共同决定。诊断脚本优先使用项目 `.venv`，否则使用 `py.exe -3`，两者都会先检查 Python 3.10+；`-Restore` 与 `-InspectGateway` 互斥。
 
 ```zsh
@@ -747,6 +767,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 | `comfyui.max_total_asset_bytes` | `201326592`（192 MiB） | 单个本地任务全部输入图片、视频、音频及续片首帧的解码后累计大小 |
 | tela 编辑/高清固定限制 | `50331648`（48 MiB） | 进入 tela 前全部参考图的原始字节累计值；不计入 ComfyUI 上传资产 |
 | tela 编辑/高清固定限制 | `67108864`（64 MiB） | 紧凑 JSON 编辑或高清请求体的序列化字节数；不是所有 tela 节点统一的服务端上限 |
+| tela 视频固定限制 | `268435456`（256 MiB） | 紧凑 JSON 视频请求体的序列化字节数；超过时在提交前回退 ComfyUI，节点自身上限更小时仍可能拒绝 |
 | `comfyui.max_output_bytes` | `536870912`（512 MiB） | 单个输出文件的声明及实际写入大小 |
 | `comfyui.max_output_files` | `32` | 每个任务经类型筛选、去重后实际下载的目标输出文件数 |
 | `comfyui.max_total_output_bytes` | `1073741824`（1 GiB） | 每个任务全部已成功下载目标输出的累计大小 |

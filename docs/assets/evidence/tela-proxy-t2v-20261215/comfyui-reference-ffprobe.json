@@ -1,0 +1,14 @@
+{
+  "_note": "同一请求（768p、16:9、4s）在重启前的旧代理进程下走 ComfyUI 8001 的临时样本，仅用于同请求尺寸对照；该样本不是 P2 要的 tela 证据，也未在核验记录中作为 ComfyUI 链路验收。",
+  "task_id": "comfy_25708f51a79943029d060f41ca5a204d",
+  "instance_url": "http://10.203.3.52:8001",
+  "file": "comfy_file_ee7064451d6c4b07bc3a0491abec8ebf.mp4",
+  "bytes": 1175053,
+  "probe": {
+    "width": 1376,
+    "height": 768,
+    "frames": 107,
+    "fps": 24,
+    "duration_s": 4.458333
+  }
+}
