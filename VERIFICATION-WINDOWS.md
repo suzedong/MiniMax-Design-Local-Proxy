@@ -92,9 +92,9 @@
 #### 重绘/擦除 Qwen 局部重绘直连 GPU 抽验（2026-12-13）
 
 - 范围：2026-12-13 使用当前 `config.yaml` 与生产模板 [workflows/api_image_qwen_edit_2511_inpaint.json](workflows/api_image_qwen_edit_2511_inpaint.json) 渲染请求，直连 ComfyUI 抽验；重绘和擦除 spec 的 `/object_info` 兼容性检查均为空。未经过 8787 代理路由，因此只证明模板与生成质量，不替代代理完整链路回归。
-- 输入与参数：`docs/assets/evidence/redraw-erase-acceptance-20261212/room-input.png`（1280×720），bbox 为 `<bbox>508 542 633 868</bbox>`，seed `20261212`；重绘指令“把椅子替换成一盆绿色盆栽，盆栽放在地毯上”。下表擦除结果对应提示词更新前的通用指令；指标为输出与原图逐像素 RGB 最大通道差，mask 由同一 bbox 生成。
+- 输入与参数：`docs/assets/evidence/qwen-gui-verify-20261213/room-input.png`（1280×720），bbox 为 `<bbox>508 542 633 868</bbox>`，seed `20261212`；重绘指令“把椅子替换成一盆绿色盆栽，盆栽放在地毯上”。下表擦除结果对应提示词更新前的通用指令；指标为输出与原图逐像素 RGB 最大通道差，mask 由同一 bbox 生成。
 
-  ![重绘/擦除直连抽验输入 1280×720](docs/assets/evidence/redraw-erase-acceptance-20261212/room-input.png)
+  ![重绘/擦除直连抽验输入 1280×720](docs/assets/evidence/qwen-gui-verify-20261213/room-input.png)
 
 | 场景 | 输出 | 框内平均差 / >16 占比 | 框外平均差 / >16 占比 | 目视结论 |
 | --- | --- | ---: | ---: | --- |

@@ -1,7 +1,7 @@
 # MiniMax 本地生成代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
-> **核对日期**：2026-12-14。
+> **核对日期**：2026-12-15。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
@@ -41,7 +41,7 @@
 
 - 权重部署后，对 `8000`、`8001`、`8002` 复查 `/object_info`：`UNETLoader` 与 `VAELoader` 均列出 `seedvr2_3b_int8_convrot.safetensors` 和 `seedvr2_ema_vae_fp16.safetensors`，所需 SeedVR2 与 `ResizeImageMaskNode` 节点均存在。使用代表性 enhance payload 调用 `WorkflowManager.spec_for()` 和 `compatibility_errors()`，三个实例均无兼容性错误；提交前各实例队列的 running、pending 均为 0。预检本身不计为真实生成。
 - 使用临时配置、临时 SQLite 和端口 `18787` 启动生产 `src/proxy.py`，通过临时 HTTP 素材服务提交新绘制的 `1344×768` PNG。`POST /api/v2/image/enhance/generate` 同时携带 `2688×1536` 目标宽高和 `multiple=2`，按当前优先级实际验证目标宽高分支。任务 `comfy_c9c387b8259c4193a0112a7d6afcf013` 固定到 `http://10.203.3.52:8000` 并成功，ComfyUI prompt 为 `4eacba86-057d-4abd-926a-d13c0cc7d20c`；任务创建后轮询至成功约 `12.062` 秒。
-- 对应 history 确认两个权重名，以及 `resize_type=scale dimensions`、`width=2688`、`height=1536`。代理下载的 `docs/assets/evidence/seedvr2-validation-20261212/seedvr2_enhance_comfy_c9c387b8259c4193a0112a7d6afcf013.png` 为 `2688×1536`、RGBA、2,327,502 字节，SHA-256 为 `c6b0871a5192f71874509431aa6e30bc3faa85d91b90a4938a614014fae23711`，Pillow 校验及重新打开均通过；同目录 JSON 保存任务、实例、耗时和 history 摘要。
+- 对应 history 确认两个权重名，以及 `resize_type=scale dimensions`、`width=2688`、`height=1536`。代理下载的 `docs/assets/evidence/seedvr2-validation-20261212/seedvr2_enhance_comfy_c9c387b8259c4193a0112a7d6afcf013.png` 为 `2688×1536`、RGBA、2,327,502 字节，SHA-256 为 `c6b0871a5192f71874509431aa6e30bc3faa85d91b90a4938a614014fae23711`，Pillow 校验及重新打开均通过；任务、实例、耗时和 history 摘要仅记录在本节正文，证据目录只归档输出 PNG，未单独保存 JSON。
 
   ![SeedVR2 放大输出 2688×1536](docs/assets/evidence/seedvr2-validation-20261212/seedvr2_enhance_comfy_c9c387b8259c4193a0112a7d6afcf013.png)
 
