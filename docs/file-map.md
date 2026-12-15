@@ -59,6 +59,8 @@
 | `scripts/probe_storyboard_shots.py` | 独立的 Storyboard 逐镜生成与本地拼版原型：读取显式镜头清单，逐镜调用生产 H3 图片工作流，使用现有 FFmpeg 统一单元格尺寸并按顺序叠加为总图，归档工作流、原图、单元格和 manifest；不接 Storyboard DAG、自动拆镜或生产任务调度，与 `src/storyboard.py` 的实验性 DAG 适配器相互独立 |
 | `_ref_官方模板/H3/API/` | 官方 H3 API Format JSON 基准；R2V 参考音频和 H3 Image 多参考编辑使用独立派生模板，不修改参考件 |
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
+| `_ref_官方模板/H3/UI/`、`_ref_官方模板/Music3/UI/` | 官方 UI Format 模板基准（H3 10 份、Music3 1 份），供界面查看与格式对照，不直接作为生产执行模板 |
+| [_ref_官方模板/官方模板基准库总览.md](../_ref_官方模板/官方模板基准库总览.md) | 官方模板清单与格式说明、模板接入/调整流程及参考件维护约束；是模板核对的权威入口，不记录代理路由、启动或调度实现 |
 | `workflows/` | 代理派生生产模板：H3 R2V 参考音频版、H3 Image 1–16 图编辑版、Qwen-Image-Edit-2511 局部重绘版（重绘/擦除共用，mask 合成回原图）、Qwen-Image-Edit-2511 扩图版（整图重绘后放回画布尺寸）、Qwen-Image-2.1 全景 outpaint 版（绿色 2:1 画布补全后经 SeedVR2 放大）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图多层拆分版（层数默认 2、可由请求 `layers` 指定 1–16）、Qwen-Image-Edit-2511 多角度版和 Qwen-Image-Edit-2509 重打光版（Relight LoRA + 4-step Lightning） |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
