@@ -676,14 +676,14 @@ python scripts/probe_storyboard_shots.py shots.json
 
 #### 开发质量检查
 
-开发机在已准备的虚拟环境中安装 `requirements-dev.txt` 后，可从仓库根目录用一条命令依次执行 Ruff 和全量单元测试：
+开发机在已准备的虚拟环境中安装 `requirements-dev.txt` 后，可从仓库根目录用一条命令依次执行 Ruff、文档自检和全量单元测试：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe scripts\check_quality.py
 ```
 
-macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台测试。当前不通过 GitHub Actions 执行验证、测试或发布；上述本地质量门禁和各平台核验记录是当前验收依据，以后需要时再补充工作流定义。
+macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`tests/` 和 `scripts/` 中的 Python 文件，启用 `E4/E7/E9/F/I`；仅对 `tests/test_desktop_qt.py`、`tests/test_desktop_runtime.py`、`tests/test_desktop_services.py` 中设置隔离环境后的延迟导入豁免 E402。同一命令在单元测试前运行 `scripts/check_docs.py` 文档结构自检：核对文档相对链接与锚点、Markdown 内嵌图片的位置与替代文字、`docs/file-map.md` 对仓库文件的覆盖、除 TRAE 记忆镜像外各文档顶部的核对日期元数据以及旧名清单，也可单独运行 `python scripts/check_docs.py`；自检只做机械核对，不判断内容正确性、不访问网络，不检查 `.workbuddy/` 会话日志和 `docs/assets/evidence/` 证据目录。该命令不包含 QML/JavaScript 检查、类型检查、真实 ComfyUI 生成、真实客户端攻击链或 macOS 平台测试。当前不通过 GitHub Actions 执行验证、测试或发布；上述本地质量门禁和各平台核验记录是当前验收依据，以后需要时再补充工作流定义。
 
 ### 5.2 任务与产物
 

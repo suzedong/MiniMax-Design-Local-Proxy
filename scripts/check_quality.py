@@ -16,6 +16,9 @@ def main() -> int:
     lint_status = run_step([sys.executable, "-m", "ruff", "check", "src", "tests", "scripts"])
     if lint_status != 0:
         return lint_status
+    doc_status = run_step([sys.executable, "scripts/check_docs.py"])
+    if doc_status != 0:
+        return doc_status
     return run_step([sys.executable, "-m", "unittest", "discover", "-s", "tests"])
 
 

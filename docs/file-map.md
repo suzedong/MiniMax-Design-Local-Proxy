@@ -51,7 +51,8 @@
 | `requirements-build.in` / `requirements-build.txt` | PyInstaller 构建直接输入及包含运行/桌面依赖的完整锁定构建环境 |
 | `ruff.toml` | Python 静态检查范围、核心/import 规则及隔离测试的有限 E402 豁免 |
 | `tests/` | 单元测试；`proxy_state_support.py` 提供代理与桌面测试共享的临时配置、夹具和 `ProxyStateTestCase`，测试按代理状态、桌面状态和 Design 网关分为独立模块 |
-| `scripts/check_quality.py` | 跨平台依次执行 Ruff 与全量 `unittest` 的开发质量入口 |
+| `scripts/check_quality.py` | 跨平台依次执行 Ruff、文档自检与全量 `unittest` 的开发质量入口 |
+| `scripts/check_docs.py` | 文档结构自检：核对文档相对链接与锚点、Markdown 内嵌图片是否位于 `docs/` 且带替代文字、`docs/file-map.md` 对仓库文件的覆盖、除 TRAE 记忆镜像外各文档顶部核对日期元数据及旧名清单；只做机械检查，不判断内容正确性、不访问网络 |
 | `scripts/diagnose_proxy.py` | 本机只读诊断工具：聚合配置摘要（凭据脱敏）、任务库状态分布与最近失败原因、代理日志尾部错误行、ComfyUI/tela 节点只读可达性；SQLite 以 `mode=ro` 打开，不启动代理、不改状态、不发生成请求，支持 `--json` 与 `--no-probe`；不是质量门禁或健康检查接口的替代 |
 | `scripts/sync_project_memory.py` | 把本项目的 TRAE 项目记忆单向覆盖写入 `docs/project-memory.md`：按项目目录名自动定位记忆文件，可用 `--source` 指定；不回写记忆、不做校验或合并 |
 | `scripts/smoke_frozen.py` | 对 PyInstaller 冻结包执行临时配置/数据启动、健康与资源检查、代理停止及可选 offscreen QML 冒烟 |
