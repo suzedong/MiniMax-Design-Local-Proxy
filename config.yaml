@@ -42,16 +42,11 @@ comfyui:
   output_download_retries: 2
   output_download_retry_backoff_seconds: 0.5
 
-# 实验性 tela 节点；总开关缺省关闭。启用后接管符合条件的普通 minimax 文生图、
-# openai 无参考全景 T2I、Storyboard 单张多格图片和高清放大；普通参考图编辑还需显式打开 image_edit_enabled。
+# 实验性 tela 节点。总开关未配置时按平台取缺省：Windows 默认开启，macOS 等其他平台默认关闭；
+# 显式配置 enabled 时以配置为准。开启后统一接管 tela 已接入的能力：普通 minimax 文生图、
+# openai 无参考全景 T2I、普通参考图编辑（含 Storyboard）、独立 upscaler 高清，以及标准 H3
+# 文生视频、首末帧和普通图片/音频 R2V；不再为单项能力设置独立开关。
 tela:
-  enabled: true
-  # 普通 minimax 参考图编辑（含带参考图的 Storyboard）的独立开关；缺省为 false。
-  image_edit_enabled: false
-  # 已由 desktop.enhance_local 接管的高清是否优先尝试 tela 独立 upscaler；缺省为 true。
-  enhance_enabled: true
-  # 接管标准 H3 文生视频、首末帧及普通图片/音频 R2V；多帧、控制视频和续片仍走 ComfyUI。
-  video_enabled: true
   video_model: "minimax-h3-fl2va-int4.safetensors"
   video_ref_model: "minimax-h3-ref2va-int4.safetensors"
   base_urls:

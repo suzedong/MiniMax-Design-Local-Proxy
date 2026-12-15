@@ -1250,7 +1250,6 @@ class ConsoleStateTests(TestCase):
         previous = desktop_runtime.default_desktop_settings(False)
         for field, value in (
             ("tela_enabled", True),
-            ("tela_image_edit_enabled", True),
             ("tela_base_urls", ("http://127.0.0.1:8766",)),
             ("tela_model", "other-image-model"),
         ):
@@ -1970,7 +1969,6 @@ class DesktopRuntimePathTests(TestCase):
                 output_dir=str(output_dir),
                 auto_start=False,
                 tela_enabled=True,
-                tela_image_edit_enabled=True,
                 tela_base_urls=("http://tela.test:8765",),
                 tela_model="test-image",
             )
@@ -1988,7 +1986,6 @@ class DesktopRuntimePathTests(TestCase):
                 manager.storage_path("output_dir", "generated_files"), output_dir
             )
             self.assertIs(manager.config["tela"]["enabled"], True)
-            self.assertIs(manager.config["tela"]["image_edit_enabled"], True)
             self.assertEqual(
                 manager.config["tela"]["base_urls"], ["http://tela.test:8765"]
             )

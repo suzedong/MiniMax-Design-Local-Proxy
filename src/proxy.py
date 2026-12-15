@@ -1972,7 +1972,7 @@ async def _process_tela_video(
     route_key: str,
 ) -> bool:
     """返回 False 仅表示尚未写入 tela 提交记录，可继续原 ComfyUI 路径。"""
-    if not tela_pool.enabled or not tela_pool.video_enabled:
+    if not tela_pool.enabled:
         return False
     parameters = manager.tela_video_parameters(spec, payload)
     if parameters is None:
@@ -2588,7 +2588,6 @@ def schedule_generation(
         if route_key is None:
             route_key = tela.edit_route_key(
                 enabled=True,
-                image_edit_enabled=tela_pool.image_edit_enabled,
                 kind=kind,
                 provider=provider,
                 payload=payload,
@@ -2600,7 +2599,6 @@ def schedule_generation(
         if route_key is None:
             route_key = tela.enhance_route_key(
                 enabled=True,
-                enhance_enabled=tela_pool.enhance_enabled,
                 kind=kind,
                 provider=provider,
                 workflow_provider=workflow_provider,
@@ -2617,7 +2615,6 @@ def schedule_generation(
                     pass
             route_key = tela.video_route_key(
                 enabled=True,
-                video_enabled=tela_pool.video_enabled,
                 kind=kind,
                 provider=provider,
                 payload=payload,
@@ -2846,7 +2843,6 @@ async def health() -> dict[str, Any]:
         "preflight": preflight.summary(),
         "tela": {
             "enabled": tela_pool.enabled,
-            "image_edit_enabled": tela_pool.image_edit_enabled,
             "instances": tela_instances,
         },
         "metrics": dict(metrics),

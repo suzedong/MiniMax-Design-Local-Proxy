@@ -281,11 +281,10 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
             )
         )
 
-    def test_edit_route_key_requires_opt_in_and_plain_image_edit(self) -> None:
+    def test_edit_route_key_requires_enabled_and_plain_image_edit(self) -> None:
         def route(payload: dict, **overrides):
             values = {
                 "enabled": True,
-                "image_edit_enabled": True,
                 "kind": "image",
                 "provider": "minimax",
                 "payload": payload,
@@ -301,9 +300,26 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         self.assertEqual(route({"prompt": "cat", "n": None}), "image.edit")
         self.assertEqual(route({"prompt": "cat", "n": 1}), "image.edit")
         self.assertIsNone(route({"prompt": "cat"}, enabled=False))
-        self.assertIsNone(route({"prompt": "cat"}, image_edit_enabled=False))
         self.assertIsNone(route({"prompt": "cat"}, kind="video"))
         self.assertIsNone(route({"prompt": "cat"}, provider="openai"))
+        self.assertIsNone(route({"prompt": "cat"}, provider="seedream"))
+        self.assertEqual(
+            route({"prompt": "cat"}, provider="nano_banana"), "image.edit"
+        )
+        self.assertEqual(
+            route(
+                {"prompt": "cat", "org_input": "reference"},
+                provider="nano_banana",
+            ),
+            "image.edit",
+        )
+        self.assertIsNone(
+            route(
+                {"prompt": "cat"},
+                provider="nano_banana",
+                workflow_provider="nano_outpaint",
+            )
+        )
         self.assertIsNone(route({"prompt": "cat"}, workflow_provider="qwen"))
         self.assertIsNone(route({"prompt": "cat"}, vibe_dag_id="multi-shot"))
         self.assertIsNone(route({"prompt": "cat"}, is_t2i=True))
@@ -342,7 +358,6 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         self.assertEqual(
             tela.edit_route_key(
                 enabled=True,
-                image_edit_enabled=True,
                 kind="image",
                 provider="minimax",
                 payload=payload,
@@ -376,11 +391,165 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
             )
         )
 
+    def test_exact_multi_shot_dag_h3_engine_form_can_use_tela_edit(self) -> None:
+        payload = {
+            "prompt": "right side view high-angle shot close-up",
+            "camera_prompt": "<sks> right side view high-angle shot close-up",
+            "image_url": "https://example.test/room.png",
+            "horizontal_angle": 90,
+            "vertical_angle": 45,
+            "zoom": 10,
+        }
+        values = {
+            "enabled": True,
+            "kind": "image",
+            "provider": "minimax",
+            "payload": payload,
+            "vibe_dag_id": proxy.design_vibe.DAG_ID,
+            "workflow_provider": None,
+            "is_t2i": False,
+            "reference_count": 1,
+        }
+        self.assertEqual(tela.edit_route_key(**values), "image.edit")
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "enabled": False})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "workflow_provider": "multi_shot_qwen"}
+            )
+        )
+        t2i_values = {key: value for key, value in values.items() if key != "reference_count"}
+        self.assertIsNone(tela.t2i_route_key(**{**t2i_values, "is_t2i": True}))
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "vibe_dag_id": "another-dag"}
+            )
+        )
+        for marker in (None, "", "   ", 1):
+            with self.subTest(camera_prompt=marker):
+                self.assertIsNone(
+                    tela.edit_route_key(
+                        **{**values, "payload": {**payload, "camera_prompt": marker}}
+                    )
+                )
+        without_marker = {key: value for key, value in payload.items() if key != "camera_prompt"}
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "payload": without_marker})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "vibe_dag_id": None})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "payload": {**payload, "mask": "x"}}
+            )
+        )
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "payload": {**payload, "n": 2}}
+            )
+        )
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "payload": {**payload, "prompt": " "}}
+            )
+        )
+        self.assertIsNone(tela.edit_route_key(**{**values, "reference_count": 0}))
+        self.assertIsNone(tela.edit_route_key(**{**values, "reference_count": 17}))
+
+    def test_exact_relight_dag_h3_engine_form_can_use_tela_edit(self) -> None:
+        payload = proxy.design_vibe.relight_image_request(
+            {
+                "inputs": {
+                    "input_img": "https://example.test/room.png",
+                    "light1": json.dumps(
+                        {
+                            "lightType": "spotlight",
+                            "lightness": "8.0",
+                            "azimuth": "90",
+                            "elevation": "45",
+                            "kelvin": "3200",
+                        }
+                    ),
+                }
+            }
+        )
+        values = {
+            "enabled": True,
+            "kind": "image",
+            "provider": "minimax",
+            "payload": payload,
+            "vibe_dag_id": proxy.design_vibe.RELIGHT_DAG_ID,
+            "workflow_provider": None,
+            "is_t2i": False,
+            "reference_count": 1,
+        }
+        self.assertEqual(tela.edit_route_key(**values), "image.edit")
+        self.assertEqual(
+            tela.edit_route_key(**{**values, "reference_count": 2}),
+            "image.edit",
+        )
+        self.assertIsNone(tela.edit_route_key(**{**values, "enabled": False}))
+        self.assertIsNone(
+            tela.edit_route_key(
+                **{**values, "workflow_provider": "relight_qwen2509"}
+            )
+        )
+        t2i_values = {
+            key: value for key, value in values.items() if key != "reference_count"
+        }
+        self.assertIsNone(tela.t2i_route_key(**{**t2i_values, "is_t2i": True}))
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "vibe_dag_id": "another-dag"})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "vibe_dag_id": None})
+        )
+        for marker in (None, True, "1", 1.5):
+            with self.subTest(relight_light_count=marker):
+                self.assertIsNone(
+                    tela.edit_route_key(
+                        **{
+                            **values,
+                            "payload": {**payload, "relight_light_count": marker},
+                        }
+                    )
+                )
+        for marker in (None, 1, "", ["default"]):
+            with self.subTest(relight_background=marker):
+                self.assertIsNone(
+                    tela.edit_route_key(
+                        **{
+                            **values,
+                            "payload": {**payload, "relight_background": marker},
+                        }
+                    )
+                )
+        without_markers = {
+            key: value
+            for key, value in payload.items()
+            if key not in ("relight_light_count", "relight_background")
+        }
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "payload": without_markers})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "payload": {**payload, "mask": "x"}})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "payload": {**payload, "n": 2}})
+        )
+        self.assertIsNone(
+            tela.edit_route_key(**{**values, "payload": {**payload, "prompt": " "}})
+        )
+        self.assertIsNone(tela.edit_route_key(**{**values, "reference_count": 0}))
+        self.assertIsNone(tela.edit_route_key(**{**values, "reference_count": 17}))
+
     def test_enhance_route_requires_single_image_and_valid_resize(self) -> None:
         def route(payload: dict, **overrides):
             values = {
                 "enabled": True,
-                "enhance_enabled": True,
                 "kind": "image",
                 "provider": "enhance",
                 "workflow_provider": None,
@@ -398,7 +567,6 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
         self.assertEqual(route({"multiple": 2}), "image.enhance")
         self.assertEqual(route({"multiple": 2.5}), "image.enhance")
         self.assertIsNone(route({"multiple": 2}, enabled=False))
-        self.assertIsNone(route({"multiple": 2}, enhance_enabled=False))
         self.assertIsNone(route({"multiple": 2}, provider="minimax"))
         self.assertIsNone(route({"multiple": 2}, workflow_provider="enhance"))
         self.assertIsNone(route({"multiple": 2}, is_t2i=True))
@@ -421,7 +589,6 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
             references = proxy.manager.reference_sources(payload)
             values = {
                 "enabled": True,
-                "video_enabled": True,
                 "kind": "video",
                 "provider": "minimax_v3",
                 "payload": payload,
@@ -439,7 +606,6 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
             route({"prompt": "cat", "model": "MiniMax_H3"}), "video.t2v"
         )
         self.assertIsNone(route({"prompt": "cat"}, enabled=False))
-        self.assertIsNone(route({"prompt": "cat"}, video_enabled=False))
         self.assertIsNone(route({"prompt": "cat"}, kind="image"))
         self.assertIsNone(route({"prompt": "cat"}, provider="continuation"))
         self.assertIsNone(route({"prompt": "cat"}, workflow_provider="r2v"))
@@ -662,7 +828,6 @@ class TelaEligibilityAndParametersTests(unittest.TestCase):
                 self.assertIsNone(
                     tela.edit_route_key(
                         **values,
-                        image_edit_enabled=True,
                         is_t2i=False,
                         reference_count=1,
                     )
@@ -853,7 +1018,6 @@ class ProxyTelaTests(ProxyStateTestCase):
             health["tela"],
             {
                 "enabled": True,
-                "image_edit_enabled": False,
                 "instances": {
                     "http://tela-a.test:8765": {
                         "active": 1,
@@ -1101,7 +1265,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1146,7 +1310,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela()
+            self.enable_tela(enabled=False)
             result, background = await self.schedule(payload)
             await background()
 
@@ -1156,6 +1320,284 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(FakeComfyUIClient.fetch_image_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_nano_outpaint_h3_fallback_uses_tela_edit_while_qwen_branch_stays_comfyui(self) -> None:
+        prompt = "fixed outpaint prompt"
+        fallback = {
+            "prompt": prompt,
+            "model_name": "nano_banana_2",
+            "image_paths": ["https://example.test/canvas.png"],
+            "aspect_ratio": "16:9",
+            "resolution": "2K",
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(
+                fallback, provider="nano_banana", workflow_provider=None
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        body = FakeTelaClient.edit_calls[0]["body"]
+        self.assertEqual(body["model"], "h3-image")
+        self.assertEqual(body["prompt"], prompt)
+        self.assertEqual(len(body["images"]), 1)
+
+        FakeTelaClient.reset()
+        FakeComfyUIClient.submit_calls.clear()
+        multi = {
+            **fallback,
+            "org_input": "https://example.test/original.png",
+            "image_paths": [
+                "https://example.test/first.png",
+                "https://example.test/second.png",
+            ],
+        }
+        with (
+            self.spec_for_scheduler(reference_capacity=2),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(
+                multi, provider="nano_banana", workflow_provider=None
+            )
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        self.assertEqual(len(FakeTelaClient.edit_calls[0]["body"]["images"]), 2)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
+        FakeTelaClient.reset()
+        qwen_branch = {
+            **fallback,
+            "org_input": "https://example.test/original.png",
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(
+                qwen_branch,
+                provider="nano_banana",
+                workflow_provider="nano_outpaint",
+            )
+            await background()
+
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertIsNone(proxy.store.task_executor(result["task_id"]))
+
+    async def test_multi_shot_h3_fallback_uses_tela_edit_while_qwen_branch_stays_comfyui(self) -> None:
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch.object(proxy, "multi_shot_engine", return_value="h3"),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request({
+                "inputs": {
+                    "image_url": "https://example.test/room.png",
+                    "horizontal_angle": 90,
+                    "vertical_angle": 45,
+                    "zoom": 10,
+                }
+            })
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.vibe_dag_id, proxy.design_vibe.DAG_ID)
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [
+            "https://example.test/room.png"
+        ])
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        body = FakeTelaClient.edit_calls[0]["body"]
+        self.assertEqual(body["model"], "h3-image")
+        self.assertEqual(
+            body["prompt"], "right side view high-angle shot close-up"
+        )
+        self.assertNotIn("<sks>", body["prompt"])
+        self.assertEqual(len(body["images"]), 1)
+        self.assertNotIn("size", body)
+
+        FakeTelaClient.reset()
+        FakeComfyUIClient.reset()
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch.object(proxy, "multi_shot_engine", return_value="qwen"),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request({
+                "inputs": {
+                    "image_url": "https://example.test/room.png",
+                    "horizontal_angle": 0,
+                    "vertical_angle": 0,
+                    "zoom": 5,
+                }
+            })
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            qwen_run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        qwen_task = proxy.store.get(qwen_run_id)
+        self.assertEqual(qwen_task.status, "success")
+        self.assertEqual(qwen_task.vibe_dag_id, proxy.design_vibe.DAG_ID)
+        self.assertIsNone(proxy.store.task_executor(qwen_task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_relight_h3_engine_and_reference_fallback_use_tela_edit_while_qwen_stays_comfyui(self) -> None:
+        light = json.dumps(
+            {
+                "lightType": "spotlight",
+                "lightness": "8.0",
+                "azimuth": "90",
+                "elevation": "45",
+                "kelvin": "3200",
+            }
+        )
+        source = "https://example.test/room.png"
+        reference = "https://example.test/light-setup.png"
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "relight_local_enabled", return_value=True),
+            patch.object(proxy, "relight_engine", return_value="h3"),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request(
+                {"inputs": {"input_img": source, "light1": light}}
+            )
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.RELIGHT_DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
+        self.assertEqual(proxy.store.task_executor(task.id), "tela")
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [source])
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        body = FakeTelaClient.edit_calls[0]["body"]
+        self.assertEqual(body["model"], "h3-image")
+        self.assertEqual(
+            body["prompt"],
+            proxy.design_vibe.relight_image_request(
+                {"inputs": {"input_img": source, "light1": light}}
+            )["prompt"],
+        )
+        self.assertEqual(len(body["images"]), 1)
+        self.assertNotIn("size", body)
+
+        FakeTelaClient.reset()
+        FakeComfyUIClient.reset()
+        with (
+            self.spec_for_scheduler(reference_capacity=2),
+            patch.object(proxy, "relight_local_enabled", return_value=True),
+            patch.object(proxy, "relight_engine", return_value="qwen2509"),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request(
+                {
+                    "inputs": {
+                        "input_img": source,
+                        "reference_img": reference,
+                        "light1": light,
+                    }
+                }
+            )
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.RELIGHT_DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            fallback_run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        fallback_task = proxy.store.get(fallback_run_id)
+        self.assertEqual(fallback_task.status, "success")
+        self.assertEqual(fallback_task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
+        self.assertEqual(proxy.store.task_executor(fallback_task.id), "tela")
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(
+            FakeComfyUIClient.fetch_image_calls, [source, reference]
+        )
+        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
+        fallback_body = FakeTelaClient.edit_calls[0]["body"]
+        self.assertNotIn(
+            proxy.design_vibe.RELIGHT_QWEN_TRIGGER, fallback_body["prompt"]
+        )
+        self.assertIn("<Picture 2>", fallback_body["prompt"])
+        self.assertEqual(len(fallback_body["images"]), 2)
+
+        FakeTelaClient.reset()
+        FakeComfyUIClient.reset()
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "relight_local_enabled", return_value=True),
+            patch.object(proxy, "relight_engine", return_value="qwen2509"),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request(
+                {"inputs": {"input_img": source, "light1": light}}
+            )
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.RELIGHT_DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            qwen_run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        qwen_task = proxy.store.get(qwen_run_id)
+        self.assertEqual(qwen_task.status, "success")
+        self.assertEqual(qwen_task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
+        self.assertIsNone(proxy.store.task_executor(qwen_task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
     async def test_edit_reference_preparation_failure_falls_back_before_commit(self) -> None:
@@ -1176,7 +1618,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             ),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1244,7 +1686,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch("tela.TELA_MAX_EDIT_REFERENCE_BYTES", 8),
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1270,7 +1712,7 @@ class ProxyTelaTests(ProxyStateTestCase):
                 side_effect=tela.TelaError("request too large"),
             ),
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1293,7 +1735,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1367,30 +1809,6 @@ class ProxyTelaTests(ProxyStateTestCase):
             "seedvr2_3b_int8_convrot.safetensors:x2.5",
         )
 
-        FakeTelaClient.reset()
-        with (
-            self.spec_for_scheduler(),
-            patch("proxy.ComfyUIClient", FakeComfyUIClient),
-            patch("proxy.tela.TelaClient", FakeTelaClient),
-        ):
-            self.enable_tela(enhance_enabled=False)
-            disabled_payload = {
-                **payload,
-                "image_url": "https://example.test/input-disabled.png",
-                "multiple": 3,
-            }
-            result, background = await self.schedule(
-                disabled_payload, provider="enhance"
-            )
-            await background()
-
-        task = proxy.store.get(result["task_id"])
-        self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
-        self.assertEqual(FakeTelaClient.clients, [])
-        self.assertEqual(FakeTelaClient.upscale_calls, [])
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
-
     async def test_enhance_failure_after_commit_is_not_retried_on_comfyui(self) -> None:
         FakeTelaClient.upscale_error = tela.TelaSubmissionUnknown("response lost")
         payload = {
@@ -1423,7 +1841,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela(image_edit_enabled=True)
+            self.enable_tela()
             request = self.json_request(
                 make_payload(references=["https://assets.test/ref.png"])
             )
@@ -1603,7 +2021,6 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela(
-                video_enabled=True,
                 video_model="minimax-h3-fl2va-int4.safetensors",
             )
             result, background = await self.schedule(
@@ -1657,7 +2074,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1684,7 +2101,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1709,7 +2126,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1730,7 +2147,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(
                     first_frame_image=first,
@@ -1764,7 +2181,6 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela(
-                video_enabled=True,
                 video_model="fl-model",
                 video_ref_model="ref-model",
             )
@@ -1806,7 +2222,6 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela(
-                video_enabled=True,
                 video_model="fl-model",
                 video_ref_model="ref-model",
             )
@@ -1849,7 +2264,7 @@ class ProxyTelaTests(ProxyStateTestCase):
                 patch("proxy.ComfyUIClient", FakeComfyUIClient),
                 patch("proxy.tela.TelaClient", FakeTelaClient),
             ):
-                self.enable_tela(video_enabled=True, video_model="video-model")
+                self.enable_tela(video_model="video-model")
                 result, background = await self.schedule(
                     self.video_payload(**overrides),
                     kind="video",
@@ -1872,7 +2287,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1888,7 +2303,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
         FakeTelaClient.video_wait_error = None
-        proxy.tela_pool = tela.TelaPool({})
+        proxy.tela_pool = tela.TelaPool({"enabled": False})
         with patch("proxy.tela.TelaClient", FakeTelaClient):
             await proxy.recover_task(task_id)
 
@@ -1906,7 +2321,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1925,7 +2340,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(proxy.store.task_executor(task_id), "tela")
 
         FakeTelaClient.video_wait_error = None
-        proxy.tela_pool = tela.TelaPool({})
+        proxy.tela_pool = tela.TelaPool({"enabled": False})
         with patch("proxy.tela.TelaClient", FakeTelaClient):
             await proxy.recover_task(task_id)
 
@@ -1945,7 +2360,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1969,7 +2384,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             result, background = await self.schedule(
                 self.video_payload(), kind="video", provider="minimax_v3"
             )
@@ -1993,7 +2408,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         with self.spec_for_scheduler():
             spec = proxy.manager.spec_for("video", "minimax_v3", payload)
         with patch("proxy.tela.TelaClient", FakeTelaClient):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             task, _ = proxy.store.get_or_create(
                 "video", "minimax_v3", "tela-video-create-cancel", max_active=10
             )
@@ -2034,7 +2449,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         with self.spec_for_scheduler():
             spec = proxy.manager.spec_for("video", "minimax_v3", payload)
         with patch("proxy.tela.TelaClient", FakeTelaClient):
-            self.enable_tela(video_enabled=True, video_model="video-model")
+            self.enable_tela(video_model="video-model")
             task, _ = proxy.store.get_or_create(
                 "video", "minimax_v3", "tela-video-cancel", max_active=10
             )
@@ -2065,7 +2480,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
         FakeTelaClient.block_video_wait = None
-        proxy.tela_pool = tela.TelaPool({})
+        proxy.tela_pool = tela.TelaPool({"enabled": False})
         with patch("proxy.tela.TelaClient", FakeTelaClient):
             await proxy.recover_task(task.id)
 
@@ -2080,7 +2495,7 @@ class ProxyTelaTests(ProxyStateTestCase):
     async def test_recovery_uses_executor_history_even_after_tela_disabled(self) -> None:
         for status in ("submitting", "running", "unknown"):
             with self.subTest(status=status):
-                proxy.tela_pool = tela.TelaPool({})
+                proxy.tela_pool = tela.TelaPool({"enabled": False})
                 task, _ = proxy.store.get_or_create(
                     "image",
                     "minimax",

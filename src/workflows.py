@@ -30,9 +30,6 @@ _CONFIG_SECTION_KEYS = {
     "tela": frozenset(
         {
             "enabled",
-            "image_edit_enabled",
-            "enhance_enabled",
-            "video_enabled",
             "base_urls",
             "api_key",
             "model",

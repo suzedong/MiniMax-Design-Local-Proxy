@@ -22,6 +22,7 @@ import yaml
 
 from process_identity import process_start_token
 from runtime_paths import PROJECT_ID, RuntimePaths
+from tela import default_tela_enabled
 
 
 class DesktopError(RuntimeError):
@@ -56,13 +57,17 @@ class DesktopSettings:
     panorama_local: bool = True
     layer_local: bool = True
     tela_enabled: bool = False
-    tela_image_edit_enabled: bool = False
     tela_base_urls: tuple[str, ...] = ("http://127.0.0.1:8765",)
     tela_model: str = ""
 
 
 def default_desktop_settings(packaged: bool) -> DesktopSettings:
-    return DesktopSettings(("http://127.0.0.1:8188",), "generated_files", packaged)
+    return DesktopSettings(
+        ("http://127.0.0.1:8188",),
+        "generated_files",
+        packaged,
+        tela_enabled=default_tela_enabled(),
+    )
 
 
 def validate_http_urls(
@@ -164,14 +169,9 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
         if not isinstance(layer_local, bool):
             raise DesktopError("desktop.layer_local 必须是布尔值。")
         tela_enabled = tela.get("enabled", defaults.tela_enabled)
-        tela_image_edit_enabled = tela.get(
-            "image_edit_enabled", defaults.tela_image_edit_enabled
-        )
         tela_model = tela.get("model", defaults.tela_model)
         if not isinstance(tela_enabled, bool):
             raise DesktopError("tela.enabled 必须是布尔值。")
-        if not isinstance(tela_image_edit_enabled, bool):
-            raise DesktopError("tela.image_edit_enabled 必须是布尔值。")
         if tela_model is None:
             tela_model = ""
         if not isinstance(tela_model, str):
@@ -191,7 +191,6 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             panorama_local,
             layer_local,
             tela_enabled,
-            tela_image_edit_enabled,
             validate_http_urls(raw_tela_urls, "tela"),
             tela_model.strip(),
         )
@@ -279,7 +278,9 @@ def save_desktop_settings(
     data["desktop"]["panorama_local"] = bool(settings.panorama_local)
     data["desktop"]["layer_local"] = bool(settings.layer_local)
     data["tela"]["enabled"] = bool(settings.tela_enabled)
-    data["tela"]["image_edit_enabled"] = bool(settings.tela_image_edit_enabled)
+    # 旧版桌面面板写入的能力独立开关已取消，保存时清理残留键。
+    for obsolete_key in ("image_edit_enabled", "enhance_enabled", "video_enabled"):
+        data["tela"].pop(obsolete_key, None)
     data["tela"]["base_urls"] = list(tela_urls)
     data["tela"]["model"] = tela_model or None
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")

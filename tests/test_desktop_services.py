@@ -32,6 +32,12 @@ from runtime_paths import RuntimePaths
 
 
 class DesktopSettingsTests(unittest.TestCase):
+    def test_tela_enabled_default_follows_platform(self) -> None:
+        with patch.object(sys, "platform", "win32"):
+            self.assertTrue(default_desktop_settings(False).tela_enabled)
+        with patch.object(sys, "platform", "darwin"):
+            self.assertFalse(default_desktop_settings(False).tela_enabled)
+
     def test_defaults_and_round_trip_preserve_advanced_values(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.user.yaml"
@@ -47,8 +53,10 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertTrue(default_desktop_settings(False).remove_background_local)
             self.assertTrue(default_desktop_settings(False).panorama_local)
             self.assertTrue(default_desktop_settings(False).layer_local)
-            self.assertFalse(default_desktop_settings(False).tela_enabled)
-            self.assertFalse(default_desktop_settings(False).tela_image_edit_enabled)
+            self.assertEqual(
+                default_desktop_settings(False).tela_enabled,
+                sys.platform == "win32",
+            )
             self.assertEqual(
                 default_desktop_settings(False).tela_base_urls,
                 ("http://127.0.0.1:8765",),
@@ -61,6 +69,8 @@ class DesktopSettingsTests(unittest.TestCase):
                     "tela": {
                         "enabled": True,
                         "image_edit_enabled": True,
+                        "enhance_enabled": False,
+                        "video_enabled": True,
                         "base_urls": ["http://127.0.0.1:8765"],
                         "api_key": "preserve-me",
                         "model": "h3-image",
@@ -83,7 +93,6 @@ class DesktopSettingsTests(unittest.TestCase):
                 False,
                 False,
                 tela_enabled=True,
-                tela_image_edit_enabled=True,
                 tela_base_urls=("http://127.0.0.1:8765",),
                 tela_model="h3-image",
             )
@@ -96,7 +105,6 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
-                    "image_edit_enabled": True,
                     "base_urls": ["http://127.0.0.1:8765"],
                     "api_key": "preserve-me",
                     "model": "h3-image",
@@ -153,9 +161,6 @@ class DesktopSettingsTests(unittest.TestCase):
             ).encode("utf-8"),
             "tela_enabled": yaml.safe_dump(
                 {"tela": {"enabled": "yes"}}
-            ).encode("utf-8"),
-            "tela_image_edit_enabled": yaml.safe_dump(
-                {"tela": {"image_edit_enabled": "yes"}}
             ).encode("utf-8"),
             "tela_model": yaml.safe_dump(
                 {"tela": {"model": ["invalid"]}}
@@ -236,7 +241,6 @@ class DesktopSettingsTests(unittest.TestCase):
                 "recovered-output",
                 False,
                 tela_enabled=True,
-                tela_image_edit_enabled=True,
                 tela_base_urls=("http://127.0.0.1:8765",),
                 tela_model="h3-image",
             )
@@ -257,7 +261,6 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
-                    "image_edit_enabled": True,
                     "base_urls": ["http://127.0.0.1:8765"],
                     "api_key": "preserve-me",
                     "model": "h3-image",

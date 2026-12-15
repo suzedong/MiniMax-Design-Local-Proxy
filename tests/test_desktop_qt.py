@@ -242,7 +242,6 @@ class SettingsDraftTests(QtTestCase):
                 self.assertTrue(self.draft.panoramaLocal)
                 self.assertTrue(self.draft.layerLocal)
                 self.assertFalse(self.draft.telaEnabled)
-                self.assertFalse(self.draft.telaImageEditEnabled)
                 self.assertEqual(self.draft.telaUrlsText, "http://127.0.0.1:8765")
                 self.assertEqual(self.draft.telaModel, "")
                 self.assertTrue(notifications)
@@ -261,7 +260,6 @@ class SettingsDraftTests(QtTestCase):
                 self.draft.panoramaLocal = False
                 self.draft.layerLocal = False
                 self.draft.telaEnabled = True
-                self.draft.telaImageEditEnabled = True
                 self.draft.telaUrlsText = "http://127.0.0.1:8765\nhttp://localhost:8766"
                 self.draft.telaModel = "h3-image"
                 self.assertTrue(multi_notifications)
@@ -292,7 +290,6 @@ class SettingsDraftTests(QtTestCase):
             self.assertFalse(saved.panorama_local)
             self.assertFalse(saved.layer_local)
             self.assertTrue(saved.tela_enabled)
-            self.assertTrue(saved.tela_image_edit_enabled)
             self.assertEqual(
                 saved.tela_base_urls,
                 ("http://127.0.0.1:8765", "http://localhost:8766"),
@@ -771,6 +768,22 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
+        comfy_content = settings_window.findChild(QQuickItem, "settingsTabContentComfyui")
+        tela_content = settings_window.findChild(QQuickItem, "settingsTabContentTela")
+        proxy_content = settings_window.findChild(QQuickItem, "settingsTabContentProxy")
+        gateway_content = settings_window.findChild(QQuickItem, "settingsTabContentGateway")
+        self.assertTrue(all((comfy_content, tela_content, proxy_content, gateway_content)))
+        self.assertEqual(settings_window.property("currentTab"), "comfy")
+        self.assertTrue(comfy_content.isVisible())
+        self.assertFalse(tela_content.isVisible())
+        self.assertFalse(proxy_content.isVisible())
+        self.assertFalse(gateway_content.isVisible())
+
+        settings_window.setProperty("currentTab", "proxy")
+        self.app.processEvents()
+        self.assertFalse(comfy_content.isVisible())
+        self.assertTrue(proxy_content.isVisible())
+
         output = settings_window.findChild(QQuickItem, "outputDirectoryField")
         browse = settings_window.findChild(QQuickItem, "browseOutputDirectory")
         save = settings_window.findChild(QQuickItem, "saveSettingsButton")
@@ -796,6 +809,9 @@ class QmlIntegrationTests(QtTestCase):
             self.assertEqual(control.property("checked"), initial, object_name)
             controls.append(control)
         self.assertTrue(all((output, browse, save)))
+        self.assertTrue(output.isVisible())
+        self.assertTrue(browse.isVisible())
+        self.assertTrue(save.isVisible())
         self.assertEqual((output.height(), browse.height(), save.height()), (32, 32, 32))
         self.assertFalse(settings_window.property("syncing"))
         self.assertEqual(self.qml_warnings, [])
@@ -816,29 +832,6 @@ class QmlIntegrationTests(QtTestCase):
             self.app.processEvents()
             self.assertEqual(control.property("checked"), initial)
 
-        tela_enabled = settings_window.findChild(QQuickItem, "telaEnabledControl")
-        tela_edit = settings_window.findChild(QQuickItem, "telaImageEditControl")
-        tela_urls = settings_window.findChild(QQuickItem, "telaUrlsField")
-        tela_model = settings_window.findChild(QQuickItem, "telaModelField")
-        self.assertTrue(all((tela_enabled, tela_edit, tela_urls, tela_model)))
-        self.assertFalse(tela_enabled.property("checked"))
-        self.assertFalse(tela_edit.property("checked"))
-        self.assertEqual(tela_urls.property("text"), "http://127.0.0.1:8765")
-        self.assertEqual(tela_model.property("text"), "")
-        tela_click = tela_enabled.mapToItem(
-            settings_window.contentItem(),
-            QPointF(10, tela_enabled.height() / 2),
-        ).toPoint()
-        QTest.mouseClick(
-            settings_window, Qt.LeftButton, Qt.NoModifier, tela_click
-        )
-        self.app.processEvents()
-        self.assertTrue(tela_enabled.property("checked"))
-        self.assertTrue(self.controller.settingsDraft.telaEnabled)
-        self.controller.settingsDraft.telaEnabled = False
-        self.app.processEvents()
-        self.assertFalse(tela_enabled.property("checked"))
-
         self.assertEqual(controls[0].y(), controls[3].y())
         self.assertEqual(controls[0].y(), controls[9].y())
         self.assertLessEqual(
@@ -855,6 +848,111 @@ class QmlIntegrationTests(QtTestCase):
                     control.width(), control.implicitWidth(), narrow_width
                 )
         self.assertEqual((output.height(), browse.height(), save.height()), (32, 32, 32))
+
+        settings_window.setProperty("currentTab", "tela")
+        self.app.processEvents()
+        self.assertFalse(proxy_content.isVisible())
+        self.assertTrue(tela_content.isVisible())
+        tela_enabled = settings_window.findChild(QQuickItem, "telaEnabledControl")
+        tela_urls = settings_window.findChild(QQuickItem, "telaUrlsField")
+        tela_model = settings_window.findChild(QQuickItem, "telaModelField")
+        self.assertIsNone(
+            settings_window.findChild(QQuickItem, "telaImageEditControl")
+        )
+        self.assertTrue(all((tela_enabled, tela_urls, tela_model)))
+        self.assertTrue(tela_enabled.isVisible())
+        self.assertTrue(tela_urls.isVisible())
+        self.assertTrue(tela_model.isVisible())
+        default_tela = sys.platform == "win32"
+        self.assertEqual(tela_enabled.property("checked"), default_tela)
+        self.assertEqual(tela_urls.property("text"), "http://127.0.0.1:8765")
+        self.assertEqual(tela_model.property("text"), "")
+        tela_click = tela_enabled.mapToItem(
+            settings_window.contentItem(),
+            QPointF(10, tela_enabled.height() / 2),
+        ).toPoint()
+        QTest.mouseClick(
+            settings_window, Qt.LeftButton, Qt.NoModifier, tela_click
+        )
+        self.app.processEvents()
+        self.assertEqual(tela_enabled.property("checked"), not default_tela)
+        self.assertEqual(
+            self.controller.settingsDraft.telaEnabled, not default_tela
+        )
+        self.controller.settingsDraft.telaEnabled = False
+        self.app.processEvents()
+        self.assertFalse(tela_enabled.property("checked"))
+
+        settings_window.setProperty("currentTab", "gateway")
+        self.app.processEvents()
+        self.assertTrue(gateway_content.isVisible())
+        self.assertFalse(save.isVisible())
+        cancel_button = settings_window.findChild(QQuickItem, "cancelSettingsButton")
+        export_button = settings_window.findChild(QQuickItem, "exportDesignPatchButton")
+        self.assertTrue(cancel_button)
+        self.assertFalse(cancel_button.isVisible())
+        self.assertTrue(export_button.isVisible())
+        self.assertEqual(self.qml_warnings, [])
+
+    def test_settings_tab_bar_click_dirty_marks_and_gateway_footer(self) -> None:
+        self.controller.openSettings()
+        self.app.processEvents()
+        loader = self.window.findChild(QObject, "settingsLoader")
+        settings_window = loader.property("item")
+        comfy_tab = settings_window.findChild(QQuickItem, "settingsTabComfyui")
+        tela_tab = settings_window.findChild(QQuickItem, "settingsTabTela")
+        proxy_tab = settings_window.findChild(QQuickItem, "settingsTabProxy")
+        gateway_tab = settings_window.findChild(QQuickItem, "settingsTabGateway")
+        hint = settings_window.findChild(QQuickItem, "settingsModeHint")
+        dirty_mark = settings_window.findChild(QQuickItem, "settingsDraftDirty")
+        save = settings_window.findChild(QQuickItem, "saveSettingsButton")
+        cancel = settings_window.findChild(QQuickItem, "cancelSettingsButton")
+        self.assertTrue(all((comfy_tab, tela_tab, proxy_tab, gateway_tab, hint, dirty_mark, save, cancel)))
+        self.assertEqual(hint.property("text"), "草稿模式 · 保存后生效")
+        self.assertFalse(settings_window.property("anyDirty"))
+        self.assertFalse(dirty_mark.isVisible())
+
+        def click_tab(tab: QQuickItem) -> None:
+            point = tab.mapToItem(
+                settings_window.contentItem(),
+                QPointF(tab.width() / 2, tab.height() / 2),
+            ).toPoint()
+            QTest.mouseClick(settings_window, Qt.LeftButton, Qt.NoModifier, point)
+            self.app.processEvents()
+
+        click_tab(gateway_tab)
+        self.assertEqual(settings_window.property("currentTab"), "gateway")
+        self.assertTrue(settings_window.findChild(QQuickItem, "settingsTabContentGateway").isVisible())
+        self.assertEqual(hint.property("text"), "即时生效 · 不参与保存")
+        self.assertFalse(save.isVisible())
+        self.assertFalse(cancel.isVisible())
+        self.assertTrue(settings_window.findChild(QQuickItem, "exportDesignPatchButton").isVisible())
+
+        click_tab(comfy_tab)
+        self.assertEqual(settings_window.property("currentTab"), "comfy")
+        self.assertFalse(settings_window.property("comfyDirty"))
+        baseline_urls = self.controller.settingsDraft.urlsText
+        self.controller.settingsDraft.urlsText = "http://127.0.0.1:9000"
+        self.app.processEvents()
+        self.assertTrue(settings_window.property("comfyDirty"))
+        self.assertTrue(settings_window.property("anyDirty"))
+        self.assertTrue(dirty_mark.isVisible())
+        self.controller.settingsDraft.urlsText = baseline_urls
+        self.app.processEvents()
+        self.assertFalse(settings_window.property("anyDirty"))
+        self.assertFalse(dirty_mark.isVisible())
+
+        click_tab(tela_tab)
+        self.controller.settingsDraft.telaModel = "draft-model"
+        self.app.processEvents()
+        self.assertTrue(settings_window.property("telaDirty"))
+        self.assertFalse(settings_window.property("proxyDirty"))
+        click_tab(proxy_tab)
+        self.assertTrue(settings_window.property("telaDirty"))
+        self.assertTrue(settings_window.property("anyDirty"))
+        click_tab(tela_tab)
+        model_field = settings_window.findChild(QQuickItem, "telaModelField")
+        self.assertEqual(model_field.property("text"), "draft-model")
         self.assertEqual(self.qml_warnings, [])
 
     def test_settings_scrolls_when_content_exceeds_window(self) -> None:
@@ -862,8 +960,10 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
+        settings_window.setProperty("currentTab", "proxy")
+        self.app.processEvents()
         scroll = settings_window.findChild(QObject, "settingsScroll")
-        self.assertGreater(scroll.property("contentHeight"), scroll.height())
+        self.assertLessEqual(scroll.property("contentHeight"), scroll.height())
         settings_window.setHeight(1200)
         self.app.processEvents()
         self.assertLessEqual(scroll.property("contentHeight"), scroll.height())
@@ -890,6 +990,15 @@ class QmlIntegrationTests(QtTestCase):
         )
         self.app.processEvents()
         self.assertTrue(panel.isVisible())
+        self.assertEqual(settings_window.property("currentTab"), "gateway")
+        confirm = settings_window.findChild(QQuickItem, "confirmGatewayImportButton")
+        preview_row = cancel.parent()
+        for button in (confirm, cancel):
+            self.assertTrue(button.isVisible())
+            self.assertGreaterEqual(button.x(), 0)
+            self.assertLessEqual(
+                button.x() + button.width(), preview_row.width() + 0.5
+            )
         self.assertIn("确认后整体替换", panel.property("titleText"))
         self.assertIn("bad json", preview.property("text"))
         self.assertEqual(
@@ -918,10 +1027,13 @@ class QmlIntegrationTests(QtTestCase):
         self.assertTrue(export.property("enabled"))
         self.assertTrue(replace.property("enabled"))
 
+        settings_window.setProperty("currentTab", "gateway")
         settings_window.setProperty("width", 860)
         self.app.processEvents()
-        action_row = cancel.parent()
-        for button in (export, replace, confirm, cancel):
+        action_row = settings_window.findChild(QQuickItem, "gatewayActionRow")
+        self.assertIsNotNone(action_row)
+        for button in (export, replace):
+            self.assertTrue(button.isVisible())
             self.assertGreaterEqual(button.x(), 0)
             self.assertLessEqual(
                 button.x() + button.width(), action_row.width() + 0.5
@@ -996,6 +1108,7 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
+        settings_window.setHeight(600)
         self.app.processEvents()
 
         panel = settings_window.findChild(QQuickItem, "gatewayProfileCatalogPanel")
@@ -1007,6 +1120,7 @@ class QmlIntegrationTests(QtTestCase):
 
         toggle.clicked.emit()
         QTest.qWait(50)
+        self.assertEqual(settings_window.property("currentTab"), "gateway")
         self.assertTrue(panel.isVisible())
         self.assertEqual(profile_list.property("count"), len(registry.profiles))
         transforms: list[QQuickItem] = []
@@ -1260,18 +1374,28 @@ class QmlIntegrationTests(QtTestCase):
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
         urls = settings_window.findChild(QQuickItem, "urlsField")
+        check_button = settings_window.findChild(QQuickItem, "connectionCheckButton")
         output = settings_window.findChild(QQuickItem, "outputDirectoryField")
         browse = settings_window.findChild(QQuickItem, "browseOutputDirectory")
         dialog = settings_window.findChild(QObject, "outputDirectoryDialog")
         save = settings_window.findChild(QQuickItem, "saveSettingsButton")
-        self.assertTrue(all((urls, output, browse, dialog, save)))
+        self.assertTrue(all((urls, check_button, output, browse, dialog, save)))
 
         urls.forceActiveFocus()
         QTest.keyClick(settings_window, Qt.Key.Key_Tab)
         self.app.processEvents()
-        self.assertTrue(output.property("activeFocus"))
+        self.assertTrue(check_button.property("activeFocus"))
         self.assertFalse(urls.property("activeFocus"))
 
+        QTest.keyClick(settings_window, Qt.Key.Key_Tab)
+        self.app.processEvents()
+        self.assertTrue(save.property("activeFocus"))
+
+        settings_window.setProperty("currentTab", "proxy")
+        self.app.processEvents()
+        output.forceActiveFocus()
+        self.app.processEvents()
+        self.assertTrue(output.property("activeFocus"))
         QTest.keyClick(settings_window, Qt.Key.Key_Tab)
         self.app.processEvents()
         self.assertTrue(browse.property("activeFocus"))
@@ -1292,14 +1416,6 @@ class QmlIntegrationTests(QtTestCase):
         )
         self.app.processEvents()
         self.assertTrue(output.property("activeFocus"))
-
-        QTest.keyClick(
-            settings_window,
-            Qt.Key.Key_Backtab,
-            Qt.KeyboardModifier.ShiftModifier,
-        )
-        self.app.processEvents()
-        self.assertTrue(urls.property("activeFocus"))
 
         QTest.keyClick(
             settings_window,

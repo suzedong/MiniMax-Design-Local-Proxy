@@ -2427,7 +2427,6 @@ class ConsoleSession:
             or previous.comfyui_urls != settings.comfyui_urls
             or previous.output_dir != settings.output_dir
             or previous.tela_enabled != settings.tela_enabled
-            or previous.tela_image_edit_enabled != settings.tela_image_edit_enabled
             or previous.tela_base_urls != settings.tela_base_urls
             or previous.tela_model != settings.tela_model
         )

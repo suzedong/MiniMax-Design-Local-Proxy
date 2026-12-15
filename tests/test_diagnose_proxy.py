@@ -93,7 +93,7 @@ class ConfigTests(unittest.TestCase):
         summary = diagnose.config_summary(
             {
                 "comfyui": {"base_urls": ["http://c:8000"], "max_wait_seconds": 3600},
-                "tela": {"enabled": True, "video_enabled": True, "api_key": "secret"},
+                "tela": {"enabled": True, "api_key": "secret"},
                 "server": {"host": "0.0.0.0", "port": 9000, "allow_remote": True},
                 "storage": {"state_db": "data/x.sqlite3"},
             }
@@ -103,6 +103,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(summary["comfyui"]["base_urls"], ["http://c:8000"])
         self.assertTrue(summary["tela"]["enabled"])
         self.assertNotIn("api_key", summary["tela"])
+        self.assertNotIn("video_enabled", summary["tela"])
 
 
 class TaskStatsTests(unittest.TestCase):

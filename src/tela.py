@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -16,7 +17,14 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import httpx
 
+import design_vibe
 import storyboard
+
+
+def default_tela_enabled(platform: str | None = None) -> bool:
+    """tela 总开关未显式配置时的缺省：仅 Windows 默认开启，macOS 等无 tela 节点的平台默认关闭。"""
+    return (platform or sys.platform) == "win32"
+
 
 TELA_T2I_ROUTE = "image.t2i"
 TELA_EDIT_ROUTE = "image.edit"
@@ -86,6 +94,35 @@ def _is_storyboard_request(
     )
 
 
+def _is_multi_shot_request(
+    payload: dict[str, Any], vibe_dag_id: str | None
+) -> bool:
+    """精确 Multi-shot DAG 且带自身 camera_prompt 标记的转换结果。
+
+    Qwen 多角度分支由通用 workflow_provider 检查排除，不在此豁免。
+    """
+    camera_prompt = payload.get("camera_prompt")
+    return (
+        vibe_dag_id == design_vibe.DAG_ID
+        and isinstance(camera_prompt, str)
+        and bool(camera_prompt.strip())
+    )
+
+
+def _is_relight_request(
+    payload: dict[str, Any], vibe_dag_id: str | None
+) -> bool:
+    """精确 Relight DAG 且带 H3 转换产物标记的请求。
+
+    Qwen-Image-Edit-2509 分支由通用 workflow_provider 检查排除，不在此豁免。
+    """
+    return (
+        vibe_dag_id == design_vibe.RELIGHT_DAG_ID
+        and type(payload.get("relight_light_count")) is int
+        and payload.get("relight_background") in ("default", "black", "white")
+    )
+
+
 def t2i_route_key(
     *,
     enabled: bool,
@@ -130,7 +167,6 @@ def has_payload_value(payload: dict[str, Any], key: str) -> bool:
 def video_route_key(
     *,
     enabled: bool,
-    video_enabled: bool,
     kind: str,
     provider: str,
     payload: dict[str, Any],
@@ -140,7 +176,6 @@ def video_route_key(
 ) -> str | None:
     if (
         not enabled
-        or not video_enabled
         or kind != "video"
         or provider != "minimax_v3"
         or workflow_provider is not None
@@ -185,7 +220,6 @@ def video_route_key(
 def edit_route_key(
     *,
     enabled: bool,
-    image_edit_enabled: bool,
     kind: str,
     provider: str,
     payload: dict[str, Any],
@@ -196,15 +230,21 @@ def edit_route_key(
 ) -> str | None:
     if (
         not enabled
-        or not image_edit_enabled
         or kind != "image"
-        or provider != "minimax"
+        or provider not in ("minimax", "nano_banana")
     ):
         return None
     is_storyboard = _is_storyboard_request(payload, vibe_dag_id)
+    is_multi_shot = _is_multi_shot_request(payload, vibe_dag_id)
+    is_relight = _is_relight_request(payload, vibe_dag_id)
     if (
         (workflow_provider is not None and not is_storyboard)
-        or (vibe_dag_id is not None and not is_storyboard)
+        or (
+            vibe_dag_id is not None
+            and not is_storyboard
+            and not is_multi_shot
+            and not is_relight
+        )
         or is_t2i
     ):
         return None
@@ -216,8 +256,20 @@ def edit_route_key(
         "panorama_reference",
         "mask",
         "mask_image",
-        "org_input",
     ]
+    # 未进入 Qwen 多角度分支的 H3 引擎请求使用 H3 默认图片编辑工作流，
+    # camera_prompt 只是转换器自身标记，不作为专用排除键。
+    if not is_multi_shot:
+        excluded_keys.append("camera_prompt")
+    # H3 形态的重打光同样按普通参考图编辑进入 tela；其转换产物的灯数和背景
+    # 只在本能力内放行，Qwen-2509 分支已由 workflow_provider 检查排除。
+    if not is_relight:
+        excluded_keys.extend(["relight_light_count", "relight_background"])
+    # 未进入 Qwen 扩图分支的已放行 Nano Banana 扩图请求使用 H3 默认图片编辑工作流，
+    # org_input 只是扩图分析输入，不作为专用标记排除；Qwen 分支带有
+    # workflow_provider="nano_outpaint"，已由上方 workflow_provider 检查挡在 tela 之外。
+    if provider != "nano_banana":
+        excluded_keys.append("org_input")
     if not is_storyboard:
         excluded_keys.append("_storyboard")
     if any(key in payload for key in excluded_keys):
@@ -233,7 +285,6 @@ def edit_route_key(
 def enhance_route_key(
     *,
     enabled: bool,
-    enhance_enabled: bool,
     kind: str,
     provider: str,
     workflow_provider: str | None,
@@ -243,7 +294,6 @@ def enhance_route_key(
 ) -> str | None:
     if (
         not enabled
-        or not enhance_enabled
         or kind != "image"
         or provider != "enhance"
         or workflow_provider is not None
@@ -421,10 +471,7 @@ class TelaPool:
 
     def __init__(self, settings: dict[str, Any]):
         self.settings = dict(settings)
-        self.enabled = settings.get("enabled") is True
-        self.image_edit_enabled = settings.get("image_edit_enabled") is True
-        self.enhance_enabled = settings.get("enhance_enabled", True) is True
-        self.video_enabled = settings.get("video_enabled") is True
+        self.enabled = settings.get("enabled", default_tela_enabled()) is True
         urls = settings.get("base_urls")
         if not isinstance(urls, list):
             urls = []

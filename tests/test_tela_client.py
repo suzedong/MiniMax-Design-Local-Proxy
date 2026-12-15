@@ -39,6 +39,18 @@ class TelaNodeTests(unittest.TestCase):
             ):
                 tela.validate_node_url(invalid_url, None)
 
+    def test_enabled_default_follows_platform(self) -> None:
+        self.assertTrue(tela.default_tela_enabled("win32"))
+        self.assertFalse(tela.default_tela_enabled("darwin"))
+        self.assertFalse(tela.default_tela_enabled("linux"))
+        with patch.object(tela.sys, "platform", "win32"):
+            self.assertTrue(tela.TelaPool({}).enabled)
+            self.assertFalse(tela.TelaPool({"enabled": False}).enabled)
+        with patch.object(tela.sys, "platform", "darwin"):
+            self.assertFalse(tela.TelaPool({}).enabled)
+            self.assertTrue(tela.TelaPool({"enabled": True}).enabled)
+        self.assertFalse(tela.TelaPool({"enabled": "yes"}).enabled)
+
     def test_pool_has_capacity_one_and_caches_preflight(self) -> None:
         pool = tela.TelaPool(
             {

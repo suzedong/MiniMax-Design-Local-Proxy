@@ -13,6 +13,31 @@ ApplicationWindow {
     property bool syncing: false
     property bool catalogExpanded: false
     property bool catalogScrollPending: false
+    property string currentTab: "comfy"
+    property var baseline: ({})
+    property bool baselineReady: false
+
+    readonly property bool onGatewayTab: currentTab === "gateway"
+    readonly property bool comfyDirty: baselineReady && !!draft
+                                      && draft.urlsText !== baseline.urlsText
+    readonly property bool telaDirty: baselineReady && !!draft
+                                     && (draft.telaEnabled !== baseline.telaEnabled
+                                         || draft.telaUrlsText !== baseline.telaUrlsText
+                                         || draft.telaModel !== baseline.telaModel)
+    readonly property bool proxyDirty: baselineReady && !!draft
+                                      && (draft.outputDir !== baseline.outputDir
+                                          || draft.autoStart !== baseline.autoStart
+                                          || draft.multiShotLocal !== baseline.multiShotLocal
+                                          || draft.relightLocal !== baseline.relightLocal
+                                          || draft.storyboardLocal !== baseline.storyboardLocal
+                                          || draft.redrawLocal !== baseline.redrawLocal
+                                          || draft.eraseLocal !== baseline.eraseLocal
+                                          || draft.outpaintLocal !== baseline.outpaintLocal
+                                          || draft.enhanceLocal !== baseline.enhanceLocal
+                                          || draft.removeBackgroundLocal !== baseline.removeBackgroundLocal
+                                          || draft.panoramaLocal !== baseline.panoramaLocal
+                                          || draft.layerLocal !== baseline.layerLocal)
+    readonly property bool anyDirty: comfyDirty || telaDirty || proxyDirty
 
     width: 1120
     height: 900
@@ -23,6 +48,42 @@ ApplicationWindow {
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
     color: Theme.background
     title: draft && draft.firstRun ? "首次设置" : "设置"
+
+    function selectTab(key) {
+        if (currentTab === key)
+            return
+        currentTab = key
+        const flickable = settingsScroll.contentItem
+        if (flickable)
+            flickable.contentY = 0
+    }
+
+    function captureBaseline() {
+        if (!draft) {
+            baseline = ({})
+            baselineReady = false
+            return
+        }
+        baseline = {
+            urlsText: draft.urlsText,
+            outputDir: draft.outputDir,
+            autoStart: draft.autoStart,
+            multiShotLocal: draft.multiShotLocal,
+            relightLocal: draft.relightLocal,
+            storyboardLocal: draft.storyboardLocal,
+            redrawLocal: draft.redrawLocal,
+            eraseLocal: draft.eraseLocal,
+            outpaintLocal: draft.outpaintLocal,
+            enhanceLocal: draft.enhanceLocal,
+            removeBackgroundLocal: draft.removeBackgroundLocal,
+            panoramaLocal: draft.panoramaLocal,
+            layerLocal: draft.layerLocal,
+            telaEnabled: draft.telaEnabled,
+            telaUrlsText: draft.telaUrlsText,
+            telaModel: draft.telaModel,
+        }
+        baselineReady = true
+    }
 
     function focusTakeover(index) {
         const controls = [
@@ -88,28 +149,26 @@ ApplicationWindow {
             autoStartControl.checked = draft.autoStart
         if (telaEnabledControl.checked !== draft.telaEnabled)
             telaEnabledControl.checked = draft.telaEnabled
-        if (telaImageEditControl.checked !== draft.telaImageEditEnabled)
-            telaImageEditControl.checked = draft.telaImageEditEnabled
         if (telaUrlsField.text !== draft.telaUrlsText)
             telaUrlsField.text = draft.telaUrlsText
         if (telaModelField.text !== draft.telaModel)
             telaModelField.text = draft.telaModel
         syncTakeoverControls()
         syncing = false
+        captureBaseline()
     }
 
     function revealCatalogAfterLayout() {
         if (!catalogScrollPending || !catalogExpanded)
             return
         const flickable = settingsScroll.contentItem
-        if (gatewayProfileCatalogPanel.y <= 0
-                || gatewayProfileCatalogPanel.y + gatewayProfileCatalogPanel.height
-                   > flickable.contentHeight) {
+        const top = gatewayProfileCatalogPanel.mapToItem(flickable, 0, 0).y
+        if (!Number.isFinite(top) || top <= 0
+                || top + gatewayProfileCatalogPanel.height > flickable.contentHeight) {
             return
         }
         const maximumY = Math.max(0, flickable.contentHeight - flickable.height)
-        flickable.contentY = Math.max(
-            0, Math.min(maximumY, gatewayProfileCatalogPanel.y - 12))
+        flickable.contentY = Math.max(0, Math.min(maximumY, top - 12))
         catalogScrollPending = false
     }
 
@@ -238,6 +297,108 @@ ApplicationWindow {
         }
     }
 
+    component SettingsTabButton: Item {
+        id: tab
+
+        property string key: ""
+        property string label: ""
+        property bool active: false
+        property bool dot: false
+        property int minimumWidth: 96
+
+        signal clicked()
+
+        onActiveChanged: tabCanvas.requestPaint()
+
+        implicitWidth: Math.max(minimumWidth, tabLabel.implicitWidth + 44)
+        implicitHeight: 40
+        Layout.preferredHeight: 40
+        Layout.maximumHeight: 40
+
+        Canvas {
+            id: tabCanvas
+            anchors.fill: parent
+            anchors.margins: -4
+            antialiasing: true
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d")
+                const w = width
+                const h = height
+                if (w < 11 || h < 11)
+                    return
+                ctx.save()
+                ctx.clearRect(0, 0, w, h)
+                const x = 4.5
+                const y = 4.5
+                const cut = 8
+                const right = w - 4.5
+                const bottom = h - 4.5
+                ctx.beginPath()
+                ctx.moveTo(x + cut, y)
+                ctx.lineTo(right - cut, y)
+                ctx.lineTo(right, y + cut)
+                ctx.lineTo(right, bottom - cut)
+                ctx.lineTo(right - cut, bottom)
+                ctx.lineTo(x + cut, bottom)
+                ctx.lineTo(x, bottom - cut)
+                ctx.lineTo(x, y + cut)
+                ctx.closePath()
+
+                if (tab.active) {
+                    ctx.shadowColor = "#9936F1FF"
+                    ctx.shadowBlur = 6
+                }
+                ctx.fillStyle = tab.active ? "#0C3342" : "#0A1725"
+                ctx.fill()
+                ctx.shadowBlur = 0
+                ctx.shadowColor = "transparent"
+                ctx.strokeStyle = tab.active ? Theme.brand : Theme.border
+                ctx.lineWidth = 1
+                ctx.stroke()
+                ctx.restore()
+            }
+        }
+        Rectangle {
+            visible: tab.active
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 1
+            width: Math.max(0, tab.width - 32)
+            height: 2
+            radius: 1
+            color: Theme.brand
+        }
+        Text {
+            id: tabLabel
+            anchors.centerIn: parent
+            text: tab.label
+            color: tab.active ? Theme.brandText : Theme.muted
+            font.family: Theme.sansFamily
+            font.pixelSize: Theme.fontBody
+            font.weight: tab.active ? Font.DemiBold : Font.Medium
+        }
+        Rectangle {
+            visible: tab.dot
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 7
+            anchors.rightMargin: 9
+            width: 7
+            height: 7
+            radius: 3.5
+            color: Theme.accent
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tab.clicked()
+        }
+    }
+
     FolderDialog {
         id: outputDirectoryDialog
         objectName: "outputDirectoryDialog"
@@ -290,7 +451,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.preferredHeight: 64
             heading: "MINIMAX DESIGN / SETTINGS"
-            subheading: "本地代理运行参数"
+            subheading: "本地代理运行参数与网关档案"
             versionText: "LOCAL CONFIG / 8787"
         }
 
@@ -299,14 +460,87 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.minimumHeight: 300
             titleText: root.draft && root.draft.firstRun ? "首次设置" : "设置"
-            subtitle: "LOCAL RUNTIME / READONLY RESOURCES"
+            subtitle: "LOCAL RUNTIME / TABBED SETTINGS"
             headerHeight: 64
+            headerDivider: false
             padding: 24
             cut: 20
 
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
+
+                RowLayout {
+                    objectName: "settingsTabBar"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    Layout.bottomMargin: 8
+                    spacing: 10
+
+                    SettingsTabButton {
+                        objectName: "settingsTabComfyui"
+                        key: "comfy"
+                        label: "ComfyUI"
+                        minimumWidth: 136
+                        active: root.currentTab === "comfy"
+                        dot: root.comfyDirty
+                        onClicked: root.selectTab("comfy")
+                    }
+                    SettingsTabButton {
+                        objectName: "settingsTabTela"
+                        key: "tela"
+                        label: "tela"
+                        minimumWidth: 102
+                        active: root.currentTab === "tela"
+                        dot: root.telaDirty
+                        onClicked: root.selectTab("tela")
+                    }
+                    SettingsTabButton {
+                        objectName: "settingsTabProxy"
+                        key: "proxy"
+                        label: "本代理"
+                        minimumWidth: 124
+                        active: root.currentTab === "proxy"
+                        dot: root.proxyDirty
+                        onClicked: root.selectTab("proxy")
+                    }
+                    SettingsTabButton {
+                        objectName: "settingsTabGateway"
+                        key: "gateway"
+                        label: "Design 网关"
+                        minimumWidth: 164
+                        active: root.currentTab === "gateway"
+                        onClicked: root.selectTab("gateway")
+                    }
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        visible: root.width >= 1000
+                        Layout.preferredWidth: 244
+                        Layout.preferredHeight: 28
+                        radius: 14
+                        color: Theme.inset
+                        border.color: Theme.inputBorder
+                        border.width: 1
+                        Text {
+                            objectName: "settingsModeHint"
+                            anchors.centerIn: parent
+                            text: root.onGatewayTab
+                                  ? "即时生效 · 不参与保存"
+                                  : "草稿模式 · 保存后生效"
+                            color: root.onGatewayTab ? Theme.brandText : Theme.body
+                            font.family: Theme.sansFamily
+                            font.pixelSize: Theme.fontCodeSmall
+                            font.weight: Font.Medium
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    Layout.bottomMargin: 12
+                    color: Theme.divider
+                }
 
                 ScrollView {
                     id: settingsScroll
@@ -341,42 +575,43 @@ ApplicationWindow {
                         width: Math.max(0, settingsScroll.availableWidth)
                         spacing: 12
 
-                        Item {
+                        // ---------------- Tab: ComfyUI ----------------
+                        ColumnLayout {
+                            id: comfyTabContent
+                            objectName: "settingsTabContentComfyui"
+                            visible: root.currentTab === "comfy"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: introText.implicitHeight
-                            Layout.bottomMargin: 2
+                            spacing: 12
 
-                            Text {
-                                id: introText
-                                objectName: "settingsIntro"
-                                width: parent.width
-                                text: (root.draft && root.draft.loadWarning
-                                       ? root.draft.loadWarning + "\n\n"
-                                       : "")
-                                      + (root.draft && root.draft.firstRun
-                                         ? "首次使用：填写 ComfyUI 地址并选择输出目录，保存设置并启动代理后，再启动 MiniMax Design。\n"
-                                         : "")
-                                      + "地址每行一个，按顺序参与负载选择；保存后沿用原健康检查、预检和实例调度规则。"
-                                color: root.draft && root.draft.loadWarning
-                                       ? Theme.warning : Theme.muted
-                                font.family: Theme.sansFamily
-                                font.pixelSize: Theme.fontBody
-                                lineHeight: 1.3
-                                wrapMode: Text.Wrap
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: introText.implicitHeight
+                                Layout.bottomMargin: 2
+
+                                Text {
+                                    id: introText
+                                    objectName: "settingsIntro"
+                                    width: parent.width
+                                    text: (root.draft && root.draft.loadWarning
+                                           ? root.draft.loadWarning + "\n\n"
+                                           : "")
+                                          + (root.draft && root.draft.firstRun
+                                             ? "首次使用：填写 ComfyUI 地址并选择输出目录，保存设置并启动代理后，再启动 MiniMax Design。\n"
+                                             : "")
+                                          + "地址每行一个，按顺序参与负载选择；保存后沿用原健康检查、预检和实例调度规则。"
+                                    color: root.draft && root.draft.loadWarning
+                                           ? Theme.warning : Theme.muted
+                                    font.family: Theme.sansFamily
+                                    font.pixelSize: Theme.fontBody
+                                    lineHeight: 1.3
+                                    wrapMode: Text.Wrap
+                                }
                             }
-                        }
-
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: width >= 720 ? 2 : 1
-                            columnSpacing: 12
-                            rowSpacing: 12
 
                             HudPanel {
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 400
-                                Layout.preferredHeight: root.width >= 1000 ? 170 : 190
-                                titleText: "01 / COMFYUI 服务地址"
+                                Layout.preferredHeight: root.width >= 1000 ? 212 : 232
+                                titleText: "ComfyUI 服务地址"
                                 subtitle: "ONE URL PER LINE"
                                 headerHeight: 36
                                 padding: 12
@@ -422,7 +657,7 @@ ApplicationWindow {
                                             placeholderText: "http://127.0.0.1:8000"
                                             placeholderTextColor: Theme.disabledText
                                             background: null
-                                            Keys.onTabPressed: outputDirectory.forceActiveFocus()
+                                            Keys.onTabPressed: connectionCheckButton.forceActiveFocus()
                                             Keys.onBacktabPressed: saveSettingsButton.forceActiveFocus()
                                             onTextEdited: {
                                                 if (!root.syncing && root.draft)
@@ -432,7 +667,6 @@ ApplicationWindow {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        Layout.fillHeight: true
                                         text: "每行一个实例 · HTTP(S) · 支持同端口多个工作流"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
@@ -441,14 +675,339 @@ ApplicationWindow {
                                         maximumLineCount: 2
                                         elide: Text.ElideRight
                                     }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "地址变更保存后如代理在线，会询问是否安全重启代理。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
                                 }
                             }
 
                             HudPanel {
+                                objectName: "connectionCheckPanel"
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 400
+                                Layout.preferredHeight: 104
+                                titleText: "连接检查"
+                                subtitle: "PREFLIGHT / NO GENERATION"
+                                headerHeight: 36
+                                padding: 12
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 16
+
+                                    HudButton {
+                                        id: connectionCheckButton
+                                        objectName: "connectionCheckButton"
+                                        text: root.draft && root.draft.checking ? "检查中…" : "检查 ComfyUI 连接"
+                                        variant: "primary"
+                                        busy: root.draft && root.draft.checking
+                                        enabled: !root.draft.checking
+                                        Layout.preferredWidth: 188
+                                        Layout.preferredHeight: 32
+                                        Layout.maximumHeight: 32
+                                        Layout.alignment: Qt.AlignVCenter
+                                        Keys.onTabPressed: saveSettingsButton.forceActiveFocus()
+                                        Keys.onBacktabPressed: urlsField.forceActiveFocus()
+                                        onClicked: root.draft.check()
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        spacing: 4
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            text: root.draft && root.draft.checkText.length > 0
+                                                  ? root.draft.checkText
+                                                  : "尚未检查；检查不会提交生成任务。"
+                                            color: Theme.checkStateColor(root.draft ? root.draft.checkState : "idle")
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontBody
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 3
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "逐地址检查 /system_stats；检查失败不会阻止保存；检查即时执行，不写入草稿。"
+                                            color: Theme.muted
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontMicro
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 2
+                                text: "连接检查使用当前草稿中的地址，不要求先保存。"
+                                color: Theme.muted
+                                font.family: Theme.sansFamily
+                                font.pixelSize: Theme.fontMicro
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        // ---------------- Tab: tela ----------------
+                        ColumnLayout {
+                            id: telaTabContent
+                            objectName: "settingsTabContentTela"
+                            visible: root.currentTab === "tela"
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "tela 为独立生成节点：总开关未配置时 Windows 默认开启、macOS 默认关闭；开启后命中资格且通过预检时使用 tela，提交后失败不回退其他引擎。"
+                                color: Theme.muted
+                                font.family: Theme.sansFamily
+                                font.pixelSize: Theme.fontBody
+                                lineHeight: 1.3
+                                wrapMode: Text.Wrap
+                            }
+
+                            HudPanel {
+                                id: telaPanel
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: root.width >= 900 ? 290 : 430
+                                titleText: "TELA 本地节点"
+                                subtitle: "T2I / REFERENCE EDIT / SEPARATE CAPACITY"
+                                headerHeight: 36
+                                padding: 12
+                                surface: Theme.background
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 34
+                                        spacing: 18
+
+                                        TakeoverSwitch {
+                                            id: telaEnabledControl
+                                            objectName: "telaEnabledControl"
+                                            index: -1
+                                            draftKey: "telaEnabled"
+                                            text: "启用 tela 节点"
+                                            previousFocus: saveSettingsButton
+                                            nextFocus: telaUrlsField
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                    }
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: root.width >= 900 ? 2 : 1
+                                        columnSpacing: 12
+                                        rowSpacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            spacing: 6
+
+                                            Text {
+                                                text: "服务地址（每行一个节点）"
+                                                color: Theme.body
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontCaption
+                                                font.weight: Font.Medium
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 58
+                                                color: Theme.inset
+                                                border.color: telaUrlsField.activeFocus ? Theme.brand : Theme.inputBorder
+                                                border.width: 1
+                                                radius: 6
+
+                                                TextArea {
+                                                    id: telaUrlsField
+                                                    objectName: "telaUrlsField"
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 8
+                                                    anchors.topMargin: 6
+                                                    anchors.bottomMargin: 6
+                                                    color: Theme.code
+                                                    font.family: Theme.monoFamily
+                                                    font.pixelSize: Theme.fontCaption
+                                                    wrapMode: TextArea.NoWrap
+                                                    textFormat: TextEdit.PlainText
+                                                    selectByMouse: true
+                                                    persistentSelection: true
+                                                    selectionColor: Theme.raised
+                                                    selectedTextColor: Theme.text
+                                                    placeholderText: "http://127.0.0.1:8765"
+                                                    placeholderTextColor: Theme.disabledText
+                                                    background: null
+                                                    Keys.onTabPressed: telaModelField.forceActiveFocus()
+                                                    Keys.onBacktabPressed: telaEnabledControl.forceActiveFocus()
+                                                    onTextEdited: {
+                                                        if (!root.syncing && root.draft)
+                                                            root.draft.telaUrlsText = text
+                                                    }
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: "按顺序参与节点选择；非回环地址必须配置 api_key。"
+                                                color: Theme.muted
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontMicro
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            spacing: 6
+
+                                            Text {
+                                                text: "模型标识（GET /v1/models）"
+                                                color: Theme.body
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontCaption
+                                                font.weight: Font.Medium
+                                            }
+                                            TextField {
+                                                id: telaModelField
+                                                objectName: "telaModelField"
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 34
+                                                color: Theme.code
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Theme.fontCaption
+                                                selectByMouse: true
+                                                selectionColor: Theme.raised
+                                                selectedTextColor: Theme.text
+                                                placeholderText: "minimax-h3-image-int4.safetensors"
+                                                placeholderTextColor: Theme.disabledText
+                                                leftPadding: 10
+                                                rightPadding: 10
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                Keys.onTabPressed: saveSettingsButton.forceActiveFocus()
+                                                Keys.onBacktabPressed: telaUrlsField.forceActiveFocus()
+                                                background: Rectangle {
+                                                    color: Theme.inset
+                                                    border.color: telaModelField.activeFocus ? Theme.brand : Theme.inputBorder
+                                                    border.width: 1
+                                                    radius: 6
+                                                }
+                                                onTextEdited: {
+                                                    if (!root.syncing && root.draft)
+                                                        root.draft.telaModel = text
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: "需与节点 /v1/models 返回的精确模型 ID 一致。"
+                                                color: Theme.muted
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontMicro
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: "upscaler、视频模型与 quant 由配置文件维护。"
+                                                color: Theme.muted
+                                                font.family: Theme.sansFamily
+                                                font.pixelSize: Theme.fontMicro
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "总开关统一控制 tela 已接入的文生图、参考图编辑、高清和视频能力；api_key、quant、upscaler 等高级键仍由配置文件维护。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "tela 开关、地址或模型变更保存后需重启代理；有活动任务时不会停止代理。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            HudPanel {
+                                objectName: "telaBoundaryPanel"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: root.width >= 960 ? 140 : 168
+                                titleText: "边界说明"
+                                subtitle: "FALLBACK & ISOLATION"
+                                headerHeight: 36
+                                padding: 12
+                                surface: Theme.background
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    spacing: 6
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "仅在 tela 开关开启且通过预检时接管；未命中、预检失败或提交前参数失败时回退 ComfyUI 或原有云端路由。"
+                                        color: Theme.body
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontBody
+                                        wrapMode: Text.Wrap
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "提交后失败不回退其他引擎，也不跨 tela 节点重试；tela 图片无远端任务 ID，重启后未完成任务直接失败。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---------------- Tab: 本代理 ----------------
+                        ColumnLayout {
+                            id: proxyTabContent
+                            objectName: "settingsTabContentProxy"
+                            visible: root.currentTab === "proxy"
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            HudPanel {
+                                id: storagePanel
+                                objectName: "storagePanel"
+                                Layout.fillWidth: true
                                 Layout.preferredHeight: root.width >= 1000 ? 170 : 190
-                                titleText: "02 / 生成目录与启动"
+                                titleText: "生成目录与启动"
                                 subtitle: "STORAGE & AUTOSTART"
                                 headerHeight: 36
                                 padding: 12
@@ -489,7 +1048,7 @@ ApplicationWindow {
                                             rightPadding: 10
                                             verticalAlignment: TextInput.AlignVCenter
                                             Keys.onTabPressed: browseButton.forceActiveFocus()
-                                            Keys.onBacktabPressed: urlsField.forceActiveFocus()
+                                            Keys.onBacktabPressed: saveSettingsButton.forceActiveFocus()
                                             background: Rectangle {
                                                 color: Theme.inset
                                                 border.color: outputDirectory.activeFocus ? Theme.brand : Theme.inputBorder
@@ -520,7 +1079,7 @@ ApplicationWindow {
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontCaption
                                         spacing: 8
-                                        Keys.onTabPressed: telaEnabledControl.forceActiveFocus()
+                                        Keys.onTabPressed: multiShotLocalControl.forceActiveFocus()
                                         Keys.onBacktabPressed: browseButton.forceActiveFocus()
                                         onToggled: {
                                             if (!root.syncing && root.draft)
@@ -584,837 +1143,627 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                        }
 
-                        HudPanel {
-                            id: telaPanel
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: root.width >= 900 ? 190 : 260
-                            titleText: "03 / TELA 本地图片"
-                            subtitle: "T2I / REFERENCE EDIT / SEPARATE CAPACITY"
-                            headerHeight: 36
-                            padding: 12
-                            surface: Theme.background
+                            HudPanel {
+                                id: takeoverPanel
+                                objectName: "takeoverPanel"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: root.width >= 1000 ? 144 : 240
+                                titleText: "本地接管开关"
+                                subtitle: "LOCAL TAKEOVER / CLOUD FALLBACK"
+                                headerHeight: 36
+                                padding: 12
+                                surface: Theme.background
 
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 34
-                                    spacing: 18
-
-                                    TakeoverSwitch {
-                                        id: telaEnabledControl
-                                        objectName: "telaEnabledControl"
-                                        index: -1
-                                        draftKey: "telaEnabled"
-                                        text: "启用 tela 普通文生图"
-                                        previousFocus: autoStartControl
-                                        nextFocus: telaImageEditControl
-                                    }
-                                    TakeoverSwitch {
-                                        id: telaImageEditControl
-                                        objectName: "telaImageEditControl"
-                                        index: -1
-                                        draftKey: "telaImageEditEnabled"
-                                        text: "同时接管普通参考图编辑"
-                                        previousFocus: telaEnabledControl
-                                        nextFocus: telaUrlsField
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: root.width >= 900 ? 2 : 1
-                                    columnSpacing: 12
-                                    rowSpacing: 8
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        spacing: 6
-
-                                        Text {
-                                            text: "服务地址（每行一个节点）"
-                                            color: Theme.body
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            font.weight: Font.Medium
-                                        }
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 58
-                                            color: Theme.inset
-                                            border.color: telaUrlsField.activeFocus ? Theme.brand : Theme.inputBorder
-                                            border.width: 1
-                                            radius: 6
-
-                                            TextArea {
-                                                id: telaUrlsField
-                                                objectName: "telaUrlsField"
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 8
-                                                anchors.topMargin: 6
-                                                anchors.bottomMargin: 6
-                                                color: Theme.code
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Theme.fontCaption
-                                                wrapMode: TextArea.NoWrap
-                                                textFormat: TextEdit.PlainText
-                                                selectByMouse: true
-                                                persistentSelection: true
-                                                selectionColor: Theme.raised
-                                                selectedTextColor: Theme.text
-                                                placeholderText: "http://127.0.0.1:8765"
-                                                placeholderTextColor: Theme.disabledText
-                                                background: null
-                                                Keys.onTabPressed: telaModelField.forceActiveFocus()
-                                                Keys.onBacktabPressed: telaImageEditControl.forceActiveFocus()
-                                                onTextEdited: {
-                                                    if (!root.syncing && root.draft)
-                                                        root.draft.telaUrlsText = text
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        spacing: 6
-
-                                        Text {
-                                            text: "模型标识（GET /v1/models）"
-                                            color: Theme.body
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            font.weight: Font.Medium
-                                        }
-                                        TextField {
-                                            id: telaModelField
-                                            objectName: "telaModelField"
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 34
-                                            color: Theme.code
-                                            font.family: Theme.monoFamily
-                                            font.pixelSize: Theme.fontCaption
-                                            selectByMouse: true
-                                            selectionColor: Theme.raised
-                                            selectedTextColor: Theme.text
-                                            placeholderText: "minimax-h3-image-int4.safetensors"
-                                            placeholderTextColor: Theme.disabledText
-                                            leftPadding: 10
-                                            rightPadding: 10
-                                            verticalAlignment: TextInput.AlignVCenter
-                                            Keys.onTabPressed: multiShotLocalControl.forceActiveFocus()
-                                            Keys.onBacktabPressed: telaUrlsField.forceActiveFocus()
-                                            background: Rectangle {
-                                                color: Theme.inset
-                                                border.color: telaModelField.activeFocus ? Theme.brand : Theme.inputBorder
-                                                border.width: 1
-                                                radius: 6
-                                            }
-                                            onTextEdited: {
-                                                if (!root.syncing && root.draft)
-                                                    root.draft.telaModel = text
-                                            }
-                                        }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: "编辑开关仅在总开关开启后生效；api_key、quant 与预检缓存仍由配置文件维护。tela 变更需重启代理。"
-                                            color: Theme.muted
-                                            font.family: Theme.sansFamily
-                                            font.pixelSize: Theme.fontMicro
-                                            wrapMode: Text.Wrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HudPanel {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: root.width >= 1000 ? 118 : 220
-                            titleText: "工具启动开关"
-                            subtitle: "LOCAL TAKEOVER / CLOUD FALLBACK"
-                            headerHeight: 36
-                            padding: 12
-                            surface: Theme.background
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
-
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: root.width >= 1000 ? 10 : 3
-                                    columnSpacing: 8
-                                    rowSpacing: 4
-
-                                    CheckBox {
-                                        id: multiShotLocalControl
-                                        objectName: "multiShotLocalControl"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                        text: "多角度"
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontCaption
-                                        spacing: 4
-                                        Keys.onTabPressed: relightLocalControl.forceActiveFocus()
-                                        Keys.onBacktabPressed: telaModelField.forceActiveFocus()
-                                        onToggled: {
-                                            if (!root.syncing && root.draft)
-                                                root.draft.multiShotLocal = checked
-                                        }
-
-                                        indicator: Rectangle {
-                                            implicitWidth: 20
-                                            implicitHeight: 20
-                                            x: 0
-                                            y: Math.round((multiShotLocalControl.height - height) / 2)
-                                            radius: 5
-                                            color: multiShotLocalControl.checked ? Theme.raised : Theme.inset
-                                            border.color: multiShotLocalControl.activeFocus ? Theme.text
-                                                  : (multiShotLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                            border.width: multiShotLocalControl.activeFocus ? 2 : 1
-
-                                            Canvas {
-                                                anchors.fill: parent
-                                                anchors.margins: 3
-                                                visible: multiShotLocalControl.checked
-                                                onVisibleChanged: requestPaint()
-                                                Component.onCompleted: requestPaint()
-                                                onPaint: {
-                                                    const ctx = getContext("2d")
-                                                    ctx.save()
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    ctx.strokeStyle = Theme.brand
-                                                    ctx.lineWidth = 2
-                                                    ctx.lineCap = "round"
-                                                    ctx.lineJoin = "round"
-                                                    ctx.beginPath()
-                                                    ctx.moveTo(width * 0.15, height * 0.52)
-                                                    ctx.lineTo(width * 0.40, height * 0.76)
-                                                    ctx.lineTo(width * 0.88, height * 0.18)
-                                                    ctx.stroke()
-                                                    ctx.restore()
-                                                }
-                                            }
-                                        }
-                                        contentItem: Text {
-                                            text: multiShotLocalControl.text
-                                            color: Theme.body
-                                            font: multiShotLocalControl.font
-                                            leftPadding: multiShotLocalControl.indicator.width + multiShotLocalControl.spacing
-                                            verticalAlignment: Text.AlignVCenter
-                                            wrapMode: Text.Wrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                    CheckBox {
-                                        id: relightLocalControl
-                                        objectName: "relightLocalControl"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                        text: "重打光"
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontCaption
-                                        spacing: 4
-                                        Keys.onTabPressed: storyboardLocalControl.forceActiveFocus()
-                                        Keys.onBacktabPressed: multiShotLocalControl.forceActiveFocus()
-                                        onToggled: {
-                                            if (!root.syncing && root.draft)
-                                                root.draft.relightLocal = checked
-                                        }
-
-                                        indicator: Rectangle {
-                                            implicitWidth: 20
-                                            implicitHeight: 20
-                                            x: 0
-                                            y: Math.round((relightLocalControl.height - height) / 2)
-                                            radius: 5
-                                            color: relightLocalControl.checked ? Theme.raised : Theme.inset
-                                            border.color: relightLocalControl.activeFocus ? Theme.text
-                                                  : (relightLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                            border.width: relightLocalControl.activeFocus ? 2 : 1
-
-                                            Canvas {
-                                                anchors.fill: parent
-                                                anchors.margins: 3
-                                                visible: relightLocalControl.checked
-                                                onVisibleChanged: requestPaint()
-                                                Component.onCompleted: requestPaint()
-                                                onPaint: {
-                                                    const ctx = getContext("2d")
-                                                    ctx.save()
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    ctx.strokeStyle = Theme.brand
-                                                    ctx.lineWidth = 2
-                                                    ctx.lineCap = "round"
-                                                    ctx.lineJoin = "round"
-                                                    ctx.beginPath()
-                                                    ctx.moveTo(width * 0.15, height * 0.52)
-                                                    ctx.lineTo(width * 0.40, height * 0.76)
-                                                    ctx.lineTo(width * 0.88, height * 0.18)
-                                                    ctx.stroke()
-                                                    ctx.restore()
-                                                }
-                                            }
-                                        }
-                                        contentItem: Text {
-                                            text: relightLocalControl.text
-                                            color: Theme.body
-                                            font: relightLocalControl.font
-                                            leftPadding: relightLocalControl.indicator.width + relightLocalControl.spacing
-                                            verticalAlignment: Text.AlignVCenter
-                                            wrapMode: Text.Wrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                    CheckBox {
-                                        id: storyboardLocalControl
-                                        objectName: "storyboardLocalControl"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                        text: "故事板"
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontCaption
-                                        spacing: 4
-                                        Keys.onTabPressed: redrawLocalControl.forceActiveFocus()
-                                        Keys.onBacktabPressed: relightLocalControl.forceActiveFocus()
-                                        onToggled: {
-                                            if (!root.syncing && root.draft)
-                                                root.draft.storyboardLocal = checked
-                                        }
-
-                                        indicator: Rectangle {
-                                            implicitWidth: 20
-                                            implicitHeight: 20
-                                            x: 0
-                                            y: Math.round((storyboardLocalControl.height - height) / 2)
-                                            radius: 5
-                                            color: storyboardLocalControl.checked ? Theme.raised : Theme.inset
-                                            border.color: storyboardLocalControl.activeFocus ? Theme.text
-                                                  : (storyboardLocalControl.checked ? Theme.brand : Theme.borderBright)
-                                            border.width: storyboardLocalControl.activeFocus ? 2 : 1
-
-                                            Canvas {
-                                                anchors.fill: parent
-                                                anchors.margins: 3
-                                                visible: storyboardLocalControl.checked
-                                                onVisibleChanged: requestPaint()
-                                                Component.onCompleted: requestPaint()
-                                                onPaint: {
-                                                    const ctx = getContext("2d")
-                                                    ctx.save()
-                                                    ctx.clearRect(0, 0, width, height)
-                                                    ctx.strokeStyle = Theme.brand
-                                                    ctx.lineWidth = 2
-                                                    ctx.lineCap = "round"
-                                                    ctx.lineJoin = "round"
-                                                    ctx.beginPath()
-                                                    ctx.moveTo(width * 0.15, height * 0.52)
-                                                    ctx.lineTo(width * 0.40, height * 0.76)
-                                                    ctx.lineTo(width * 0.88, height * 0.18)
-                                                    ctx.stroke()
-                                                    ctx.restore()
-                                                }
-                                            }
-                                        }
-                                        contentItem: Text {
-                                            text: storyboardLocalControl.text
-                                            color: Theme.body
-                                            font: storyboardLocalControl.font
-                                            leftPadding: storyboardLocalControl.indicator.width + storyboardLocalControl.spacing
-                                            verticalAlignment: Text.AlignVCenter
-                                            wrapMode: Text.Wrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                    TakeoverSwitch {
-                                        id: redrawLocalControl
-                                        objectName: "redrawLocalControl"
-                                        index: 3
-                                        draftKey: "redrawLocal"
-                                        text: "重绘"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: eraseLocalControl
-                                        objectName: "eraseLocalControl"
-                                        index: 4
-                                        draftKey: "eraseLocal"
-                                        text: "擦除"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: outpaintLocalControl
-                                        objectName: "outpaintLocalControl"
-                                        index: 5
-                                        draftKey: "outpaintLocal"
-                                        text: "扩图"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: enhanceLocalControl
-                                        objectName: "enhanceLocalControl"
-                                        index: 6
-                                        draftKey: "enhanceLocal"
-                                        text: "高清"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: removeBackgroundLocalControl
-                                        objectName: "removeBackgroundLocalControl"
-                                        index: 7
-                                        draftKey: "removeBackgroundLocal"
-                                        text: "去背景"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: panoramaLocalControl
-                                        objectName: "panoramaLocalControl"
-                                        index: 8
-                                        draftKey: "panoramaLocal"
-                                        text: "全景"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                    TakeoverSwitch {
-                                        id: layerLocalControl
-                                        objectName: "layerLocalControl"
-                                        index: 9
-                                        draftKey: "layerLocal"
-                                        text: "图层拆分"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        Layout.preferredWidth: 1
-                                        Layout.preferredHeight: 34
-                                    }
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: "关闭后新任务走云端；故事板支持 2×2–5×5，按格数自动用 1K/2K/4K 一次出整张；有参考全景需先安装 Qwen-Image-2.1 与全景 LoRA。"
-                                    color: Theme.muted
-                                    font.family: Theme.sansFamily
-                                    font.pixelSize: Theme.fontMicro
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        HudPanel {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 164
-                            titleText: "路径信息"
-                            subtitle: "READONLY / USER OVERRIDE / WRITABLE DATA"
-                            headerHeight: 36
-                            padding: 12
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 4
-
-                                ReadOnlyPath {
-                                    label: "只读资源与模板"
-                                    value: root.draft ? root.draft.resourceDir : ""
-                                }
-                                ReadOnlyPath {
-                                    label: "应用数据目录"
-                                    value: root.draft ? root.draft.dataDir : ""
-                                }
-                                ReadOnlyPath {
-                                    label: "用户配置"
-                                    value: root.draft ? root.draft.configPath : ""
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: "生产模板保持只读；用户配置、任务数据库、日志与生成结果独立保存。"
-                                    color: Theme.muted
-                                    font.family: Theme.sansFamily
-                                    font.pixelSize: Theme.fontMicro
-                                    verticalAlignment: Text.AlignVCenter
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        HudPanel {
-                            objectName: "connectionCheckPanel"
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 96
-                            Layout.bottomMargin: 2
-                            titleText: "连接检查"
-                            subtitle: "PREFLIGHT / NO GENERATION"
-                            headerHeight: 36
-                            padding: 12
-
-                            RowLayout {
-                                anchors.fill: parent
-                                spacing: 16
-
-                                HudButton {
-                                    text: root.draft && root.draft.checking ? "检查中…" : "检查 ComfyUI 连接"
-                                    variant: "primary"
-                                    busy: root.draft && root.draft.checking
-                                    enabled: !root.draft.checking
-                                    Layout.preferredWidth: 188
-                                    Layout.preferredHeight: 32
-                                    Layout.maximumHeight: 32
-                                    Layout.alignment: Qt.AlignVCenter
-                                    onClicked: root.draft.check()
-                                }
                                 ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: root.width >= 1000 ? 10 : 3
+                                        columnSpacing: 8
+                                        rowSpacing: 4
+
+                                        TakeoverSwitch {
+                                            id: multiShotLocalControl
+                                            objectName: "multiShotLocalControl"
+                                            index: 0
+                                            draftKey: "multiShotLocal"
+                                            text: "多角度"
+                                            previousFocus: autoStartControl
+                                            nextFocus: relightLocalControl
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: relightLocalControl
+                                            objectName: "relightLocalControl"
+                                            index: 1
+                                            draftKey: "relightLocal"
+                                            text: "重打光"
+                                            previousFocus: multiShotLocalControl
+                                            nextFocus: storyboardLocalControl
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: storyboardLocalControl
+                                            objectName: "storyboardLocalControl"
+                                            index: 2
+                                            draftKey: "storyboardLocal"
+                                            text: "故事板"
+                                            previousFocus: relightLocalControl
+                                            nextFocus: redrawLocalControl
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: redrawLocalControl
+                                            objectName: "redrawLocalControl"
+                                            index: 3
+                                            draftKey: "redrawLocal"
+                                            text: "重绘"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: eraseLocalControl
+                                            objectName: "eraseLocalControl"
+                                            index: 4
+                                            draftKey: "eraseLocal"
+                                            text: "擦除"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: outpaintLocalControl
+                                            objectName: "outpaintLocalControl"
+                                            index: 5
+                                            draftKey: "outpaintLocal"
+                                            text: "扩图"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: enhanceLocalControl
+                                            objectName: "enhanceLocalControl"
+                                            index: 6
+                                            draftKey: "enhanceLocal"
+                                            text: "高清"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: removeBackgroundLocalControl
+                                            objectName: "removeBackgroundLocalControl"
+                                            index: 7
+                                            draftKey: "removeBackgroundLocal"
+                                            text: "去背景"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: panoramaLocalControl
+                                            objectName: "panoramaLocalControl"
+                                            index: 8
+                                            draftKey: "panoramaLocal"
+                                            text: "全景"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                        TakeoverSwitch {
+                                            id: layerLocalControl
+                                            objectName: "layerLocalControl"
+                                            index: 9
+                                            draftKey: "layerLocal"
+                                            text: "图层拆分"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 34
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "关闭后新任务走云端；保存后对后续新提交即时生效，无需重启，已提交任务不受影响。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "故事板支持 1–5 行 / 列且至少 2 格，按最大边长选 1K/2K/4K 一次出整张；有参考全景需 Qwen-Image-2.1 与全景 LoRA。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            HudPanel {
+                                id: pathsPanel
+                                objectName: "pathsPanel"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 164
+                                titleText: "路径信息"
+                                subtitle: "READONLY / USER OVERRIDE / WRITABLE DATA"
+                                headerHeight: 36
+                                padding: 12
+
+                                ColumnLayout {
+                                    anchors.fill: parent
                                     spacing: 4
 
+                                    ReadOnlyPath {
+                                        label: "只读资源与模板"
+                                        value: root.draft ? root.draft.resourceDir : ""
+                                    }
+                                    ReadOnlyPath {
+                                        label: "应用数据目录"
+                                        value: root.draft ? root.draft.dataDir : ""
+                                    }
+                                    ReadOnlyPath {
+                                        label: "用户配置"
+                                        value: root.draft ? root.draft.configPath : ""
+                                    }
                                     Text {
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
-                                        text: root.draft && root.draft.checkText.length > 0
-                                              ? root.draft.checkText
-                                              : "尚未检查；检查不会提交生成任务。"
-                                        color: Theme.checkStateColor(root.draft ? root.draft.checkState : "idle")
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontBody
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 3
-                                        elide: Text.ElideRight
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "逐地址检查 /system_stats；检查失败不会阻止保存。"
+                                        text: "生产模板保持只读；用户配置、任务数据库、日志与生成结果独立保存。"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontMicro
+                                        verticalAlignment: Text.AlignVCenter
                                         elide: Text.ElideRight
                                     }
                                 }
                             }
                         }
 
-                        HudPanel {
-                            id: gatewayProfileCatalogPanel
-                            objectName: "gatewayProfileCatalogPanel"
-                            visible: root.catalogExpanded
+                        // ---------------- Tab: Design 网关 ----------------
+                        ColumnLayout {
+                            id: gatewayTabContent
+                            objectName: "settingsTabContentGateway"
+                            visible: root.currentTab === "gateway"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 322
-                            Layout.bottomMargin: 2
-                            onYChanged: root.revealCatalogAfterLayout()
-                            titleText: "04 / DESIGN 网关版本档案"
-                            subtitle: "AUTOMATIC BUILD + HASH MATCHING"
-                            headerHeight: 36
-                            padding: 12
-                            surface: Theme.background
+                            spacing: 12
 
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
+                            Rectangle {
+                                objectName: "gatewayNotice"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: root.width >= 1000 ? 56 : 78
+                                color: Theme.inset
+                                border.color: Theme.inputBorder
+                                border.width: 1
+                                radius: 6
 
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 28
-                                    spacing: 10
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    width: 3
+                                    radius: 1.5
+                                    color: Theme.accent
+                                }
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 12
+                                    anchors.topMargin: 8
+                                    anchors.bottomMargin: 8
+                                    spacing: 2
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: root.draft ? root.draft.gatewayProfileSummary : ""
+                                        text: "本页操作即时生效，不参与“保存设置”：刷新目录、导入档案、移除覆盖、生成补丁与替换安装都会立即执行。"
                                         color: Theme.body
-                                        font.family: Theme.monoFamily
-                                        font.pixelSize: Theme.fontCaption
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontBody
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
                                         elide: Text.ElideRight
                                     }
-                                    HudButton {
-                                        objectName: "refreshGatewayProfilesButton"
-                                        text: "刷新目录"
-                                        enabled: root.draft && !root.draft.gatewayImportBusy
-                                                 && !root.draft.gatewayRemoveBusy
-                                        Layout.preferredWidth: 92
-                                        Layout.preferredHeight: 28
-                                        onClicked: root.draft.refresh_gateway_profiles()
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "替换当前安装会改写当前 Design 网关并先创建备份；生成补丁文件只导出，不修改当前安装。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
                                     }
                                 }
+                            }
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: root.draft && root.draft.gatewayProfileError.length > 0
-                                    text: root.draft ? root.draft.gatewayProfileError : ""
-                                    color: Theme.warning
-                                    font.family: Theme.sansFamily
-                                    font.pixelSize: Theme.fontMicro
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
+                            RowLayout {
+                                id: gatewayActionRow
+                                objectName: "gatewayActionRow"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 32
+                                spacing: 10
+
+                                HudButton {
+                                    objectName: "exportDesignPatchButton"
+                                    text: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
+                                          ? "生成中…" : "生成补丁文件"
+                                    busy: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
+                                    enabled: root.draft && !root.draft.gatewayImportBusy
+                                             && !root.draft.gatewayRemoveBusy
+                                             && !root.draft.gatewayRemovePending
+                                             && !root.draft.gatewayImportPending
+                                    Layout.preferredWidth: 132
+                                    Layout.preferredHeight: 32
+                                    Layout.maximumHeight: 32
+                                    Layout.alignment: Qt.AlignVCenter
+                                    onClicked: {
+                                        designPatchSaveDialog.currentFile = root.draft.default_design_patch_url()
+                                        designPatchSaveDialog.open()
+                                    }
                                 }
+                                HudButton {
+                                    objectName: "replaceDesignPatchButton"
+                                    text: root.draft && root.draft.gatewayBusyAction === "prepare_design_patch"
+                                          ? "准备中…"
+                                          : root.draft && root.draft.gatewayBusyAction === "replace_design_patch"
+                                            ? "替换中…" : "替换当前安装"
+                                    busy: root.draft && (root.draft.gatewayBusyAction === "prepare_design_patch"
+                                          || root.draft.gatewayBusyAction === "replace_design_patch")
+                                    enabled: root.draft && !root.draft.gatewayImportBusy
+                                             && !root.draft.gatewayRemoveBusy
+                                             && !root.draft.gatewayRemovePending
+                                             && !root.draft.gatewayImportPending
+                                    Layout.preferredWidth: 132
+                                    Layout.preferredHeight: 32
+                                    Layout.maximumHeight: 32
+                                    Layout.alignment: Qt.AlignVCenter
+                                    onClicked: root.draft.prepare_design_patch_replace()
+                                }
+                                HudButton {
+                                    objectName: "toggleGatewayProfileCatalogButton"
+                                    text: root.catalogExpanded ? "收起档案目录" : "档案目录"
+                                    enabled: root.draft && !root.draft.gatewayRemoveBusy
+                                    Layout.preferredWidth: 112
+                                    Layout.preferredHeight: 32
+                                    Layout.maximumHeight: 32
+                                    Layout.alignment: Qt.AlignVCenter
+                                    onClicked: {
+                                        root.selectTab("gateway")
+                                        root.catalogExpanded = !root.catalogExpanded
+                                        root.catalogScrollPending = root.catalogExpanded
+                                        if (root.catalogExpanded) {
+                                            if (root.draft)
+                                                root.draft.refresh_gateway_profiles()
+                                            root.revealCatalogAfterLayout()
+                                        }
+                                    }
+                                }
+                                HudButton {
+                                    objectName: "selectGatewayProfileButton"
+                                    text: root.draft && root.draft.gatewayImportBusy
+                                          ? "正在导入…" : "导入网关档案…"
+                                    enabled: root.draft && !root.draft.gatewayImportBusy
+                                             && !root.draft.gatewayRemoveBusy
+                                             && !root.draft.gatewayRemovePending
+                                    Layout.preferredWidth: 144
+                                    Layout.preferredHeight: 32
+                                    Layout.maximumHeight: 32
+                                    Layout.alignment: Qt.AlignVCenter
+                                    onClicked: gatewayProfileDialog.open()
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.minimumHeight: 132
-                                    color: Theme.inset
-                                    border.color: Theme.inputBorder
-                                    border.width: 1
-                                    radius: 5
-                                    clip: true
+                            HudPanel {
+                                id: gatewayProfileCatalogPanel
+                                objectName: "gatewayProfileCatalogPanel"
+                                visible: root.catalogExpanded
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 322
+                                Layout.bottomMargin: 2
+                                onYChanged: root.revealCatalogAfterLayout()
+                                titleText: "DESIGN 网关档案目录"
+                                subtitle: "AUTOMATIC BUILD + HASH MATCHING"
+                                headerHeight: 36
+                                padding: 12
+                                surface: Theme.background
 
-                                    ListView {
-                                        id: gatewayProfileList
-                                        objectName: "gatewayProfileList"
-                                        anchors.fill: parent
-                                        anchors.margins: 1
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        spacing: 10
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: root.draft ? root.draft.gatewayProfileSummary : ""
+                                            color: Theme.body
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            elide: Text.ElideRight
+                                        }
+                                        HudButton {
+                                            objectName: "refreshGatewayProfilesButton"
+                                            text: "刷新目录"
+                                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                                     && !root.draft.gatewayRemoveBusy
+                                            Layout.preferredWidth: 92
+                                            Layout.preferredHeight: 28
+                                            onClicked: root.draft.refresh_gateway_profiles()
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: root.draft && root.draft.gatewayProfileError.length > 0
+                                        text: root.draft ? root.draft.gatewayProfileError : ""
+                                        color: Theme.warning
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Layout.minimumHeight: 132
+                                        color: Theme.inset
+                                        border.color: Theme.inputBorder
+                                        border.width: 1
+                                        radius: 5
                                         clip: true
-                                        model: root.draft ? root.draft.gatewayProfiles : null
-                                        boundsBehavior: Flickable.StopAtBounds
-                                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                                        delegate: Rectangle {
-                                            id: profileRow
-                                            required property int index
-                                            required property string platformLabel
-                                            required property string version
-                                            required property string build
-                                            required property string transformId
-                                            required property string originalSha256
-                                            required property string patchedSha256
-                                            required property string sourceLabel
-                                            required property string managementLabel
-                                            required property bool removable
-                                            width: ListView.view.width
-                                            height: 72
-                                            color: profileRow.index % 2 === 0 ? "transparent" : Theme.background
+                                        ListView {
+                                            id: gatewayProfileList
+                                            objectName: "gatewayProfileList"
+                                            anchors.fill: parent
+                                            anchors.margins: 1
+                                            clip: true
+                                            model: root.draft ? root.draft.gatewayProfiles : null
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                                            RowLayout {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10
-                                                anchors.rightMargin: 8
-                                                anchors.topMargin: 7
-                                                anchors.bottomMargin: 7
-                                                spacing: 10
+                                            delegate: Rectangle {
+                                                id: profileRow
+                                                required property int index
+                                                required property string platformLabel
+                                                required property string version
+                                                required property string build
+                                                required property string transformId
+                                                required property string originalSha256
+                                                required property string patchedSha256
+                                                required property string sourceLabel
+                                                required property string managementLabel
+                                                required property bool removable
+                                                width: ListView.view.width
+                                                height: 72
+                                                color: profileRow.index % 2 === 0 ? "transparent" : Theme.background
 
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    Layout.fillHeight: true
-                                                    spacing: 2
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 10
+                                                    anchors.rightMargin: 8
+                                                    anchors.topMargin: 7
+                                                    anchors.bottomMargin: 7
+                                                    spacing: 10
 
-                                                    RowLayout {
+                                                    ColumnLayout {
                                                         Layout.fillWidth: true
-                                                        spacing: 8
+                                                        Layout.fillHeight: true
+                                                        spacing: 2
 
-                                                        Text {
-                                                            text: profileRow.platformLabel + " / " + profileRow.version
-                                                            color: Theme.text
-                                                            font.family: Theme.sansFamily
-                                                            font.pixelSize: Theme.fontCaption
-                                                            font.weight: Font.Medium
+                                                        RowLayout {
+                                                            Layout.fillWidth: true
+                                                            spacing: 8
+
+                                                            Text {
+                                                                text: profileRow.platformLabel + " / " + profileRow.version
+                                                                color: Theme.text
+                                                                font.family: Theme.sansFamily
+                                                                font.pixelSize: Theme.fontCaption
+                                                                font.weight: Font.Medium
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                text: "Build " + profileRow.build
+                                                                color: Theme.muted
+                                                                font.family: Theme.monoFamily
+                                                                font.pixelSize: Theme.fontMicro
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text {
+                                                                objectName: "gatewayProfileTransformText"
+                                                                text: profileRow.transformId
+                                                                color: Theme.muted
+                                                                font.family: Theme.monoFamily
+                                                                font.pixelSize: Theme.fontMicro
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text {
+                                                                text: profileRow.sourceLabel
+                                                                color: profileRow.removable ? Theme.brand : Theme.muted
+                                                                font.family: Theme.sansFamily
+                                                                font.pixelSize: Theme.fontMicro
+                                                            }
                                                         }
                                                         Text {
                                                             Layout.fillWidth: true
-                                                            text: "Build " + profileRow.build
+                                                            text: "原版 " + profileRow.originalSha256
                                                             color: Theme.muted
                                                             font.family: Theme.monoFamily
                                                             font.pixelSize: Theme.fontMicro
-                                                            elide: Text.ElideRight
+                                                            elide: Text.ElideMiddle
                                                         }
                                                         Text {
-                                                            objectName: "gatewayProfileTransformText"
-                                                            text: profileRow.transformId
+                                                            Layout.fillWidth: true
+                                                            text: "补丁 " + profileRow.patchedSha256
                                                             color: Theme.muted
                                                             font.family: Theme.monoFamily
                                                             font.pixelSize: Theme.fontMicro
-                                                            elide: Text.ElideRight
-                                                        }
-                                                        Text {
-                                                            text: profileRow.sourceLabel
-                                                            color: profileRow.removable ? Theme.brand : Theme.muted
-                                                            font.family: Theme.sansFamily
-                                                            font.pixelSize: Theme.fontMicro
+                                                            elide: Text.ElideMiddle
                                                         }
                                                     }
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: "原版 " + profileRow.originalSha256
-                                                        color: Theme.muted
-                                                        font.family: Theme.monoFamily
-                                                        font.pixelSize: Theme.fontMicro
-                                                        elide: Text.ElideMiddle
-                                                    }
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        text: "补丁 " + profileRow.patchedSha256
-                                                        color: Theme.muted
-                                                        font.family: Theme.monoFamily
-                                                        font.pixelSize: Theme.fontMicro
-                                                        elide: Text.ElideMiddle
-                                                    }
-                                                }
 
-                                                HudButton {
-                                                    objectName: "removeGatewayProfileButton"
-                                                    text: profileRow.managementLabel
-                                                    visible: profileRow.removable
-                                                    enabled: root.draft && !root.draft.gatewayImportBusy
-                                                             && !root.draft.gatewayRemoveBusy
-                                                             && !root.draft.gatewayImportPending
-                                                    Layout.preferredWidth: 92
-                                                    Layout.preferredHeight: 28
-                                                    onClicked: root.draft.request_gateway_profile_remove(profileRow.index)
+                                                    HudButton {
+                                                        objectName: "removeGatewayProfileButton"
+                                                        text: profileRow.managementLabel
+                                                        visible: profileRow.removable
+                                                        enabled: root.draft && !root.draft.gatewayImportBusy
+                                                                 && !root.draft.gatewayRemoveBusy
+                                                                 && !root.draft.gatewayImportPending
+                                                        Layout.preferredWidth: 92
+                                                        Layout.preferredHeight: 28
+                                                        onClicked: root.draft.request_gateway_profile_remove(profileRow.index)
+                                                    }
                                                 }
+                                            }
+                                        }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: !gatewayProfileList.count
+                                            text: "没有可显示的档案"
+                                            color: Theme.muted
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "按当前安装 Build 与文件哈希自动匹配；移除本地条目不会修改 Design 或现有备份。"
+                                        color: Theme.muted
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                    }
+                                }
+                            }
+
+                            HudPanel {
+                                id: gatewayImportPanel
+                                objectName: "gatewayImportPanel"
+                                visible: root.draft && root.draft.gatewayImportPending
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: root.draft && root.draft.gatewayReplacePending ? 360 : 236
+                                Layout.bottomMargin: 2
+                                titleText: root.draft && root.draft.gatewayReplacePending
+                                           ? "确认登记档案并替换当前安装"
+                                           : root.draft && root.draft.gatewayImportReplaceInvalid
+                                             ? "现有档案损坏 · 确认后整体替换"
+                                             : "DESIGN 网关档案预览"
+                                subtitle: "REVIEW TARGET AND HASHES BEFORE ATOMIC WRITE"
+                                headerHeight: 36
+                                padding: 12
+                                surface: Theme.background
+                                accent: root.draft && (root.draft.gatewayImportReplaceInvalid
+                                        || root.draft.gatewayReplacePending)
+                                        ? Theme.warning : Theme.brand
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    spacing: 8
+
+                                    ScrollView {
+                                        id: gatewayImportScroll
+                                        objectName: "gatewayImportScroll"
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+                                        ScrollBar.horizontal.policy: ScrollBar.AsNeeded
+                                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                                        TextArea {
+                                            id: gatewayImportPreviewText
+                                            objectName: "gatewayImportPreviewText"
+                                            width: Math.max(0, gatewayImportScroll.availableWidth)
+                                            readOnly: true
+                                            selectByMouse: true
+                                            text: root.draft ? root.draft.gatewayImportPreviewText : ""
+                                            color: root.draft && root.draft.gatewayImportReplaceInvalid
+                                                   ? Theme.warning : Theme.code
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Theme.fontCodeSmall
+                                            wrapMode: TextArea.Wrap
+                                            background: Rectangle {
+                                                color: Theme.inset
+                                                border.color: root.draft && root.draft.gatewayImportReplaceInvalid
+                                                              ? Theme.warning : Theme.border
+                                                border.width: 1
+                                                radius: 4
                                             }
                                         }
                                     }
 
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: !gatewayProfileList.count
-                                        text: "没有可显示的档案"
-                                        color: Theme.muted
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontCaption
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "按当前安装 Build 与文件哈希自动匹配；移除本地条目不会修改 Design 或现有备份。"
-                                    color: Theme.muted
-                                    font.family: Theme.sansFamily
-                                    font.pixelSize: Theme.fontMicro
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                }
-                            }
-                        }
-
-                        HudPanel {
-                            id: gatewayImportPanel
-                            objectName: "gatewayImportPanel"
-                            visible: root.draft && root.draft.gatewayImportPending
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: root.draft && root.draft.gatewayReplacePending ? 360 : 236
-                            Layout.bottomMargin: 2
-                            titleText: root.draft && root.draft.gatewayReplacePending
-                                       ? "04 / 确认登记档案并替换当前安装"
-                                       : root.draft && root.draft.gatewayImportReplaceInvalid
-                                         ? "05 / 现有档案损坏 · 确认后整体替换"
-                                         : "05 / DESIGN 网关档案预览"
-                            subtitle: "REVIEW TARGET AND HASHES BEFORE ATOMIC WRITE"
-                            headerHeight: 36
-                            padding: 12
-                            surface: Theme.background
-                            accent: root.draft && (root.draft.gatewayImportReplaceInvalid
-                                    || root.draft.gatewayReplacePending)
-                                    ? Theme.warning : Theme.brand
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
-
-                                ScrollView {
-                                    id: gatewayImportScroll
-                                    objectName: "gatewayImportScroll"
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-                                    ScrollBar.horizontal.policy: ScrollBar.AsNeeded
-                                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
-
-                                    TextArea {
-                                        id: gatewayImportPreviewText
-                                        objectName: "gatewayImportPreviewText"
-                                        width: Math.max(0, gatewayImportScroll.availableWidth)
-                                        readOnly: true
-                                        selectByMouse: true
-                                        text: root.draft ? root.draft.gatewayImportPreviewText : ""
-                                        color: root.draft && root.draft.gatewayImportReplaceInvalid
-                                               ? Theme.warning : Theme.code
-                                        font.family: Theme.monoFamily
-                                        font.pixelSize: Theme.fontCodeSmall
-                                        wrapMode: TextArea.Wrap
-                                        background: Rectangle {
-                                            color: Theme.inset
-                                            border.color: root.draft && root.draft.gatewayImportReplaceInvalid
-                                                          ? Theme.warning : Theme.border
-                                            border.width: 1
-                                            radius: 4
-                                        }
-                                    }
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 32
-                                    spacing: 10
-
-                                    Text {
+                                    RowLayout {
                                         Layout.fillWidth: true
-                                        text: root.draft && root.draft.gatewayImportBusy
-                                              ? "正在等待后台操作…"
-                                              : root.draft && root.draft.gatewayReplacePending
-                                                ? "确认后先登记档案，再备份、原子替换并回读校验。"
-                                                : "确认后才会写入用户档案；写入后强制重新检测网关。"
-                                        color: Theme.muted
-                                        font.family: Theme.sansFamily
-                                        font.pixelSize: Theme.fontMicro
-                                        elide: Text.ElideRight
-                                    }
-                                    HudButton {
-                                        objectName: "cancelGatewayImportButton"
-                                        text: "取消预览"
-                                        enabled: root.draft && !root.draft.gatewayImportBusy
-                                        Layout.preferredWidth: 104
                                         Layout.preferredHeight: 32
-                                        onClicked: root.draft.cancel_gateway_import()
-                                    }
-                                    HudButton {
-                                        objectName: "confirmGatewayImportButton"
-                                        text: root.draft && root.draft.gatewayReplacePending
-                                              ? "登记并替换"
-                                              : root.draft && root.draft.gatewayImportReplaceInvalid
-                                                ? "确认替换并写入" : "确认写入"
-                                        variant: "primary"
-                                        busy: root.draft && root.draft.gatewayImportBusy
-                                        enabled: root.draft && !root.draft.gatewayImportBusy
-                                        Layout.preferredWidth: 148
-                                        Layout.preferredHeight: 32
-                                        onClicked: root.draft.confirm_gateway_import()
+                                        spacing: 10
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: root.draft && root.draft.gatewayImportBusy
+                                                  ? "正在等待后台操作…"
+                                                  : root.draft && root.draft.gatewayReplacePending
+                                                    ? "确认后先登记档案，再备份、原子替换并回读校验。"
+                                                    : "确认后才会写入用户档案；写入后强制重新检测网关。"
+                                            color: Theme.muted
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontMicro
+                                            elide: Text.ElideRight
+                                        }
+                                        HudButton {
+                                            objectName: "cancelGatewayImportButton"
+                                            text: "取消预览"
+                                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                            Layout.preferredWidth: 104
+                                            Layout.preferredHeight: 32
+                                            onClicked: root.draft.cancel_gateway_import()
+                                        }
+                                        HudButton {
+                                            objectName: "confirmGatewayImportButton"
+                                            text: root.draft && root.draft.gatewayReplacePending
+                                                  ? "登记并替换"
+                                                  : root.draft && root.draft.gatewayImportReplaceInvalid
+                                                    ? "确认替换并写入" : "确认写入"
+                                            variant: "primary"
+                                            busy: root.draft && root.draft.gatewayImportBusy
+                                            enabled: root.draft && !root.draft.gatewayImportBusy
+                                            Layout.preferredWidth: 148
+                                            Layout.preferredHeight: 32
+                                            onClicked: root.draft.confirm_gateway_import()
+                                        }
                                     }
                                 }
                             }
@@ -1433,91 +1782,59 @@ ApplicationWindow {
                         height: 1
                         color: Theme.divider
                     }
+
                     RowLayout {
                         anchors.fill: parent
                         anchors.topMargin: 12
+                        visible: !root.onGatewayTab
                         spacing: 12
 
-                        Text {
+                        ColumnLayout {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            visible: root.width >= 1000
-                            text: "配置仅用于本机控制台与代理；补丁工具只处理当前发现的官方原版网关。"
-                            color: Theme.muted
-                            font.family: Theme.sansFamily
-                            font.pixelSize: Theme.fontCaption
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
+                            spacing: 2
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "配置仅用于本机控制台与代理。"
+                                color: Theme.muted
+                                font.family: Theme.sansFamily
+                                font.pixelSize: Theme.fontCaption
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.width >= 1000
+                                text: "未保存的草稿在切换标签时保留，保存或取消后清空。"
+                                color: Theme.muted
+                                font.family: Theme.sansFamily
+                                font.pixelSize: Theme.fontMicro
+                                elide: Text.ElideRight
+                            }
                         }
-                        HudButton {
-                            objectName: "exportDesignPatchButton"
-                            text: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
-                                  ? "生成中…" : "生成补丁文件"
-                            busy: root.draft && root.draft.gatewayBusyAction === "export_design_patch"
-                            enabled: root.draft && !root.draft.gatewayImportBusy
-                                     && !root.draft.gatewayRemoveBusy
-                                     && !root.draft.gatewayRemovePending
-                                     && !root.draft.gatewayImportPending
-                            Layout.preferredWidth: 124
-                            Layout.preferredHeight: 32
-                            Layout.maximumHeight: 32
+                        RowLayout {
+                            visible: root.anyDirty
                             Layout.alignment: Qt.AlignVCenter
-                            onClicked: {
-                                designPatchSaveDialog.currentFile = root.draft.default_design_patch_url()
-                                designPatchSaveDialog.open()
+                            spacing: 6
+
+                            Text {
+                                objectName: "settingsDraftDirty"
+                                text: "有未保存更改"
+                                color: Theme.accent
+                                font.family: Theme.sansFamily
+                                font.pixelSize: Theme.fontCaption
+                                font.weight: Font.Medium
+                            }
+                            Rectangle {
+                                width: 7
+                                height: 7
+                                radius: 3.5
+                                color: Theme.accent
+                                Layout.alignment: Qt.AlignVCenter
                             }
                         }
                         HudButton {
-                            objectName: "replaceDesignPatchButton"
-                            text: root.draft && root.draft.gatewayBusyAction === "prepare_design_patch"
-                                  ? "准备中…"
-                                  : root.draft && root.draft.gatewayBusyAction === "replace_design_patch"
-                                    ? "替换中…" : "替换当前安装"
-                            busy: root.draft && (root.draft.gatewayBusyAction === "prepare_design_patch"
-                                  || root.draft.gatewayBusyAction === "replace_design_patch")
-                            enabled: root.draft && !root.draft.gatewayImportBusy
-                                     && !root.draft.gatewayRemoveBusy
-                                     && !root.draft.gatewayRemovePending
-                                     && !root.draft.gatewayImportPending
-                            Layout.preferredWidth: 124
-                            Layout.preferredHeight: 32
-                            Layout.maximumHeight: 32
-                            Layout.alignment: Qt.AlignVCenter
-                            onClicked: root.draft.prepare_design_patch_replace()
-                        }
-                        HudButton {
-                            objectName: "toggleGatewayProfileCatalogButton"
-                            text: root.catalogExpanded ? "收起档案目录" : "档案目录"
-                            enabled: root.draft && !root.draft.gatewayRemoveBusy
-                            Layout.preferredWidth: 112
-                            Layout.preferredHeight: 32
-                            Layout.maximumHeight: 32
-                            Layout.alignment: Qt.AlignVCenter
-                            onClicked: {
-                                root.catalogExpanded = !root.catalogExpanded
-                                root.catalogScrollPending = root.catalogExpanded
-                                if (root.catalogExpanded) {
-                                    if (root.draft)
-                                        root.draft.refresh_gateway_profiles()
-                                    root.revealCatalogAfterLayout()
-                                }
-                            }
-                        }
-                        HudButton {
-                            objectName: "selectGatewayProfileButton"
-                            text: root.draft && root.draft.gatewayImportBusy
-                                  ? "正在导入…" : "导入网关档案…"
-                            enabled: root.draft && !root.draft.gatewayImportBusy
-                                     && !root.draft.gatewayRemoveBusy
-                                     && !root.draft.gatewayRemovePending
-                            Layout.preferredWidth: 144
-                            Layout.preferredHeight: 32
-                            Layout.maximumHeight: 32
-                            Layout.alignment: Qt.AlignVCenter
-                            onClicked: gatewayProfileDialog.open()
-                        }
-                        HudButton {
+                            objectName: "cancelSettingsButton"
                             text: "取消"
                             enabled: root.draft && !root.draft.gatewayImportBusy
                                      && !root.draft.gatewayRemoveBusy
@@ -1539,6 +1856,30 @@ ApplicationWindow {
                             Layout.maximumHeight: 32
                             Layout.alignment: Qt.AlignVCenter
                             onClicked: root.draft.save()
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.topMargin: 14
+                        visible: root.onGatewayTab
+                        spacing: 2
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "网关档案操作即时生效，不参与保存设置。"
+                            color: Theme.body
+                            font.family: Theme.sansFamily
+                            font.pixelSize: Theme.fontCaption
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "补丁工具只处理当前发现的官方原版网关；替换前会校验当前安装并创建备份。"
+                            color: Theme.muted
+                            font.family: Theme.sansFamily
+                            font.pixelSize: Theme.fontMicro
+                            elide: Text.ElideRight
                         }
                     }
                 }
@@ -1608,6 +1949,10 @@ ApplicationWindow {
             configRebuildDialog.message = message
             configRebuildDialog.open()
         }
+        function onGatewayImportChanged() {
+            if (root.draft && root.draft.gatewayImportPending)
+                root.selectTab("gateway")
+        }
         function onUrlsTextChanged() {
             if (!root.syncing && root.draft && urlsField.text !== root.draft.urlsText)
                 urlsField.text = root.draft.urlsText
@@ -1624,11 +1969,6 @@ ApplicationWindow {
             if (!root.syncing && root.draft
                     && telaEnabledControl.checked !== root.draft.telaEnabled)
                 telaEnabledControl.checked = root.draft.telaEnabled
-        }
-        function onTelaImageEditEnabledChanged() {
-            if (!root.syncing && root.draft
-                    && telaImageEditControl.checked !== root.draft.telaImageEditEnabled)
-                telaImageEditControl.checked = root.draft.telaImageEditEnabled
         }
         function onTelaUrlsTextChanged() {
             if (!root.syncing && root.draft && telaUrlsField.text !== root.draft.telaUrlsText)
@@ -1692,6 +2032,7 @@ ApplicationWindow {
 
     onVisibleChanged: {
         if (visible) {
+            root.currentTab = "comfy"
             syncFromDraft()
             Qt.callLater(function() { urlsField.forceActiveFocus() })
         }

@@ -29,6 +29,7 @@ import yaml  # noqa: E402
 
 from app_version import APP_VERSION  # noqa: E402
 from runtime_paths import runtime_configuration  # noqa: E402
+from tela import default_tela_enabled  # noqa: E402
 
 logger = logging.getLogger("proxy.diagnose")
 
@@ -121,10 +122,7 @@ def config_summary(config: dict[str, Any]) -> dict[str, Any]:
             "video_max_wait_seconds": comfy.get("video_max_wait_seconds"),
         },
         "tela": {
-            "enabled": bool(tela.get("enabled", False)),
-            "image_edit_enabled": bool(tela.get("image_edit_enabled", False)),
-            "enhance_enabled": bool(tela.get("enhance_enabled", True)),
-            "video_enabled": bool(tela.get("video_enabled", False)),
+            "enabled": bool(tela.get("enabled", default_tela_enabled())),
             "base_urls": tela.get("base_urls") or [],
             "model": tela.get("model"),
         },
@@ -362,8 +360,7 @@ def format_text(report: dict[str, Any]) -> str:
         lines.append(f"  ComfyUI 实例 {len(comfy.get('base_urls') or [])} 个：{comfy.get('base_urls')}")
         tela = config.get("tela", {})
         lines.append(
-            f"  tela 启用={tela.get('enabled')} 编辑={tela.get('image_edit_enabled')} "
-            f"视频={tela.get('video_enabled')} 节点 {len(tela.get('base_urls') or [])} 个"
+            f"  tela 启用={tela.get('enabled')} 节点 {len(tela.get('base_urls') or [])} 个"
         )
 
     lines.append("")

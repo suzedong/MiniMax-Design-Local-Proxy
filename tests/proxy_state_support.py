@@ -371,7 +371,7 @@ class ProxyStateTestCase(IsolatedAsyncioTestCase):
         proxy.stopping = False
         proxy.request_lifecycle.reset()
         proxy.comfy_pool = ComfyUIInstancePool(_CONFIG["comfyui"])
-        proxy.tela_pool = proxy.tela.TelaPool({})
+        proxy.tela_pool = proxy.tela.TelaPool({"enabled": False})
         proxy.preflight = proxy.CompatibilityPreflight()
         proxy.app.state.cloud_request_semaphore = None
         proxy.recovery_tasks.clear()

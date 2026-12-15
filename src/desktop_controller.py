@@ -365,7 +365,6 @@ class SettingsDraft(QObject):
     panoramaLocalChanged = Signal()
     layerLocalChanged = Signal()
     telaEnabledChanged = Signal()
-    telaImageEditEnabledChanged = Signal()
     telaUrlsTextChanged = Signal()
     telaModelChanged = Signal()
     firstRunChanged = Signal()
@@ -398,7 +397,6 @@ class SettingsDraft(QObject):
         self._panorama_local = True
         self._layer_local = True
         self._tela_enabled = False
-        self._tela_image_edit_enabled = False
         self._tela_urls_text = "http://127.0.0.1:8765"
         self._tela_model = ""
         self._settings: DesktopSettings | None = None
@@ -449,7 +447,6 @@ class SettingsDraft(QObject):
         self.panoramaLocal = settings.panorama_local
         self.layerLocal = settings.layer_local
         self.telaEnabled = settings.tela_enabled
-        self.telaImageEditEnabled = settings.tela_image_edit_enabled
         self.telaUrlsText = "\n".join(settings.tela_base_urls)
         self.telaModel = settings.tela_model
         self._set_first_run(first_run)
@@ -583,15 +580,6 @@ class SettingsDraft(QObject):
             self._tela_enabled = value
             self.telaEnabledChanged.emit()
 
-    def _get_tela_image_edit_enabled(self) -> bool:
-        return self._tela_image_edit_enabled
-
-    def _set_tela_image_edit_enabled(self, value: bool) -> None:
-        value = bool(value)
-        if value != self._tela_image_edit_enabled:
-            self._tela_image_edit_enabled = value
-            self.telaImageEditEnabledChanged.emit()
-
     def _get_tela_urls_text(self) -> str:
         return self._tela_urls_text
 
@@ -719,12 +707,6 @@ class SettingsDraft(QObject):
         _get_tela_enabled,
         _set_tela_enabled,
         notify=telaEnabledChanged,
-    )
-    telaImageEditEnabled = Property(
-        bool,
-        _get_tela_image_edit_enabled,
-        _set_tela_image_edit_enabled,
-        notify=telaImageEditEnabledChanged,
     )
     telaUrlsText = Property(
         str,
@@ -1238,7 +1220,6 @@ class SettingsDraft(QObject):
                 self._panorama_local,
                 self._layer_local,
                 self._tela_enabled,
-                self._tela_image_edit_enabled,
                 validate_http_urls(self._tela_urls_text.splitlines(), "tela"),
                 self._tela_model.strip(),
             )

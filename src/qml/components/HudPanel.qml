@@ -12,6 +12,7 @@ Item {
     property int headerHeight: 40
     property int cut: Theme.panelCut
     property bool decorated: true
+    property bool headerDivider: true
     default property alias contentData: body.data
 
     implicitWidth: 240
@@ -124,6 +125,7 @@ Item {
         }
 
         Rectangle {
+            visible: root.headerDivider
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
