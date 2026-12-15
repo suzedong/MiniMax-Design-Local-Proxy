@@ -1,0 +1,258 @@
+[
+  {
+    "index": 1,
+    "file": "inputs/input-1-red-circle.png",
+    "description": "红色实心圆",
+    "shape": "circle",
+    "color_rgb": [
+      220,
+      20,
+      20
+    ],
+    "note": "白底；既有 1 图样本",
+    "width": 640,
+    "height": 480,
+    "bytes": 2851,
+    "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+  },
+  {
+    "index": 2,
+    "file": "inputs/input-2-blue-triangle.png",
+    "description": "深蓝色背景上的黄色三角形",
+    "shape": "triangle",
+    "color_rgb": [
+      240,
+      200,
+      20
+    ],
+    "note": "既有 2 图样本背景图",
+    "width": 640,
+    "height": 480,
+    "bytes": 3013,
+    "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+  },
+  {
+    "index": 3,
+    "file": "inputs/input-3-green-square.png",
+    "description": "浅绿色背景上的紫色正方形",
+    "shape": "square",
+    "color_rgb": [
+      120,
+      30,
+      180
+    ],
+    "note": "既有 3 图样本",
+    "width": 640,
+    "height": 480,
+    "bytes": 1981,
+    "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+  },
+  {
+    "index": 4,
+    "file": "inputs/input-4-purple-hexagon.png",
+    "description": "深紫色六边形",
+    "shape": "hexagon",
+    "color_rgb": [
+      58,
+      42,
+      120
+    ],
+    "note": "白底；既有 4 图样本",
+    "width": 640,
+    "height": 480,
+    "bytes": 2892,
+    "sha256": "9fefd90a04d017964b61137823c40e1b4a8876bae8d6052fb04e378053403d1a"
+  },
+  {
+    "index": 5,
+    "file": "inputs/input-5-orange-triangle.png",
+    "description": "橙色三角形",
+    "shape": "triangle",
+    "color_rgb": [
+      245,
+      140,
+      20
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 2927,
+    "sha256": "cb73c47762ac5f5576c81e8ea93eebfb408d2e07d9c4660c2c4fb7a23121bc5f"
+  },
+  {
+    "index": 6,
+    "file": "inputs/input-6-cyan-square.png",
+    "description": "青色正方形",
+    "shape": "square",
+    "color_rgb": [
+      20,
+      190,
+      210
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 1976,
+    "sha256": "7a26a3d29313c7885ad84017e37d6eca7ee1a5e814ca290795f165e41edbdd77"
+  },
+  {
+    "index": 7,
+    "file": "inputs/input-7-magenta-triangle.png",
+    "description": "洋红色三角形",
+    "shape": "triangle",
+    "color_rgb": [
+      230,
+      60,
+      170
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 2927,
+    "sha256": "675fb26d12b1806acaab07c7c82c14b335e583c798cc4978e865dde7d4bb1943"
+  },
+  {
+    "index": 8,
+    "file": "inputs/input-8-lime-diamond.png",
+    "description": "亮绿色菱形",
+    "shape": "diamond",
+    "color_rgb": [
+      130,
+      220,
+      50
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 3680,
+    "sha256": "e350fb66329a0c6a320c23884a8bec2284757ca62306d1cb80c14cd0edd477f1"
+  },
+  {
+    "index": 9,
+    "file": "inputs/input-9-brown-star.png",
+    "description": "棕色五角星",
+    "shape": "star",
+    "color_rgb": [
+      140,
+      85,
+      45
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 3375,
+    "sha256": "aca2b293644890ef53e05d7e011f5d7aec521fedcf4055c2951a79af913bad84"
+  },
+  {
+    "index": 10,
+    "file": "inputs/input-10-pink-pentagon.png",
+    "description": "浅粉色五边形",
+    "shape": "pentagon",
+    "color_rgb": [
+      250,
+      170,
+      190
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 3053,
+    "sha256": "22178bf26e3d8a92a404c4acaf15fd899bbdf26163e2ff397c6c2f16ad607eb5"
+  },
+  {
+    "index": 11,
+    "file": "inputs/input-11-darkgreen-rect.png",
+    "description": "深绿色长方形",
+    "shape": "rect",
+    "color_rgb": [
+      20,
+      110,
+      60
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 1978,
+    "sha256": "ce56c71266a8bf26a0e576748ad5fc980eaaea138a0dddddcbaf507b223e463a"
+  },
+  {
+    "index": 12,
+    "file": "inputs/input-12-skyblue-hexagon.png",
+    "description": "天蓝色六边形",
+    "shape": "hexagon",
+    "color_rgb": [
+      90,
+      170,
+      240
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 2937,
+    "sha256": "bde04c42b4089f5f3bf260a564b6937bde2cc5292f86701f893d7e7784c4d51b"
+  },
+  {
+    "index": 13,
+    "file": "inputs/input-13-gray-square.png",
+    "description": "灰色正方形",
+    "shape": "square",
+    "color_rgb": [
+      110,
+      115,
+      125
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 1974,
+    "sha256": "d2c33d526a6a5dbcfc428a6edd78a3257fced0d1890e6b23ba91122766574f75"
+  },
+  {
+    "index": 14,
+    "file": "inputs/input-14-gold-star.png",
+    "description": "金色五角星",
+    "shape": "star",
+    "color_rgb": [
+      230,
+      180,
+      30
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 3375,
+    "sha256": "98d7dfdec7f3f62d0e5f4e24f0a345a89e265a44e9bfe36d2799c1e5ab8a3dca"
+  },
+  {
+    "index": 15,
+    "file": "inputs/input-15-violet-pentagon.png",
+    "description": "紫罗兰色五边形",
+    "shape": "pentagon",
+    "color_rgb": [
+      150,
+      80,
+      220
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 3054,
+    "sha256": "c5383a9e44c8a7f2a268cc0321e0514d816b634ffc40b9341a0db75b70e528b7"
+  },
+  {
+    "index": 16,
+    "file": "inputs/input-16-indigo-square.png",
+    "description": "靛蓝色正方形",
+    "shape": "square",
+    "color_rgb": [
+      50,
+      60,
+      160
+    ],
+    "note": "白底；本脚本生成",
+    "width": 640,
+    "height": 480,
+    "bytes": 1975,
+    "sha256": "d97e898c102a954d0541129349a3b2c698e98a8192946cbdb3a7c19a63bee9cd"
+  }
+]

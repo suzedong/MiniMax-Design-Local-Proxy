@@ -1,0 +1,1034 @@
+[
+  {
+    "count": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 69419,
+        "fraction": 0.0662,
+        "center_norm": [
+          0.1739,
+          0.4991
+        ],
+        "bbox_norm": [
+          0.0293,
+          0.3545,
+          0.3184,
+          0.6436
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 3,
+        "description": "浅绿色背景上的紫色正方形",
+        "expected_color_rgb": [
+          120,
+          30,
+          180
+        ],
+        "count": 87937,
+        "fraction": 0.0839,
+        "center_norm": [
+          0.4995,
+          0.4991
+        ],
+        "bbox_norm": [
+          0.3545,
+          0.3555,
+          0.6445,
+          0.6436
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 5,
+        "description": "橙色三角形",
+        "expected_color_rgb": [
+          245,
+          140,
+          20
+        ],
+        "count": 47888,
+        "fraction": 0.0457,
+        "center_norm": [
+          0.8203,
+          0.5471
+        ],
+        "bbox_norm": [
+          0.0303,
+          0.3545,
+          0.9795,
+          0.6436
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 6,
+    "anchors": [
+      1,
+      3,
+      6
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 69726,
+        "fraction": 0.0665,
+        "center_norm": [
+          0.1706,
+          0.4998
+        ],
+        "bbox_norm": [
+          0.0254,
+          0.3545,
+          0.3154,
+          0.6445
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 3,
+        "description": "浅绿色背景上的紫色正方形",
+        "expected_color_rgb": [
+          120,
+          30,
+          180
+        ],
+        "count": 88630,
+        "fraction": 0.0845,
+        "center_norm": [
+          0.4991,
+          0.4997
+        ],
+        "bbox_norm": [
+          0.3535,
+          0.3555,
+          0.6445,
+          0.6445
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 6,
+        "description": "青色正方形",
+        "expected_color_rgb": [
+          20,
+          190,
+          210
+        ],
+        "count": 87888,
+        "fraction": 0.0838,
+        "center_norm": [
+          0.8291,
+          0.4995
+        ],
+        "bbox_norm": [
+          0.6846,
+          0.3555,
+          0.9736,
+          0.6436
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 7,
+    "anchors": [
+      1,
+      4,
+      7
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 75169,
+        "fraction": 0.0717,
+        "center_norm": [
+          0.1707,
+          0.4996
+        ],
+        "bbox_norm": [
+          0.0215,
+          0.3477,
+          0.3203,
+          0.6514
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 4,
+        "description": "深紫色六边形",
+        "expected_color_rgb": [
+          58,
+          42,
+          120
+        ],
+        "count": 79702,
+        "fraction": 0.076,
+        "center_norm": [
+          0.4995,
+          0.5003
+        ],
+        "bbox_norm": [
+          0.3545,
+          0.3281,
+          0.8281,
+          0.6729
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 7,
+        "description": "洋红色三角形",
+        "expected_color_rgb": [
+          230,
+          60,
+          170
+        ],
+        "count": 49496,
+        "fraction": 0.0472,
+        "center_norm": [
+          0.8205,
+          0.5472
+        ],
+        "bbox_norm": [
+          0.0205,
+          0.3477,
+          0.9873,
+          0.6514
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 8,
+    "anchors": [
+      1,
+      4,
+      8
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 75309,
+        "fraction": 0.0718,
+        "center_norm": [
+          0.1679,
+          0.5004
+        ],
+        "bbox_norm": [
+          0.0176,
+          0.3496,
+          0.3184,
+          0.6514
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 4,
+        "description": "深紫色六边形",
+        "expected_color_rgb": [
+          58,
+          42,
+          120
+        ],
+        "count": 93201,
+        "fraction": 0.0889,
+        "center_norm": [
+          0.4996,
+          0.4993
+        ],
+        "bbox_norm": [
+          0.3398,
+          0.3145,
+          0.6592,
+          0.6836
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 8,
+        "description": "亮绿色菱形",
+        "expected_color_rgb": [
+          130,
+          220,
+          50
+        ],
+        "count": 50612,
+        "fraction": 0.0483,
+        "center_norm": [
+          0.8296,
+          0.5002
+        ],
+        "bbox_norm": [
+          0.6748,
+          0.3477,
+          0.9863,
+          0.6523
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 9,
+    "anchors": [
+      1,
+      5,
+      9
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 73269,
+        "fraction": 0.0699,
+        "center_norm": [
+          0.1813,
+          0.4983
+        ],
+        "bbox_norm": [
+          0.0332,
+          0.3486,
+          0.3291,
+          0.6484
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 5,
+        "description": "橙色三角形",
+        "expected_color_rgb": [
+          245,
+          140,
+          20
+        ],
+        "count": 50078,
+        "fraction": 0.0478,
+        "center_norm": [
+          0.499,
+          0.5474
+        ],
+        "bbox_norm": [
+          0.0459,
+          0.3594,
+          0.6641,
+          0.6426
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 9,
+        "description": "棕色五角星",
+        "expected_color_rgb": [
+          140,
+          85,
+          45
+        ],
+        "count": 37190,
+        "fraction": 0.0355,
+        "center_norm": [
+          0.7981,
+          0.5124
+        ],
+        "bbox_norm": [
+          0.0322,
+          0.3467,
+          0.9678,
+          0.6484
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 10,
+    "anchors": [
+      1,
+      5,
+      10
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 65431,
+        "fraction": 0.0624,
+        "center_norm": [
+          0.1732,
+          0.4974
+        ],
+        "bbox_norm": [
+          0.0322,
+          0.3564,
+          0.3135,
+          0.6377
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 5,
+        "description": "橙色三角形",
+        "expected_color_rgb": [
+          245,
+          140,
+          20
+        ],
+        "count": 45601,
+        "fraction": 0.0435,
+        "center_norm": [
+          0.4984,
+          0.5431
+        ],
+        "bbox_norm": [
+          0.0332,
+          0.3574,
+          0.6553,
+          0.6377
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 10,
+        "description": "浅粉色五边形",
+        "expected_color_rgb": [
+          250,
+          170,
+          190
+        ],
+        "count": 63075,
+        "fraction": 0.0602,
+        "center_norm": [
+          0.7982,
+          0.5114
+        ],
+        "bbox_norm": [
+          0.0312,
+          0.3545,
+          0.9678,
+          0.6396
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 11,
+    "anchors": [
+      1,
+      6,
+      11
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 64533,
+        "fraction": 0.0615,
+        "center_norm": [
+          0.1776,
+          0.4989
+        ],
+        "bbox_norm": [
+          0.0391,
+          0.3584,
+          0.3164,
+          0.6387
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 6,
+        "description": "青色正方形",
+        "expected_color_rgb": [
+          20,
+          190,
+          210
+        ],
+        "count": 81589,
+        "fraction": 0.0778,
+        "center_norm": [
+          0.4995,
+          0.4991
+        ],
+        "bbox_norm": [
+          0.3604,
+          0.3594,
+          0.6387,
+          0.6387
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 11,
+        "description": "深绿色长方形",
+        "expected_color_rgb": [
+          20,
+          110,
+          60
+        ],
+        "count": 81795,
+        "fraction": 0.078,
+        "center_norm": [
+          0.8213,
+          0.499
+        ],
+        "bbox_norm": [
+          0.6826,
+          0.3594,
+          0.96,
+          0.6387
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 12,
+    "anchors": [
+      1,
+      6,
+      12
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 81562,
+        "fraction": 0.0778,
+        "center_norm": [
+          0.1667,
+          0.4994
+        ],
+        "bbox_norm": [
+          0.0107,
+          0.3418,
+          0.3232,
+          0.6572
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 6,
+        "description": "青色正方形",
+        "expected_color_rgb": [
+          20,
+          190,
+          210
+        ],
+        "count": 112778,
+        "fraction": 0.1076,
+        "center_norm": [
+          0.4992,
+          0.5
+        ],
+        "bbox_norm": [
+          0.3369,
+          0.335,
+          0.6611,
+          0.665
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 12,
+        "description": "天蓝色六边形",
+        "expected_color_rgb": [
+          90,
+          170,
+          240
+        ],
+        "count": 86075,
+        "fraction": 0.0821,
+        "center_norm": [
+          0.8278,
+          0.4999
+        ],
+        "bbox_norm": [
+          0.3359,
+          0.3242,
+          0.9854,
+          0.6768
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 13,
+    "anchors": [
+      1,
+      7,
+      13
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 52987,
+        "fraction": 0.0505,
+        "center_norm": [
+          0.1632,
+          0.4968
+        ],
+        "bbox_norm": [
+          0.0371,
+          0.3701,
+          0.2891,
+          0.624
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 7,
+        "description": "洋红色三角形",
+        "expected_color_rgb": [
+          230,
+          60,
+          170
+        ],
+        "count": 38520,
+        "fraction": 0.0367,
+        "center_norm": [
+          0.496,
+          0.5393
+        ],
+        "bbox_norm": [
+          0.0361,
+          0.3701,
+          0.6426,
+          0.624
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 13,
+        "description": "灰色正方形",
+        "expected_color_rgb": [
+          110,
+          115,
+          125
+        ],
+        "count": 68062,
+        "fraction": 0.0649,
+        "center_norm": [
+          0.8339,
+          0.4981
+        ],
+        "bbox_norm": [
+          0.0381,
+          0.3701,
+          0.9629,
+          0.624
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 14,
+    "anchors": [
+      1,
+      7,
+      14
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 54038,
+        "fraction": 0.0515,
+        "center_norm": [
+          0.1663,
+          0.4965
+        ],
+        "bbox_norm": [
+          0.0391,
+          0.3682,
+          0.293,
+          0.625
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 7,
+        "description": "洋红色三角形",
+        "expected_color_rgb": [
+          230,
+          60,
+          170
+        ],
+        "count": 46837,
+        "fraction": 0.0447,
+        "center_norm": [
+          0.4961,
+          0.5413
+        ],
+        "bbox_norm": [
+          0.0391,
+          0.3564,
+          0.6572,
+          0.6348
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 14,
+        "description": "金色五角星",
+        "expected_color_rgb": [
+          230,
+          180,
+          30
+        ],
+        "count": 31428,
+        "fraction": 0.03,
+        "center_norm": [
+          0.8302,
+          0.51
+        ],
+        "bbox_norm": [
+          0.6875,
+          0.3564,
+          0.9746,
+          0.6338
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 15,
+    "anchors": [
+      1,
+      8,
+      15
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 65812,
+        "fraction": 0.0628,
+        "center_norm": [
+          0.1602,
+          0.4986
+        ],
+        "bbox_norm": [
+          0.0195,
+          0.3574,
+          0.3008,
+          0.6396
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 8,
+        "description": "亮绿色菱形",
+        "expected_color_rgb": [
+          130,
+          220,
+          50
+        ],
+        "count": 56932,
+        "fraction": 0.0543,
+        "center_norm": [
+          0.4994,
+          0.4982
+        ],
+        "bbox_norm": [
+          0.3223,
+          0.3477,
+          0.6777,
+          0.6494
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 15,
+        "description": "紫罗兰色五边形",
+        "expected_color_rgb": [
+          150,
+          80,
+          220
+        ],
+        "count": 63176,
+        "fraction": 0.0602,
+        "center_norm": [
+          0.8329,
+          0.5101
+        ],
+        "bbox_norm": [
+          0.0186,
+          0.3516,
+          0.9834,
+          0.6387
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  },
+  {
+    "count": 16,
+    "anchors": [
+      1,
+      8,
+      16
+    ],
+    "expected_zones": [
+      "left",
+      "center",
+      "right"
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "anchors_detail": [
+      {
+        "index": 1,
+        "description": "红色实心圆",
+        "expected_color_rgb": [
+          220,
+          20,
+          20
+        ],
+        "count": 64588,
+        "fraction": 0.0616,
+        "center_norm": [
+          0.1712,
+          0.4994
+        ],
+        "bbox_norm": [
+          0.0322,
+          0.3594,
+          0.3105,
+          0.6387
+        ],
+        "detected_zone": "left"
+      },
+      {
+        "index": 8,
+        "description": "亮绿色菱形",
+        "expected_color_rgb": [
+          130,
+          220,
+          50
+        ],
+        "count": 52465,
+        "fraction": 0.05,
+        "center_norm": [
+          0.5006,
+          0.4998
+        ],
+        "bbox_norm": [
+          0.3438,
+          0.3428,
+          0.6572,
+          0.6572
+        ],
+        "detected_zone": "center"
+      },
+      {
+        "index": 16,
+        "description": "靛蓝色正方形",
+        "expected_color_rgb": [
+          50,
+          60,
+          160
+        ],
+        "count": 80132,
+        "fraction": 0.0764,
+        "center_norm": [
+          0.8296,
+          0.4996
+        ],
+        "bbox_norm": [
+          0.6914,
+          0.3613,
+          0.9688,
+          0.6377
+        ],
+        "detected_zone": "right"
+      }
+    ],
+    "all_zones_match": true
+  }
+]

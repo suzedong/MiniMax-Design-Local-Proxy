@@ -1,0 +1,284 @@
+{
+  "sample": "real tela image.edit 10-reference via production proxy",
+  "recorded_at": "2026-12-15T00:49:04.157763+00:00",
+  "started_at": "2026-12-15T00:49:03.776004+00:00",
+  "reference_count": 10,
+  "anchor_indices": [
+    1,
+    5,
+    10
+  ],
+  "anchors": [
+    {
+      "index": 1,
+      "file": "inputs/input-1-red-circle.png",
+      "description": "红色实心圆",
+      "shape": "circle",
+      "color_rgb": [
+        220,
+        20,
+        20
+      ]
+    },
+    {
+      "index": 5,
+      "file": "inputs/input-5-orange-triangle.png",
+      "description": "橙色三角形",
+      "shape": "triangle",
+      "color_rgb": [
+        245,
+        140,
+        20
+      ]
+    },
+    {
+      "index": 10,
+      "file": "inputs/input-10-pink-pentagon.png",
+      "description": "浅粉色五边形",
+      "shape": "pentagon",
+      "color_rgb": [
+        250,
+        170,
+        190
+      ]
+    }
+  ],
+  "prompt": "把多张参考图重新排版成一张白色背景的方形图片：画面左侧区域放置 <Picture 1> 的红色实心圆，画面正中央放置 <Picture 5> 的橙色三角形，画面右侧区域放置 <Picture 10> 的浅粉色五边形；保持三个图形各自的颜色和形状，不要添加文字或其他元素。",
+  "size": "1024x1024",
+  "seed": 20261310,
+  "inputs": [
+    {
+      "index": 1,
+      "file": "inputs/input-1-red-circle.png",
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "index": 2,
+      "file": "inputs/input-2-blue-triangle.png",
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    },
+    {
+      "index": 3,
+      "file": "inputs/input-3-green-square.png",
+      "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+    },
+    {
+      "index": 4,
+      "file": "inputs/input-4-purple-hexagon.png",
+      "sha256": "9fefd90a04d017964b61137823c40e1b4a8876bae8d6052fb04e378053403d1a"
+    },
+    {
+      "index": 5,
+      "file": "inputs/input-5-orange-triangle.png",
+      "sha256": "cb73c47762ac5f5576c81e8ea93eebfb408d2e07d9c4660c2c4fb7a23121bc5f"
+    },
+    {
+      "index": 6,
+      "file": "inputs/input-6-cyan-square.png",
+      "sha256": "7a26a3d29313c7885ad84017e37d6eca7ee1a5e814ca290795f165e41edbdd77"
+    },
+    {
+      "index": 7,
+      "file": "inputs/input-7-magenta-triangle.png",
+      "sha256": "675fb26d12b1806acaab07c7c82c14b335e583c798cc4978e865dde7d4bb1943"
+    },
+    {
+      "index": 8,
+      "file": "inputs/input-8-lime-diamond.png",
+      "sha256": "e350fb66329a0c6a320c23884a8bec2284757ca62306d1cb80c14cd0edd477f1"
+    },
+    {
+      "index": 9,
+      "file": "inputs/input-9-brown-star.png",
+      "sha256": "aca2b293644890ef53e05d7e011f5d7aec521fedcf4055c2951a79af913bad84"
+    },
+    {
+      "index": 10,
+      "file": "inputs/input-10-pink-pentagon.png",
+      "sha256": "22178bf26e3d8a92a404c4acaf15fd899bbdf26163e2ff397c6c2f16ad607eb5"
+    }
+  ],
+  "health_before": {
+    "proxy": {
+      "status": "ok",
+      "pid": 26136,
+      "tasks": 108,
+      "active_tasks": 0,
+      "process_start_token": 134417687004966497,
+      "tela": {
+        "enabled": true,
+        "image_edit_enabled": true,
+        "instances": {
+          "http://127.0.0.1:8765": {
+            "active": 0,
+            "capacity": 1,
+            "preflight": "unknown",
+            "error": null
+          }
+        }
+      }
+    },
+    "tela": {
+      "status": 200,
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 35,
+      "jobs_in_progress": 0,
+      "residency": {
+        "aux_evictions": 20,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 48,
+        "host_resident_bytes": 42523136,
+        "preload_requested": true,
+        "spill_bytes": 2513643008
+      }
+    }
+  },
+  "submit": {
+    "elapsed_seconds": 0.391,
+    "status_code": 200,
+    "body": {
+      "task_id": "comfy_188ad40aeed7490eabac886ea4b580c1",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_188ad40aeed7490eabac886ea4b580c1",
+  "transitions": [
+    {
+      "elapsed": 0.391,
+      "http_status": 200,
+      "status": "pending",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      },
+      "image_urls": null
+    },
+    {
+      "elapsed": 197.797,
+      "http_status": 200,
+      "status": "success",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      },
+      "image_urls": [
+        "http://127.0.0.1:8787/__proxy/files/comfy_file_b3985fc2315742e1bc12aa375c1df4ca"
+      ]
+    }
+  ],
+  "poll_errors": [],
+  "running_row": {
+    "id": "comfy_188ad40aeed7490eabac886ea4b580c1",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "pending",
+    "created_at": 1797295744.0580115,
+    "updated_at": 1797295744.0580115,
+    "fingerprint": "537e2f4ef1f989d675cb6c03619225f5dcac57eae062fa4702f256cd49c1c8d0",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": null,
+    "prompt": "把多张参考图重新排版成一张白色背景的方形图片：画面左侧区域放置 <Picture 1> 的红色实心圆，画面正中央放置 <Picture 5> 的橙色三角形，画面右侧区域放置 <Picture 10> 的浅粉色五边形；保持三个图形各自的颜色和形状，不要添加文字或其他元素。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 10 图 · seed 20261310",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": [],
+    "task_count": 109
+  },
+  "total_elapsed_s": 198.079,
+  "final_query": {
+    "status": "success",
+    "image_urls": [
+      "http://127.0.0.1:8787/__proxy/files/comfy_file_b3985fc2315742e1bc12aa375c1df4ca"
+    ],
+    "image_url": "http://127.0.0.1:8787/__proxy/files/comfy_file_b3985fc2315742e1bc12aa375c1df4ca",
+    "provider_task_id": "img_00001833_c31484b5",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "final_row": {
+    "id": "comfy_188ad40aeed7490eabac886ea4b580c1",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797295744.0580115,
+    "updated_at": 1797295941.351812,
+    "fingerprint": "537e2f4ef1f989d675cb6c03619225f5dcac57eae062fa4702f256cd49c1c8d0",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00001833_c31484b5",
+    "error": null,
+    "prompt": "把多张参考图重新排版成一张白色背景的方形图片：画面左侧区域放置 <Picture 1> 的红色实心圆，画面正中央放置 <Picture 5> 的橙色三角形，画面右侧区域放置 <Picture 10> 的浅粉色五边形；保持三个图形各自的颜色和形状，不要添加文字或其他元素。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 10 图 · seed 20261310",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_b3985fc2315742e1bc12aa375c1df4ca",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\generated_files\\comfy_file_b3985fc2315742e1bc12aa375c1df4ca.png",
+        "filename": "tela-img_00001833_c31484b5.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ],
+    "task_count": 109
+  },
+  "health_after": {
+    "proxy": {
+      "status": "ok",
+      "pid": 26136,
+      "tasks": 109,
+      "active_tasks": 0,
+      "process_start_token": 134417687004966497,
+      "tela": {
+        "enabled": true,
+        "image_edit_enabled": true,
+        "instances": {
+          "http://127.0.0.1:8765": {
+            "active": 0,
+            "capacity": 1,
+            "preflight": "unknown",
+            "error": null
+          }
+        }
+      }
+    },
+    "tela": {
+      "status": 200,
+      "ok": true,
+      "version": "0.5.19",
+      "renders": 36,
+      "jobs_in_progress": 0,
+      "residency": {
+        "aux_evictions": 21,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 48,
+        "host_resident_bytes": 42523136,
+        "preload_requested": true,
+        "spill_bytes": 2513643008
+      }
+    }
+  },
+  "output": {
+    "file": "output-10.png",
+    "bytes": 574622,
+    "sha256": "cadc5f4d24b4555512500d303ad0d127664da5c07e023fd5dfbd9a4fff961a86",
+    "format": "PNG",
+    "mode": "RGB",
+    "width": 1024,
+    "height": 1024,
+    "task_file_id": "comfy_file_b3985fc2315742e1bc12aa375c1df4ca",
+    "task_file_filename": "tela-img_00001833_c31484b5.png"
+  }
+}

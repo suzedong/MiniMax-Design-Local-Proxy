@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "pid": 11620,
+  "tasks": 115,
+  "active_tasks": 0,
+  "process_start_token": 134417714294393098,
+  "tela": {
+    "enabled": true,
+    "image_edit_enabled": false,
+    "instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    }
+  }
+}
