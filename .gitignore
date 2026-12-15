@@ -20,4 +20,3 @@ design-gateway-backup/
 .DS_Store
 build/
 dist/
-*.miora
