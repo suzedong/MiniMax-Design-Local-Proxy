@@ -470,16 +470,16 @@ svg[data-node-ui][data-preset="editorial"] :is([data-graph-role="structural-fram
         <text data-detail="fine" x="850" y="356" class="t-backend" font-size="7" text-anchor="middle">当前配置 3 个实例</text>
         </g>
 
-        <g id="node-tela" data-node-id="tela" data-node-label="可选 tela 节点" tabindex="0" role="button" aria-label="聚焦可选 tela 节点，独立开关 · 资格预检 · 图片/视频, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="独立开关 · 资格预检 · 图片/视频" data-node-tag="默认配置启用文生图/高清/视频" data-node-context="架构组件">
-          <title>可选 tela 节点 · 独立开关 · 资格预检 · 图片/视频 · 架构组件 · 默认配置启用文生图/高清/视频</title>
+        <g id="node-tela" data-node-id="tela" data-node-label="可选 tela 节点" tabindex="0" role="button" aria-label="聚焦可选 tela 节点，总开关 · 资格预检 · 图片/视频, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="总开关 · 资格预检 · 图片/视频" data-node-tag="开启后按资格接管图片/编辑/高清/视频" data-node-context="架构组件">
+          <title>可选 tela 节点 · 总开关 · 资格预检 · 图片/视频 · 架构组件 · 开启后按资格接管图片/编辑/高清/视频</title>
           <rect x="760" y="470" width="180" height="84" rx="8" class="c-mask"/>
           <rect x="760" y="470" width="180" height="84" rx="8" class="c-backend" data-animate="node" style="--step:7" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(766 476) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="850" y="510" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">可选 tela 节点</text>
-        <text data-detail="context" x="850" y="526" class="t-muted" font-size="9.2" text-anchor="middle">独立开关 · 资格预检 · 图片/视频</text>
-        <text data-detail="fine" x="850" y="546" class="t-backend" font-size="7" text-anchor="middle">默认配置启用文生图/高清/视频</text>
+        <text data-detail="context" x="850" y="526" class="t-muted" font-size="9.2" text-anchor="middle">总开关 · 资格预检 · 图片/视频</text>
+        <text data-detail="fine" x="850" y="546" class="t-backend" font-size="7" text-anchor="middle">开启后按资格接管图片/编辑/高清/视频</text>
         </g>
 
         <g id="node-cloud" data-node-id="cloud" data-node-label="MiniMax 官方云端" tabindex="0" role="button" aria-label="聚焦MiniMax 官方云端，design.minimax.cn, 架构组件" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="design.minimax.cn" data-node-context="架构组件">

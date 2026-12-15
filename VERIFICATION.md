@@ -156,7 +156,7 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 - 桌面设置新增 tela 总开关、普通参考图编辑开关、多行服务地址和模型标识。`test_desktop_services` 覆盖默认值、YAML 往返、URL 规范化/非法值、空模型与 `null`、无效配置修复及 `api_key` 等高级键保留；`test_desktop_qt` 覆盖属性通知、加载保存、真实鼠标点击和草稿同步；`test_desktop_state` 覆盖四个 tela 字段各自要求重启代理，而十项接管开关的即时语义不变。
 - 在 Windows 工作树执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 598 tests`、`OK`。QML 布局回归确认默认 `1120×900` 内容区需要滚动，`1120×1200` 可完整显示档案目录折叠且无导入预览的常规内容，高度 600 时仍需滚动。
-- 以上为配置和 offscreen QML 模拟回归，不代表真实 tela GPU 生成、Design 客户端端到端操作或 macOS 原生窗口验收。当前设置规则见 [README](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)，接入设计见 [能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。
+- 以上为配置和 offscreen QML 模拟回归，不代表真实 tela GPU 生成、Design 客户端端到端操作或 macOS 原生窗口验收。当前设置规则见 [README](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)，接入设计见 [能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。
 
 #### tela 节点健康与负载展示回归（2026-12-14）
 
@@ -243,6 +243,38 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 - 新增 `DesktopRuntimePathTests.test_source_desktop_settings_are_used_by_reloaded_proxy_manager`：在临时数据目录通过桌面设置保存 ComfyUI 地址、生成目录和 tela 开关/地址/模型，再由新的 `WorkflowManager` 按运行时路径加载。修复前该用例因源码模式忽略用户覆盖而失败；修复后全部断言通过。同组测试确认只设置 `H3_PROXY_CONFIG` 仍不加载默认用户覆盖，`H3_PROXY_USER_CONFIG` 优先。
 - 在 Windows 执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 **601** 个单元测试通过。该记录只覆盖临时目录、配置保存/合并和路径解析，未发起真实生成、Design 请求或 macOS 实机验证。当前规则见 [README 运行路径与配置覆盖](README.md#54-运行路径与配置覆盖)。
+
+#### 设置窗口四标签页重排回归（2026-12-15）
+
+- 设置窗口按 `docs/h3-console-settings-design.svg` 基线重排为 `ComfyUI`、`tela`、`本代理`、`Design 网关` 四个标签页，仅重组 QML 视图：沿用同一 `SettingsDraft`、同一配置键与保存/关闭语义，既有控件的 `objectName` 保留；前三个标签页切换时保留未保存草稿并在底部固定“取消 / 保存设置”，按已加载草稿基线显示未保存提示与标签圆点；`Design 网关` 页的目录、导入预览与补丁操作即时生效，操作按钮移入页内，底部不显示保存与取消；导入预览出现时自动切到该标签页。标签栏按基线使用 8px 切角、40px 高度、贴底下划线与选中态辉光，模式提示胶囊使用输入框描边且网关页提示文字为 `brandText`；设置主面板关闭 `HudPanel` 头部自带分隔线（`headerDivider: false`），仅保留标签栏下方一条分隔线，其余面板默认行为不变。
+- 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen .venv/bin/python -m unittest tests.test_desktop_qt`：`Ran 36 tests`，结果 `OK`，覆盖标签切换、各标签控件可见性与点击、草稿跨标签保留和脏标记、网关页底栏与按钮边界、导入预览跳转、窄窗口布局等 offscreen QML 回归；`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。本机 `.venv` 缺少 Pillow，无法加载依赖 `PIL` 的其余测试模块，因此本轮只记录上述定向模块结果；这些是模拟与 offscreen QML 验收，不是真实 Design GUI、GPU 生成或实机端到端验收。当前界面布局见 [README 窗口布局](README.md#窗口布局)。
+
+#### tela 总开关平台缺省（2026-12-15）
+
+- `tela.enabled` 未显式配置时改为按平台取缺省：Windows（`win32`）默认开启，macOS 等其他平台默认关闭；显式写入 `enabled` 时仍以配置为准。`src/tela.py` 的 `default_tela_enabled()` 同时供代理 `TelaPool`、桌面设置缺省 `default_desktop_settings()` 和只读诊断 `scripts/diagnose_proxy.py` 的配置摘要使用，避免三处各自写死 `false`。
+- `config.yaml` 不再显式写 `enabled: true`，Windows 部署由平台缺省启用 tela，macOS 工作树默认关闭；本轮未改其余开关，随后同日取消独立开关（见下节）。设置窗口 tela 标签页顶部说明同步标明平台缺省。
+- 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_desktop_services.DesktopSettingsTests tests.test_diagnose_proxy tests.test_desktop_qt`：`Ran 65 tests`，结果 `OK`；新增 `test_tela_enabled_default_follows_platform` 与 `test_enabled_default_follows_platform`（临时替换 `sys.platform` 为 `win32`/`darwin` 断言默认值与显式覆盖），并把 `tests/proxy_state_support.py`、`tests/test_proxy_tela.py` 中表示“关闭 tela”的 `TelaPool({})` 改为显式 `{"enabled": False}`，避免在 Windows 上被平台缺省反向开启。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。本机 `.venv` 缺少 Pillow，`test_tela_client`、`test_proxy_tela` 依赖 `PIL` 无法加载；`SingleInstanceTests` 因沙箱不允许执行 `/bin/ps` 未计入。以上是 macOS 上的模拟验收，尚未在 Windows 主机实际运行验证默认开启。
+
+#### tela 取消能力独立开关（2026-12-15）
+
+- 按“只保留总开关”调整 tela：移除 `tela.image_edit_enabled`、`tela.enhance_enabled`、`tela.video_enabled` 及对应桌面设置字段、QML 控件与只读诊断字段；`src/tela.py` 的 `edit_route_key`、`enhance_route_key`、`video_route_key` 只接受 `enabled`，`TelaPool` 只保留 `enabled`，`config.yaml` 不再写这三个键。`desktop.enhance_local` 等 ComfyUI 本地接管开关保持不变。
+- 桌面设置的 tela 标签页只保留“启用 tela 节点”总开关、服务地址和模型标识；桌面保存会清理用户配置中残留的三个旧键，未清理的旧配置按未知配置键告警并忽略。总开关开启后，文生图、参考图编辑、高清和视频分支均只按各自资格与预检决定是否进入。
+- 同步更新 `SettingsWindow.qml`、`docs/h3-console-settings-design.svg`、`README.md`、`docs/topic-minimax-design-capability.md`、架构图文案与锚点。在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_desktop_services.DesktopSettingsTests tests.test_desktop_state tests.test_diagnose_proxy tests.test_desktop_qt tests.test_workflows`：`Ran 155 tests`（`skipped=1`），结果 `OK`；`tests.test_tela_client` 全部通过，`tests.test_proxy_tela` 余下 2 项 `/__proxy/files/{file_id}` 响应体断言失败（本机 Starlette 1.10.0 与 `requirements.lock` 的 1.7.0 存在依赖版本漂移，与本次 tela 路由改动无关）。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。以上为模拟与 offscreen QML 验收，未在真实 tela 节点、真实 GPU 或 Windows 主机上重测。
+
+#### Nano 扩图 H3 回退形态接入 tela（2026-12-15）
+
+- `src/tela.py` 的 `edit_route_key` 允许 `provider=nano_banana`、`workflow_provider=None` 的已放行 Nano Banana V1 扩图请求按普通参考图编辑资格（1–16 张参考图、`n` 与 `prompt` 合法、无其他专用标记）进入 `image.edit`；该回退形态原本就使用 H3 Image 默认编辑工作流，因此 `org_input` 不再作为其排除标记。带有 `workflow_provider=nano_outpaint` 的 Qwen 扩图分支仍由通用 `workflow_provider` 检查排除，ComfyUI Qwen 扩图和云端转发路径未改；`t2i_route_key` 未为 `nano_banana` 开放。
+- 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_proxy_tela.TelaEligibilityAndParametersTests`（14 项，`OK`）与新增 `ProxyTelaTests.test_nano_outpaint_h3_fallback_uses_tela_edit_while_qwen_branch_stays_comfyui`（1 项，`OK`），覆盖单图无 `org_input` 与多图带 `org_input` 两种回退形态进入 tela `image.edit`、Qwen 分支不创建 tela 客户端，以及资格函数对 `org_input` 的 provider 区分；`tests.test_proxy_state` 的 4 项既有 `nano_outpaint` 回归通过。`tests.test_proxy_tela` 整模块 56 项中仍有 2 项既有的 `/__proxy/files/{file_id}` 响应体断言失败（本机 Starlette 1.10.0 与 `requirements.lock` 的 1.7.0 漂移，与本次改动无关）。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。以上为模拟验收，尚无经生产代理的真实 tela 样本。
+
+#### Multi-shot H3 引擎形态接入 tela（2026-12-15）
+
+- `src/tela.py` 的 `edit_route_key` 精确豁免 Multi-shot DAG `522773312714575872` 且 `camera_prompt` 为非空字符串的转换请求：仅豁免自身 `vibe_dag_id` 和 `camera_prompt` 标记，仍要求 `provider=minimax`、`workflow_provider=None`、1–16 张参考图、`n` 与 `prompt` 合法且无其他专用排除标记，路由为 `image.edit`；`workflow_provider=multi_shot_qwen` 的 Qwen 多角度分支由通用 `workflow_provider` 检查排除，`t2i_route_key` 未开放 Multi-shot，其他 Vibe/DAG 或缺失 `camera_prompt` 的请求仍被排除。`src/proxy.py` 的 DAG 转换与调度路径未改。
+- 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_proxy_tela.TelaEligibilityAndParametersTests`（15 项，`OK`）与新增 `ProxyTelaTests.test_multi_shot_h3_fallback_uses_tela_edit_while_qwen_branch_stays_comfyui`（1 项，`OK`）：通过生产 `run_vibe_dag` 入口验证 H3 引擎（`workflow_provider=None`）单图转换任务进入 tela `image.edit`，请求体使用不带 `<sks>` 的视角短语 `prompt`、单张参考图且无 `size`，ComfyUI 未提交；Qwen 引擎（`workflow_provider=multi_shot_qwen`）任务不创建 tela 客户端而由 ComfyUI 提交。`tests.test_proxy_state.DesignVibeTests` 22 项通过。`tests.test_proxy_tela` 整模块 58 项中仍有 2 项既有的 `/__proxy/files/{file_id}` 响应体断言失败（本机 Starlette 1.10.0 与 `requirements.lock` 的 1.7.0 漂移，与本次改动无关）。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。以上为模拟验收，尚无经生产代理的真实 tela 样本。
+
+#### Relight H3 形态接入 tela（2026-12-15）
+
+- `src/tela.py` 新增 `_is_relight_request()`，`edit_route_key` 对精确 Relight DAG `510954878823452675` 且带 H3 转换产物标记（`relight_light_count` 为整数、`relight_background` 为 `default`/`black`/`white`）的请求豁免自身 `vibe_dag_id` 及这两个标记，仍要求 `provider=minimax`、`workflow_provider=None`、1–16 张参考图、`n` 与 `prompt` 合法且无其他专用排除标记，路由为 `image.edit`；`workflow_provider=relight_qwen2509` 的 Qwen-2509 分支由通用 `workflow_provider` 检查排除，`t2i_route_key` 未开放 Relight，其他 Vibe/DAG 或缺少/非法标记的请求仍被排除，`relight_light_count` 与 `relight_background` 也加入其他请求的专用排除标记。`src/proxy.py` 的 DAG 转换与调度路径未改，带 `reference_img` 固定回落 H3 的请求因转换后 `workflow_provider=None` 同样按该形态进入 tela。
+- 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_proxy_tela.TelaEligibilityAndParametersTests`（16 项，`OK`）与新增 `ProxyTelaTests.test_relight_h3_engine_and_reference_fallback_use_tela_edit_while_qwen_stays_comfyui`（1 项，`OK`）：通过生产 `run_vibe_dag` 入口验证 H3 引擎（`workflow_provider=None`）单图转换任务进入 tela `image.edit`（参数式提示词与单张参考图且无 `size`），Qwen-2509 引擎带 `reference_img` 的两图请求固定回落 H3 后进入 tela（2 张参考图、提示词含 `<Picture 2>` 且不带 `重新照明,` 触发词），Qwen-2509 引擎单图任务不创建 tela 客户端而由 ComfyUI 提交。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。以上为模拟验收，尚无经生产代理的真实 tela 样本。
 
 #### 生产部署与启动清理
 
@@ -357,7 +389,7 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 新增 `tests/test_tela_client.py` 与 `tests/test_proxy_tela.py`，并在共享代理状态夹具中隔离 tela 池。覆盖 URL/非回环 API key 校验、独立容量和预检缓存、`/health` 与 `/v1/models`、请求体及 `quant`、相对 URL/图片 ID、同源和重定向边界、HTTP 400/401/429/500 不重试、超时/畸形响应/流中断、下载大小限制与临时文件清理。
 - 生产参数回归覆盖缺省 `16:9`/`4MP`（`2560×1440`）、`ratio` 优先于 `aspect_ratio`、1K/2K/4K、显式 `size` 或宽高、`seed=0`/缺失 seed 和无效尺寸；`3:1`、`2K` 的 tela 宽高与同一 payload 的生产 `manager.render()` 节点值均为 `3456×1152`。当时仅针对 t2i 首片的资格矩阵确认参考图编辑、Storyboard、Vibe、专用图片工具、其他 provider、多图和无效 prompt 不进入 tela；后续普通参考图编辑首片见下文。
 - 调度与状态回归覆盖默认关闭零 tela 调用、提交前预检/尺寸/容量失败回退、节点满载直接走 ComfyUI、请求发出后失败和下载失败不回退、活动计数释放、任务 ID/provider/指纹不变、活动任务复用、`mark_tela_submitting()` 先于生成、旧库 `tasks` 表结构不变、旁路表级联删除、tela 历史任务在禁用后取消/恢复不查询或重投 ComfyUI，以及 Fake tela 成功后的任务查询和 `/__proxy/files/{file_id}` 下载。桌面普通设置保存及无效字段修复均保留 `tela` 段。
-- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
 - 同日将本机 `config.yaml` 切到 `tela.enabled: true` 后，桌面 `test_source_python_launcher_adopts_only_verified_actual_listener` 暴露出对真实 8787 监听的环境依赖；已在该测试中固定 `sys.platform=darwin`，不再向运行中的代理发送关闭请求。停止空闲代理并在无 8787 监听环境重跑 `check_quality.py`，Ruff 通过，`Ran 585 tests in 29.543s`，结果 `OK`。
 
 #### tela 图片编辑资格、协议与提交边界回归（2026-12-13）
@@ -369,7 +401,7 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 #### tela 编辑素材准备与累计大小回退回归（2026-12-14）
 
-- `ProxyTelaTests` 新增两项回归：一项通过生产 `ComfyUIClient` 素材下载器和 `httpx.MockTransport` 读取 HTTP、HTTPS 与 data URL 三路参考图，校验 MIME 规范化、顺序及临时输入文件清理；另一项使用两张参考图和测试中临时调低的累计阈值，确认原始字节超过 tela 参考图累计上限后在提交前回退 ComfyUI，且不留下 tela executor 或活动计数。当前限额以 [README](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭) 为准。
+- `ProxyTelaTests` 新增两项回归：一项通过生产 `ComfyUIClient` 素材下载器和 `httpx.MockTransport` 读取 HTTP、HTTPS 与 data URL 三路参考图，校验 MIME 规范化、顺序及临时输入文件清理；另一项使用两张参考图和测试中临时调低的累计阈值，确认原始字节超过 tela 参考图累计上限后在提交前回退 ComfyUI，且不留下 tela executor 或活动计数。当前限额以 [README](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制) 为准。
 - 在 Windows 开发环境执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 603 tests in 33.571s`，结果 `OK`，退出码为 0。本轮只增加测试和同步文档，未改变生产路由、限额或状态逻辑。
 - MockTransport 不等于真实远端 HTTP 服务，Fake tela/ComfyUI 不等于真实 GPU 执行；该次模拟回归未发起真实生成、真实 HTTP(S) 素材下载或真实取消/重启恢复。后续同日真实服务抽样已补做显式 `size=1536x864`、真实 HTTPS 双参考图的成功编辑，以及一次 `submitting` 阶段强制中断后的重启失败分流；任务 ID、哈希、输出和限制见 [Windows 真实记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。真实大小边界、正常/远端取消及其余恢复范围仍以 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)为准。
 - 同日新增 `test_eight_specialized_image_capabilities_are_excluded_from_tela`，覆盖 Redraw、Erase、360° 全景、Outpaint、Remove background、Layer decompose、Multi-shot 和 Relight 的 provider、`workflow_provider`、内部素材标记及 Vibe DAG 标识；两项资格函数在 t2i/edit 调用形态下均返回 `None`，不会生成 tela `route_key`。再次执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 604 tests in 35.000s`，结果 `OK`，退出码为 0。本次只新增回归和同步范围文档，未改变生产路由逻辑，也未发起真实 GPU 生成。
@@ -378,14 +410,14 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 - `tests/test_proxy_tela.py` 覆盖标准 `minimax_v3` 无媒体 T2V 的资格边界：非 H3、显式执行器、续片 provider、非空首末帧/参考图/参考视频/参考音频/URL/续片路径均不进入 tela，空媒体字段不影响资格；同时覆盖 `generate_audio`/`audio` 映射、非法音频和 `adaptive` 比例等提交前回退。生产配置样本 `duration=6`、`resolution=2K`、`ratio=16:9`、`seed=7` 经当时的 `tela_t2v_parameters()`（现 `tela_video_parameters()`）转换为 `1536×864`、144 帧和 seed 7，未把该结果描述为精确 1 MP 或 ComfyUI 同分辨率。
 - Fake tela 回归覆盖 `POST /v1/videos` 请求体、缺失 seed、轮询状态、MP4 下载、成功后的 DELETE、Design 任务查询和 `/__proxy/files/{file_id}`；取得 job ID 后的 wait unknown 可在禁用 tela 时按原实例恢复，取得 ID 后取消保留恢复，create unknown 无 ID 时失败且不重复提交。图片与视频预检分别使用 `"image"`/`"video"` 缓存键。`tests/test_tela_client.py` 使用 `httpx.MockTransport` 验证 POST、GET job、GET content、DELETE 的路径、Bearer 鉴权、请求体、queued→completed 和视频输出文件名/媒体类型。
-- Windows 开发环境先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`：`Ran 49 tests in 1.961s`，结果 `OK`；随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff `All checks passed!`，全量 `Ran 613 tests in 28.436s`，结果 `OK`，退出码 0。该结果只证明当前工作树的模拟协议、生产参数转换、SQLite 状态与恢复分支及既有回归，不代表真实 tela GPU 生成、真实取消/重启、长稳、并发或 Design 端到端验收。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)；唯一直接 HTTP 真实视频样本见 [Windows 记录](VERIFICATION-WINDOWS.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)，剩余事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
+- Windows 开发环境先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`：`Ran 49 tests in 1.961s`，结果 `OK`；随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff `All checks passed!`，全量 `Ran 613 tests in 28.436s`，结果 `OK`，退出码 0。该结果只证明当前工作树的模拟协议、生产参数转换、SQLite 状态与恢复分支及既有回归，不代表真实 tela GPU 生成、真实取消/重启、长稳、并发或 Design 端到端验收。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；唯一直接 HTTP 真实视频样本见 [Windows 记录](VERIFICATION-WINDOWS.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)，剩余事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
 
 #### tela 无参考全景 T2I 模拟回归（2026-12-14）
 
 - 资格测试确认只有 `provider=openai`、`workflow_provider=panorama` 且无参考画布的 T2I 返回 `image.t2i`；关闭 tela、其他 provider/workflow、非 T2I、带 `panorama_reference` 或 `n=2` 均不进入。有参考全景继续走 Qwen-Image-2.1 专用链路。
 - 调度与输出回归覆盖：ComfyUI 有空闲实例时不创建 tela client；占用全部 ComfyUI 实例后，空闲 tela 可执行任务，提交宽高为 `2880×1440`，任务执行器和实例 URL 正确，ComfyUI 无提交，tela 活动计数归零，tela 下载结果调用既有全景接缝混合。
 - 使用生产 `config.yaml` 对代表性 payload 调用 `WorkflowManager.spec_for()` 与 `tela_t2i_parameters()`，`2880×1440`、`4096×2048` 均与全景 spec 的尺寸一致，seed 保持为 `11`；没有渲染或提交旧模板。
-- 2026-12-14 执行 `scripts/check_quality.py`，Ruff 通过，全量 `632` 个单元测试通过（`OK`）。本轮只有 Fake tela/ComfyUI、资格/调度和生产配置转换证据，没有真实 tela 全景 GPU 样本、新增真实 ComfyUI 全景样本或 Design GUI 端到端验收；既有全景真实生成记录不替代 tela 证据。当前规则见 [README 全景路由](README.md#21-minimax-design-图片工具路由)和 [tela 调度](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)。
+- 2026-12-14 执行 `scripts/check_quality.py`，Ruff 通过，全量 `632` 个单元测试通过（`OK`）。本轮只有 Fake tela/ComfyUI、资格/调度和生产配置转换证据，没有真实 tela 全景 GPU 样本、新增真实 ComfyUI 全景样本或 Design GUI 端到端验收；既有全景真实生成记录不替代 tela 证据。当前规则见 [README 全景路由](README.md#21-minimax-design-图片工具路由)和 [tela 调度](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)。
 
 #### tela 首末帧与普通 R2V 模拟回归（2026-12-14）
 
@@ -393,14 +425,14 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - `tests/test_tela_client.py` 覆盖可选 `first_frame`/`last_frame`/`refs` 请求体、256 MiB JSON 检查，以及 `video` 与新增 `video_ref` 的独立模型预检和缓存：FL2VA 模型不能通过 Ref2VA 预检，配置 `video_ref_model` 后才通过。共享素材夹具记录图片/音频下载，生产 R2V 测试按当前配置补齐 3 个音频绑定，未以基础视频 spec 冒充 R2V 能力。
 - 使用当前 `config.yaml` 实际加载和核对：未知配置路径为空，R2V spec 允许最多 3 段参考音频且存在 3 个音频节点绑定；代表性 R2V 参数可转换为约 `1536×864`、144 帧。该结果属于生产配置和参数转换核对，不是真实 GPU 生成。
 - Windows 开发环境执行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`，`Ran 64 tests`，结果 `OK`；随后执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`，Ruff 通过、全量 `Ran 632 tests`，结果 `OK`，退出码 0。
-- 本轮全部为单元、ASGI、Fake ComfyUI/tela 和生产配置模拟证据，没有提交真实首末帧或 Ref2VA 生成，也没有 Design 端到端验收；不证明首末帧保持、图音提示词语义、音轨、实际帧数、画质或大请求体的节点上限。当前资格与回退边界见 [README tela 章节](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)，真实样本和恢复事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
+- 本轮全部为单元、ASGI、Fake ComfyUI/tela 和生产配置模拟证据，没有提交真实首末帧或 Ref2VA 生成，也没有 Design 端到端验收；不证明首末帧保持、图音提示词语义、音轨、实际帧数、画质或大请求体的节点上限。当前资格与回退边界见 [README tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)，真实样本和恢复事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
 
 #### tela Storyboard 与图片高清接入回归（2026-12-14）
 
 - 已补充精确 Storyboard DAG 资格、八类排除与其他 Vibe 隔离、高清单图和有效缩放参数矩阵、宽高优先于倍数、非法宽高/倍数及 NaN/Inf、独立 upscaler 预检与请求体、关闭开关和提交前失败回退、写入 `submitting` 后失败不回退等测试。`test_storyboard_asgi_uses_production_dag_payload_on_tela` 使用真实 `storyboard.image_request()` 转换后的 ASGI payload，确认当前带参考图的 Storyboard 进入 tela `image.edit`；通用同步图片执行器记录的重启恢复和取消用例确认不会查询或重投 ComfyUI。
 - 生产 `config.yaml` 加载检查返回 `unknown_config_paths=[]`；`enhance` 与 `storyboard` 分别选择 `workflows/api_image_seedvr2_upscale.json` 和 `workflows/api_image_minimax_h3_image_edit_16.json`。该文件当前 `image_edit_enabled=false`，因此 Storyboard 不会进入 tela，需显式开启编辑开关；高清分支受 `enhance_enabled=true` 和 tela 总开关控制。
 - 定向 `test_proxy_tela`、`test_tela_client`、`test_storyboard_dag`、`test_proxy_state` 均通过。最终执行 `scripts/check_quality.py`：Ruff `All checks passed!`，`Ran 623 tests in 29.816s`，结果 `OK`。
-- 本轮全部为单元、ASGI、生产配置选择和 Fake tela 模拟证据，没有真实 Storyboard/高清 tela GPU 样本，也没有 Design 端到端验收；既有 SeedVR2 ComfyUI 真实放大记录不等同于 tela upscaler 验证。当前资格、协议、配置和恢复边界见 [README tela 执行器](README.md#可选-tela-图片与-h3-视频执行器编辑单独关闭)。
+- 本轮全部为单元、ASGI、生产配置选择和 Fake tela 模拟证据，没有真实 Storyboard/高清 tela GPU 样本，也没有 Design 端到端验收；既有 SeedVR2 ComfyUI 真实放大记录不等同于 tela upscaler 验证。当前资格、协议、配置和恢复边界见 [README tela 执行器](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)。
 
 #### tela 取消、恢复与错误分支补充回归（2026-12-15）
 

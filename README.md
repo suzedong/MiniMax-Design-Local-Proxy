@@ -56,7 +56,7 @@ MiniMax Design
   │
   ├─ 命中已接管的图像 / 视频 / Music-3.0 音乐生成路由
   │    → FastAPI 创建本地任务
-  │    → 合格的 minimax 文生图/参考图编辑、无参考全景 T2I、精确 Storyboard 转换图、本地高清，以及标准 H3 T2V、首末帧和普通图音 R2V 可进入独立 tela 分支（编辑、高清和视频分别受各自开关控制）
+  │    → 合格的 minimax 文生图/参考图编辑、精确 Storyboard 与 H3 引擎 Multi-shot / Relight 转换图、Nano 扩图 H3 回退形态、无参考全景 T2I、本地高清，以及标准 H3 T2V、首末帧和普通图音 R2V 可进入独立 tela 分支（统一受 tela 总开关控制）
   │    → 其余任务按 config.yaml 选择官方或代理派生的 API Format 工作流
   │    → 写入 prompt、比例、时长、歌词、seed 等绑定值
   │    → 按实例活动任务数选择 ComfyUI 实例（平局轮询），同一任务固定实例
@@ -85,12 +85,12 @@ MiniMax Design
 | `GET /api/v2/audio/music/minimax/tasks/{task_id}` | 本地存在对应 `audio/minimax` 任务时返回本地状态；否则转发云端 |
 | `POST /api/v2/image/{provider}/generate` | `minimax` 创建 H3 Image 任务；`seedream` 仅已知重绘或擦除 payload 创建本地 Qwen-Image-Edit-2511 局部重绘任务，其余转发云端；`enhance` 见下行；`remove-background` 仅接受单数 `image_path` 并由 BiRefNet 本地抠图，关闭 `desktop.remove_background_local` 后转发云端；`openai` 仅在 `desktop.panorama_local` 开启且为已知 2:1 全景 payload 时创建本地任务，其余 `openai` 和 `qwen` 等其他 provider 直接转发云端 |
 | `POST /api/v2/image/enhance/generate` | 携带有效目标宽高或正数 `multiple` 时本地接管：符合 tela 高清资格时优先尝试独立 upscaler，提交前不可用或未开启时回退 SeedVR2 ComfyUI 工作流；关闭 `desktop.enhance_local`、缺少或传入无效缩放参数时透传云端。查询仍走下面的普通图片任务路径 |
-| `POST /api/v1/image/nano_banana/generate` | 仅已知 Nano Banana 2 V1 扩图 payload 且 `desktop.outpaint_local` 开启时创建本地任务并同步等待结果；恰好 1 张 `image_paths` 且提供非空 `org_input` 时选择 Qwen-Image-Edit-2511 扩图工作流，提交前几何恢复不可靠则转发云端；不满足该条件的已放行请求使用 H3 Image 默认工作流。非已知 payload、开关关闭及上述几何不可恢复情况转发云端 |
+| `POST /api/v1/image/nano_banana/generate` | 仅已知 Nano Banana 2 V1 扩图 payload 且 `desktop.outpaint_local` 开启时创建本地任务并同步等待结果；恰好 1 张 `image_paths` 且提供非空 `org_input` 时选择 Qwen-Image-Edit-2511 扩图工作流，提交前几何恢复不可靠则转发云端；不满足该条件的已放行请求使用 H3 Image 默认工作流，符合 tela 普通编辑资格时先由 tela 执行并在提交前失败时回退 ComfyUI。非已知 payload、开关关闭及上述几何不可恢复情况转发云端 |
 | `POST /api/v1/image/seedream/layer-decompose` | 仅已知参数形态的单图请求由 Qwen-Image-Layered 拆分，同步等待并返回 `base_image_url` 与图层列表（层数默认 2，可由 `layers` 指定 1–16）；开关 `desktop.layer_local` 默认开启，关闭后转发云端；其他请求转发云端 |
 | `POST /api/v2/image/openai/generate` | `desktop.panorama_local` 开启时，仅已知 2:1 全景 payload 创建本地任务：带 1 张 data URL 参考图走 Qwen-Image-2.1 + 360 outpaint LoRA 与 SeedVR2 放大，无参考图走 H3 Image T2I，或在 ComfyUI 全忙时由空闲 tela 执行同一 T2I；本地输出下载后对左右边缘条带做镜像余弦混合；关闭开关、其他模型/尺寸/多图或非 data URL 参考图透传云端 |
 | `GET /api/v2/image/{provider}/tasks/{task_id}` | 任务存在且 kind、provider 均匹配时返回本地状态；否则转发云端 |
-| `POST /vibe/dag/522773312714575872/run` | `desktop.multi_shot_local` 开启时将 Design Multi-Shot 输入转换为本地图片任务：`desktop.multi_shot_engine` 默认 `qwen`，只有精确值 `qwen` 使用 Qwen-Image-Edit-2511 多角度模板，其他值均使用 H3 Image Edit；关闭时保留原始请求并转发 Vibe 官方云端。 |
-| `POST /vibe/dag/510954878823452675/run` | `desktop.relight_local` 开启时将 Design Relight 输入转换为本地图片任务：`desktop.relight_engine` 默认 `qwen2509`，只有精确值 `qwen2509` 使用 Qwen-Image-Edit-2509 + Relight LoRA，其他值均使用 H3 Image Edit；带 `reference_img` 的请求固定使用 H3。关闭时保留原始请求并转发 Vibe 官方云端。 |
+| `POST /vibe/dag/522773312714575872/run` | `desktop.multi_shot_local` 开启时将 Design Multi-Shot 输入转换为本地图片任务：`desktop.multi_shot_engine` 默认 `qwen`，只有精确值 `qwen` 使用 Qwen-Image-Edit-2511 多角度模板，其他值均使用 H3 Image Edit，符合 tela 普通参考图编辑资格时先由 tela `image.edit` 执行并在提交前失败时回退 ComfyUI H3，Qwen 分支不进入 tela；关闭时保留原始请求并转发 Vibe 官方云端。 |
+| `POST /vibe/dag/510954878823452675/run` | `desktop.relight_local` 开启时将 Design Relight 输入转换为本地图片任务：`desktop.relight_engine` 默认 `qwen2509`，只有精确值 `qwen2509` 使用 Qwen-Image-Edit-2509 + Relight LoRA，其他值均使用 H3 Image Edit；带 `reference_img` 的请求固定使用 H3。符合 tela 普通参考图编辑资格时先由 tela `image.edit` 执行并在提交前失败时回退 ComfyUI H3，Qwen-2509 分支不进入 tela。关闭时保留原始请求并转发 Vibe 官方云端。 |
 | `POST /vibe/dag/508770976364388360/run` | `desktop.storyboard_local` 开启时仅将合法的 `1–5` 行、`1–5` 列且总格数至少 2 的 Storyboard 请求转换为一次多格图片任务，整图直接作为 `storyboard_image` 返回；符合 tela 编辑资格时优先走 tela，否则使用 H3 多格 ComfyUI 工作流。关闭时转发 Vibe 官方云端，开启后的不合法请求返回 Vibe 参数错误而不回退云端。 |
 | `GET /vibe/dag/run/{run_id}` | 本地已知任务映射为 Vibe `finished` 状态和 `asset_outputs`：Multi-Shot 使用 `image_1`，Relight 使用 `relight_image_v4`，Storyboard 使用 `storyboard_image`；未知 run 始终转发 Vibe 官方云端。 |
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
@@ -99,7 +99,7 @@ MiniMax Design
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
-当前 `minimax` 图片生成默认进入 H3 Image，符合[可选 tela 资格](#可选-tela-图片与-h3-视频执行器编辑单独关闭)的普通文生图或参考图编辑可改由 tela 执行；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务选择 Qwen-Image-Edit-2511 扩图工作流，其余已放行任务使用 H3 Image，Qwen 分支提交前几何不可恢复时转发云端；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
+当前 `minimax` 图片生成默认进入 H3 Image，符合[可选 tela 资格](#可选-tela-图片与-h3-视频执行器仅总开关控制)的普通文生图或参考图编辑可改由 tela 执行；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务选择 Qwen-Image-Edit-2511 扩图工作流，其余已放行任务使用 H3 Image，符合 tela 普通编辑资格时先由 tela 执行；Qwen 分支提交前几何不可恢复时转发云端；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
 
 视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 六类模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
@@ -114,10 +114,10 @@ MiniMax Design
 | 图层拆分 | 当前接管路径为 `POST /api/v1/image/seedream/layer-decompose`，body 使用单数 `image`；旧版生成路径仍可能存在 | 已知单图、`size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false` 请求由 Qwen-Image-Layered 本地处理，同步返回一张完整图和 `layers` 图层列表；默认 2 层，`layers` 可指定 1–16 层，`base_image_url` 不计入 `layers`。开关 `desktop.layer_local` 默认开启，关闭后转发云端；其他参数形态及旧版路径透传云端。 |
 | 全景图 | `POST /api/v2/image/openai/generate`，随后轮询 `/api/v2/image/openai/tasks/{task_id}` | `desktop.panorama_local` 默认开启，仅 `model=gpt-image-2`、2:1 视口、`n=1` 且提示词含全景标记的请求进入本地任务；关闭开关后按 `openai` provider 透传云端。带 1 张 data URL 参考图时，代理把参考图投影到纯绿 2:1 画布（2048×1024），用 Qwen-Image-2.1 + 360 outpaint LoRA 补全绿区，再由 SeedVR2 放大到请求宽高；无参考图时使用 H3 Image T2I 直接按 2:1 生成，符合 tela 资格时也可按下文负载策略由 tela 执行。两分支及 tela 输出都在下载后做左右接缝镜像余弦混合。多参考图、非 2:1 视口、非 data URL 参考图及其他模型透传云端；本地任务失败不自动改用云端或 H3。接缝混合只能减轻边缘差异，不保证消除生成内容中的纹理或结构错位。 |
 | 高清 | `POST /api/v2/image/enhance/generate` | 满足第四节缩放参数时本地接管：符合 tela 高清资格时优先使用独立 upscaler，未开启、不可用或提交前失败时由 SeedVR2 执行；缺失或无效参数透传云端 |
-| 扩图 | 已知主链为 `POST /api/v1/image/nano_banana/generate`，使用 `model_name=nano_banana_2`、`image_paths` 和固定扩图提示词，同步读取顶层 `image_url` | 已知 V1 扩图 payload 在 `desktop.outpaint_local` 开启时进入本地任务。恰好 1 张 `image_paths` 且有非空 `org_input` 时选择 Qwen-Image-Edit-2511：先恢复原图在画布中的位置和尺寸，按扩展方向生成固定英文扩图指令，整图重绘后放回画布尺寸；提交前下载、解码、几何估计或配准不可靠时转发云端。不满足上述图片数量或 `org_input` 条件的已放行请求以 `workflow_provider=None` 使用 H3 Image 默认工作流；非已知 payload、未识别版本及开关关闭时透传云端。`org_input` 只用于几何恢复和方向判定，不作为第二张参考图。任务创建后的素材下载或几何准备失败会令任务失败，不切换引擎；Qwen 路径会整图重绘，不提供原图像素级保持。 |
+| 扩图 | 已知主链为 `POST /api/v1/image/nano_banana/generate`，使用 `model_name=nano_banana_2`、`image_paths` 和固定扩图提示词，同步读取顶层 `image_url` | 已知 V1 扩图 payload 在 `desktop.outpaint_local` 开启时进入本地任务。恰好 1 张 `image_paths` 且有非空 `org_input` 时选择 Qwen-Image-Edit-2511：先恢复原图在画布中的位置和尺寸，按扩展方向生成固定英文扩图指令，整图重绘后放回画布尺寸；提交前下载、解码、几何估计或配准不可靠时转发云端。不满足上述图片数量或 `org_input` 条件的已放行请求以 `workflow_provider=None` 使用 H3 Image 默认工作流，tela 开启且符合普通参考图编辑资格时先由 tela `image.edit` 执行，提交前失败再回退 ComfyUI H3；非已知 payload、未识别版本及开关关闭时透传云端。`org_input` 只用于几何恢复和方向判定，不作为第二张参考图。任务创建后的素材下载或几何准备失败会令任务失败，不切换引擎；Qwen 路径会整图重绘，不提供原图像素级保持。 |
 | 去背景 | `POST /api/v2/image/remove-background/generate`，已知请求使用单数 `image_path` | 非空 `image_path` 由 BiRefNet V2 本地抠图，沿用 V2 异步任务查询；缺失字段或无效 JSON 透传云端。 |
-| 多角度 | 本地 `POST /api/v3/execute` 后，由网关请求 `POST /vibe/dag/522773312714575872/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 Qwen-Image-Edit-2511 多角度 LoRA 接管；`desktop.multi_shot_engine` 默认 `qwen`，只有精确值 `qwen` 使用 Qwen，其他值使用 H3 提示词近似。关闭“多角度”开关后新提交转发官方 Vibe。启动环境同时覆盖独立 Vibe base URL；所需权重见 [3.1](#31-实际模板)。 |
-| 重打光 | 网关请求 `POST /vibe/dag/510954878823452675/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 Qwen-Image-Edit-2509 + Relight LoRA 接管；`desktop.relight_engine` 默认 `qwen2509`，只有精确值 `qwen2509` 使用 Qwen，其他值使用 H3 提示词近似；带 `reference_img` 时固定使用 H3。可独立关闭，关闭后新提交转发官方 Vibe。 |
+| 多角度 | 本地 `POST /api/v3/execute` 后，由网关请求 `POST /vibe/dag/522773312714575872/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 Qwen-Image-Edit-2511 多角度 LoRA 接管；`desktop.multi_shot_engine` 默认 `qwen`，只有精确值 `qwen` 使用 Qwen，其他值使用 H3 提示词近似，H3 形态在 tela 开启且符合普通参考图编辑资格时先由 tela `image.edit` 执行，提交前失败回退 ComfyUI H3，Qwen 分支不进入 tela。关闭“多角度”开关后新提交转发官方 Vibe。启动环境同时覆盖独立 Vibe base URL；所需权重见 [3.1](#31-实际模板)。 |
+| 重打光 | 网关请求 `POST /vibe/dag/510954878823452675/run`，并轮询 `/vibe/dag/run/{run_id}` | 默认由 Qwen-Image-Edit-2509 + Relight LoRA 接管；`desktop.relight_engine` 默认 `qwen2509`，只有精确值 `qwen2509` 使用 Qwen，其他值使用 H3 提示词近似；带 `reference_img` 时固定使用 H3。H3 形态（含带灯光参考图的回落形态）在 tela 开启且符合普通参考图编辑资格时先由 tela `image.edit` 执行，提交前失败回退 ComfyUI H3，Qwen-2509 分支不进入 tela。可独立关闭，关闭后新提交转发官方 Vibe。 |
 | 多宫格／Storyboard | `POST /vibe/dag/508770976364388360/run`，轮询 `/vibe/dag/run/{run_id}`；完成输出键为 `storyboard_image` | 默认接管行数、列数均为 `1–5` 且总格数至少 2 的请求，按最大边长选择 1K／2K／4K，一次生成整张多格分镜并直接返回；符合 tela 编辑资格时优先走 tela，否则使用 H3 ComfyUI 工作流。关闭 `desktop.storyboard_local` 后转发官方 Vibe。当前行为见[实验流程](#storyboard-vibe-dag实验性)。 |
 | 裁剪、水印、调色、旋转、标注、编辑工具栏 | 本地画布或图片处理 | 不提交生成任务 |
 | 宫格切分 | 普通切分为本地处理；可选“生成高清图片”走 `enhance` | 普通切分不生成；高清子动作与普通高清入口使用相同的本地接管及云端兜底规则 |
@@ -128,7 +128,7 @@ MiniMax Design
 
 - 重绘白名单要求最终 JSON 使用 `model=doubao-seedream-5-0-pro-260628`、1–2 个非空 `image_paths`、至少一个有效且归一化坐标合法的 `<bbox>`，并排除以固定擦除前缀开头的提示词。擦除要求同一模型、恰好 1 张原图、以 `请编辑图1，仅擦除` 开头，并有 1–100 个完整有效的 bbox；坐标为 `0..1000`，且必须满足 `x1 < x2`、`y1 < y2`。未命中重绘或擦除白名单时按 `seedream_unsupported_edit` 等原因云端兜底；命中后仍走 V2 异步任务查询，任务提供方和状态查询身份保持 `seedream`。
 - 重绘与擦除分别选择 `seedream_redraw`、`seedream_erase`，共用 `workflows/api_image_qwen_edit_2511_inpaint.json`。代理下载首图并按 EXIF 方向解码（像素上限 8000 万），把多个 bbox 取并集转为原图尺寸灰度 mask，同时生成同尺寸“框内涂黑”的画布。Qwen 以该画布为图1；重绘提示词为“只修改画面中黑色方块区域：<清理 bbox 后的指令>。区域外的其他画面内容保持不变。”，擦除使用固定指令，要求移除框内物体并延续周围纹理、交界线、透视和光照。生成后按 mask 只把框选区域合成回原图；补全内容仍由模型生成，不保证特定物体移除或背景重建效果。重绘可带 1–2 张图，第二张作为 Qwen 的第二参考图；擦除固定 1 张图。多框并集、第二张参考图及节点细节见 [4.1 素材来源、顺序与容量](#41-素材来源顺序与容量)。两条路径各有独立开关，只使用 Qwen-Image-Edit-2511；任务失败不切换其他模板或引擎。
-- Nano V1 扩图请求在代理内每秒轮询一次，最多等待 840 秒；成功后返回顶层 `image_url`、`image_urls` 和 `task_id`，任务失败返回 502，等待超时返回 504 且不取消后台任务。任务 provider 仍为 `nano_banana`，`nano_outpaint` 只用于选择模板 spec，不改变任务查询身份。客户端首图已按目标画布烘焙原图位置与白色扩展区，并可另传 `org_input`。仅当 `image_paths` 恰好 1 张且 `org_input` 为非空字符串时选择 `nano_outpaint`：代理分别读取两图，按白色背景、EXIF 方向和透明通道规范化，利用非白内容边界估计缩放与位置，再在初始位置附近做小范围配准；恢复成功后按扩展方向生成英文扩图指令，Qwen-Image-Edit-2511 对整张画布重绘，`FluxKontextImageScale` 将输入归一到约 1 MP 采样，`ImageScale` 再按画布宽高放回，输出尺寸等于客户端画布。客户端提示词不进入工作流，任务记录仍保留原始请求。Qwen 分支在提交前遇到纯白或近纯白原图、内容过小、宽高比或缩放不一致、配准误差过大、原图覆盖整幅画布、分析图下载或解码失败等不可恢复情况时记录原因并转发云端。不满足图片数量或 `org_input` 条件的已知扩图请求仍创建本地任务，但 `workflow_provider=None`，使用 H3 Image 默认图片工作流。任务创建后的素材下载或几何准备失败会令任务失败，不再改用云端、H3 或其他引擎。Qwen 路径整图重绘，不提供原图像素级保持；`org_input` 不会追加到参考图列表，也不进入请求指纹或参数摘要。未识别的 V2 Nano 或其他版本请求继续云端。
+- Nano V1 扩图请求在代理内每秒轮询一次，最多等待 840 秒；成功后返回顶层 `image_url`、`image_urls` 和 `task_id`，任务失败返回 502，等待超时返回 504 且不取消后台任务。任务 provider 仍为 `nano_banana`，`nano_outpaint` 只用于选择模板 spec，不改变任务查询身份。客户端首图已按目标画布烘焙原图位置与白色扩展区，并可另传 `org_input`。仅当 `image_paths` 恰好 1 张且 `org_input` 为非空字符串时选择 `nano_outpaint`：代理分别读取两图，按白色背景、EXIF 方向和透明通道规范化，利用非白内容边界估计缩放与位置，再在初始位置附近做小范围配准；恢复成功后按扩展方向生成英文扩图指令，Qwen-Image-Edit-2511 对整张画布重绘，`FluxKontextImageScale` 将输入归一到约 1 MP 采样，`ImageScale` 再按画布宽高放回，输出尺寸等于客户端画布。客户端提示词不进入工作流，任务记录仍保留原始请求。Qwen 分支在提交前遇到纯白或近纯白原图、内容过小、宽高比或缩放不一致、配准误差过大、原图覆盖整幅画布、分析图下载或解码失败等不可恢复情况时记录原因并转发云端。不满足图片数量或 `org_input` 条件的已知扩图请求仍创建本地任务，但 `workflow_provider=None`，使用 H3 Image 默认图片工作流；该回退形态与普通参考图编辑同资格，可先由 tela `image.edit` 执行，提交前失败回退 ComfyUI H3，Qwen 分支始终不进入 tela。任务创建后的素材下载或几何准备失败会令任务失败，不再改用云端、H3 或其他引擎。Qwen 路径整图重绘，不提供原图像素级保持；`org_input` 不会追加到参考图列表，也不进入请求指纹或参数摘要。未识别的 V2 Nano 或其他版本请求继续云端。
 - 去背景接收非空字符串 `image_path`（可为 data URL），代理将其转换为单图 `image_paths` 后交给 BiRefNet V2，并按 `remove-background` provider 创建 V2 异步任务；成功结果为一张带透明通道的 PNG。缺失或无效 `image_path`、非 JSON 对象及无法解析的请求体继续云端兜底，任务查询也要求 provider 匹配。其他去背景模型、多图输入及官方全部可选参数不在本地映射范围内。
 - 图层拆分仅接管非空 `image`、字符串 `prompt`（缺省为空）、可选整数 `layers`（缺省 2，允许 1–16），且 `size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false` 的请求；关闭 `desktop.layer_local` 时已识别的请求同样转发云端；其他参数形态和无效 JSON 云端兜底。代理把单数 `image` 转为单图输入，把 `layers` 绑定到模板层数节点，最多等待 840 秒、每秒查询一次；失败返回 502，超时返回 504 且不取消后台任务，缺少完整图或一个图层都没有时返回 502。成功响应顶层包含 `base_image_url`、`layers` 和 `base_resp`，每个图层提供 `image_url`、从 0 开始的顺序 `z_index` 以及空的 `size`、`bounding_box`；base 不重复加入 layers。云端的层数由模型按图片内容决定，本地以请求的层数为准，因此层数选择方式与云端不同；官方尺寸框、语义名称和描述仍未恢复，它们不影响桌面端画布定位（客户端只按顺序 `z_index` 放置），但字段本身仍为空。
 - 全景图只在 `desktop.panorama_local` 开启且请求为已知 2:1 形态时接管：`model=gpt-image-2`、`size` 为 2:1（宽高比误差不超过 2%）、`n=1`、提示词含 `equirectangular` 或 `360-degree`/`360 degree panorama`，且 `image_paths` 缺省或恰好 1 个字符串。带参考图时代理解码首图，把非 2:1 的参考图按画布半宽居中投影到纯绿 2048×1024 画布（参考图本身已 2:1 时铺满、不留绿边），提示词替换为固定“补全绿区”英文指令，`reference_images` 只含该画布；Qwen-Image-2.1（25 steps、CFG 1、LoRA 强度 0.8）出图后由 SeedVR2 放大到请求宽高。无参考图时不加画布，默认选择 H3 Image T2I 并按 `size` 写入 2:1 宽高；只有全部 ComfyUI 实例都有活动任务且 tela 空闲时，才改由 tela 执行同一 T2I。本地输出下载完成后，代理对左右各约 4% 宽（8–160 px）的条带做镜像余弦混合，使环绕接缝两侧趋同；该步骤只改边缘条带，输出尺寸和其余像素不变，处理失败时保留原输出且不影响任务结果。非 data URL 参考图、其他模型/尺寸/多图形态和无效 JSON 继续云端兜底；本地任务失败不会自动改用云端或 H3。所需权重见 [3.1](#31-实际模板)；缺少权重时兼容性预检会报告缺失模型。
@@ -138,13 +138,17 @@ MiniMax Design
 - `/api/edit/*-banana` 不属于上述 V3 专门白名单；未命中其他本地规则时按普通兜底转发。
 - 代理的 T2I/Edit API 均接受不区分大小写的 `1K`、`2K`、`4K`，具体节点映射见第四节；Design 客户端是否在某个工具界面提供这些档位取决于客户端版本。
 
-#### 可选 tela 图片与 H3 视频执行器（编辑单独关闭）
+#### 可选 tela 图片与 H3 视频执行器（仅总开关控制）
 
-普通 minimax 图像任务默认仍使用 H3 ComfyUI 工作流。`tela.enabled=true` 时，符合条件的无参考图普通文生图，以及 `provider=openai`、`workflow_provider=panorama` 的无参考全景 T2I，可改由 tela 执行；只有再设置 `tela.image_edit_enabled=true`，1–16 张参考图的普通 minimax 图片编辑和精确 Storyboard DAG 转换任务才可进入 tela。本地高清在 `desktop.enhance_local` 开启并创建 `enhance` 任务后，可由独立的 `tela.enhance_enabled` 控制是否优先尝试 tela upscaler；该开关代码缺省为 `true`，但仍以 `tela.enabled=true` 为总前提。`tela.video_enabled=true` 时，符合下述条件的标准 H3 T2V、首末帧和普通图音 R2V 也可进入 tela。这些分支都不读取或渲染 ComfyUI 模板，但视频参数会只读复用对应 spec 的转换规则；不代理 Redraw（重绘）、Erase（擦除）、带参考画布的 360° 全景、Outpaint（扩图）、Remove background（去背景）、Layer decompose（图层拆分）、Multi-shot（多角度）、Relight（重打光），以及其他 Vibe、固定多帧、控制/参考视频、续片等未开放的视频模式、音乐或除上述全景例外外的其他 provider 请求。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
+普通 minimax 图像任务默认仍使用 H3 ComfyUI 工作流。`tela.enabled` 未配置时按平台取缺省：Windows 默认开启，macOS 等其他平台默认关闭；显式配置时以配置为准。tela 不设单项能力开关，总开关开启（`tela.enabled=true`）后，所有已接入能力按资格统一分流：符合条件的无参考图普通文生图、1–16 张参考图的普通 minimax 图片编辑、精确 Storyboard DAG 转换任务、未进入 Qwen 扩图分支的已放行 Nano Banana 扩图回退形态（同样按 1–16 张参考图的普通编辑资格）、使用 H3 引擎的精确 Multi-shot DAG 转换任务（`vibe_dag_id=522773312714575872`、`workflow_provider=None` 且带非空 `camera_prompt` 标记，同样按普通编辑资格）、使用 H3 形态的精确 Relight DAG 转换任务（`vibe_dag_id=510954878823452675`、`workflow_provider=None` 且带整数 `relight_light_count` 与合法 `relight_background` 标记，同样按普通编辑资格，可为单图或带灯光参考图的两图）、`provider=openai`、`workflow_provider=panorama` 的无参考全景 T2I、`desktop.enhance_local` 开启并创建 `enhance` 任务后的独立 upscaler 高清，以及符合下述条件的标准 H3 T2V、首末帧和普通图音 R2V 均可进入 tela。这些分支都不读取或渲染 ComfyUI 模板，但视频参数会只读复用对应 spec 的转换规则；不代理 Redraw（重绘）、Erase（擦除）、带参考画布的 360° 全景、Nano Banana 扩图的 Qwen 分支（`workflow_provider=nano_outpaint`）、Multi-shot 的 Qwen 分支（`workflow_provider=multi_shot_qwen`）、Relight 的 Qwen-2509 分支（`workflow_provider=relight_qwen2509`）、Remove background（去背景）、Layer decompose（图层拆分），以及其他 Vibe、固定多帧、控制/参考视频、续片等未开放的视频模式、音乐或除上述全景与三类回退例外外的其他 provider 请求。`seed=0` 原样保留，缺失时只生成一次随机种子，不修改原 payload。只有新建任务计算路由资格；复用活动任务或重启恢复时不重新选择执行器。
 
-文生图要求 `n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。唯一额外的非 minimax 例外是上述无参考全景 T2I；其他 openai 请求、其他 workflow、非 T2I、`n!=1` 或带 `panorama_reference` 的有参考画布仍不进入 tela。普通编辑要求 `n` 和 prompt 合法、无 `workflow_provider`、无 `vibe_dag_id`，并排除 `_storyboard`、`erase_mask`、`inpaint_canvas`、`panorama_reference`、`mask`、`mask_image`、`org_input` 等专用标记。
+文生图要求 `n` 缺省/为 `null`/`1`、prompt 为非空白字符串、无参考图和专用内部标记，且能复用第四节规则可靠解析宽高；`ratio` 优先于 `aspect_ratio`，缺少比例和有效显式宽高时使用默认 `16:9`、`4MP`（生产配置为 `2560×1440`）。非 minimax 例外仅两类：上述无参考全景 T2I，以及未进入 Qwen 分支的已放行 Nano Banana 扩图回退形态（`provider=nano_banana`、`workflow_provider=None`，只参与普通编辑资格，不进入 tela 文生图）；其他 openai 请求、其他 workflow、非 T2I、`n!=1` 或带 `panorama_reference` 的有参考画布仍不进入 tela。普通编辑要求 `n` 和 prompt 合法、无 `workflow_provider`、无 `vibe_dag_id`，并排除 `_storyboard`、`camera_prompt`、`relight_light_count`、`relight_background`、`erase_mask`、`inpaint_canvas`、`panorama_reference`、`mask`、`mask_image` 等专用标记；`org_input` 仅对 `nano_banana` 扩图回退形态放行，`camera_prompt` 仅对下一段所述精确 Multi-shot DAG 的 H3 形态放行，`relight_light_count` 和 `relight_background` 仅对下段所述精确 Relight DAG 的 H3 形态放行，其他请求带这些键仍不进入 tela。
 
-精确 Storyboard DAG `508770976364388360` 且 `_storyboard` 为对象时，仅豁免其自身 `vibe_dag_id`、`workflow_provider=storyboard` 和 `_storyboard` 标记，其他专用排除条件仍然有效；它不会放行 Multi-shot、Relight 或其他 Vibe。当前 `storyboard.image_request()` 要求至少 1 张、最多 4 张参考图，因此生产 ASGI 的 Storyboard 实际走 tela `image.edit`，并受 `image_edit_enabled` 控制。
+精确 Storyboard DAG `508770976364388360` 且 `_storyboard` 为对象时，仅豁免其自身 `vibe_dag_id`、`workflow_provider=storyboard` 和 `_storyboard` 标记，其他专用排除条件仍然有效；它不会放行 Multi-shot、Relight 或其他 Vibe。当前 `storyboard.image_request()` 要求至少 1 张、最多 4 张参考图，因此生产 ASGI 的 Storyboard 在实际走本地分支时进入 tela `image.edit`（总开关开启且通过预检时）。
+
+精确 Multi-shot DAG `522773312714575872` 且 `camera_prompt` 为非空字符串时，仅豁免其自身 `vibe_dag_id` 和 `camera_prompt` 标记；参数解析、参考图数量（单张 `image_url`）、prompt 与排除标记等其他资格仍照常检查。`workflow_provider=multi_shot_qwen` 的 Qwen 多角度分支仍由通用 `workflow_provider` 检查排除，tela 只为 `workflow_provider=None` 的 H3 提示词近似形态服务，且不进入 tela 文生图；它不会放行 Relight 或其他 Vibe。该 H3 形态沿用 H3 默认图片编辑语义：向 tela 发送不带 `<sks>` 的视角短语 `prompt` 和单张 `image_url`，没有比例、显式宽高或分辨率要求时省略 `size`，seed 按转换规则随机生成；提交前失败回退 ComfyUI H3，提交后不回退。
+
+精确 Relight DAG `510954878823452675` 且带 H3 转换产物标记（`relight_light_count` 为整数、`relight_background` 为 `default`、`black` 或 `white`）时，仅豁免其自身 `vibe_dag_id` 和这两个标记；参数解析、参考图数量（1–2 张）、prompt 与排除标记等其他资格仍照常检查。`workflow_provider=relight_qwen2509` 的 Qwen-2509 分支由通用 `workflow_provider` 检查排除；带 `reference_img` 的请求在路由中已固定回落 H3（`workflow_provider=None`），因此与 H3 引擎一样按该形态进入 tela，且不进入 tela 文生图；它不会放行 Multi-shot 或其他 Vibe。该 H3 形态沿用 H3 默认图片编辑语义：向 tela 发送转换后的参数式提示词与 1–2 张参考图（源图在前，有灯光参考图时追加在后），没有比例、显式宽高或分辨率要求时省略 `size`，seed 按转换规则随机生成；提交前失败回退 ComfyUI H3，提交后不回退。
 
 高清只考虑 `kind=image`、`provider=enhance`、无 `workflow_provider`、恰好 1 张参考图且 `n` 缺省/为 `1` 的任务。目标宽高同时存在时必须为正整数，并优先于 `multiple`；否则接受有限正数 `multiple`。缺少或无效缩放参数的 Design 请求已在入口转发云端，不进入本地 ComfyUI 或 tela。
 
@@ -162,10 +166,8 @@ MiniMax Design
 
 ```yaml
 tela:
+  # 总开关；省略时 Windows 默认 true，macOS 等其他平台默认 false
   enabled: false
-  image_edit_enabled: false
-  enhance_enabled: true
-  video_enabled: false
   video_model: null
   video_ref_model: null
   base_urls:
@@ -177,24 +179,25 @@ tela:
   preflight_cache_seconds: 30
 ```
 
-以上 `enabled`、`image_edit_enabled`、`video_enabled` 的 `false` 和 `model`、`video_model`、`video_ref_model`、`upscaler` 的 `null` 是代码缺省示例；`enhance_enabled` 的代码缺省为 `true`。`upscaler: null` 使用内置默认 `seedvr2_3b_int8_convrot.safetensors`。当前本机工作树已在 `config.yaml` 显式启用文生图、高清和视频，`image_edit_enabled` 仍为 `false`，图片、FL2VA、Ref2VA 视频模型与 upscaler 均填写了实际模型 ID，部署时以该文件为准。
+以上 `model`、`video_model`、`video_ref_model`、`upscaler` 的 `null` 是代码缺省示例。`enabled` 未显式配置时没有固定代码缺省，而是按平台选择：Windows 默认开启，macOS 等其他平台（无 tela 节点）默认关闭；代理进程、桌面设置缺省与只读诊断使用同一平台缺省，显式写入 `enabled` 时以配置为准。旧配置中的 `image_edit_enabled`、`enhance_enabled`、`video_enabled` 已移除，不再有单项能力开关；残留时按未知配置键告警并忽略，桌面保存会清理这些键。`upscaler: null` 使用内置默认 `seedvr2_3b_int8_convrot.safetensors`。当前 `config.yaml` 未显式写 `enabled`，因此 Windows 部署默认启用 tela，macOS 工作树默认关闭；图片、FL2VA、Ref2VA 视频模型与 upscaler 均填写了实际模型 ID，部署时以该文件为准。
 
-- 桌面设置的“03 / TELA 本地图片”可维护总开关、普通参考图编辑开关、服务地址和图片模型标识；`video_enabled`、`video_model`、`video_ref_model`、`enhance_enabled` 和 `upscaler` 目前只由配置文件维护。每个地址单独一行；保存时去除首尾空白和末尾 `/`、去重，并要求至少一个合法 HTTP(S) 地址。模型去除首尾空白后保存，留空写为 `null`，运行时仍按模型未配置处理；`api_key`、`quant`、`enhance_enabled`、`upscaler`、`preflight_cache_seconds` 等高级键只由配置文件维护，桌面保存时保留已有值。tela 开关、地址或模型变更需要重启代理后生效。
+- 桌面设置的 tela 标签页只维护总开关、服务地址和图片模型标识；`video_model`、`video_ref_model` 和 `upscaler` 目前只由配置文件维护。每个地址单独一行；保存时去除首尾空白和末尾 `/`、去重，并要求至少一个合法 HTTP(S) 地址。模型去除首尾空白后保存，留空写为 `null`，运行时仍按模型未配置处理；`api_key`、`quant`、`upscaler`、`preflight_cache_seconds` 等高级键只由配置文件维护，桌面保存时保留已有值。tela 开关、地址或模型变更需要重启代理后生效。
 - 启用后图片 `model`、T2V/首末帧 `video_model`、普通 R2V `video_ref_model` 必须分别设置为节点 `/v1/models` 返回的精确模型 ID；高清 `upscaler` 也必须精确匹配模型条目，且该条目带 `"upscaler": true`。每个 base URL 的活动容量固定为 1，图片和视频共用，不占用 ComfyUI 实例计数；满载节点直接跳过。无参考全景 T2I 不采用普通任务的同负载 tela 优先：只要任一 ComfyUI 实例活动计数为 0，就仍选择 ComfyUI；只有全部 ComfyUI 实例都有活动任务且 tela 空闲时，tela 才成为候选（未配置 ComfyUI 实例时允许 tela）。这不是新增等待队列，任务去重、活动上限和提交前回退规则不变；ComfyUI 被选中后仍可在自身队列等待。提交前依次请求 `GET /health` 和 `GET /v1/models`，成功与失败结果按 `(base_url, capability)` 隔离并缓存 `preflight_cache_seconds`（默认 30 秒），`image`、`upscaler`、`video` 与 `video_ref` 四类预检互不污染。节点不可用、模型不匹配、URL/API key 校验失败、容量已满或参数无法可靠转换时，在 tela 提交前回退原有 ComfyUI 路径。非回环 URL 必须配置 `api_key`；`localhost` 和回环 IP 可豁免。
 - 文生图请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。
-- 普通编辑和 Storyboard 请求均为 `POST /v1/images/edits`，以 JSON `images` 数组按 `reference_sources()` 的既有顺序发送各参考图的 data URI，不使用 multipart、`ref`、`refs` 或 mask。参考图通过现有 ComfyUI 素材下载实现获取，复用 URL、重定向、私网和大小校验，但不计入 ComfyUI 上传累计字节。普通编辑复用 H3 Image Edit 的比例、尺寸和 seed 规则：能确定有效宽高时发送 `size="<width>x<height>"`；没有比例、显式宽高或分辨率要求时省略 `size`；只有 `resolution`/`megapixels` 而没有比例或有效尺寸，以及比例、单边尺寸或显式尺寸非法时，在提交前回退 ComfyUI，避免静默忽略分辨率要求。Storyboard 复用其转换后 payload 的对应参数。
+- 普通编辑、Storyboard、Multi-shot H3 形态与 Relight H3 形态请求均为 `POST /v1/images/edits`，以 JSON `images` 数组按 `reference_sources()` 的既有顺序发送各参考图的 data URI，不使用 multipart、`ref`、`refs` 或 mask。参考图通过现有 ComfyUI 素材下载实现获取，复用 URL、重定向、私网和大小校验，但不计入 ComfyUI 上传累计字节。普通编辑复用 H3 Image Edit 的比例、尺寸和 seed 规则：能确定有效宽高时发送 `size="<width>x<height>"`；没有比例、显式宽高或分辨率要求时省略 `size`；只有 `resolution`/`megapixels` 而没有比例或有效尺寸，以及比例、单边尺寸或显式尺寸非法时，在提交前回退 ComfyUI，避免静默忽略分辨率要求。Storyboard 复用其转换后 payload 的对应参数；Multi-shot H3 形态发送不带 `<sks>` 的视角短语 `prompt` 与单张 `image_url`，Relight H3 形态发送参数式提示词与 1–2 张参考图（源图在前、灯光参考图在后），同样在无尺寸要求时省略 `size`。
 - 高清请求同样为 `POST /v1/images/edits`，但只发送单张 data URI、`response_format="url"`、`output_format="png"` 和独立 `upscaler`，不发送 `model`、`prompt`、`seed` 或 `quant`。目标宽高存在时发送 `size="<width>x<height>"` 及配置的 upscaler，忽略 `multiple`；否则发送 `upscaler="<配置模型>:x<multiple>"`，不发送 `size`。
 - 编辑（含 Storyboard）原始参考图累计超过 48 MiB 时停止准备，高清输入使用同一素材下载和总大小保护；紧凑 JSON 请求体序列化后超过 64 MiB 时在提交前回退。64 MiB 只是代理首版限制，不是所有 tela 部署的统一服务端上限；节点自身 `--max-body-mb` 更小时仍可能在收到请求后拒绝。参考图下载、参数转换和请求体构造均在 `mark_tela_submitting()` 前完成，这些阶段失败可回退 ComfyUI。
 - 图片响应 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。任务写入 tela submitting 和执行器记录后才调用生成、编辑或高清接口。此后的请求失败、HTTP 错误、超时、断连、取消和输出下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试。生成、编辑、高清与下载共用 `comfyui.image_max_wait_seconds`；未配置该覆盖项时回落 `comfyui.max_wait_seconds`（代码缺省 1800 秒，当前配置显式设为 3600 秒，图片覆盖为 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
 - 视频提交为 `POST /v1/videos`，基础字段为 `model`、`prompt`、`size="<width>x<height>"`、`frames`、`seed` 和 `audio`；首末帧分支附加非空 `first_frame`/`last_frame`，R2V 分支附加 `refs` 数组。紧凑 JSON 整体超过 256 MiB 或无法序列化时在提交前回退；构造前检查的序列化参数与实际发送一致（`ensure_ascii=False`、无空格分隔、禁止 NaN），恰好等于 256 MiB 时允许提交。tela 不按 `Content-Length` 提前拒绝，而是读完请求体后才返回 413，因此以代理提交前检查为主要保护（实测见 [边界记录](VERIFICATION-WINDOWS.md#tela-与代理-256-mib-请求体边界实测2026-12-15)）。取得 job ID 后持久化到任务记录，并每 2 秒请求 `GET /v1/videos/{id}`：`queued`/`pending`/`in_progress`/`running` 继续等待，`completed`/`succeeded`/`success` 完成，`failed`/`cancelled`/`canceled` 失败；404 和其他 4xx 终止，5xx 与网络错误重试。完成后从 `GET /v1/videos/{id}/content` 下载 `video/mp4`，成功保存任务结果后尽力 `DELETE /v1/videos/{id}`。等待和下载使用 `comfyui.video_max_wait_seconds`，输出大小限制与图片相同；取得 ID 后的等待超时或连接中断进入 unknown/恢复，取得 ID 前的提交中断不自动重提。
 - tela 任务的本地 ID 仍为 `comfy_<uuid>`；普通 minimax 与 Storyboard 转换任务的 `provider` 仍为 `minimax`，无参考全景仍为 `openai`，高清任务仍为 `enhance`，请求指纹和去重规则不变。`instance_url` 保存 tela base URL，`provider_task_id` 保存图片 ID 或视频 job ID。`route_key` 只作为后台 worker 的内存参数，不写入任务 payload、params、指纹或主任务表；重启恢复和取消只依据执行器记录分流。图片是同步请求，没有远端 job ID；重启后与既有 tela 图片一样按未完成任务直接失败，取消不查询或改投 ComfyUI，视频 job 轮询机制不适用于普通图片或高清。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。
 - 真实样本范围与未验证项统一维护在 [Windows 核验记录](VERIFICATION-WINDOWS.md)，当前未覆盖的维度见[未验证项](VERIFICATION-WINDOWS.md#未验证)；本文件只写当前路由与行为，不记录抽样流水。
-- 只有单元测试、ASGI 路由回归与 Fake tela 模拟证据、尚无真实 tela GPU 样本或 Design 端到端验收的分支：Storyboard、图片高清、无参考全景；经生产代理的真实样本范围以核验记录为准。
+- 只有单元测试、ASGI 路由回归与 Fake tela 模拟证据、尚无真实 tela GPU 样本或 Design 端到端验收的分支：Storyboard、图片高清、无参考全景、Nano Banana 扩图 H3 回退形态、Multi-shot H3 引擎形态与 Relight H3 形态；经生产代理的真实样本范围以核验记录为准。
 
 #### 多角度 Vibe DAG
 
 - 固定 DAG `522773312714575872` 由本地工作流接管。桌面设置项“多角度”对应 `desktop.multi_shot_local`，默认 `true`；保存后对新提交立即生效，无需重启代理。用户覆盖配置会在每次 DAG 提交时重新读取。
 - 本地引擎由配置 `desktop.multi_shot_engine` 选择：默认 `qwen`，只有精确值 `qwen` 使用 Qwen-Image-Edit-2511 int8、多角度 LoRA 和 4-step Lightning 的 `image.multi_shot_qwen` 模板；其他值均使用 `image.default.edit` 的 H3 Image Edit 提示词近似。两者都只在 `multi_shot_local` 开启时生效，关闭后新提交转发官方 Vibe；权重准备见[3.1 实际模板](#31-实际模板)。
+- tela 开启且使用 H3 引擎时，该 DAG 转换后的任务带 `workflow_provider=None` 与 `camera_prompt` 标记，按普通参考图编辑资格先由 tela `image.edit` 执行：只发送视角短语 `prompt`（不带 Qwen LoRA 的 `<sks>` 触发词）和单张 `image_url` 参考图，无显式尺寸要求时不发送 `size`，seed 同样随机生成；参数、参考图或请求体构造等提交前失败回退 ComfyUI H3，标记提交后失败不回退。Qwen 多角度分支（`workflow_provider=multi_shot_qwen`）始终由 ComfyUI 或云端处理，不进入 tela；关闭多角度开关时整条 DAG 仍转发官方 Vibe，与 tela 无关。
 - 水平角必须为整数，代理接受 `-180..360`；垂直角必须为整数，范围 `-30..60`；`zoom` 必须为 `0..10` 的有限数值。Design UI 实际提交前通常已把水平角规范化为 `0..359`，且只提供 zoom `0 / 5 / 10`。缺失图片 URL、非数值、非有限值或越界值返回 HTTP 400 和非零 `base_resp`，不创建任务；调度失败时保留对应 HTTP 状态并包装为 Vibe 错误响应。
 - 三个数值转换为英文视角短语：水平按以正前方为中心的 45° 八扇区；垂直 `< -15` 为 low-angle、`< 15` 为 eye-level、`< 45` 为 elevated，其余为 high-angle；zoom `<2` 为 wide、`<6` 为 medium，其余为 close-up。例如 `(0,60,0)` 为 `front view high-angle shot wide shot`。Qwen 引擎在其前加 LoRA 要求的 `<sks>` 触发词写入节点 `13`，H3 引擎写入节点 `43`；两者都是粗粒度提示词条件，不是精确相机矩阵或几何位姿控制。
 - 原始角度和 zoom 保留在转换后的本地请求、任务参数摘要和完整请求指纹中；同一提示词桶内的不同数值不会被错误去重，最近任务显示 `H水平° / V垂直° / Z缩放`。不额外设置比例或分辨率：Qwen 引擎由 `FluxKontextImageScale` 决定输出尺寸，H3 引擎沿用输入图和 H3 模板默认值；成功时只把第一张输出映射为 `image_1`。
@@ -210,6 +213,7 @@ tela:
 - `background` 仅接受 `default`、`black`、`white`，缺失或 `null` 归一为 `default`，其他空白或非法值返回 400；`effect` 必须为字符串，缺失、`null` 或空白归一为 `default`。用户意图依次读取 `params.user_intent`、`inputs.user_intent`、顶层 `prompt`、`inputs.prompt`、`params.prompt`，缺失或空白使用 `Relight`。
 - 提示词要求只改变照明与阴影、保留主体和构图并禁止增删物体或分屏；有第二张图时仅把它称为 3D 灯光参考，没有时明确只能依据粗粒度灯参数。精确值 `qwen2509` 把这些参数翻译成**描述式英文光照措辞**（色温→暖/冷、灯型→点光/面光/平行光、方位→八个方向、仰角→高度、灯型→阴影软硬）并前置官方触发词 `重新照明,`；其他引擎值使用 H3，逐条写入 `type/intensity/azimuth/elevation/kelvin` 的参数式提示。两种引擎都使用 `reference_images=[源图]`，有灯光参考图时再追加该图；带 `reference_img` 的请求固定走 H3。它不执行法线、深度、遮光、灯光矩阵或重新打光渲染，因此不保证方向精确、原阴影完全消除、材质/细节保持或第二张图的 3D 语义。
 - 本地任务复用现有图片调度、SQLite、输出下载和文件 URL；2509 引擎使用 `relight_qwen2509` 模板（单图输入），带灯光参考图的请求（两张参考图）固定使用 H3 `image.default.edit`，因为 2509 模板只有一个图片输入槽。最近任务显示“重打光 · N 灯”，非默认背景追加到摘要。查询成功时映射为 Vibe `finished`，第一张输出写入 `asset_outputs` 的 `relight_image_v4`；任务记录持久化 `vibe_dag_id`，旧数据库启动时自动增加该列，服务重启后仍能选择正确输出键。
+- tela 开启且请求为 H3 形态（`relight_engine` 不是精确值 `qwen2509`，或带 `reference_img` 固定回落 H3）时，转换后的任务带 `workflow_provider=None`、整数 `relight_light_count` 和合法 `relight_background` 标记，按普通参考图编辑资格先由 tela `image.edit` 执行：发送参数式提示词与 1–2 张参考图（源图在前，有灯光参考图时追加在后），无显式尺寸要求时不发送 `size`，seed 同样随机生成；参数、参考图或请求体构造等提交前失败回退 ComfyUI H3，标记提交后失败不回退。Qwen-2509 分支（`workflow_provider=relight_qwen2509`）始终由 ComfyUI 或云端处理，不进入 tela；关闭重打光开关时整条 DAG 仍转发官方 Vibe，与 tela 无关。
 
 #### Storyboard Vibe DAG（实验性）
 
@@ -217,7 +221,7 @@ tela:
 - `inputs.user_prompt` 去除首尾空白后必须非空且不超过 5000 字符；`reference_image_1..4` 中的空字符串跳过，其余必须是非空字符串，最终至少 1 张、最多 4 张。`grid_setting` 必须是 JSON 字符串，解析后 `rows`、`cols` 必须都是 `1–5` 的整数（布尔值不接受）且乘积不小于 2；`cell_ratio` 仅接受 `16:9`、`9:16`、`4:3`、`3:4`、`1:1`。`aspect_ratio` 不参与转换。
 - 分辨率按最大边长选择：`≤2` 用 `1K`（1 MP），`3` 用 `2K`（4 MP），`4–5` 用 `4K`（16 MP）；每格因此约为 0.25–1 MP。整图比例等于列数乘单元格比例比行数乘单元格比例并约分，方格（`n×n`）时与 `cell_ratio` 相同；ComfyUI H3 分支由模板的尺寸裁剪路径写入宽高，tela 分支复用同一参数转换得到 `size`。
 - 多格提示由代理组装：始终写入“一张 `rows×cols` 分镜排版图、精确行数与列数、共 `rows×cols` 个等大画格、格间是清晰细窄白色分隔线、绝不合并画格、按从左到右从上到下讲述连续故事”的排版要求，并把 `user_prompt` 按 `。！？；` 和换行拆句依次分配到各格，超出的句子并入最后一格；句子少于格数时，剩余格子只给景别（首格远景建立、末格收尾细节、中间中景与特写交替），此时尾部格子可能出现相似构图，建议按句子数接近格数撰写故事。提示还要求同一角色、服装、场景、光线与画风、各格构图有变化、禁止文字与序号与水印，上限 2000 字符，超出时从末尾格子开始截断。
-- 单次生成：一个 DAG run 只创建一个图片父任务和一个图片执行名额，生成的整张多格图直接作为 `storyboard.png` 输出，不逐镜生成、不做首镜锚定，也不调用 FFmpeg 拼版。tela 执行时占用 tela 地址容量而不是 ComfyUI 活动名额；当前合法请求必须带参考图，因此只有 `tela.image_edit_enabled=true` 才会进入 tela。
+- 单次生成：一个 DAG run 只创建一个图片父任务和一个图片执行名额，生成的整张多格图直接作为 `storyboard.png` 输出，不逐镜生成、不做首镜锚定，也不调用 FFmpeg 拼版。tela 执行时占用 tela 地址容量而不是 ComfyUI 活动名额；当前合法请求必须带参考图，因此 tela 总开关开启且通过预检时会进入 tela 执行。
 - 失败语义：渲染、提交或下载失败即父任务失败，不回退云端，也没有“只重跑某一格”的能力，需重新提交整张。tela 提交前的参数、素材和预检失败可回退 ComfyUI，写入 tela submitting 后的失败不回退；ComfyUI 运行期间的提交未知只读对账、特定 `Fault failed: 2` 一次重试和阶段耗时日志与普通图片任务一致，额外重试仍针对整张图。
 - 成功查询沿用本地图片任务状态，并按持久化的 `vibe_dag_id` 将唯一总图映射为 Vibe `storyboard_image`；关闭开关只影响新提交，已知本地 run 仍可查询。服务重启后不支持续跑：启动恢复会将未完成的 Storyboard 任务终止或标记失败，需要重新提交。
 
@@ -248,7 +252,7 @@ tela:
 | `image.panorama.edit` | `workflows/api_image_qwen_2_1_panorama_outpaint.json` | 带参考图的全景：绿色 2:1 画布经 Qwen-Image-2.1 + 360 outpaint LoRA（25 steps、CFG 1、LoRA 0.8）补全，再经 SeedVR2 放大到请求宽高 |
 | `image.panorama.t2i` | `_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json` | 无参考图的全景：复用 H3 Image T2I，按 `size` 写入 2:1 宽高并移除 ResolutionSelector |
 | `image.multi_shot_qwen` | `workflows/api_image_qwen_edit_2511_multiangle.json` | 多角度默认引擎：Qwen-Image-Edit-2511 int8 + 多角度 LoRA + 4-step Lightning，`camera_prompt` 直接写入正向提示词 |
-| `image.relight_qwen2509` | `workflows/api_image_qwen_edit_2509_relight.json` | 重打光默认引擎：Qwen-Image-Edit-2509 fp8 + Relight LoRA + 4-step Lightning，描述式提示词写入正向节点；带灯光参考图的请求固定使用 `image.default.edit` |
+| `image.relight_qwen2509` | `workflows/api_image_qwen_edit_2509_relight.json` | 重打光默认引擎：Qwen-Image-Edit-2509 fp8 + Relight LoRA + 4-step Lightning，描述式提示词写入正向节点；带灯光参考图的请求固定使用 `image.default.edit`，H3 形态在 tela 开启且合格时先由 tela `image.edit` 执行 |
 | `image.enhance` | `workflows/api_image_seedvr2_upscale.json` | 单图 SeedVR2 高清放大；目标宽高优先，也支持按倍数缩放 |
 | `image.remove-background` | `workflows/api_image_birefnet_remove_background.json` | 单图 BiRefNet V2 抠图，反转 mask 后与原图合成 RGBA |
 | `image.layer-decompose` | `workflows/api_image_qwen_image_layered.json` | 单图 Qwen-Image-Layered 拆分；层数默认 2、由 `layers` 绑定，分别保存完整图和图层输出 |
@@ -334,10 +338,10 @@ kind=image，provider=nano_banana，恰好 1 张 image_paths 且 org_input 为�
   → 调度前预检画布几何；可恢复时选择 nano_outpaint，不可恢复时直接转发云端
       └─ 提交后素材下载或几何准备失败：任务标记失败并给出扩图几何错误，不再换用其他引擎
 
-kind=image，provider=minimax（含 Storyboard 转换任务），或未进入上条专用分支的已放行 nano_banana
-  ├─ minimax 符合 tela 资格 → image.t2i / image.edit（不渲染 ComfyUI 模板）
+kind=image，provider=minimax（含 Storyboard 与 Multi-shot / Relight H3 转换任务），或未进入上条专用分支的已放行 nano_banana
+  ├─ 符合 tela 资格（minimax 普通文生图/编辑、Storyboard、Multi-shot H3、Relight H3；nano_banana 仅普通编辑）→ image.t2i / image.edit（不渲染 ComfyUI 模板）
   └─ 未进入 tela 或 tela 提交前回退 → ComfyUI：
-      ├─ 含参考图 → edit（普通编辑 1–16 张；Storyboard 1–4 张）
+      ├─ 含参考图 → edit（普通编辑 1–16 张；Storyboard 1–4 张；Relight H3 1–2 张）
       └─ 无参考图 → t2i
 
 kind=image，provider=enhance
@@ -361,7 +365,7 @@ kind=audio，provider=minimax
 | `prompt` | 按当前模板的 `bindings` 写入文本节点；未提供时保留模板原值 |
 | `size` | 支持 `{ "width": ..., "height": ... }`、`1024x1024`、`1024*1024`；也可直接传 `width` / `height`；用于推导比例和 `megapixels`，与可识别的 `resolution` 同传时，后者覆盖 `megapixels`，但保留尺寸推导的比例 |
 | `resolution` | H3 视频的 `768P`、`2K` 均映射为 `1 MP`（16:9 对应 1344×768）；H3 Image T2I 与 Image Edit 映射为 `1K=1 MP`、`2K=4 MP`、`4K=16 MP`，不区分大小写。Seedream 重绘/擦除与 `nano_outpaint` Qwen 模板不读取该字段：重绘/擦除输出保持首图原图尺寸，Qwen 扩图输出等于客户端烘焙画布；未进入 Qwen 分支的已放行 Nano 请求使用 H3 默认图片工作流，按 H3 T2I/Edit 规则处理该字段。Edit 未传可识别分辨率且没有显式像素尺寸时，保留模板默认 `4 MP` |
-| `target_width`、`target_height`、`multiple` | 仅 enhance 使用。ComfyUI 分支在目标宽高均为非空且可转换为正整数时优先使用 `scale dimensions`，同时携带的 `multiple` 不写入模板；未形成完整目标宽高时，可使用正数 `multiple` 进入 `scale by multiplier`，并移除宽高字段。tela 分支按[可选 tela 执行器](#可选-tela-图片与-h3-视频执行器编辑单独关闭)映射为 `size` 或 upscaler 倍数。目标宽高同时存在但无效、`multiple` 无效或缺少可用缩放参数时，请求在创建本地任务前透传云端。代理不按面板的 1K/2K/4K/8K 或倍数另设上限，最终尺寸、显存和执行结果由所选执行器与节点决定；目标宽高还用于最近任务的比例、分辨率和 MP 摘要 |
+| `target_width`、`target_height`、`multiple` | 仅 enhance 使用。ComfyUI 分支在目标宽高均为非空且可转换为正整数时优先使用 `scale dimensions`，同时携带的 `multiple` 不写入模板；未形成完整目标宽高时，可使用正数 `multiple` 进入 `scale by multiplier`，并移除宽高字段。tela 分支按[可选 tela 执行器](#可选-tela-图片与-h3-视频执行器仅总开关控制)映射为 `size` 或 upscaler 倍数。目标宽高同时存在但无效、`multiple` 无效或缺少可用缩放参数时，请求在创建本地任务前透传云端。代理不按面板的 1K/2K/4K/8K 或倍数另设上限，最终尺寸、显存和执行结果由所选执行器与节点决定；目标宽高还用于最近任务的比例、分辨率和 MP 摘要 |
 | `duration`、`fps` | H3 视频时长直接按秒写入时长节点，默认 `fps=24`，不再使用 Wan 示例的 `4n+1` 帧数换算 |
 | `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
 | `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
@@ -382,7 +386,7 @@ kind=audio，provider=minimax
 - **H3 R2V**：参考图片和音频按请求顺序上传，第 N 项分别绑定 `ref_images.ref_image_N-1`、`ref_audios.ref_audio_N-1`。调用方需按相同顺序在提示词中使用 `<Picture N>`、`<Audio N>`，代理不改写提示词语义。未使用的尾部连接和 `LoadImage` / `LoadAudio` 节点会移除，不上传空图片、空音频或静音占位。第 10 张图片、第 4 段音频或绑定容量不足时，会在任何资产上传前失败。参考音频对输出音色和说话行为的影响取决于模型，代理不额外校验音频内容；TTS 与音频生成仍由云端提供，代理不自动串联。
 - **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，连接节点 `32` 的 `images.image_N`，不能合并为单个 IMAGE batch；节点 `34` 的 Qwen 文本扩写另接固定 `1 MP` 的缩放节点 `200`–`215`，不随输出分辨率升高，H3 图片条件链则使用请求对应的 `megapixels`。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
 - **Seedream 重绘与擦除**：重绘接受 1–2 张图，擦除只接受 1 张原图；两类 bbox 均使用 0–1000 归一化坐标，矩形右、下边界为排他边界，擦除最多 100 个框，重绘未设置独立框数上限。代理先下载首图并按 EXIF 方向解码（像素上限 8000 万，内部下载不计入素材累计总量），把多个框取并集，生成原图尺寸灰度 mask（白色为重绘区）和“框内涂黑”的画布 `inpaint_canvas`，两者先于参考图上传。提示词改为“只修改画面中黑色方块区域：<清理 bbox 后的指令>。区域外的其他画面内容保持不变。”，擦除使用固定指令，要求完整移除框内物体，并按四周地面、墙面或家具的纹理、材质和颜色延续，让地面与墙面的交界线、透视线、光照和阴影与画面其他部分对齐，禁止纯色/模糊/渐变色块与轮廓残影。模板节点 `8` 接收黑块画布、`9` 接收 mask、`7` 接收原图；`12`/`14` 分别编码正向和空负向提示，重绘第 2 张图经 `20` 作为 `image2` 附加参考；`16` 固定 4 steps、CFG 1、`euler`/`simple`，`22` 按 `21 GetImageSize` 还原到原图宽高，`18 ImageCompositeMasked` 以原图为底、按 mask 只合成框选区域。该模板不读取 `size`/`resolution`，输出保持首图原图尺寸，也不应用通用 Edit 的 `ratio_crop`、pad 或纯色填充。多个框共用同一段全局指令，不等价于官方逐框指令绑定。固定擦除指令不含具体被擦对象名称，只能依靠背景纹理、交界线、透视线和光照延续来补全，不保证目标物体一定被移除。mask 与画布注入发生在任务指纹和参数摘要计算之后，因此 PNG data URL 不会进入 SQLite 摘要；执行重试复用同一已准备 payload。
-- **Nano outpaint 几何恢复与整图重绘**：`nano_outpaint` Qwen 模板只使用 1 张烘焙画布作为节点 `7` 的输入；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。只有 `image_paths` 恰好 1 张且 `org_input` 非空时才进入该 Qwen 选择与几何判断；其他已放行的已知扩图请求使用 H3 默认图片工作流。Qwen 分支的两张分析图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时，在任务创建前放弃 Qwen 链路并转发云端；任务创建后发生的下载、解码或几何准备失败则令任务失败，不切换 H3 或云端。恢复成功后按上下左右扩展情况生成英文指令并覆盖客户端 `prompt`；模板 `FluxKontextImageScale` 把画布归一到约 1 MP，`11` 采样 4 steps、CFG 1，`13 ImageScale` 按 `14 GetImageSize` 还原到画布宽高，最终输出尺寸等于烘焙画布。原图区域会被整图重绘，不提供像素级保护，也没有 mask、羽化或原画布回贴。内部分析下载执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数，临时文件读取后删除，提示词覆盖也不进入任务指纹或参数摘要。
+- **Nano outpaint 几何恢复与整图重绘**：`nano_outpaint` Qwen 模板只使用 1 张烘焙画布作为节点 `7` 的输入；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。只有 `image_paths` 恰好 1 张且 `org_input` 非空时才进入该 Qwen 选择与几何判断；其他已放行的已知扩图请求使用 H3 默认图片工作流，符合 tela 普通编辑资格时先由 tela 执行并在提交前失败时回退 ComfyUI H3；Qwen 分支始终由 ComfyUI Qwen-Image-Edit-2511 或云端处理。Qwen 分支的两张分析图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时，在任务创建前放弃 Qwen 链路并转发云端；任务创建后发生的下载、解码或几何准备失败则令任务失败，不切换 H3 或云端。恢复成功后按上下左右扩展情况生成英文指令并覆盖客户端 `prompt`；模板 `FluxKontextImageScale` 把画布归一到约 1 MP，`11` 采样 4 steps、CFG 1，`13 ImageScale` 按 `14 GetImageSize` 还原到画布宽高，最终输出尺寸等于烘焙画布。原图区域会被整图重绘，不提供像素级保护，也没有 mask、羽化或原画布回贴。内部分析下载执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数，临时文件读取后删除，提示词覆盖也不进入任务指纹或参数摘要。
 - **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
 ### 4.2 模板绑定规则
@@ -434,16 +438,16 @@ Host/Origin 校验在回环和非回环监听下始终启用：
 #### 窗口布局
 
 - 主控制台默认 `1440×900`，最小 `900×560`。高度低于 650 时最近任务压缩为一行，宽度低于 1040 时隐藏路由说明；管理操作、状态、双日志和任务表仍保留。
-- 设置窗口默认 `1120×900`，最小 `860×600`，品牌栏和底部操作固定。“服务地址”“生成目录与启动”两栏下方是独立的 tela 本地图片面板，再下方是十个云端接管开关：宽窗口 10 列一行，较窄窗口 3 列分行。默认 900 高度下常规设置内容也需要纵向滚动；`1120×1200` 可完整显示档案目录折叠且无导入预览的常规内容，档案目录展开或显示导入预览后继续增加滚动范围。
+- 设置窗口默认 `1120×900`，最小 `860×600`，品牌栏固定。主面板分为四个标签页，默认打开 `ComfyUI`：`ComfyUI` 含服务地址与连接检查；`tela` 仅设总开关，含节点地址、模型标识及边界说明；`本代理` 含生成目录与启动、十项本地接管开关和只读路径信息；`Design 网关` 含即时操作提示、档案目录、导入预览和补丁操作。前三个标签页为草稿模式：切换标签时保留未保存草稿，底部固定“取消 / 保存设置”，有未保存更改时显示提示及各标签圆点；`Design 网关` 为即时生效、不参与保存，操作按钮位于页内，底部不显示保存与取消。十项接管开关在宽窗口 10 列一行，较窄窗口 3 列分行。默认 900 高度下前三个标签页无需纵向滚动，`Design 网关` 页在展开档案目录或显示导入预览时于标签页内部滚动。
 - 字体族按平台选择，控件字号由 QML 主题集中定义。
 
 主控制台界面静态设计基线（演示数据不代表运行状态）：
 
 ![主控制台界面设计基线：网关管理入口、四列状态区、最近任务与日志](docs/h3-console-visual-design.svg)
 
-设置窗口界面静态设计基线（演示数据不代表运行状态；图中展开档案目录与导入预览，宽窗十项接管开关一行、窄窗三列分行）：
+设置窗口界面静态设计基线（演示数据不代表运行状态；四幅画面自上而下依次为 ComfyUI、tela、本代理、Design 网关标签页，第三幅为宽窗十项接管开关一行，第四幅加高展示展开的档案目录与导入预览）：
 
-![设置窗口界面设计基线：服务地址、生成目录与启动、tela 本地图片、十项接管开关及档案目录](docs/h3-console-settings-design.svg)
+![设置窗口界面设计基线：ComfyUI、tela、本代理、Design 网关四个标签页及展开的档案目录与导入预览](docs/h3-console-settings-design.svg)
 
 #### 构建桌面包（可选，本机或开发机）
 

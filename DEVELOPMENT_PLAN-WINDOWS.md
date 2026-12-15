@@ -5,7 +5,7 @@
 > **返回入口**：[共同开发计划与执行规则](DEVELOPMENT_PLAN.md) · [Windows 核验记录](VERIFICATION-WINDOWS.md)。
 > **职责边界**：本文件只维护 Windows 专属未完成任务和验收标准；已完成或已取消条目直接移除，证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md)。双平台共同的任务与验收规则、网关共同验收标准及完成规则以 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 为准。
 
-tela 的结构、协议调研和保护边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。下列事项是当前未完成的 Windows 接入与验证工作；重绘、擦除、带参考画布的 360° 全景、扩图、去背景、图层拆分、多角度和重打光明确不进入 tela，不在本计划中设置接入、优化或专项验收任务；无参考全景 T2I 仅按现有资格和全景负载策略进入。
+tela 的结构、协议调研和保护边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md#45-代理接入设计)。下列事项是当前未完成的 Windows 接入与验证工作；重绘、擦除、带参考画布的 360° 全景、Nano Banana 扩图的 Qwen 分支、Multi-shot 的 Qwen 分支、Relight 的 Qwen-2509 分支、去背景、图层拆分明确不进入 tela，不在本计划中设置接入、优化或专项验收任务；无参考全景 T2I 仅按现有资格和全景负载策略进入，Nano Banana 扩图未进入 Qwen 分支的已放行请求、Multi-shot 使用 H3 引擎的精确 DAG 转换请求与 Relight 使用 H3 形态（含带灯光参考图固定回落 H3）的精确 DAG 转换请求按普通参考图编辑资格进入 tela，仅保留通用图片边界验证。
 
 ## 一、P2：补齐 tela 普通图片边界、长稳与资源证据
 
@@ -32,7 +32,7 @@ tela 的结构、协议调研和保护边界见[能力调研及代理对照](doc
 
 1. 后续新增或修改视频模式时，用 Fake tela 覆盖请求字段、尺寸/帧数、参考顺序、状态映射、下载、删除、取消、提交未知、重启恢复和 job 过期；回归必须使用当前生产资格与配置，不手写过时 payload 冒充生产行为。
 2. 标准 T2V（1 次）、首末帧（2 次）和普通图音 R2V（1 次）的最小真实样本基线已取得，见 [Windows 核验记录](VERIFICATION-WINDOWS.md) 的 [标准 T2V](VERIFICATION-WINDOWS.md#tela-标准-t2v-经生产代理的真实样本2026-12-15)、[首末帧](VERIFICATION-WINDOWS.md#tela-fl2va-首末帧真实样本与黑场观察2026-12-15) 和 [R2V](VERIFICATION-WINDOWS.md#tela-ref2va-图音-r2v-经生产代理的真实样本2026-12-15)；后续新增或修改视频模式时仍须完成同等字段的真实抽样，记录模型、请求尺寸/帧数、实际输出尺寸/帧数、音轨、参考素材、下载/删除结果和任务 ID。
-3. 视频开关只影响新任务，活动任务和重启恢复不重新选择执行器；提交后失败不回退其他引擎，有 job ID 的恢复不得造成重复提交。
+3. tela 总开关只影响新任务，活动任务和重启恢复不重新选择执行器；提交后失败不回退其他引擎，有 job ID 的恢复不得造成重复提交。
 4. 同步更新 README 的当前路由与配置、能力调研及代理对照中的实施状态和 VERIFICATION 系列的实际证据范围；未验证的画质、长稳、并发和参考组合继续列为限制。
 
 ## 三、P3：按需评估固定多帧、控制视频与续片专项

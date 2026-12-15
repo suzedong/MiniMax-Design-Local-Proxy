@@ -6423,16 +6423,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="850" y="356" class="t-backend" font-size="7" text-anchor="middle">当前配置 3 个实例</text>
         </g>
 
-        <g id="node-tela" data-node-id="tela" data-node-label="可选 tela 节点" tabindex="0" role="button" aria-label="聚焦可选 tela 节点，独立开关 · 资格预检 · 图片/视频, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="独立开关 · 资格预检 · 图片/视频" data-node-tag="默认配置启用文生图/高清/视频" data-node-context="架构组件">
-          <title>可选 tela 节点 · 独立开关 · 资格预检 · 图片/视频 · 架构组件 · 默认配置启用文生图/高清/视频</title>
+        <g id="node-tela" data-node-id="tela" data-node-label="可选 tela 节点" tabindex="0" role="button" aria-label="聚焦可选 tela 节点，总开关 · 资格预检 · 图片/视频, 架构组件" aria-pressed="false" data-node-kind="backend" data-node-sublabel="总开关 · 资格预检 · 图片/视频" data-node-tag="开启后按资格接管图片/编辑/高清/视频" data-node-context="架构组件">
+          <title>可选 tela 节点 · 总开关 · 资格预检 · 图片/视频 · 架构组件 · 开启后按资格接管图片/编辑/高清/视频</title>
           <rect x="760" y="470" width="180" height="84" rx="8" class="c-mask"/>
           <rect x="760" y="470" width="180" height="84" rx="8" class="c-backend" data-animate="node" style="--step:7" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(766 476) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="850" y="510" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">可选 tela 节点</text>
-        <text data-detail="context" x="850" y="526" class="t-muted" font-size="9.2" text-anchor="middle">独立开关 · 资格预检 · 图片/视频</text>
-        <text data-detail="fine" x="850" y="546" class="t-backend" font-size="7" text-anchor="middle">默认配置启用文生图/高清/视频</text>
+        <text data-detail="context" x="850" y="526" class="t-muted" font-size="9.2" text-anchor="middle">总开关 · 资格预检 · 图片/视频</text>
+        <text data-detail="fine" x="850" y="546" class="t-backend" font-size="7" text-anchor="middle">开启后按资格接管图片/编辑/高清/视频</text>
         </g>
 
         <g id="node-cloud" data-node-id="cloud" data-node-label="MiniMax 官方云端" tabindex="0" role="button" aria-label="聚焦MiniMax 官方云端，design.minimax.cn, 架构组件" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="design.minimax.cn" data-node-context="架构组件">
@@ -6744,7 +6744,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>仅接管满足 provider/model、输入类型等条件的视频、图像与普通 Music-3.0 音乐；其他业务请求转发官方云端</li>
-          <li>实验性 tela 节点按独立开关与资格判断分流，默认配置启用文生图、高清和视频分支，普通参考图编辑需显式开启 image_edit_enabled；提交前失败回退 ComfyUI，提交后不回退</li>
+          <li>实验性 tela 节点由单一总开关控制（未配置时 Windows 默认开启、macOS 默认关闭），开启后已接入的文生图、参考图编辑、高清和视频按资格与预检分流，不再设单项能力开关；提交前失败回退 ComfyUI，提交后不回退</li>
           <li>/__proxy/* 是本地健康、任务与文件端点，不进入云端兜底；通用文件上传等未接管请求继续透传</li>
           <li>Design 自带且不经过 FastAPI 的本地模型入口不属于本代理链路，该边界来自客户端调研</li>
         </ul>
