@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="3980" viewBox="0 0 1120 3980" role="img" aria-labelledby="settings-tabs-title settings-tabs-desc">
   <title id="settings-tabs-title">MiniMax Design H3 本地代理控制台设置窗口设计基线（四标签页，2026-12-15）</title>
-  <desc id="settings-tabs-desc">设置窗口四标签页（ComfyUI、tela、本代理、Design 网关）界面静态设计基线，对应 2026-12-15 工作树实现。自上而下四幅画面展示同一 1120×900 默认窗口在四个标签页下的形态：ComfyUI、tela、本代理、Design 网关，前三幅高 900，第四幅为同时展示展开的档案目录与导入预览采用 1120×1080 加高画布（默认 900 高度下该页内容在标签页内部滚动）。窗口顶部为品牌栏；主面板标题行下方是四个标签与右侧模式提示：前三个为“草稿模式 · 保存后生效”，底部为固定“取消 / 保存设置”并带未保存标记；Design 网关为“即时生效 · 不参与保存”，底部不提供保存按钮，所有操作按钮位于该页顶部。ComfyUI 页含服务地址多行输入与连接检查；tela 页仅设总开关，含节点地址、模型标识、高级项说明与边界说明；本代理页含生成目录与启动、十项本地接管开关、只读路径信息；Design 网关页含即时操作提示、操作按钮行、档案目录（含移除覆盖）与导入差异预览。标签栏右侧模式提示、未保存圆点、底部状态文字与所有路径、版本、哈希、计数均为静态演示，实际值由 settings draft 提供。</desc>
+  <desc id="settings-tabs-desc">设置窗口四标签页（ComfyUI、tela、本代理、Design 网关）界面静态设计基线，对应 2026-12-15 工作树实现。自上而下四幅画面展示同一 1120×900 默认窗口在四个标签页下的形态：ComfyUI、tela、本代理、Design 网关，前三幅高 900，第四幅为同时展示展开的档案目录与导入预览采用 1120×1080 加高画布（默认 900 高度下该页内容在标签页内部滚动）。窗口顶部为品牌栏；主面板标题行下方是四个标签与右侧模式提示：前三个为“草稿模式 · 保存后生效”，底部为固定“取消 / 保存设置”并带未保存标记；Design 网关为“即时生效 · 不参与保存”，底部不提供保存按钮，所有操作按钮位于该页顶部。ComfyUI 页含服务地址多行输入与连接检查；tela 页含总开关、Tela-H3-Studio 根目录、按需/常驻模式（常驻启动前风险确认）、托管服务状态与启停检查按钮、与 Tela-H3-Studio 互斥及边界说明；本代理页含生成目录与启动、十项本地接管开关、只读路径信息；Design 网关页含即时操作提示、操作按钮行、档案目录（含移除覆盖）与导入差异预览。标签栏右侧模式提示、未保存圆点、底部状态文字与所有路径、版本、哈希、计数均为静态演示，实际值由 settings draft 提供。</desc>
   <style>
     :root {
       --bg: #05080F;
@@ -203,35 +203,38 @@
   <rect class="inset" x="820" y="162" width="244" height="28" rx="14"/>
   <text class="pill-text" x="942" y="180" text-anchor="middle">草稿模式 · 保存后生效</text>
   <line class="divider" x1="56" y1="204" x2="1064" y2="204"/>
-  <text class="body" x="56" y="240">tela 为独立生成节点：总开关未配置时 Windows 默认开启、macOS 默认关闭；开启后命中资格且通过预检时使用 tela，提交后失败不回退其他引擎。</text>
-  <path class="subpanel" d="M68 256 H1052 L1064 268 V530 L1052 542 H68 L56 530 V268 Z"/>
-  <path class="corner" d="M56 292 V268 L68 256 H108 M1012 256 H1052 L1064 268 V292 M56 506 V530 L68 542 H108 M1012 542 H1052 L1064 530 V506"/>
-  <path class="magenta-line" d="M954 542 H1052 L1064 530"/>
-  <text class="section" x="68" y="282">TELA 本地节点</text>
-  <text class="panel-subtitle" x="1052" y="281" text-anchor="end">T2I / REFERENCE EDIT / SEPARATE CAPACITY</text>
+  <text class="body" x="56" y="240">tela 由控制台托管：指定 Tela-H3-Studio 根目录，代理按需启动 tela serve；常驻模式可选，启动前提示显存风险，并与 Tela-H3-Studio 互斥。</text>
+  <path class="subpanel" d="M68 256 H1052 L1064 268 V542 L1052 554 H68 L56 542 V268 Z"/>
+  <path class="corner" d="M56 292 V268 L68 256 H108 M1012 256 H1052 L1064 268 V292 M56 518 V542 L68 554 H108 M1012 554 H1052 L1064 542 V518"/>
+  <path class="magenta-line" d="M954 554 H1052 L1064 542"/>
+  <text class="section" x="68" y="282">TELA 本地服务</text>
+  <text class="panel-subtitle" x="1052" y="281" text-anchor="end">LOCAL SERVICE / MUTUAL EXCLUSION</text>
   <line class="divider" x1="68" y1="296" x2="1052" y2="296"/>
   <rect class="raised" x="68" y="310" width="20" height="20" rx="5" stroke="#36F1FF"/>
   <path d="M71 320 L76 325 L85 314" fill="none" stroke="#36F1FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text class="check-label" x="92" y="325">启用 tela 节点</text>
-  <text class="medium" x="68" y="362">服务地址（每行一个节点）</text>
-  <rect class="inset" x="68" y="374" width="474" height="76" rx="6"/>
-  <rect x="68" y="374" width="3" height="76" rx="1.5" fill="#36F1FF"/>
-  <text class="code-small" x="82" y="398">http://127.0.0.1:8765</text>
-  <text class="micro" x="68" y="470">按顺序参与节点选择；非回环地址必须配置 api_key。</text>
-  <text class="medium" x="578" y="362">模型标识（GET /v1/models）</text>
-  <rect class="inset" x="578" y="374" width="474" height="36" rx="6"/>
-  <text class="code-small" x="592" y="398">minimax-h3-image-int4.safetensors</text>
-  <text class="micro" x="578" y="432">需与节点 /v1/models 返回的精确模型 ID 一致。</text>
-  <text class="micro" x="578" y="448">upscaler、视频模型与 quant 由配置文件维护。</text>
-  <text class="micro" x="68" y="504">总开关统一控制 tela 已接入的文生图、参考图编辑、高清和视频能力；api_key、quant、upscaler 等高级键仍由配置文件维护。</text>
-  <text class="micro" x="68" y="520">tela 开关、地址或模型变更保存后需重启代理；有活动任务时不会停止代理。</text>
-  <path class="panel" d="M68 560 H1052 L1064 572 V646 L1052 658 H68 L56 646 V572 Z"/>
-  <path class="corner" d="M56 596 V572 L68 560 H108 M1012 560 H1052 L1064 572 V596 M56 622 V646 L68 658 H108 M1012 658 H1052 L1064 646 V622"/>
-  <text class="section" x="68" y="586">边界说明</text>
-  <text class="panel-subtitle" x="1052" y="585" text-anchor="end">FALLBACK &amp; ISOLATION</text>
-  <line class="divider" x1="68" y1="600" x2="1052" y2="600"/>
-  <text class="body" x="68" y="622">仅在 tela 开关开启且通过预检时接管；未命中、预检失败或提交前参数失败时回退 ComfyUI 或原有云端路由。</text>
-  <text class="micro" x="68" y="640">提交后失败不回退其他引擎，也不跨 tela 节点重试；tela 图片无远端任务 ID，重启后未完成任务直接失败。</text>
+  <text class="check-label" x="92" y="325">允许本代理在兜底时使用 tela</text>
+  <text class="medium" x="68" y="362">Tela-H3-Studio 根目录</text>
+  <rect class="inset" x="68" y="374" width="600" height="36" rx="6"/>
+  <rect x="68" y="374" width="3" height="36" rx="1.5" fill="#36F1FF"/>
+  <text class="code-small" x="82" y="397">D:\Tela-H3-Studio-v0.4.11</text>
+  <text class="micro" x="68" y="432">只读 studio_config.json 的 models_dir；tela serve 固定 127.0.0.1:8765，复用同目录 bin/tela.exe。</text>
+  <text class="medium" x="700" y="362">启动模式</text>
+  <rect class="inset" x="700" y="374" width="172" height="36" rx="6" stroke="#36F1FF"/>
+  <text class="brand-code" x="714" y="397">按需启动（推荐）</text>
+  <rect class="inset" x="884" y="374" width="168" height="36" rx="6"/>
+  <text class="muted-code" x="898" y="397">常驻服务（占用显存）</text>
+  <text class="micro" x="700" y="432">常驻会长期占用显存，切换或启动前弹出风险确认；Studio 运行时代理自动让出。</text>
+  <text class="micro" x="68" y="468">服务状态：未启动 · 端点 127.0.0.1:8765 · 日志 data/tela/tela-serve.log</text>
+  <text class="micro" x="68" y="488">操作：启动服务 ｜ 停止服务 ｜ 重启服务 ｜ 检查服务（代理运行时可用）</text>
+  <text class="micro" x="68" y="510">总开关关闭、Studio 占用或服务未就绪时 tela 视为不可用，按既有规则任务失败；不排队、不等 Studio 退出。</text>
+  <text class="micro" x="68" y="530">根目录或模式变更保存后需重启代理；根目录留空时自动探测本机 Tela-H3-Studio 安装目录。</text>
+  <path class="panel" d="M68 572 H1052 L1064 584 V658 L1052 672 H68 L56 658 V584 Z"/>
+  <path class="corner" d="M56 608 V584 L68 572 H108 M1012 572 H1052 L1064 584 V608 M56 634 V658 L68 672 H108 M1012 672 H1052 L1064 658 V634"/>
+  <text class="section" x="68" y="598">边界说明</text>
+  <text class="panel-subtitle" x="1052" y="597" text-anchor="end">FALLBACK &amp; ISOLATION</text>
+  <line class="divider" x1="68" y1="612" x2="1052" y2="612"/>
+  <text class="body" x="68" y="636">仅在 ComfyUI 全部忙或不可用时由 tela 兜底；Tela-H3-Studio 运行期间代理暂停向 tela 派单，空闲 serve 立即停止让出显存。</text>
+  <text class="micro" x="68" y="656">常驻服务随代理退出停止，残留子进程在下次启动时清理；tela 提交后失败不回退其他节点，图片任务重启后未完成直接失败。</text>
   <line class="divider" x1="56" y1="808" x2="1064" y2="808"/>
   <text class="caption" x="56" y="840">配置仅用于本机控制台与代理。</text>
   <text class="micro" x="56" y="856">未保存的草稿在切换标签时保留，保存或取消后清空。</text>

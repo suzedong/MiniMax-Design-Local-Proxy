@@ -283,6 +283,14 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 ### 代理协议、任务存储与故障恢复
 
+#### B 类自动工作流选择与 H3 兜底（2026-12-15）
+
+- `src/comfy.py` 新增 `ComfyUIPreflightError(ComfyUIError)`；`src/proxy.py` 的 `_select_instance(idle_only=True)` 将“有空闲实例但兼容性预检全部失败”与“无空闲实例（全忙/不可用）”区分为不同异常，供非 H3 专用工作流决定是否改出 H3 版本。
+- `src/proxy.py` 的 B 类调度链：`schedule_generation(..., h3_fallback=...)` 在 `spec_for` 抛出 `WorkflowError` 时直接改用 H3 payload/provider；否则为非 H3 主计划构造 H3 兜底 `fallback_plan`（含各自独立计算的 tela 路由键）传给 worker。`process_task` 先按非 H3 计划尝试空闲 ComfyUI 实例：`ComfyUIPreflightError` 且有兜底计划时改用 H3 计划重新选择；普通 `ComfyUIError`（全忙/不可用）直接失败并注明非 H3 工作流不进入 tela；H3 计划（含原 H3 形态任务）按 ComfyUI 空闲实例 → tela 资格 → 失败调度。`_tela_route_key_for()` 从 `schedule_generation` 拆出，按每个计划单独计算路由键。
+- 移除 `desktop.multi_shot_engine` / `desktop.relight_engine` 配置及 `src/workflows.py` 白名单键、`_desktop_string`、`multi_shot_engine()`、`relight_engine()` 读取逻辑；`config.yaml` 同步删除并更新注释。Multi-shot 恒以 `multi_shot_qwen` 为主并携带 H3 兜底（`camera_prompt` 转换）；Relight 单图以 `relight_qwen2509` 为主并携带 H3 兜底，带 `reference_img` 的两图请求直接使用 H3 且无兜底；扩图几何不可恢复或全景参考图非 data URL/预处理失败时直接使用 H3 版本，不再 `forward()` 云端；全景已准备绿色画布后的 H3 兜底使用该画布与补全提示词，未准备时使用原始请求；带参考图全景及其 H3 编辑不具备 tela 资格，仅由 ComfyUI 执行。
+- 测试：改写/新增 `tests/test_proxy_state.py` 与 `tests/test_proxy_tela.py` 回归，覆盖扩图几何预检与准备失败改走 H3、全景参考图非 data URL / 解码失败改走 H3（云端转发矩阵缩减为 3 项）、Multi-shot 恒选 Qwen 且带 H3 兜底、Relight 引擎移除后的形态选择，以及 Multi-shot/Relight 在空闲 ComfyUI 优先、Qwen/2509 预检失败改出 H3 版本（ComfyUI 或 tela 执行）、非 H3 分支实例全忙直接失败。在 Windows 工作树执行 `../.venv/Scripts/python.exe -m unittest test_proxy_tela test_proxy_state`：`Ran 283 tests`，结果 `OK`；全量 `unittest discover` 685 项中 2 项既有 Windows 桌面默认 tela 开关用例失败（`test_desktop_qt.SettingsDraftTests.test_load_save_and_property_notifications`、`test_desktop_state.ConsoleStateTests.test_tela_settings_require_proxy_restart[field='tela_enabled']`，与本次改动无关）。`ruff check src tests scripts` 报告 `All checks passed!`；`scripts/check_docs.py` 通过（13 份文档、522 个本地链接、26 张图片、359 个仓库文件）。以上均为模拟验收，未运行真实 ComfyUI/tela GPU 生成或 Design GUI。
+- 文档同步：`README.md` 路由表、工具表、tela 资格与调度、DAG 章节、模板与权重、选择规则和流程；`docs/topic-minimax-design-capability.md` 能力对照表、历史条目更新注记与 tela 设计；`docs/file-map.md`、`docs/executor-routing-design.svg`（标记 B 链与几何/全景改走 H3 为已实现）、`config.yaml` 注释、`VERIFICATION-WINDOWS.md` 未验证与排除项、`DEVELOPMENT_PLAN-WINDOWS.md`。
+
 #### 模拟回归、静态检查与预检
 
 2026-11-29 至 2026-12-01 的历史回归按类型归并如下，不累计各轮测试数：
@@ -518,3 +526,9 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - `GET /__proxy/tasks` 的文件 ID 改为每批一次 `IN` 查询并保持任务及文件顺序，空结果不查询 files；`WorkflowManager` 增加最多 32 项、按 `(st_mtime_ns, st_size)` 失效的 LRU 模板缓存，命中和返回前均使用深拷贝，避免节点绑定污染。新增 4 项工作流缓存测试及批量查询回归。桌面运行时删除无调用的日志/序列辅助、只写任务行和旧指标副本，控制器删除未使用的设置别名及 QML 未读取属性，相关状态与 QML 断言同步更新。
 - 桌面直接依赖由完整 `PySide6` 收窄为 `PySide6-Essentials`，锁文件移除 `PySide6`、`PySide6-Addons`、`PySide6-Pdf`、`PySide6-WebEngine` 和仅由完整元包引入的 `tomli`；其余版本未升级。已用 uv 和 pip-compile 交叉核对 Python 3.10 解析结果，但未在 Python 3.10 解释器运行；Windows 隔离构建与冻结冒烟见 [Windows 记录](VERIFICATION-WINDOWS.md#essentials-依赖收窄后的隔离构建与冻结冒烟2026-12-13)。
 - 2026-12-13 在 Windows 11、Python 3.12.10 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 597 tests in 28.426s`，结果 `OK`，退出码为 0。该结果包含模拟、临时 SQLite、生产配置渲染和 offscreen QML，不代表真实 GPU、Design 或云端生成验收。
+
+#### tela 本地服务托管与 Studio 互斥重构回归（2026-12-15）
+
+- 按“指定 Tela-H3-Studio 根目录、控制台托管启停与互斥让出”重构 tela：新增 `src/tela_service.py`，从根目录只读推导 `bin/tela(.exe)`、`studio_config.json` 的 `models_dir` 与可选 `gpu_device`，固定监听 `127.0.0.1:8765` 并写入 `tela/tela-serve.pid` 与 `tela/tela-serve.log`；`src/proxy.py` 接入按需启动/就绪等待/空闲停止、常驻意愿、Studio 端口 `17860–17889` 互斥让出与恢复、代理关闭停止与下次启动残留清理，并新增仅回环且校验进程启动令牌的 `POST /__proxy/tela/action`；`/__proxy/health` 的 `tela.service` 输出托管快照。
+- 桌面设置改为只维护总开关、Tela-H3-Studio 根目录与按需/常驻模式，控制台展示服务状态并调用启停/检查按钮；选择常驻或在常驻模式下启动/重启前弹出显存风险确认，按需模式不提示。桌面保存清理旧版 tela 键，根目录留空时删除覆盖使 `config.yaml` 的 `auto` 生效；`config.yaml` 的 tela 块收敛为 `root_dir: "auto"` 与 `mode: "on_demand"`。`scripts/diagnose_proxy.py` 摘要与探测改为输出启用/模式/根目录/固定端点并默认探测 `http://127.0.0.1:8765/health`（旧 `base_urls` 仍兼容）。
+- 测试：新增 `tests/test_tela_service.py`（18 项，覆盖目录/配置推导、命令与 GPU 参数、按需与常驻状态机、空闲超时、Studio 冲突与恢复、端口占用、进程退出错误、残留清理、Studio 端口检测）；`tests/test_proxy_tela.py` 新增 `/__proxy/tela/action` 权限/参数/检查/启停与托管就绪/让出/生命周期回归；`tests/test_desktop_services.py`、`tests/test_desktop_qt.py`、`tests/test_desktop_state.py`、`tests/test_diagnose_proxy.py` 同步新设置字段与风险确认；2026-12-15 在 Windows 工作树执行 `../.venv/Scripts/python.exe -m unittest discover -q`：`Ran 714 tests`，结果 `OK`；`ruff check src tests scripts` 通过；`scripts/check_docs.py` 通过（13 份文档、523 个本地链接、26 张图片、361 个仓库文件）。本轮均为单元、ASGI、Fake 进程与 offscreen QML 模拟验收，未在测试中启动真实 `tela serve` 或占用真实 GPU。
