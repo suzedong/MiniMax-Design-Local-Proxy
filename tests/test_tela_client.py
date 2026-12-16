@@ -298,6 +298,54 @@ class TelaClientTests(unittest.IsolatedAsyncioTestCase):
             [request.url.path for request in requests], ["/health", "/v1/models"]
         )
 
+    async def test_preflight_rejects_health_loading_weights(self) -> None:
+        paths: list[str] = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            paths.append(request.url.path)
+            if request.url.path == "/health":
+                return httpx.Response(
+                    200,
+                    json={"ok": True, "ready": False, "status": "loading", "version": "0.5.21"},
+                )
+            return httpx.Response(200, json={"data": [{"id": "h3-image"}]})
+
+        with self.mount(handler):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaPreflightError, "尚未就绪"):
+                    await client.preflight()
+        self.assertEqual(paths, ["/health"])
+
+        async def status_loading(request: httpx.Request) -> httpx.Response:
+            paths.append(request.url.path)
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"ok": True, "status": "loading"})
+            return httpx.Response(200, json={"data": [{"id": "h3-image"}]})
+
+        paths.clear()
+        with self.mount(status_loading):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                with self.assertRaisesRegex(tela.TelaPreflightError, "尚未就绪"):
+                    await client.preflight()
+        self.assertEqual(paths, ["/health"])
+
+        async def ready(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(
+                    200, json={"ok": True, "ready": True, "status": "ok"}
+                )
+            return httpx.Response(200, json={"data": [{"id": "h3-image"}]})
+
+        with self.mount(ready):
+            async with tela.TelaClient(
+                "http://tela.test", self.settings, self.output_dir
+            ) as client:
+                await client.preflight()
+
         async def missing_model(request: httpx.Request) -> httpx.Response:
             if request.url.path == "/health":
                 return httpx.Response(200)

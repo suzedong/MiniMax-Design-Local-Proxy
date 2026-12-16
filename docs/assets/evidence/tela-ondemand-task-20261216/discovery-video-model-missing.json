@@ -1,0 +1,267 @@
+{
+  "sample": "真实video任务经生产代理兜底触发托管 tela serve 按需启动与空闲停止",
+  "recorded_at": "2026-12-16T04:45:10.237932+00:00",
+  "proxy_base": "http://127.0.0.1:8788",
+  "initial_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 23320,
+    "tasks": 1,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": "D:\\Tela-H3-Studio-v0.4.11",
+      "root_setting": "auto",
+      "executable": "D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe",
+      "models_dir": "D:\\Tela_Models",
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": 66451.187
+    },
+    "port_8765_open": false
+  },
+  "request_file": "request-video.json",
+  "request": {
+    "prompt": "a white ball rolls steadily from the left side to the right side across a clear sky, camera static",
+    "model": "minimax-h3",
+    "width": 512,
+    "height": 288,
+    "ratio": "16:9",
+    "duration": 1,
+    "generate_audio": false,
+    "seed": 20261217
+  },
+  "timeline": [
+    {
+      "elapsed": 0.297,
+      "task_status": "pending",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 2.922,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 13008,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 4.75,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 13008,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 12.454,
+      "task_status": "pending",
+      "service_state": "ready",
+      "service_pid": 13008,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 1,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 19.204,
+      "task_status": "failed",
+      "service_state": "ready",
+      "service_pid": 13008,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 19.844,
+      "task_status": "failed",
+      "service_state": "ready",
+      "service_pid": 13008,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 27.891,
+      "task_status": "failed",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    }
+  ],
+  "poll_errors": [],
+  "submit": {
+    "status_code": 200,
+    "elapsed": 0.297,
+    "body": {
+      "task_id": "comfy_9c1d72e763dd4ce2a6a963d59b4bd174",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_9c1d72e763dd4ce2a6a963d59b4bd174",
+  "total_elapsed_s": 19.829,
+  "final_query": {
+    "status": "failed",
+    "base_resp": {
+      "status_code": 500,
+      "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+    }
+  },
+  "final_row": {
+    "id": "comfy_9c1d72e763dd4ce2a6a963d59b4bd174",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "failed",
+    "created_at": 1797396310.5379548,
+    "updated_at": 1797396330.020881,
+    "fingerprint": "5c2c2b31081c217283f3a49999cfd0f5f7bfe24a60a82a10808a3da7ef3787cf",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+    "prompt": "a white ball rolls steadily from the left side to the right side across a clear sky, camera static",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261217 · 1s",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": []
+  },
+  "final_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 23320,
+    "tasks": 2,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": "D:\\Tela-H3-Studio-v0.4.11",
+      "root_setting": "auto",
+      "executable": "D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe",
+      "models_dir": "D:\\Tela_Models",
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": 66496.25
+    },
+    "port_8765_open": false
+  },
+  "post_idle_checks": {
+    "service_state": "stopped",
+    "service_pid": null,
+    "port_8765_open": false,
+    "pid_file_removed": true
+  }
+}

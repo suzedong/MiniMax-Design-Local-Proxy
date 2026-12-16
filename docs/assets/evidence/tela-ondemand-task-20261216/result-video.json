@@ -1,0 +1,287 @@
+{
+  "sample": "真实video任务经生产代理兜底触发托管 tela serve 按需启动与空闲停止",
+  "recorded_at": "2026-12-16T04:47:27.625418+00:00",
+  "proxy_base": "http://127.0.0.1:8788",
+  "initial_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 20916,
+    "tasks": 0,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": null,
+      "root_setting": "auto",
+      "executable": null,
+      "models_dir": null,
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": null
+    },
+    "port_8765_open": false
+  },
+  "request_file": "request-video.json",
+  "request": {
+    "prompt": "a white ball rolls steadily from the left side to the right side across a clear sky, camera static",
+    "model": "minimax-h3",
+    "width": 512,
+    "height": 288,
+    "ratio": "16:9",
+    "duration": 1,
+    "generate_audio": false,
+    "seed": 20261217
+  },
+  "timeline": [
+    {
+      "elapsed": 0.297,
+      "task_status": "pending",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 2.891,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 15948,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 4.891,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 15948,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 12.313,
+      "task_status": "pending",
+      "service_state": "ready",
+      "service_pid": 15948,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 1,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 34.75,
+      "task_status": "success",
+      "service_state": "ready",
+      "service_pid": 15948,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 35.484,
+      "task_status": "success",
+      "service_state": "ready",
+      "service_pid": 15948,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 48.078,
+      "task_status": "success",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    }
+  ],
+  "poll_errors": [],
+  "submit": {
+    "status_code": 200,
+    "elapsed": 0.297,
+    "body": {
+      "task_id": "comfy_dc5dff1eb78c476086da2c70ced7b5d2",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_dc5dff1eb78c476086da2c70ced7b5d2",
+  "total_elapsed_s": 35.328,
+  "final_query": {
+    "status": "success",
+    "file_id": "comfy_file_d5d5a9a1a6d2409e970baadb7e9a986f",
+    "provider_task_id": "vid_00000010_6758d8a3",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "final_row": {
+    "id": "comfy_dc5dff1eb78c476086da2c70ced7b5d2",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797396447.9236667,
+    "updated_at": 1797396482.5003784,
+    "fingerprint": "5c2c2b31081c217283f3a49999cfd0f5f7bfe24a60a82a10808a3da7ef3787cf",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000010_6758d8a3",
+    "error": null,
+    "prompt": "a white ball rolls steadily from the left side to the right side across a clear sky, camera static",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261217 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_d5d5a9a1a6d2409e970baadb7e9a986f",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\generated_files\\comfy_file_d5d5a9a1a6d2409e970baadb7e9a986f.mp4",
+        "filename": "tela-vid_00000010_6758d8a3.mp4",
+        "media_type": "video/mp4",
+        "position": 0
+      }
+    ]
+  },
+  "output": {
+    "file": "output-video.mp4",
+    "bytes": 56169,
+    "sha256": "1803a8f6693e7a7ea9ec0208875ff278f51c05396bde745e411351474d6066d0",
+    "task_file_id": "comfy_file_d5d5a9a1a6d2409e970baadb7e9a986f",
+    "task_file_filename": "tela-vid_00000010_6758d8a3.mp4",
+    "source_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\generated_files\\comfy_file_d5d5a9a1a6d2409e970baadb7e9a986f.mp4",
+    "ffprobe_returncode": 0,
+    "ffprobe_file": "ffprobe.json"
+  },
+  "final_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 20916,
+    "tasks": 1,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": "D:\\Tela-H3-Studio-v0.4.11",
+      "root_setting": "auto",
+      "executable": "D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe",
+      "models_dir": "D:\\Tela_Models",
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": 66633.718
+    },
+    "port_8765_open": false
+  },
+  "post_idle_checks": {
+    "service_state": "stopped",
+    "service_pid": null,
+    "port_8765_open": false,
+    "pid_file_removed": true
+  }
+}

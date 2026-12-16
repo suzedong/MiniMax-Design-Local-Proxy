@@ -19,6 +19,7 @@ import httpx
 
 import design_vibe
 import storyboard
+from proxy_logging import safe_log_detail
 
 
 def default_tela_enabled(platform: str | None = None) -> bool:
@@ -611,6 +612,26 @@ class TelaClient:
                 f"{self.base_url}/health", headers=self._headers()
             )
             health.raise_for_status()
+            # 加载权重期间 /health 仍返回 200（ready=false、status=loading）；
+            # 旧版或精简响应可能没有这些字段，缺省时保持向后兼容。
+            try:
+                health_payload = health.json()
+            except ValueError:
+                health_payload = None
+            if isinstance(health_payload, dict):
+                ready_flag = health_payload.get("ready")
+                status_flag = health_payload.get("status")
+                if (
+                    ready_flag is False
+                    or health_payload.get("ok") is False
+                    or (
+                        isinstance(status_flag, str)
+                        and status_flag not in ("ok", "ready")
+                    )
+                ):
+                    raise TelaPreflightError(
+                        f"tela /health 尚未就绪：{safe_log_detail(health_payload)}"
+                    )
             response = await self.client.get(
                 f"{self.base_url}/v1/models", headers=self._headers()
             )

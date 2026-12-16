@@ -1717,9 +1717,17 @@ async def _probe_tela_health(url: str, timeout: float = 2.0) -> tuple[bool, str 
     except ValueError:
         return False, "/health 返回非 JSON"
     if isinstance(payload, dict):
-        if payload.get("ready") is True or payload.get("ok") is True:
-            return True, None
-        if payload.get("status") in ("ok", "ready"):
+        # tela 0.5.21 起加载权重期间已返回 HTTP 200 与 ok=true，但 ready=false、
+        # status=loading；必须先看 ready/status，不能把 ok 当成就绪。
+        if "ready" in payload:
+            if payload.get("ready") is True:
+                return True, None
+            return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
+        if "status" in payload:
+            if payload.get("status") in ("ok", "ready"):
+                return True, None
+            return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
+        if payload.get("ok") is True:
             return True, None
         return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
     return False, "/health 响应格式异常"
@@ -1983,7 +1991,7 @@ async def _process_tela_image(
             try:
                 if is_edit:
                     request_body = tela.build_edit_body(
-                        model=settings.get("model"),
+                        model=client.model,
                         quant=settings.get("quant"),
                         prompt=prompt,
                         images=reference_images or [],
@@ -2224,7 +2232,6 @@ async def _process_tela_video(
     selected: tela.TelaClient | None = None
     body: dict[str, Any] | None = None
     capability = "video_ref" if route_key == tela.TELA_R2V_ROUTE else "video"
-    model_key = "video_ref_model" if route_key == tela.TELA_R2V_ROUTE else "video_model"
     for url in candidate_urls:
         if not tela_pool.try_acquire(url):
             continue
@@ -2258,7 +2265,11 @@ async def _process_tela_video(
                 continue
             try:
                 body = tela.build_video_body(
-                    model=settings.get(model_key),
+                    model=(
+                        client.video_ref_model
+                        if capability == "video_ref"
+                        else client.video_model
+                    ),
                     prompt=prompt,
                     width=width,
                     height=height,

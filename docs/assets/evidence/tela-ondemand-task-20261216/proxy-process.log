@@ -1,0 +1,40 @@
+INFO:     Started server process [20916]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8788 (Press CTRL+C to quit)
+2026-12-16 12:47:26,759 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2187 error=ConnectError
+2026-12-16 12:47:26,759 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-16 12:47:26,773 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2110 error=ConnectError
+2026-12-16 12:47:26,773 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-16 12:47:26,789 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-16 12:47:26,789 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-16 12:47:27,927 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 kind=video provider=minimax_v3
+2026-12-16 12:47:31,394 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-16 12:47:40,044 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-16 12:47:40,443 INFO 任务 comfy_dc5dff1eb78c476086da2c70ced7b5d2 阶段耗时：task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=12516 outcome=success recovered=false initial_status=-
+2026-12-16 12:47:40,447 INFO 任务 comfy_dc5dff1eb78c476086da2c70ced7b5d2 阶段耗时：task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 prompt_id=vid_00000010_6758d8a3 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=0 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:02,492 INFO 任务 comfy_dc5dff1eb78c476086da2c70ced7b5d2 阶段耗时：task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 prompt_id=vid_00000010_6758d8a3 instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=22031 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:02,498 INFO 任务 comfy_dc5dff1eb78c476086da2c70ced7b5d2 阶段耗时：task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 prompt_id=vid_00000010_6758d8a3 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=16 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:02,956 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_dc5dff1eb78c476086da2c70ced7b5d2 task_id=comfy_dc5dff1eb78c476086da2c70ced7b5d2 kind=video status=success
+2026-12-16 12:48:15,608 INFO 停止托管 tela serve：pid=15948
+2026-12-16 12:48:16,048 INFO 按需托管的 tela serve 空闲超时，已停止
+2026-12-16 12:48:22,912 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_a6d90ae6768740ce961113035698ba82 kind=image provider=minimax
+2026-12-16 12:48:25,140 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2032 error=ConnectError
+2026-12-16 12:48:25,140 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-16 12:48:25,140 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-16 12:48:27,340 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-16 12:48:27,340 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-16 12:48:27,340 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-16 12:48:29,559 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-16 12:48:29,559 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-16 12:48:29,559 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-16 12:48:33,024 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-16 12:48:41,790 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-16 12:48:42,174 INFO 任务 comfy_a6d90ae6768740ce961113035698ba82 阶段耗时：task_id=comfy_a6d90ae6768740ce961113035698ba82 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=19266 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:42,510 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-16 12:48:49,916 INFO 任务 comfy_a6d90ae6768740ce961113035698ba82 阶段耗时：task_id=comfy_a6d90ae6768740ce961113035698ba82 prompt_id=img_00000010_b789b305 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=7734 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:49,918 INFO tela 任务 comfy_a6d90ae6768740ce961113035698ba82 返回实际尺寸：1536x864
+2026-12-16 12:48:49,948 INFO 任务 comfy_a6d90ae6768740ce961113035698ba82 阶段耗时：task_id=comfy_a6d90ae6768740ce961113035698ba82 prompt_id=img_00000010_b789b305 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=32 outcome=success recovered=false initial_status=-
+2026-12-16 12:48:50,566 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_a6d90ae6768740ce961113035698ba82 task_id=comfy_a6d90ae6768740ce961113035698ba82 kind=image status=success
+2026-12-16 12:49:04,510 INFO 停止托管 tela serve：pid=22212
+2026-12-16 12:49:04,892 INFO 按需托管的 tela serve 空闲超时，已停止

@@ -1,0 +1,289 @@
+{
+  "sample": "真实image任务经生产代理兜底触发托管 tela serve 按需启动与空闲停止",
+  "recorded_at": "2026-12-16T04:48:22.605603+00:00",
+  "proxy_base": "http://127.0.0.1:8788",
+  "initial_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 20916,
+    "tasks": 1,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": "D:\\Tela-H3-Studio-v0.4.11",
+      "root_setting": "auto",
+      "executable": "D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe",
+      "models_dir": "D:\\Tela_Models",
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": 66633.718
+    },
+    "port_8765_open": false
+  },
+  "request_file": "request-image.json",
+  "request": {
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "ratio": "16:9",
+    "resolution": "1K",
+    "seed": 20261216,
+    "n": 1
+  },
+  "timeline": [
+    {
+      "elapsed": 0.406,
+      "task_status": "pending",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 9.547,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 22212,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 11.484,
+      "task_status": "pending",
+      "service_state": "starting",
+      "service_pid": 22212,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 18.922,
+      "task_status": "pending",
+      "service_state": "ready",
+      "service_pid": 22212,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 1,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 1,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 27.39,
+      "task_status": "success",
+      "service_state": "ready",
+      "service_pid": 22212,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 28.015,
+      "task_status": "success",
+      "service_state": "ready",
+      "service_pid": 22212,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": true,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    },
+    {
+      "elapsed": 41.969,
+      "task_status": "success",
+      "service_state": "stopped",
+      "service_pid": null,
+      "service_mode": "on_demand",
+      "studio_active": false,
+      "last_error": null,
+      "port_8765_open": false,
+      "active_tasks": 0,
+      "tela_instances": {
+        "http://127.0.0.1:8765": {
+          "active": 0,
+          "capacity": 1,
+          "preflight": "unknown",
+          "error": null
+        }
+      }
+    }
+  ],
+  "poll_errors": [],
+  "submit": {
+    "status_code": 200,
+    "elapsed": 0.406,
+    "body": {
+      "task_id": "comfy_a6d90ae6768740ce961113035698ba82",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_a6d90ae6768740ce961113035698ba82",
+  "total_elapsed_s": 27.969,
+  "final_query": {
+    "status": "success",
+    "image_urls": [
+      "http://127.0.0.1:8788/__proxy/files/comfy_file_ad39ae0c99684e009b2de8284d015dd7"
+    ],
+    "image_url": "http://127.0.0.1:8788/__proxy/files/comfy_file_ad39ae0c99684e009b2de8284d015dd7",
+    "provider_task_id": "img_00000010_b789b305",
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    }
+  },
+  "final_row": {
+    "id": "comfy_a6d90ae6768740ce961113035698ba82",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797396502.9091687,
+    "updated_at": 1797396529.950079,
+    "fingerprint": "8ee9ed7c230fd1087b9612b4e3010cd66c54f9a34949b177c73fb75abfc8c1f8",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000010_b789b305",
+    "error": null,
+    "prompt": "写实摄影，一只橘猫坐在窗边的木桌上，午后柔和阳光透过白纱帘，旁边有一杯热茶和一盆绿植，毛发细节清晰，自然色彩，浅景深，画面干净，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261216",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_ad39ae0c99684e009b2de8284d015dd7",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\generated_files\\comfy_file_ad39ae0c99684e009b2de8284d015dd7.png",
+        "filename": "tela-img_00000010_b789b305.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  },
+  "output": {
+    "file": "output-image.png",
+    "bytes": 2047314,
+    "sha256": "2e28712acee0994c349d302b930a3ecfa5f63624445dc3ffb0b8cb68e9a99ef4",
+    "task_file_id": "comfy_file_ad39ae0c99684e009b2de8284d015dd7",
+    "task_file_filename": "tela-img_00000010_b789b305.png",
+    "source_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\generated_files\\comfy_file_ad39ae0c99684e009b2de8284d015dd7.png",
+    "format": "PNG",
+    "mode": "RGB",
+    "width": 1536,
+    "height": 864
+  },
+  "final_health": {
+    "proxy_status": "ok",
+    "proxy_pid": 20916,
+    "tasks": 2,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "accepting_new": true,
+    "tela_enabled": true,
+    "tela_instances": {
+      "http://127.0.0.1:8765": {
+        "active": 0,
+        "capacity": 1,
+        "preflight": "unknown",
+        "error": null
+      }
+    },
+    "service": {
+      "managed": true,
+      "enabled": true,
+      "mode": "on_demand",
+      "risk_required": false,
+      "state": "stopped",
+      "studio_active": false,
+      "root_dir": "D:\\Tela-H3-Studio-v0.4.11",
+      "root_setting": "auto",
+      "executable": "D:\\Tela-H3-Studio-v0.4.11\\bin\\tela.exe",
+      "models_dir": "D:\\Tela_Models",
+      "endpoint": "http://127.0.0.1:8765",
+      "pid": null,
+      "log_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\.workbuddy\\tmp\\tela-ondemand-20261216\\data\\tela\\tela-serve.log",
+      "last_error": null,
+      "idle_stop_seconds": 12.0,
+      "started_at": 66695.343
+    },
+    "port_8765_open": false
+  },
+  "post_idle_checks": {
+    "service_state": "stopped",
+    "service_pid": null,
+    "port_8765_open": false,
+    "pid_file_removed": true
+  }
+}

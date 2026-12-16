@@ -87,6 +87,13 @@ class FakeTelaClient:
         self.base_url = base_url
         self.settings = settings
         self.output_dir = output_dir
+        self.model = settings.get("model") or tela.DEFAULT_TELA_MODEL
+        self.video_model = (
+            settings.get("video_model") or tela.DEFAULT_TELA_VIDEO_MODEL
+        )
+        self.video_ref_model = (
+            settings.get("video_ref_model") or tela.DEFAULT_TELA_VIDEO_REF_MODEL
+        )
         self.upscaler = settings.get(
             "upscaler", tela.DEFAULT_TELA_UPSCALER
         )
@@ -1216,6 +1223,51 @@ class ProxyTelaTests(ProxyStateTestCase):
             self.assertIn("boom", data["error"])
             self.assertEqual(data["tela"]["state"], "error")
 
+    async def test_probe_tela_health_requires_ready_flag_during_weight_load(self) -> None:
+        responses = [
+            (200, {"ok": True, "ready": False, "status": "loading", "version": "0.5.21"}),
+            (200, {"ok": True, "ready": True, "status": "ok", "version": "0.5.21"}),
+            (200, {"ok": True, "status": "loading"}),
+            (200, {"ok": True}),
+            (503, {"error": "loading"}),
+            (200, ["unexpected"]),
+        ]
+        seen: list[int] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            status, body = responses[len(seen)]
+            seen.append(request.url.path == "/health")
+            return httpx.Response(status, json=body)
+
+        real_client = httpx.AsyncClient
+
+        def factory(**kwargs):
+            kwargs["transport"] = httpx.MockTransport(handler)
+            return real_client(**kwargs)
+
+        with patch.object(proxy.httpx, "AsyncClient", side_effect=factory):
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertFalse(ok)
+            self.assertIn("尚未就绪", detail)
+            self.assertIn("loading", detail)
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertTrue(ok)
+            self.assertIsNone(detail)
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertFalse(ok)
+            self.assertIn("loading", detail)
+            # 旧版 /health 只有 ok=true 且没有 ready/status 时仍视为就绪。
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertTrue(ok)
+            self.assertIsNone(detail)
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertFalse(ok)
+            self.assertIn("HTTP 503", detail)
+            ok, detail = await proxy._probe_tela_health("http://tela.test")
+            self.assertFalse(ok)
+            self.assertIn("格式异常", detail)
+        self.assertTrue(all(seen))
+
     async def test_ensure_managed_tela_ready_starts_and_probes(self) -> None:
         state = {"value": {"state": "stopped", "pid": None}}
 
@@ -1764,6 +1816,60 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertNotIn("route_key", payload)
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_edit_video_and_r2v_fall_back_to_client_default_models(self) -> None:
+        payload = {
+            "prompt": "edit these images",
+            "reference_images": [
+                "https://example.test/first.png",
+                "https://example.test/second.png",
+            ],
+            "ratio": "16:9",
+            "resolution": "1K",
+            "seed": 0,
+        }
+        with (
+            self.spec_for_scheduler(audio_capacity=3),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela(model=None)
+            self.occupy_comfyui()
+            result, background = await self.schedule(payload)
+            await background()
+            self.release_comfyui()
+            video_result, background = await self.schedule(
+                self.video_payload(), kind="video", provider="minimax_v3"
+            )
+            await background()
+            r2v_result, background = await self.schedule(
+                self.video_payload(
+                    reference_images=["https://example.test/ref-a.png"],
+                    reference_audios=["https://example.test/ref-audio.mp3"],
+                ),
+                kind="video",
+                provider="minimax_v3",
+            )
+            await background()
+
+        self.assertEqual(proxy.store.get(result["task_id"]).status, "success")
+        self.assertEqual(proxy.store.get(video_result["task_id"]).status, "success")
+        self.assertEqual(proxy.store.get(r2v_result["task_id"]).status, "success")
+        self.assertEqual(
+            FakeTelaClient.edit_calls[0]["body"]["model"], tela.DEFAULT_TELA_MODEL
+        )
+        self.assertEqual(len(FakeTelaClient.create_video_calls), 2)
+        self.assertEqual(
+            FakeTelaClient.create_video_calls[0]["body"]["model"],
+            tela.DEFAULT_TELA_VIDEO_MODEL,
+        )
+        self.assertEqual(
+            FakeTelaClient.create_video_calls[1]["body"]["model"],
+            tela.DEFAULT_TELA_VIDEO_REF_MODEL,
+        )
+        self.assertEqual(
+            FakeTelaClient.preflight_calls, ["image", "video", "video_ref"]
+        )
 
     async def test_edit_disabled_keeps_comfyui_without_tela_client_or_download(self) -> None:
         payload = {
