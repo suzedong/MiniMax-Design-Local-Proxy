@@ -51,6 +51,11 @@ class ComfyUIExecutionError(ComfyUIError):
     pass
 
 
+class ComfyUIPreflightError(ComfyUIError):
+    """实例空闲但兼容性/模型预检未通过；与实例全忙区分，用于非 H3 工作流降级 H3。"""
+    pass
+
+
 class ComfyUISubmissionUnknown(ComfyUIError):
     pass
 
@@ -112,6 +117,15 @@ class ComfyUIInstancePool:
         key = str(base_url).rstrip("/")
         with self._lock:
             self._active[key] = self._active.get(key, 0) + 1
+
+    def try_acquire_idle(self, base_url: str) -> bool:
+        """仅当实例当前没有活动任务时原子占用；已有活动任务或未知实例返回 False。"""
+        key = str(base_url).rstrip("/")
+        with self._lock:
+            if key not in self._active or self._active[key] != 0:
+                return False
+            self._active[key] = 1
+            return True
 
     def release(self, base_url: str) -> None:
         """释放任务占用；重复释放不会让计数低于 0。"""

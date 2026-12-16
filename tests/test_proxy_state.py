@@ -1019,7 +1019,14 @@ class ProxyStateTests(ProxyStateTestCase):
             patch.object(proxy.manager, "spec_for", spec_for),
             patch.object(proxy.manager, "render", new=render),
         ):
-            await proxy.process_task(task.id, "image", "nano_banana", payload, spec)
+            await proxy.process_task(
+                task.id,
+                "image",
+                "nano_banana",
+                payload,
+                spec,
+                workflow_provider="nano_outpaint",
+            )
 
         self.assertEqual(proxy.store.get(task.id).status, "success")
         self.assertEqual(fetch.await_count, 2)
@@ -1070,7 +1077,12 @@ class ProxyStateTests(ProxyStateTestCase):
                     patch.object(proxy.manager, "render", new=render),
                 ):
                     await proxy.process_task(
-                        task.id, "image", "nano_banana", payload, spec
+                        task.id,
+                        "image",
+                        "nano_banana",
+                        payload,
+                        spec,
+                        workflow_provider="nano_outpaint",
                     )
 
                 self.assertEqual(proxy.store.get(task.id).status, "failed")
@@ -1521,7 +1533,7 @@ class ProxyStateTests(ProxyStateTestCase):
             await proxy.process_task(task.id, "image", "minimax", {}, spec)
         result = proxy.store.get(task.id)
         self.assertEqual(result.status, "failed")
-        self.assertIn("所有 ComfyUI 实例均未通过兼容性预检", result.error)
+        self.assertIn("均未通过兼容性预检", result.error)
         self.assertIn("incompatible instance", result.error)
         self.assertEqual(
             {client.base_url for client in RejectingClient.clients},
@@ -2438,14 +2450,13 @@ class ProxyStateTests(ProxyStateTestCase):
                 {**payload, "size": "1024x1024"},
                 {**payload, "prompt": "普通图片编辑"},
                 {**payload, "model": "gpt-image-1"},
-                {**payload, "image_paths": ["https://example.test/a.png"]},
             ):
                 with self.subTest(candidate=candidate.get("size")):
                     response = await proxy.generate_image(
                         "openai", self.json_request(candidate), BackgroundTasks()
                     )
                     self.assertIs(response, expected)
-            self.assertEqual(forward.await_count, 4)
+            self.assertEqual(forward.await_count, 3)
             schedule.assert_not_called()
 
         with (
@@ -2483,6 +2494,28 @@ class ProxyStateTests(ProxyStateTestCase):
             (scheduled["target_width"], scheduled["target_height"]), (2880, 1440)
         )
         self.assertIn("equirectangular", scheduled["prompt"])
+        fallback = schedule.call_args.kwargs["h3_fallback"]
+        self.assertEqual(fallback["workflow_provider"], None)
+        self.assertIn("reference_images", fallback["payload"])
+
+        with (
+            patch.object(proxy, "panorama_local_enabled", return_value=True),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "pano-h3"}
+            ) as schedule,
+        ):
+            response = await proxy.generate_image(
+                "openai",
+                self.json_request(
+                    {**payload, "image_paths": ["https://example.test/a.png"]}
+                ),
+                BackgroundTasks(),
+            )
+        self.assertEqual(response["task_id"], "pano-h3")
+        self.assertIsNone(schedule.call_args.kwargs["workflow_provider"])
+        self.assertIsNone(schedule.call_args.kwargs["h3_fallback"])
+        scheduled = schedule.call_args.args[2]
+        self.assertEqual(scheduled["image_paths"], ["https://example.test/a.png"])
 
         without_reference = {key: value for key, value in payload.items() if key != "image_paths"}
         with (
@@ -2503,8 +2536,7 @@ class ProxyStateTests(ProxyStateTestCase):
         )
 
 
-    async def test_openai_panorama_rejects_undecodable_reference(self) -> None:
-        expected = Response(content=b"cloud")
+    async def test_openai_panorama_undecodable_reference_falls_back_to_h3(self) -> None:
         payload = {
             "prompt": "360-degree equirectangular panorama",
             "model": "gpt-image-2",
@@ -2514,17 +2546,23 @@ class ProxyStateTests(ProxyStateTestCase):
         }
         with (
             patch.object(proxy, "panorama_local_enabled", return_value=True),
-            patch.object(proxy, "forward", new=AsyncMock(return_value=expected)) as forward,
-            patch.object(proxy, "schedule_generation") as schedule,
+            patch.object(proxy, "forward", new=AsyncMock()) as forward,
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "pano-h3"}
+            ) as schedule,
         ):
             response = await proxy.generate_image(
                 "openai", self.json_request(payload), BackgroundTasks()
             )
-        self.assertIs(response, expected)
+        self.assertEqual(response["task_id"], "pano-h3")
+        forward.assert_not_awaited()
+        self.assertIsNone(schedule.call_args.kwargs["workflow_provider"])
+        self.assertIsNone(schedule.call_args.kwargs["h3_fallback"])
+        scheduled = schedule.call_args.args[2]
+        self.assertEqual(scheduled["image_paths"], ["https://example.test/a.png"])
         self.assertEqual(
-            forward.await_args.kwargs["reason"], "panorama_reference_unsupported"
+            (scheduled["target_width"], scheduled["target_height"]), (2880, 1440)
         )
-        schedule.assert_not_called()
 
     async def test_panorama_output_is_seam_blended(self) -> None:
         manager = WorkflowManager(ROOT / "config.yaml")
@@ -2711,14 +2749,15 @@ class ProxyStateTests(ProxyStateTestCase):
             "image_paths": [canvas],
         }
         cases = [
-            ({}, None),
-            ({"org_input": ""}, None),
-            ({"org_input": None}, None),
+            ({}, None, False),
+            ({"org_input": ""}, None, False),
+            ({"org_input": None}, None, False),
             (
                 {"org_input": original, "image_paths": [canvas, "second.png"]},
                 None,
+                False,
             ),
-            ({"org_input": original}, "nano_outpaint"),
+            ({"org_input": original}, "nano_outpaint", True),
         ]
 
         with (
@@ -2735,7 +2774,7 @@ class ProxyStateTests(ProxyStateTestCase):
             ),
             patch.object(proxy, "schedule_generation", return_value={}) as schedule,
         ):
-            for extra, expected_provider in cases:
+            for extra, expected_provider, expects_h3_fallback in cases:
                 with self.subTest(expected_provider=expected_provider, extra=extra):
                     candidate = {**payload, **extra}
                     response = await proxy.generate_nano_banana_outpaint(
@@ -2746,10 +2785,16 @@ class ProxyStateTests(ProxyStateTestCase):
                         schedule.call_args.kwargs["workflow_provider"],
                         expected_provider,
                     )
+                    fallback = schedule.call_args.kwargs["h3_fallback"]
+                    if expects_h3_fallback:
+                        self.assertEqual(fallback["workflow_provider"], None)
+                        self.assertEqual(schedule.call_args.args[2], fallback["payload"])
+                    else:
+                        self.assertIsNone(fallback)
                     scheduled_payload = schedule.call_args.args[2]
                     self.assertNotIn("erase_mask", scheduled_payload)
 
-        expected = Response(content=b"cloud")
+        # 几何不可恢复：不再转发云端，直接改走本地 H3 默认编辑工作流。
         with (
             patch.object(
                 proxy,
@@ -2762,21 +2807,21 @@ class ProxyStateTests(ProxyStateTestCase):
                 "_outpaint_geometry_recoverable",
                 new=AsyncMock(return_value=False),
             ),
-            patch.object(
-                proxy, "forward", new=AsyncMock(return_value=expected)
-            ) as forward,
-            patch.object(proxy, "schedule_generation") as schedule,
+            patch.object(proxy, "forward", new=AsyncMock()) as forward,
+            patch.object(proxy, "schedule_generation", return_value={}) as schedule,
         ):
             response = await proxy.generate_nano_banana_outpaint(
                 self.json_request({**payload, "org_input": original}),
                 BackgroundTasks(),
             )
-        self.assertIs(response, expected)
+        self.assertEqual(response, {})
+        forward.assert_not_awaited()
+        schedule.assert_called_once()
+        self.assertIsNone(schedule.call_args.kwargs["workflow_provider"])
+        self.assertIsNone(schedule.call_args.kwargs["h3_fallback"])
         self.assertEqual(
-            forward.await_args.kwargs["reason"],
-            "nano_outpaint_geometry_unrecoverable",
+            schedule.call_args.args[2], {**payload, "org_input": original}
         )
-        schedule.assert_not_called()
 
     async def test_sync_image_background_tasks_only_run_once(self) -> None:
         task = self.new_task("image", "nano_banana")
@@ -4769,21 +4814,29 @@ class DesignVibeTests(ProxyStateTestCase):
             str(manager.template_path(spec)),
         )
 
-    def test_multi_shot_engine_rereads_user_yaml(self) -> None:
-        user_config = Path(self.temp.name) / "config.user.yaml"
+    def test_multi_shot_always_selects_qwen_with_h3_fallback(self) -> None:
+        payload = {"inputs": {"image_url": "https://example.test/room.png"}}
+        request = self.json_request(payload)
         with (
-            patch.object(proxy, "USER_CONFIG_PATH", user_config),
-            patch.object(proxy.manager, "config", {"desktop": {"multi_shot_engine": "qwen"}}),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch.object(
+                proxy, "schedule_generation", return_value={"task_id": "run-ms"}
+            ) as schedule,
         ):
-            self.assertEqual(proxy.multi_shot_engine(), "qwen")
-            user_config.write_text(
-                "desktop:\n  multi_shot_engine: h3\n", encoding="utf-8"
+            response = asyncio.run(
+                proxy.run_vibe_dag(
+                    design_vibe.DAG_ID, request, BackgroundTasks()
+                )
             )
-            self.assertEqual(proxy.multi_shot_engine(), "h3")
-            user_config.write_text(
-                "desktop:\n  multi_shot_engine: 1\n", encoding="utf-8"
-            )
-            self.assertEqual(proxy.multi_shot_engine(), "qwen")
+        self.assertEqual(json.loads(response.body)["data"]["run_id"], "run-ms")
+        self.assertEqual(
+            schedule.call_args.kwargs["workflow_provider"], "multi_shot_qwen"
+        )
+        fallback = schedule.call_args.kwargs["h3_fallback"]
+        self.assertEqual(fallback["workflow_provider"], None)
+        self.assertEqual(
+            fallback["payload"]["prompt"], schedule.call_args.args[2]["prompt"]
+        )
 
     def test_relight_payload_builds_h3_request(self) -> None:
         light = {
@@ -4903,7 +4956,6 @@ class DesignVibeTests(ProxyStateTestCase):
         request = self.json_request(payload)
         with (
             patch.object(proxy, "relight_local_enabled", return_value=True),
-            patch.object(proxy, "relight_engine", return_value="qwen2509"),
             patch.object(
                 proxy, "schedule_generation", return_value={"task_id": "run-2509"}
             ) as schedule,
@@ -4918,6 +4970,11 @@ class DesignVibeTests(ProxyStateTestCase):
         prompt = schedule.call_args.args[2]["prompt"]
         self.assertIn("cool blue", prompt)
         self.assertIn("from the left", prompt)
+        fallback = schedule.call_args.kwargs["h3_fallback"]
+        self.assertEqual(fallback["workflow_provider"], None)
+        h3_payload = design_vibe.relight_image_request(payload)
+        self.assertEqual(fallback["payload"]["prompt"], h3_payload["prompt"])
+        self.assertNotIn(design_vibe.RELIGHT_QWEN_TRIGGER, fallback["payload"]["prompt"])
 
     def test_relight_reference_image_falls_back_to_h3_provider(self) -> None:
         payload = {
@@ -4929,7 +4986,6 @@ class DesignVibeTests(ProxyStateTestCase):
         request = self.json_request(payload)
         with (
             patch.object(proxy, "relight_local_enabled", return_value=True),
-            patch.object(proxy, "relight_engine", return_value="qwen2509"),
             patch.object(
                 proxy, "schedule_generation", return_value={"task_id": "run-h3"}
             ) as schedule,
@@ -4940,6 +4996,7 @@ class DesignVibeTests(ProxyStateTestCase):
                 )
             )
         self.assertIsNone(schedule.call_args.kwargs["workflow_provider"])
+        self.assertIsNone(schedule.call_args.kwargs["h3_fallback"])
         prompt = schedule.call_args.args[2]["prompt"]
         self.assertNotIn(design_vibe.RELIGHT_QWEN_TRIGGER, prompt)
         self.assertIn("<Picture 2>", prompt)
