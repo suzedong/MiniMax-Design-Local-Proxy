@@ -32,6 +32,10 @@ TELA_ENHANCE_ROUTE = "image.enhance"
 TELA_T2V_ROUTE = "video.t2v"
 TELA_KEYFRAME_ROUTE = "video.keyframes"
 TELA_R2V_ROUTE = "video.r2v"
+DEFAULT_TELA_BASE_URL = "http://127.0.0.1:8765"
+DEFAULT_TELA_MODEL = "minimax-h3-image-int4.safetensors"
+DEFAULT_TELA_VIDEO_MODEL = "minimax-h3-fl2va-int4.safetensors"
+DEFAULT_TELA_VIDEO_REF_MODEL = "minimax-h3-ref2va-int4.safetensors"
 DEFAULT_TELA_UPSCALER = "seedvr2_3b_int8_convrot.safetensors"
 TELA_MAX_EDIT_REFERENCES = 16
 TELA_MAX_REQUEST_BODY_BYTES = 64 * 1024 * 1024
@@ -475,7 +479,8 @@ class TelaPool:
         urls = settings.get("base_urls")
         if not isinstance(urls, list):
             urls = []
-        self.urls = [str(url).rstrip("/") for url in urls if str(url)]
+        cleaned_urls = [str(url).rstrip("/") for url in urls if str(url)]
+        self.urls = cleaned_urls or [DEFAULT_TELA_BASE_URL]
         self._counter = itertools.count()
         self._lock = threading.Lock()
         self._active = {url: 0 for url in self.urls}
@@ -513,6 +518,10 @@ class TelaPool:
             return False, None
         return True, entry[1]
 
+    def clear_preflight(self) -> None:
+        with self._lock:
+            self._preflight.clear()
+
     def cache_preflight(
         self, base_url: str, error: str | None, capability: str = "image"
     ) -> None:
@@ -535,9 +544,11 @@ class TelaClient:
         self.settings = settings
         self.output_dir = output_dir
         self.api_key = settings.get("api_key")
-        self.model = settings.get("model")
-        self.video_model = settings.get("video_model")
-        self.video_ref_model = settings.get("video_ref_model")
+        self.model = settings.get("model") or DEFAULT_TELA_MODEL
+        self.video_model = settings.get("video_model") or DEFAULT_TELA_VIDEO_MODEL
+        self.video_ref_model = (
+            settings.get("video_ref_model") or DEFAULT_TELA_VIDEO_REF_MODEL
+        )
         self.upscaler = settings.get("upscaler") or DEFAULT_TELA_UPSCALER
         self.quant = settings.get("quant")
         self.max_output_bytes = self._limit(

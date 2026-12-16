@@ -30,6 +30,11 @@ _CONFIG_SECTION_KEYS = {
     "tela": frozenset(
         {
             "enabled",
+            "root_dir",
+            "mode",
+            "port",
+            "idle_stop_seconds",
+            "start_timeout_seconds",
             "base_urls",
             "api_key",
             "model",
@@ -102,9 +107,7 @@ _CONFIG_SECTION_KEYS = {
         {
             "auto_start",
             "multi_shot_local",
-            "multi_shot_engine",
             "relight_local",
-            "relight_engine",
             "storyboard_local",
             "redraw_local",
             "erase_local",

@@ -35,6 +35,7 @@ from desktop_probes import (
     _recent_tasks,
     _run_probe,
     request_proxy_shutdown,
+    request_proxy_tela_action,
 )
 from desktop_services import (
     DesktopError,
@@ -199,6 +200,20 @@ def _tela_status_text(health: dict) -> str | None:
         return None
     if tela.get("enabled") is not True:
         return "tela 关闭"
+    service = tela.get("service")
+    if isinstance(service, dict) and service.get("managed") is True:
+        if service.get("studio_active") is True and service.get("pid") is None:
+            return "tela 让出（Tela-H3-Studio 运行中）"
+        state = str(service.get("state") or "stopped")
+        labels = {
+            "stopped": "tela 未启动",
+            "starting": "tela 启动中",
+            "ready": "tela 就绪",
+            "conflict": "tela 让出（Tela-H3-Studio 运行中）",
+            "error": "tela 异常",
+            "unconfigured": "tela 未配置目录",
+        }
+        return labels.get(state, "tela 状态未知")
     instances = tela.get("instances")
     if not isinstance(instances, dict) or not instances:
         return "tela 未配置节点"
@@ -468,6 +483,8 @@ class ProxyWorker:
                     self._commit_gateway_import(sequence, action_sequence, payload)
                 elif kind == "prepare_design_patch":
                     self._prepare_design_patch(sequence, action_sequence)
+                elif kind == "tela_service":
+                    self._tela_service_action(sequence, action_sequence, payload["action"])
                 elif kind == "export_design_patch":
                     self._export_design_patch(sequence, action_sequence, payload)
                 elif kind == "replace_design_patch":
@@ -521,6 +538,79 @@ class ProxyWorker:
         if extra:
             payload.update(extra)
         self.events.put(WorkerEvent("action", sequence, action_sequence, payload))
+
+    def _tela_service_action(
+        self, sequence: int, action_sequence: int, action: str
+    ) -> None:
+        labels = {
+            "start": "启动",
+            "stop": "停止",
+            "restart": "重启",
+            "check": "检查",
+        }
+        label = labels.get(action, action)
+        try:
+            identity = _proxy_process_identity()
+        except Exception as exc:
+            self._action_result(
+                "tela_service",
+                sequence,
+                action_sequence,
+                False,
+                [f"无法确认代理进程状态，未执行 tela 服务{label}：{exc}"],
+                self._process_info(),
+                extra={"action_name": action},
+            )
+            return
+        if identity is None:
+            self._action_result(
+                "tela_service",
+                sequence,
+                action_sequence,
+                False,
+                [f"本地代理未运行，无法执行 tela 服务{label}。"],
+                self._process_info(),
+                extra={"action_name": action},
+            )
+            return
+        try:
+            result = request_proxy_tela_action(identity.process_start_token, action)
+        except Exception as exc:
+            self._action_result(
+                "tela_service",
+                sequence,
+                action_sequence,
+                False,
+                [f"tela 服务{label}失败：{exc}"],
+                self._process_info(),
+                extra={"action_name": action},
+            )
+            return
+        if action == "check":
+            ok = result.get("ok") is True
+            detail = str(
+                result.get("detail")
+                or ("服务健康" if ok else "服务未就绪")
+            )
+            self._action_result(
+                "tela_service",
+                sequence,
+                action_sequence,
+                ok,
+                [f"tela 服务检查{'通过' if ok else '未通过'}：{detail}"],
+                self._process_info(),
+                extra={"action_name": action, "result": result},
+            )
+            return
+        self._action_result(
+            "tela_service",
+            sequence,
+            action_sequence,
+            True,
+            [f"已发送 tela 服务{label}操作。"],
+            self._process_info(),
+            extra={"action_name": action, "result": result},
+        )
 
     def _handle_existing_proxy(
         self,
@@ -2243,6 +2333,34 @@ class ConsoleSession:
         self.commands.put((action, sequence, self.action_sequence, options))
         return True
 
+    def _queue_tela_service_action(self, action: str) -> bool:
+        if self.closed or self.busy_action is not None:
+            return False
+        sequence = self._begin_action("tela_service")
+        if sequence is None:
+            return False
+        self.commands.put(
+            (
+                "tela_service",
+                sequence,
+                self.action_sequence,
+                {"action": action},
+            )
+        )
+        return True
+
+    def tela_service_start(self) -> bool:
+        return self._queue_tela_service_action("start")
+
+    def tela_service_stop(self) -> bool:
+        return self._queue_tela_service_action("stop")
+
+    def tela_service_restart(self) -> bool:
+        return self._queue_tela_service_action("restart")
+
+    def tela_service_check(self) -> bool:
+        return self._queue_tela_service_action("check")
+
     def start_proxy(self) -> None:
         if self.busy_action is not None or self.closed:
             return
@@ -2427,8 +2545,8 @@ class ConsoleSession:
             or previous.comfyui_urls != settings.comfyui_urls
             or previous.output_dir != settings.output_dir
             or previous.tela_enabled != settings.tela_enabled
-            or previous.tela_base_urls != settings.tela_base_urls
-            or previous.tela_model != settings.tela_model
+            or previous.tela_root_dir != settings.tela_root_dir
+            or previous.tela_mode != settings.tela_mode
         )
         self.settings = settings
         self.settings_error = None
@@ -2691,6 +2809,15 @@ class ConsoleSession:
         self._notify_gateway_action_result(action, ok, payload, import_plan)
         self._handle_stop_action_followups(action, ok)
         self._handle_clear_action_completion(action, ok, payload)
+        if action == "tela_service":
+            messages = payload.get("messages", [])
+            text = str(messages[0]) if messages else "请查看运行日志。"
+            if payload.get("action_name") == "check":
+                self._message(
+                    "tela 服务检查", text, "info" if ok else "warning"
+                )
+            elif not ok:
+                self._message("tela 服务操作未完成", text, "warning")
         if action == "open_design_backups" and not ok:
             messages = payload.get("messages", [])
             self._message(

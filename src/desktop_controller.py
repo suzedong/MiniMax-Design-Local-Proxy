@@ -44,6 +44,7 @@ from desktop_services import (
     save_desktop_settings,
     validate_http_urls,
 )
+from tela_service import RESIDENT_RISK_MESSAGE, RESIDENT_RISK_TITLE
 
 DANGER = "#FF6B81"
 SUCCESS = "#45D6B5"
@@ -365,8 +366,9 @@ class SettingsDraft(QObject):
     panoramaLocalChanged = Signal()
     layerLocalChanged = Signal()
     telaEnabledChanged = Signal()
-    telaUrlsTextChanged = Signal()
-    telaModelChanged = Signal()
+    telaRootDirChanged = Signal()
+    telaModeChanged = Signal()
+    telaResidentRiskRequested = Signal(str, str)
     firstRunChanged = Signal()
     loadWarningChanged = Signal()
     checkingChanged = Signal()
@@ -397,8 +399,9 @@ class SettingsDraft(QObject):
         self._panorama_local = True
         self._layer_local = True
         self._tela_enabled = False
-        self._tela_urls_text = "http://127.0.0.1:8765"
-        self._tela_model = ""
+        self._tela_root_dir = ""
+        self._tela_mode = "on_demand"
+        self._pending_tela_mode: str | None = None
         self._settings: DesktopSettings | None = None
         self._first_run: bool | None = None
         self._load_warning = ""
@@ -447,8 +450,9 @@ class SettingsDraft(QObject):
         self.panoramaLocal = settings.panorama_local
         self.layerLocal = settings.layer_local
         self.telaEnabled = settings.tela_enabled
-        self.telaUrlsText = "\n".join(settings.tela_base_urls)
-        self.telaModel = settings.tela_model
+        self.telaRootDir = settings.tela_root_dir
+        self.telaMode = settings.tela_mode
+        self._pending_tela_mode = None
         self._set_first_run(first_run)
         self._set_check_state("idle")
         self._set_check_text("尚未检查；检查不会提交生成任务。")
@@ -580,23 +584,50 @@ class SettingsDraft(QObject):
             self._tela_enabled = value
             self.telaEnabledChanged.emit()
 
-    def _get_tela_urls_text(self) -> str:
-        return self._tela_urls_text
+    def _get_tela_root_dir(self) -> str:
+        return self._tela_root_dir
 
-    def _set_tela_urls_text(self, value: str) -> None:
+    def _set_tela_root_dir(self, value: str) -> None:
         value = str(value)
-        if value != self._tela_urls_text:
-            self._tela_urls_text = value
-            self.telaUrlsTextChanged.emit()
+        if value != self._tela_root_dir:
+            self._tela_root_dir = value
+            self.telaRootDirChanged.emit()
 
-    def _get_tela_model(self) -> str:
-        return self._tela_model
+    def _get_tela_mode(self) -> str:
+        return self._tela_mode
 
-    def _set_tela_model(self, value: str) -> None:
+    def _set_tela_mode(self, value: str) -> None:
         value = str(value)
-        if value != self._tela_model:
-            self._tela_model = value
-            self.telaModelChanged.emit()
+        if value not in {"on_demand", "resident"}:
+            value = "on_demand"
+        if value != self._tela_mode:
+            self._tela_mode = value
+            self.telaModeChanged.emit()
+
+    @Slot(str)
+    def request_tela_mode(self, mode: str) -> None:
+        """切换启动模式；选择常驻时先弹出显存风险确认。"""
+        if mode not in {"on_demand", "resident"} or mode == self._tela_mode:
+            return
+        if mode == "resident":
+            self._pending_tela_mode = "resident"
+            self.telaResidentRiskRequested.emit(
+                RESIDENT_RISK_TITLE, RESIDENT_RISK_MESSAGE
+            )
+            return
+        self._pending_tela_mode = None
+        self.telaMode = "on_demand"
+
+    @Slot()
+    def confirm_tela_resident(self) -> None:
+        pending = self._pending_tela_mode
+        self._pending_tela_mode = None
+        if pending == "resident":
+            self.telaMode = "resident"
+
+    @Slot()
+    def cancel_tela_resident(self) -> None:
+        self._pending_tela_mode = None
 
     def _get_first_run(self) -> bool:
         return bool(self._first_run)
@@ -708,17 +739,17 @@ class SettingsDraft(QObject):
         _set_tela_enabled,
         notify=telaEnabledChanged,
     )
-    telaUrlsText = Property(
+    telaRootDir = Property(
         str,
-        _get_tela_urls_text,
-        _set_tela_urls_text,
-        notify=telaUrlsTextChanged,
+        _get_tela_root_dir,
+        _set_tela_root_dir,
+        notify=telaRootDirChanged,
     )
-    telaModel = Property(
+    telaMode = Property(
         str,
-        _get_tela_model,
-        _set_tela_model,
-        notify=telaModelChanged,
+        _get_tela_mode,
+        _set_tela_mode,
+        notify=telaModeChanged,
     )
     resourceDir = Property(str, lambda self: str(RUNTIME.paths.resource_dir), constant=True)
     dataDir = Property(str, lambda self: str(RUNTIME.paths.data_dir), constant=True)
@@ -1220,8 +1251,8 @@ class SettingsDraft(QObject):
                 self._panorama_local,
                 self._layer_local,
                 self._tela_enabled,
-                validate_http_urls(self._tela_urls_text.splitlines(), "tela"),
-                self._tela_model.strip(),
+                self._tela_root_dir.strip(),
+                self._tela_mode,
             )
         except DesktopError as exc:
             self.messageRequested.emit("无法保存设置", str(exc), "error")
@@ -1284,6 +1315,7 @@ class DesktopController(QObject):
     restoreRequested = Signal()
     clearArtifactsRequested = Signal()
     closeRequested = Signal()
+    telaStartRiskRequested = Signal(str, str)
 
     def __init__(
         self, single_instance: SingleInstance | None = None, parent: QObject | None = None
@@ -1304,6 +1336,7 @@ class DesktopController(QObject):
         self._instance_timer = QTimer(self)
         self._instance_timer.setInterval(250)
         self._instance_timer.timeout.connect(self.session.poll_single_instance)
+        self._pending_tela_service_action: str | None = None
 
     def start(self) -> None:
         self.session.start()
@@ -1422,6 +1455,127 @@ class DesktopController(QObject):
     @Slot()
     def stopProxy(self) -> None:
         self.session.stop_proxy()
+
+    def _get_tela_service_snapshot(self) -> dict | None:
+        health = self.session.health_state.health
+        if not isinstance(health, dict):
+            return None
+        tela = health.get("tela")
+        if not isinstance(tela, dict):
+            return None
+        service = tela.get("service")
+        return service if isinstance(service, dict) else None
+
+    def _get_tela_service_state(self) -> str:
+        snapshot = self._get_tela_service_snapshot()
+        if snapshot is None:
+            return "unknown"
+        return str(snapshot.get("state") or "unknown")
+
+    def _get_tela_service_mode(self) -> str:
+        snapshot = self._get_tela_service_snapshot()
+        if snapshot is not None and snapshot.get("mode"):
+            return str(snapshot["mode"])
+        settings = self.session.settings
+        if settings is not None:
+            return settings.tela_mode
+        return "on_demand"
+
+    def _get_tela_service_status_text(self) -> str:
+        labels = {
+            "unconfigured": "未配置",
+            "stopped": "未启动",
+            "starting": "启动中",
+            "ready": "就绪",
+            "conflict": "已让出（Tela-H3-Studio 运行中）",
+            "error": "异常",
+            "unknown": "未知",
+        }
+        snapshot = self._get_tela_service_snapshot()
+        if snapshot is None:
+            return "代理未运行或尚未返回 tela 服务状态"
+        state = str(snapshot.get("state") or "unknown")
+        mode_label = "常驻服务" if snapshot.get("mode") == "resident" else "按需启动"
+        endpoint = snapshot.get("endpoint") or "http://127.0.0.1:8765"
+        return f"{labels.get(state, state)} · {mode_label} · {endpoint}"
+
+    def _get_tela_service_detail(self) -> str:
+        snapshot = self._get_tela_service_snapshot()
+        if snapshot is None:
+            return ""
+        parts: list[str] = []
+        root_dir = snapshot.get("root_dir")
+        if root_dir:
+            parts.append(f"根目录 {root_dir}")
+        else:
+            setting = snapshot.get("root_setting")
+            if setting:
+                parts.append(f"根目录配置 {setting}")
+        if snapshot.get("pid"):
+            parts.append(f"PID {snapshot['pid']}")
+        if snapshot.get("studio_active"):
+            parts.append("Tela-H3-Studio 正在运行，代理已让出")
+        last_error = snapshot.get("last_error")
+        if last_error:
+            parts.append(f"最近错误：{last_error}")
+        log_path = snapshot.get("log_path")
+        if log_path:
+            parts.append(f"日志 {log_path}")
+        return " · ".join(parts)
+
+    def _get_proxy_online(self) -> bool:
+        return self.session.health_state.online is True
+
+    def _get_tela_service_busy(self) -> bool:
+        return self.session.busy_action == "tela_service"
+
+    def _run_tela_service_action(self, action: str) -> None:
+        handlers = {
+            "start": self.session.tela_service_start,
+            "stop": self.session.tela_service_stop,
+            "restart": self.session.tela_service_restart,
+            "check": self.session.tela_service_check,
+        }
+        handler = handlers.get(action)
+        if handler is not None:
+            handler()
+        self.stateChanged.emit()
+
+    def _request_tela_service_action(self, action: str) -> None:
+        if action in {"start", "restart"} and self._get_tela_service_mode() == "resident":
+            self._pending_tela_service_action = action
+            self.telaStartRiskRequested.emit(
+                RESIDENT_RISK_TITLE, RESIDENT_RISK_MESSAGE
+            )
+            return
+        self._run_tela_service_action(action)
+
+    @Slot()
+    def telaServiceStart(self) -> None:
+        self._request_tela_service_action("start")
+
+    @Slot()
+    def telaServiceStop(self) -> None:
+        self._run_tela_service_action("stop")
+
+    @Slot()
+    def telaServiceRestart(self) -> None:
+        self._request_tela_service_action("restart")
+
+    @Slot()
+    def telaServiceCheck(self) -> None:
+        self._run_tela_service_action("check")
+
+    @Slot()
+    def confirmTelaStartRisk(self) -> None:
+        action = self._pending_tela_service_action
+        self._pending_tela_service_action = None
+        if action is not None:
+            self._run_tela_service_action(action)
+
+    @Slot()
+    def cancelTelaStartRisk(self) -> None:
+        self._pending_tela_service_action = None
 
     @Slot()
     def startDesign(self) -> None:
@@ -1630,6 +1784,18 @@ class DesktopController(QObject):
     canStartDesign = Property(bool, _get_can_start_design, notify=stateChanged)
     canRestoreDesign = Property(bool, _get_can_restore_design, notify=stateChanged)
     canRecheckDesign = Property(bool, _get_can_recheck_design, notify=stateChanged)
+    telaServiceState = Property(
+        str, _get_tela_service_state, notify=stateChanged
+    )
+    telaServiceMode = Property(str, _get_tela_service_mode, notify=stateChanged)
+    telaServiceStatusText = Property(
+        str, _get_tela_service_status_text, notify=stateChanged
+    )
+    telaServiceDetail = Property(
+        str, _get_tela_service_detail, notify=stateChanged
+    )
+    telaServiceBusy = Property(bool, _get_tela_service_busy, notify=stateChanged)
+    proxyOnline = Property(bool, _get_proxy_online, notify=stateChanged)
     canShowDesignGatewayDetails = Property(
         bool, lambda self: bool(self._design_gateway_status()), notify=stateChanged
     )

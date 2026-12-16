@@ -1249,9 +1249,9 @@ class ConsoleStateTests(TestCase):
     def test_tela_settings_require_proxy_restart(self) -> None:
         previous = desktop_runtime.default_desktop_settings(False)
         for field, value in (
-            ("tela_enabled", True),
-            ("tela_base_urls", ("http://127.0.0.1:8766",)),
-            ("tela_model", "other-image-model"),
+            ("tela_enabled", not previous.tela_enabled),
+            ("tela_root_dir", "D:/Tela-H3-Studio"),
+            ("tela_mode", "resident"),
         ):
             with self.subTest(field=field):
                 console = self.console()
@@ -1969,8 +1969,8 @@ class DesktopRuntimePathTests(TestCase):
                 output_dir=str(output_dir),
                 auto_start=False,
                 tela_enabled=True,
-                tela_base_urls=("http://tela.test:8765",),
-                tela_model="test-image",
+                tela_root_dir="D:/Tela-H3-Studio",
+                tela_mode="resident",
             )
             save_desktop_settings(user_path, settings)
 
@@ -1987,9 +1987,9 @@ class DesktopRuntimePathTests(TestCase):
             )
             self.assertIs(manager.config["tela"]["enabled"], True)
             self.assertEqual(
-                manager.config["tela"]["base_urls"], ["http://tela.test:8765"]
+                manager.config["tela"]["root_dir"], "D:/Tela-H3-Studio"
             )
-            self.assertEqual(manager.config["tela"]["model"], "test-image")
+            self.assertEqual(manager.config["tela"]["mode"], "resident")
             self.assertEqual(runtime.user_config_path, data_dir / "config.user.yaml")
 
     def test_design_launch_record_uses_shared_runtime_path(self) -> None:

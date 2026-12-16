@@ -6,7 +6,8 @@ import json
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import urlsplit
 
 import httpx
@@ -997,6 +998,15 @@ class ProxyTelaTests(ProxyStateTestCase):
         config.update(settings)
         proxy.tela_pool = tela.TelaPool(config)
 
+    def occupy_comfyui(self) -> None:
+        """占满全部 ComfyUI 实例，制造“所有实例都忙”的场景。"""
+        for url in proxy.comfy_pool.urls:
+            proxy.comfy_pool.acquire(url)
+
+    def release_comfyui(self) -> None:
+        for url in proxy.comfy_pool.urls:
+            proxy.comfy_pool.release(url)
+
     async def test_health_reports_cached_tela_nodes_without_network(self) -> None:
         self.enable_tela(
             base_urls=[
@@ -1015,35 +1025,396 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         preflight.assert_not_awaited()
         self.assertEqual(
-            health["tela"],
+            health["tela"]["instances"],
             {
-                "enabled": True,
-                "instances": {
-                    "http://tela-a.test:8765": {
-                        "active": 1,
-                        "capacity": 1,
-                        "preflight": "passed",
-                        "error": None,
-                    },
-                    "http://tela-b.test:8766": {
-                        "active": 0,
-                        "capacity": 1,
-                        "preflight": "failed",
-                        "error": "model missing",
-                    },
-                    "http://tela-c.test:8767": {
-                        "active": 0,
-                        "capacity": 1,
-                        "preflight": "unknown",
-                        "error": None,
-                    },
+                "http://tela-a.test:8765": {
+                    "active": 1,
+                    "capacity": 1,
+                    "preflight": "passed",
+                    "error": None,
+                },
+                "http://tela-b.test:8766": {
+                    "active": 0,
+                    "capacity": 1,
+                    "preflight": "failed",
+                    "error": "model missing",
+                },
+                "http://tela-c.test:8767": {
+                    "active": 0,
+                    "capacity": 1,
+                    "preflight": "unknown",
+                    "error": None,
                 },
             },
         )
+        self.assertIs(health["tela"]["enabled"], True)
+        service = health["tela"]["service"]
+        self.assertIsInstance(service, dict)
+        self.assertIn("state", service)
+        self.assertIn("mode", service)
 
         pool.enabled = False
         disabled = await proxy.health()
         self.assertFalse(disabled["tela"]["enabled"])
+
+    async def post_tela_action(self, payload: dict, *, token: str | None = "auto"):
+        headers = [(b"content-type", b"application/json")]
+        if token == "auto":
+            headers.append(
+                (b"x-proxy-process-token", str(proxy.PROCESS_START_TOKEN).encode())
+            )
+        elif token is not None:
+            headers.append((b"x-proxy-process-token", token.encode()))
+        body = json.dumps(payload).encode("utf-8")
+        status, raw, _ = await self.asgi_call(
+            proxy.app, [body], "/__proxy/tela/action", headers=headers
+        )
+        return status, json.loads(raw.decode("utf-8"))
+
+    async def test_tela_action_endpoint_validates_token_and_payload(self) -> None:
+        status, data = await self.post_tela_action({"action": "check"}, token=None)
+        self.assertEqual(status, 403)
+        self.assertIn("令牌", data["error"])
+
+        fake = SimpleNamespace(
+            managed=True,
+            endpoint="http://127.0.0.1:8765",
+            snapshot=lambda: {"managed": True, "state": "stopped"},
+            start=Mock(),
+            stop=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake):
+            status, data = await self.post_tela_action({"action": "bogus"})
+            self.assertEqual(status, 400)
+            self.assertIn("未知", data["error"])
+            status, raw, _ = await self.asgi_call(
+                proxy.app,
+                [b"not-json"],
+                "/__proxy/tela/action",
+                headers=[
+                    (b"content-type", b"application/json"),
+                    (b"x-proxy-process-token", str(proxy.PROCESS_START_TOKEN).encode()),
+                ],
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("JSON", raw.decode("utf-8"))
+
+        unmanaged = SimpleNamespace(
+            managed=False,
+            snapshot=lambda: {"managed": False, "state": "unconfigured"},
+        )
+        with patch.object(proxy, "local_tela", unmanaged):
+            status, data = await self.post_tela_action({"action": "start"})
+            self.assertEqual(status, 409)
+            self.assertIn("根目录", data["error"])
+            self.assertFalse(data["tela"]["managed"])
+
+    async def test_tela_action_check_probes_health_and_models(self) -> None:
+        fake = SimpleNamespace(
+            managed=True,
+            endpoint="http://127.0.0.1:8765",
+            snapshot=lambda: {"managed": True, "state": "ready", "pid": 77},
+        )
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy,
+            "_probe_tela_health",
+            new=AsyncMock(return_value=(True, "ok")),
+        ) as health_probe, patch.object(
+            proxy,
+            "_probe_tela_models",
+            new=AsyncMock(return_value=(True, "model ok")),
+        ) as model_probe:
+            status, data = await self.post_tela_action({"action": "check"})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["detail"], "model ok")
+            self.assertTrue(data["health"])
+            health_probe.assert_awaited_once_with("http://127.0.0.1:8765")
+            model_probe.assert_awaited_once_with("http://127.0.0.1:8765")
+
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy,
+            "_probe_tela_health",
+            new=AsyncMock(return_value=(True, "ok")),
+        ), patch.object(
+            proxy,
+            "_probe_tela_models",
+            new=AsyncMock(return_value=(False, f"未列出 {tela.DEFAULT_TELA_MODEL}")),
+        ):
+            status, data = await self.post_tela_action({"action": "check"})
+            self.assertEqual(status, 200)
+            self.assertFalse(data["ok"])
+            self.assertIn(tela.DEFAULT_TELA_MODEL, data["detail"])
+
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy,
+            "_probe_tela_health",
+            new=AsyncMock(return_value=(False, "connection refused")),
+        ):
+            status, data = await self.post_tela_action({"action": "check"})
+            self.assertEqual(status, 200)
+            self.assertFalse(data["ok"])
+            self.assertFalse(data["health"])
+            self.assertIn("未就绪", data["detail"])
+            self.assertIn("connection refused", data["detail"])
+
+    async def test_tela_action_start_stop_restart_sequence(self) -> None:
+        events: list[str] = []
+
+        class FakeService:
+            managed = True
+            endpoint = "http://127.0.0.1:8765"
+
+            def snapshot(self):
+                return {
+                    "managed": True,
+                    "state": "starting" if events and events[-1] == "start" else "stopped",
+                }
+
+            def start(self):
+                events.append("start")
+
+            def stop(self):
+                events.append("stop")
+
+        fake = FakeService()
+        with patch.object(proxy, "local_tela", fake):
+            status, data = await self.post_tela_action({"action": "start"})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["ok"])
+            self.assertEqual(events, ["start"])
+            self.assertFalse(proxy.tela_pool.cached_preflight("http://127.0.0.1:8765")[0])
+
+            status, _ = await self.post_tela_action({"action": "restart"})
+            self.assertEqual(status, 200)
+            self.assertEqual(events, ["start", "stop", "start"])
+            self.assertFalse(proxy.tela_pool.cached_preflight("http://127.0.0.1:8765")[0])
+
+            status, _ = await self.post_tela_action({"action": "stop"})
+            self.assertEqual(status, 200)
+            self.assertEqual(events, ["start", "stop", "start", "stop"])
+
+    async def test_tela_action_maps_start_error_to_conflict(self) -> None:
+        def fail():
+            raise proxy.tela_service.TelaServiceError("tela serve 启动失败：boom")
+
+        fake = SimpleNamespace(
+            managed=True,
+            endpoint="http://127.0.0.1:8765",
+            snapshot=lambda: {"managed": True, "state": "error"},
+            start=fail,
+            stop=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake):
+            status, data = await self.post_tela_action({"action": "start"})
+            self.assertEqual(status, 409)
+            self.assertIn("boom", data["error"])
+            self.assertEqual(data["tela"]["state"], "error")
+
+    async def test_ensure_managed_tela_ready_starts_and_probes(self) -> None:
+        state = {"value": {"state": "stopped", "pid": None}}
+
+        def start():
+            state["value"] = {"state": "starting", "pid": 77}
+
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            endpoint="http://127.0.0.1:8765",
+            start_timeout_seconds=5.0,
+            studio_running=Mock(return_value=False),
+            snapshot=Mock(side_effect=lambda: dict(state["value"])),
+            start=Mock(side_effect=start),
+            mark_ready=Mock(),
+            touch=Mock(),
+            mark_start_failed=Mock(),
+            stop=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy.tela_pool, "clear_preflight"
+        ) as clear_preflight, patch.object(
+            proxy, "_probe_tela_health", new=AsyncMock(return_value=(True, "ok"))
+        ) as probe:
+            ready = await proxy._ensure_managed_tela_ready()
+        self.assertTrue(ready)
+        fake.start.assert_called_once_with()
+        probe.assert_awaited_once_with("http://127.0.0.1:8765")
+        fake.mark_ready.assert_called_once_with()
+        fake.touch.assert_called_once_with()
+        self.assertGreaterEqual(clear_preflight.call_count, 1)
+
+    async def test_ensure_managed_tela_ready_rejects_studio_and_disabled(self) -> None:
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=False,
+            endpoint="http://127.0.0.1:8765",
+            start_timeout_seconds=5.0,
+            studio_running=Mock(return_value=False),
+            snapshot=Mock(return_value={"state": "stopped", "pid": None}),
+            start=Mock(),
+            mark_ready=Mock(),
+            touch=Mock(),
+            mark_start_failed=Mock(),
+            stop=Mock(),
+            note_studio_conflict=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake):
+            with self.assertRaisesRegex(proxy.tela_service.TelaServiceError, "总开关"):
+                await proxy._ensure_managed_tela_ready()
+            fake.start.assert_not_called()
+
+        fake.enabled = True
+        fake.studio_running = Mock(return_value=True)
+        with patch.object(proxy, "local_tela", fake):
+            with self.assertRaisesRegex(
+                proxy.tela_service.TelaServiceError, "Tela-H3-Studio"
+            ):
+                await proxy._ensure_managed_tela_ready()
+        fake.start.assert_not_called()
+
+    async def test_ensure_managed_tela_ready_reports_process_exit(self) -> None:
+        def start():
+            pass
+
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            endpoint="http://127.0.0.1:8765",
+            start_timeout_seconds=5.0,
+            studio_running=Mock(return_value=False),
+            snapshot=Mock(
+                return_value={"state": "starting", "pid": None, "last_error": "退出码 9"}
+            ),
+            start=Mock(side_effect=start),
+            mark_ready=Mock(),
+            touch=Mock(),
+            mark_start_failed=Mock(),
+            stop=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy.tela_pool, "clear_preflight"
+        ), patch.object(proxy, "_probe_tela_health", new=AsyncMock()):
+            with self.assertRaisesRegex(proxy.tela_service.TelaServiceError, "退出码 9"):
+                await proxy._ensure_managed_tela_ready()
+        fake.mark_start_failed.assert_called_once_with("退出码 9")
+
+    async def test_ensure_managed_tela_ready_timeout_stops_process(self) -> None:
+        state = {"value": {"state": "stopped", "pid": None}}
+
+        def start():
+            state["value"] = {"state": "starting", "pid": 77}
+
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            endpoint="http://127.0.0.1:8765",
+            start_timeout_seconds=0.0,
+            studio_running=Mock(return_value=False),
+            snapshot=Mock(side_effect=lambda: dict(state["value"])),
+            start=Mock(side_effect=start),
+            mark_ready=Mock(),
+            touch=Mock(),
+            mark_start_failed=Mock(),
+            stop=Mock(),
+        )
+        with patch.object(proxy, "local_tela", fake), patch.object(
+            proxy.tela_pool, "clear_preflight"
+        ), patch.object(
+            proxy, "_probe_tela_health", new=AsyncMock(return_value=(False, "down"))
+        ), patch("proxy.asyncio.sleep", new=AsyncMock()):
+            with self.assertRaisesRegex(proxy.tela_service.TelaServiceError, "超时"):
+                await proxy._ensure_managed_tela_ready()
+        fake.stop.assert_called_once()
+        kwargs = fake.stop.call_args.kwargs
+        self.assertFalse(kwargs["clear_wanted"])
+        self.assertEqual(kwargs["next_state"], "error")
+
+    async def test_yield_tela_for_studio_respects_active_tasks(self) -> None:
+        fake = SimpleNamespace(
+            managed=True,
+            note_studio_conflict=Mock(),
+            snapshot=Mock(return_value={"pid": 77}),
+            stop=Mock(),
+        )
+        pool = SimpleNamespace(active_counts=lambda: {"node": 0}, clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._yield_tela_for_studio()
+        fake.note_studio_conflict.assert_called_once()
+        fake.stop.assert_called_once()
+        self.assertFalse(fake.stop.call_args.kwargs["clear_wanted"])
+        self.assertEqual(fake.stop.call_args.kwargs["next_state"], "conflict")
+        pool.clear_preflight.assert_called_once()
+
+        fake = SimpleNamespace(
+            managed=True,
+            note_studio_conflict=Mock(),
+            snapshot=Mock(return_value={"pid": 77}),
+            stop=Mock(),
+        )
+        pool = SimpleNamespace(active_counts=lambda: {"node": 1}, clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._yield_tela_for_studio()
+        fake.note_studio_conflict.assert_called_once()
+        fake.stop.assert_not_called()
+        pool.clear_preflight.assert_not_called()
+
+    async def test_managed_tela_tick_idle_stop_and_resident_restart(self) -> None:
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            mode="on_demand",
+            wanted=False,
+            snapshot=Mock(return_value={"pid": 77, "state": "ready"}),
+            studio_running=Mock(return_value=False),
+            touch=Mock(),
+            idle_expired=Mock(return_value=True),
+            stop=Mock(),
+            start=Mock(),
+        )
+        pool = SimpleNamespace(active_counts=lambda: {"node": 0}, clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_tick()
+        fake.idle_expired.assert_called_once_with(active_tasks=0)
+        fake.stop.assert_called_once_with()
+        pool.clear_preflight.assert_called_once()
+
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            mode="resident",
+            wanted=True,
+            snapshot=Mock(return_value={"pid": None, "state": "stopped"}),
+            studio_running=Mock(return_value=False),
+            touch=Mock(),
+            idle_expired=Mock(return_value=False),
+            stop=Mock(),
+            start=Mock(),
+        )
+        pool = SimpleNamespace(active_counts=lambda: {"node": 0}, clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_tick()
+        fake.start.assert_called_once_with()
+        pool.clear_preflight.assert_called_once()
+
+        fake = SimpleNamespace(
+            managed=True,
+            enabled=True,
+            mode="resident",
+            wanted=True,
+            snapshot=Mock(return_value={"pid": 77, "state": "ready"}),
+            studio_running=Mock(return_value=True),
+            touch=Mock(),
+            idle_expired=Mock(return_value=False),
+            stop=Mock(),
+            start=Mock(),
+            note_studio_conflict=Mock(),
+        )
+        pool = SimpleNamespace(active_counts=lambda: {"node": 0}, clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_tick()
+        fake.stop.assert_called_once()
+        self.assertEqual(fake.stop.call_args.kwargs["next_state"], "conflict")
+        fake.start.assert_not_called()
 
     def spec_for_scheduler(
         self, reference_capacity: int = 1, audio_capacity: int | None = None
@@ -1076,6 +1447,7 @@ class ProxyTelaTests(ProxyStateTestCase):
                         "width_binding": "1.inputs.width",
                         "height_binding": "1.inputs.height",
                     },
+                    "_mode": lookup_mode,
                 }
             if kind == "video":
                 bindings = dict(spec.get("bindings", {}))
@@ -1142,6 +1514,92 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertIsNone(proxy.store.task_executor(task.id))
 
+    async def test_idle_comfyui_prefers_comfyui_over_idle_tela(self) -> None:
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule({"prompt": "cat"})
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.generate_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+
+    async def test_all_comfyui_busy_and_tela_disabled_fails_task_without_cloud(self) -> None:
+        self.occupy_comfyui()
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            result, background = await self.schedule({"prompt": "cat"})
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(FakeTelaClient.clients, [])
+
+    async def test_all_comfyui_busy_and_tela_busy_fails_task_without_queue(self) -> None:
+        self.occupy_comfyui()
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            base_url = proxy.tela_pool.urls[0]
+            self.assertTrue(proxy.tela_pool.try_acquire(base_url))
+            self.addCleanup(proxy.tela_pool.release, base_url)
+            result, background = await self.schedule({"prompt": "cat"})
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 1)
+
+    async def test_dedicated_workflow_fails_when_all_comfyui_busy(self) -> None:
+        self.occupy_comfyui()
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request({
+                "inputs": {
+                    "image_url": "https://example.test/room.png",
+                    "horizontal_angle": 0,
+                    "vertical_angle": 0,
+                    "zoom": 5,
+                }
+            })
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+
     async def test_success_persists_tela_executor_without_changing_task_identity(self) -> None:
         payload = {"prompt": "cat", "ratio": "1:1", "seed": 0}
         with (
@@ -1150,6 +1608,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1266,6 +1725,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1337,6 +1797,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(
                 fallback, provider="nano_banana", workflow_provider=None
             )
@@ -1400,13 +1861,64 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(FakeTelaClient.edit_calls, [])
-        self.assertIsNone(proxy.store.task_executor(result["task_id"]))
+        qwen_task = proxy.store.get(result["task_id"])
+        self.assertEqual(qwen_task.status, "failed")
+        self.assertIn("本地无可用执行器", qwen_task.error)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
 
-    async def test_multi_shot_h3_fallback_uses_tela_edit_while_qwen_branch_stays_comfyui(self) -> None:
+    async def test_multi_shot_prefers_qwen_workflow_on_idle_comfyui(self) -> None:
+        modes: list[str] = []
+        original_ensure = proxy.preflight.ensure
+
+        async def ensure(base_url: str, kind: str, spec: dict) -> None:
+            modes.append(str(spec.get("_mode")))
+            await original_ensure(base_url, kind, spec)
+
         with (
             self.spec_for_scheduler(),
             patch.object(proxy, "multi_shot_local_enabled", return_value=True),
-            patch.object(proxy, "multi_shot_engine", return_value="h3"),
+            patch.object(proxy.preflight, "ensure", side_effect=ensure),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request({
+                "inputs": {
+                    "image_url": "https://example.test/room.png",
+                    "horizontal_angle": 0,
+                    "vertical_angle": 0,
+                    "zoom": 5,
+                }
+            })
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "success")
+        self.assertEqual(task.vibe_dag_id, proxy.design_vibe.DAG_ID)
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(modes, ["multi_shot_qwen"])
+
+    async def test_multi_shot_qwen_preflight_failure_falls_back_to_comfyui_h3(self) -> None:
+        modes: list[str] = []
+
+        async def ensure(base_url: str, kind: str, spec: dict) -> None:
+            mode = str(spec.get("_mode"))
+            modes.append(mode)
+            if mode == "multi_shot_qwen":
+                raise proxy.ComfyUIError("Qwen 多角度模型未安装")
+
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch.object(proxy.preflight, "ensure", side_effect=ensure),
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
@@ -1428,13 +1940,45 @@ class ProxyTelaTests(ProxyStateTestCase):
             await background()
 
         task = proxy.store.get(run_id)
-        self.assertEqual(task.status, "success")
-        self.assertEqual(task.vibe_dag_id, proxy.design_vibe.DAG_ID)
+        self.assertEqual(task.status, "success", task.error)
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.edit_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(modes.count("multi_shot_qwen"), 2)
+        self.assertEqual(modes[-1], "minimax")
+
+    async def test_multi_shot_h3_fallback_uses_tela_when_comfyui_h3_preflight_fails(self) -> None:
+        async def ensure(base_url: str, kind: str, spec: dict) -> None:
+            raise proxy.ComfyUIError("所有模型均未安装")
+
+        with (
+            self.spec_for_scheduler(),
+            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
+            patch.object(proxy.preflight, "ensure", side_effect=ensure),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            request = self.json_request({
+                "inputs": {
+                    "image_url": "https://example.test/room.png",
+                    "horizontal_angle": 90,
+                    "vertical_angle": 45,
+                    "zoom": 10,
+                }
+            })
+            background = BackgroundTasks()
+            response = await proxy.run_vibe_dag(
+                proxy.design_vibe.DAG_ID, request, background
+            )
+            self.assertEqual(response.status_code, 200)
+            run_id = json.loads(response.body)["data"]["run_id"]
+            await background()
+
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "success", task.error)
         self.assertEqual(proxy.store.task_executor(task.id), "tela")
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
-        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [
-            "https://example.test/room.png"
-        ])
         self.assertEqual(len(FakeTelaClient.edit_calls), 1)
         body = FakeTelaClient.edit_calls[0]["body"]
         self.assertEqual(body["model"], "h3-image")
@@ -1445,41 +1989,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(len(body["images"]), 1)
         self.assertNotIn("size", body)
 
-        FakeTelaClient.reset()
-        FakeComfyUIClient.reset()
-        with (
-            self.spec_for_scheduler(),
-            patch.object(proxy, "multi_shot_local_enabled", return_value=True),
-            patch.object(proxy, "multi_shot_engine", return_value="qwen"),
-            patch("proxy.ComfyUIClient", FakeComfyUIClient),
-            patch("proxy.tela.TelaClient", FakeTelaClient),
-        ):
-            self.enable_tela()
-            request = self.json_request({
-                "inputs": {
-                    "image_url": "https://example.test/room.png",
-                    "horizontal_angle": 0,
-                    "vertical_angle": 0,
-                    "zoom": 5,
-                }
-            })
-            background = BackgroundTasks()
-            response = await proxy.run_vibe_dag(
-                proxy.design_vibe.DAG_ID, request, background
-            )
-            self.assertEqual(response.status_code, 200)
-            qwen_run_id = json.loads(response.body)["data"]["run_id"]
-            await background()
-
-        qwen_task = proxy.store.get(qwen_run_id)
-        self.assertEqual(qwen_task.status, "success")
-        self.assertEqual(qwen_task.vibe_dag_id, proxy.design_vibe.DAG_ID)
-        self.assertIsNone(proxy.store.task_executor(qwen_task.id))
-        self.assertEqual(FakeTelaClient.clients, [])
-        self.assertEqual(FakeTelaClient.edit_calls, [])
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
-
-    async def test_relight_h3_engine_and_reference_fallback_use_tela_edit_while_qwen_stays_comfyui(self) -> None:
+    async def test_relight_prefers_qwen_on_idle_comfyui_and_reference_uses_h3_tela(self) -> None:
         light = json.dumps(
             {
                 "lightType": "spotlight",
@@ -1491,10 +2001,17 @@ class ProxyTelaTests(ProxyStateTestCase):
         )
         source = "https://example.test/room.png"
         reference = "https://example.test/light-setup.png"
+        modes: list[str] = []
+        original_ensure = proxy.preflight.ensure
+
+        async def ensure(base_url: str, kind: str, spec: dict) -> None:
+            modes.append(str(spec.get("_mode")))
+            await original_ensure(base_url, kind, spec)
+
         with (
             self.spec_for_scheduler(),
             patch.object(proxy, "relight_local_enabled", return_value=True),
-            patch.object(proxy, "relight_engine", return_value="h3"),
+            patch.object(proxy.preflight, "ensure", side_effect=ensure),
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
@@ -1513,27 +2030,17 @@ class ProxyTelaTests(ProxyStateTestCase):
         task = proxy.store.get(run_id)
         self.assertEqual(task.status, "success")
         self.assertEqual(task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
-        self.assertEqual(proxy.store.task_executor(task.id), "tela")
-        self.assertEqual(FakeComfyUIClient.submit_calls, [])
-        self.assertEqual(FakeComfyUIClient.fetch_image_calls, [source])
-        self.assertEqual(len(FakeTelaClient.edit_calls), 1)
-        body = FakeTelaClient.edit_calls[0]["body"]
-        self.assertEqual(body["model"], "h3-image")
-        self.assertEqual(
-            body["prompt"],
-            proxy.design_vibe.relight_image_request(
-                {"inputs": {"input_img": source, "light1": light}}
-            )["prompt"],
-        )
-        self.assertEqual(len(body["images"]), 1)
-        self.assertNotIn("size", body)
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.clients, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(modes, ["relight_qwen2509"])
 
         FakeTelaClient.reset()
         FakeComfyUIClient.reset()
+        self.occupy_comfyui()
         with (
             self.spec_for_scheduler(reference_capacity=2),
             patch.object(proxy, "relight_local_enabled", return_value=True),
-            patch.object(proxy, "relight_engine", return_value="qwen2509"),
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
@@ -1571,12 +2078,29 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertIn("<Picture 2>", fallback_body["prompt"])
         self.assertEqual(len(fallback_body["images"]), 2)
 
-        FakeTelaClient.reset()
-        FakeComfyUIClient.reset()
+    async def test_relight_qwen_preflight_failure_falls_back_to_comfyui_h3(self) -> None:
+        light = json.dumps(
+            {
+                "lightType": "spotlight",
+                "lightness": "8.0",
+                "azimuth": "90",
+                "elevation": "45",
+                "kelvin": "3200",
+            }
+        )
+        source = "https://example.test/room.png"
+        modes: list[str] = []
+
+        async def ensure(base_url: str, kind: str, spec: dict) -> None:
+            mode = str(spec.get("_mode"))
+            modes.append(mode)
+            if mode == "relight_qwen2509":
+                raise proxy.ComfyUIError("Qwen-2509 模型未安装")
+
         with (
             self.spec_for_scheduler(),
             patch.object(proxy, "relight_local_enabled", return_value=True),
-            patch.object(proxy, "relight_engine", return_value="qwen2509"),
+            patch.object(proxy.preflight, "ensure", side_effect=ensure),
             patch("proxy.ComfyUIClient", FakeComfyUIClient),
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
@@ -1589,18 +2113,18 @@ class ProxyTelaTests(ProxyStateTestCase):
                 proxy.design_vibe.RELIGHT_DAG_ID, request, background
             )
             self.assertEqual(response.status_code, 200)
-            qwen_run_id = json.loads(response.body)["data"]["run_id"]
+            run_id = json.loads(response.body)["data"]["run_id"]
             await background()
 
-        qwen_task = proxy.store.get(qwen_run_id)
-        self.assertEqual(qwen_task.status, "success")
-        self.assertEqual(qwen_task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
-        self.assertIsNone(proxy.store.task_executor(qwen_task.id))
-        self.assertEqual(FakeTelaClient.clients, [])
+        task = proxy.store.get(run_id)
+        self.assertEqual(task.status, "success", task.error)
+        self.assertIsNone(proxy.store.task_executor(task.id))
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(modes.count("relight_qwen2509"), 2)
+        self.assertEqual(modes[-1], "minimax")
 
-    async def test_edit_reference_preparation_failure_falls_back_before_commit(self) -> None:
+    async def test_edit_reference_preparation_failure_fails_task_without_fallback(self) -> None:
         async def fail_fetch(self, source):
             raise proxy.ComfyUIError("reference download failed")
 
@@ -1619,14 +2143,16 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
         task = proxy.store.get(result["task_id"])
-        self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
         self.assertEqual(FakeTelaClient.edit_calls, [])
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
+        self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_edit_preparation_reads_http_https_and_data_urls(self) -> None:
         requested: list[tuple[str, str]] = []
@@ -1671,7 +2197,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(len(input_paths), 3)
         self.assertFalse(any(path.exists() for path in input_paths))
 
-    async def test_edit_reference_total_size_limit_falls_back_before_commit(self) -> None:
+    async def test_edit_reference_total_size_limit_fails_task_without_fallback(self) -> None:
         payload = {
             "prompt": "edit cat",
             "reference_images": [
@@ -1687,18 +2213,19 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("tela.TELA_MAX_EDIT_REFERENCE_BYTES", 8),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
         task = proxy.store.get(result["task_id"])
-        self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
         self.assertEqual(len(FakeComfyUIClient.fetch_image_calls), 2)
         self.assertEqual(FakeTelaClient.edit_calls, [])
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
-    async def test_edit_body_validation_failure_falls_back_before_commit(self) -> None:
+    async def test_edit_body_validation_failure_fails_task_without_fallback(self) -> None:
         payload = {
             "prompt": "edit cat",
             "reference_images": ["https://example.test/a.png"],
@@ -1713,14 +2240,16 @@ class ProxyTelaTests(ProxyStateTestCase):
             ),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
         task = proxy.store.get(result["task_id"])
-        self.assertEqual(task.status, "success")
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
         self.assertIsNone(proxy.store.task_executor(task.id))
         self.assertEqual(FakeTelaClient.edit_calls, [])
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
 
     async def test_edit_generation_failure_after_commit_is_not_retried_on_comfyui(self) -> None:
@@ -1736,6 +2265,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload)
             await background()
 
@@ -1747,6 +2277,27 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(FakeComfyUIClient.submit_calls, [])
         schedule_recovery.assert_not_called()
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
+
+    async def test_enhance_prefers_comfyui_when_instance_is_idle(self) -> None:
+        payload = {
+            "image_url": "https://example.test/input.png",
+            "target_width": 2048,
+            "target_height": 1024,
+        }
+        with (
+            self.spec_for_scheduler(),
+            patch("proxy.ComfyUIClient", FakeComfyUIClient),
+            patch("proxy.tela.TelaClient", FakeTelaClient),
+        ):
+            self.enable_tela()
+            result, background = await self.schedule(payload, provider="enhance")
+            await background()
+
+        task = proxy.store.get(result["task_id"])
+        self.assertEqual(task.status, "success")
+        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(FakeTelaClient.upscale_calls, [])
+        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
     async def test_enhance_target_size_uses_independent_upscaler_body(self) -> None:
         source = "https://example.test/input.png"
@@ -1762,6 +2313,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload, provider="enhance")
             await background()
 
@@ -1798,6 +2350,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload, provider="enhance")
             await background()
 
@@ -1822,6 +2375,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule(payload, provider="enhance")
             await background()
 
@@ -1842,6 +2396,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             request = self.json_request(
                 make_payload(references=["https://assets.test/ref.png"])
             )
@@ -1882,7 +2437,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             )
             await first_background()
 
-    async def test_preflight_failure_releases_slot_and_falls_back_to_comfyui(self) -> None:
+    async def test_preflight_failure_releases_slot_and_fails_task_without_fallback(self) -> None:
         FakeTelaClient.preflight_error = tela.TelaPreflightError("model missing")
         with (
             self.spec_for_scheduler(),
@@ -1890,14 +2445,17 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch("proxy.tela.TelaClient", FakeTelaClient),
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule({"prompt": "cat"})
             await background()
 
         task = proxy.store.get(result["task_id"])
-        self.assertEqual(task.status, "success")
+        self.assertEqual(task.status, "failed")
+        self.assertIn("本地无可用执行器", task.error)
+        self.assertIn("model missing", task.error)
         self.assertIsNone(proxy.store.task_executor(task.id))
-        self.assertEqual(task.instance_url, "http://comfy-0.test")
-        self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
+        self.assertIsNone(task.instance_url)
+        self.assertEqual(FakeComfyUIClient.submit_calls, [])
         self.assertEqual(proxy.tela_pool.active_counts()["http://tela.test"], 0)
         self.assertTrue(FakeTelaClient.clients[0].closed)
 
@@ -1943,6 +2501,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule({"prompt": "cat"})
             await background()
 
@@ -1963,6 +2522,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             patch.object(proxy, "_schedule_recovery") as schedule_recovery,
         ):
             self.enable_tela()
+            self.occupy_comfyui()
             result, background = await self.schedule({"prompt": "cat"})
             await background()
 

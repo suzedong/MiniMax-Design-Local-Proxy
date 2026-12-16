@@ -57,22 +57,21 @@ class DesktopSettingsTests(unittest.TestCase):
                 default_desktop_settings(False).tela_enabled,
                 sys.platform == "win32",
             )
-            self.assertEqual(
-                default_desktop_settings(False).tela_base_urls,
-                ("http://127.0.0.1:8765",),
-            )
-            self.assertEqual(default_desktop_settings(False).tela_model, "")
+            self.assertEqual(default_desktop_settings(False).tela_root_dir, "")
+            self.assertEqual(default_desktop_settings(False).tela_mode, "on_demand")
             path.write_text(
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
                     "comfyui": {"poll_interval_seconds": 0.2},
                     "tela": {
                         "enabled": True,
+                        "root_dir": "D:/Tela-H3-Studio",
+                        "mode": "resident",
                         "image_edit_enabled": True,
                         "enhance_enabled": False,
                         "video_enabled": True,
                         "base_urls": ["http://127.0.0.1:8765"],
-                        "api_key": "preserve-me",
+                        "api_key": "remove-me",
                         "model": "h3-image",
                     },
                 }),
@@ -93,8 +92,8 @@ class DesktopSettingsTests(unittest.TestCase):
                 False,
                 False,
                 tela_enabled=True,
-                tela_base_urls=("http://127.0.0.1:8765",),
-                tela_model="h3-image",
+                tela_root_dir="D:/Tela-H3-Studio",
+                tela_mode="resident",
             )
             save_desktop_settings(path, settings)
             self.assertEqual(load_desktop_settings(path, True), settings)
@@ -105,9 +104,8 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
-                    "base_urls": ["http://127.0.0.1:8765"],
-                    "api_key": "preserve-me",
-                    "model": "h3-image",
+                    "root_dir": "D:/Tela-H3-Studio",
+                    "mode": "resident",
                 },
             )
             self.assertFalse(data["desktop"]["multi_shot_local"])
@@ -156,14 +154,14 @@ class DesktopSettingsTests(unittest.TestCase):
                 {"comfyui": {"base_urls": ["file:///tmp/comfy"]}}
             ).encode("utf-8"),
             "tela_section": yaml.safe_dump({"tela": []}).encode("utf-8"),
-            "tela_urls": yaml.safe_dump(
-                {"tela": {"base_urls": ["file:///tmp/tela"]}}
+            "tela_root_dir": yaml.safe_dump(
+                {"tela": {"root_dir": ["file:///tmp/tela"]}}
             ).encode("utf-8"),
             "tela_enabled": yaml.safe_dump(
                 {"tela": {"enabled": "yes"}}
             ).encode("utf-8"),
-            "tela_model": yaml.safe_dump(
-                {"tela": {"model": ["invalid"]}}
+            "tela_mode": yaml.safe_dump(
+                {"tela": {"mode": "always"}}
             ).encode("utf-8"),
             "output_dir": yaml.safe_dump(
                 {"storage": {"output_dir": ["not", "a", "path"]}}
@@ -228,9 +226,11 @@ class DesktopSettingsTests(unittest.TestCase):
                     "desktop": {"auto_start": "yes", "custom_value": 7},
                     "tela": {
                         "enabled": True,
+                        "root_dir": "D:/Tela-H3-Studio",
+                        "mode": "on_demand",
                         "image_edit_enabled": True,
                         "base_urls": ["http://127.0.0.1:8765"],
-                        "api_key": "preserve-me",
+                        "api_key": "remove-me",
                         "model": "h3-image",
                     },
                 }
@@ -241,8 +241,8 @@ class DesktopSettingsTests(unittest.TestCase):
                 "recovered-output",
                 False,
                 tela_enabled=True,
-                tela_base_urls=("http://127.0.0.1:8765",),
-                tela_model="h3-image",
+                tela_root_dir="D:/Tela-H3-Studio",
+                tela_mode="resident",
             )
 
             backup = save_desktop_settings(path, replacement)
@@ -261,9 +261,8 @@ class DesktopSettingsTests(unittest.TestCase):
                 data["tela"],
                 {
                     "enabled": True,
-                    "base_urls": ["http://127.0.0.1:8765"],
-                    "api_key": "preserve-me",
-                    "model": "h3-image",
+                    "root_dir": "D:/Tela-H3-Studio",
+                    "mode": "resident",
                 },
             )
 

@@ -50,7 +50,8 @@ Dialog {
                       : (root.kind === "clear" ? "LOCAL DATA / CLEAR"
                          : (root.kind === "remove_profile" ? "GATEWAY / PROFILE"
                             : (root.kind === "rebuild_config" ? "SETTINGS / REBUILD"
-                               : "SYSTEM / MESSAGE")))))
+                               : (root.kind === "tela_risk" ? "TELA / LOCAL SERVICE"
+                                  : "SYSTEM / MESSAGE"))))))
             color: Theme.severityColor(root.severity)
             font.family: Theme.monoFamily
             font.pixelSize: Theme.fontMicro
@@ -110,7 +111,9 @@ Dialog {
                        : (root.kind === "restore" ? "确认恢复"
                           : (root.kind === "clear" ? "永久清除"
                              : (root.kind === "remove_profile" ? "移除条目"
-                                : (root.kind === "rebuild_config" ? "备份并重建" : "知道了")))))
+                                : (root.kind === "rebuild_config" ? "备份并重建"
+                                   : (root.kind === "tela_risk" ? "确认继续"
+                                      : "知道了"))))))
                 variant: "primary"
                 dense: true
                 Layout.preferredWidth: root.kind === "message" ? 96 : 120

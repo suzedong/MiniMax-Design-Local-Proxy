@@ -57,8 +57,8 @@ class DesktopSettings:
     panorama_local: bool = True
     layer_local: bool = True
     tela_enabled: bool = False
-    tela_base_urls: tuple[str, ...] = ("http://127.0.0.1:8765",)
-    tela_model: str = ""
+    tela_root_dir: str = ""
+    tela_mode: str = "on_demand"
 
 
 def default_desktop_settings(packaged: bool) -> DesktopSettings:
@@ -125,11 +125,6 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
         raw_urls = comfyui.get("base_urls", list(defaults.comfyui_urls))
         if not isinstance(raw_urls, list) or not all(isinstance(value, str) for value in raw_urls):
             raise DesktopError("comfyui.base_urls 必须是字符串数组。")
-        raw_tela_urls = tela.get("base_urls", list(defaults.tela_base_urls))
-        if not isinstance(raw_tela_urls, list) or not all(
-            isinstance(value, str) for value in raw_tela_urls
-        ):
-            raise DesktopError("tela.base_urls 必须是字符串数组。")
         output_dir = storage.get("output_dir", defaults.output_dir)
         auto_start = desktop.get("auto_start", defaults.auto_start)
         multi_shot_local = desktop.get("multi_shot_local", defaults.multi_shot_local)
@@ -169,13 +164,16 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
         if not isinstance(layer_local, bool):
             raise DesktopError("desktop.layer_local 必须是布尔值。")
         tela_enabled = tela.get("enabled", defaults.tela_enabled)
-        tela_model = tela.get("model", defaults.tela_model)
+        tela_root_dir = tela.get("root_dir", defaults.tela_root_dir)
+        tela_mode = tela.get("mode", defaults.tela_mode)
         if not isinstance(tela_enabled, bool):
             raise DesktopError("tela.enabled 必须是布尔值。")
-        if tela_model is None:
-            tela_model = ""
-        if not isinstance(tela_model, str):
-            raise DesktopError("tela.model 必须是字符串或 null。")
+        if tela_root_dir is None:
+            tela_root_dir = ""
+        if not isinstance(tela_root_dir, str) or "\x00" in tela_root_dir:
+            raise DesktopError("tela.root_dir 必须是字符串或 null。")
+        if not isinstance(tela_mode, str) or tela_mode not in {"on_demand", "resident"}:
+            raise DesktopError("tela.mode 必须是 on_demand 或 resident。")
         return DesktopSettings(
             validate_http_urls(raw_urls, "ComfyUI"),
             output_dir.strip(),
@@ -191,8 +189,8 @@ def load_desktop_settings(path: Path, packaged: bool) -> DesktopSettings:
             panorama_local,
             layer_local,
             tela_enabled,
-            validate_http_urls(raw_tela_urls, "tela"),
-            tela_model.strip(),
+            tela_root_dir.strip(),
+            tela_mode,
         )
     except InvalidUserConfig:
         raise
@@ -236,10 +234,12 @@ def save_desktop_settings(
     path: Path, settings: DesktopSettings, *, allow_full_rebuild: bool = True
 ) -> Path | None:
     urls = validate_http_urls(settings.comfyui_urls, "ComfyUI")
-    tela_urls = validate_http_urls(settings.tela_base_urls, "tela")
-    if not isinstance(settings.tela_model, str):
-        raise DesktopError("tela.model 必须是字符串或 null。")
-    tela_model = settings.tela_model.strip()
+    tela_root_dir = settings.tela_root_dir.strip()
+    if "\x00" in tela_root_dir:
+        raise DesktopError("tela.root_dir 不能包含空字符。")
+    tela_mode = settings.tela_mode
+    if tela_mode not in {"on_demand", "resident"}:
+        raise DesktopError("tela.mode 必须是 on_demand 或 resident。")
     output_dir = settings.output_dir.strip()
     if not output_dir or "\x00" in output_dir:
         raise DesktopError("输出目录不能为空。")
@@ -278,11 +278,27 @@ def save_desktop_settings(
     data["desktop"]["panorama_local"] = bool(settings.panorama_local)
     data["desktop"]["layer_local"] = bool(settings.layer_local)
     data["tela"]["enabled"] = bool(settings.tela_enabled)
-    # 旧版桌面面板写入的能力独立开关已取消，保存时清理残留键。
-    for obsolete_key in ("image_edit_enabled", "enhance_enabled", "video_enabled"):
+    # 旧版桌面面板写入的独立能力开关、节点地址与模型标识已取消，保存时清理残留键。
+    for obsolete_key in (
+        "image_edit_enabled",
+        "enhance_enabled",
+        "video_enabled",
+        "base_urls",
+        "api_key",
+        "model",
+        "video_model",
+        "video_ref_model",
+        "upscaler",
+        "quant",
+        "preflight_cache_seconds",
+    ):
         data["tela"].pop(obsolete_key, None)
-    data["tela"]["base_urls"] = list(tela_urls)
-    data["tela"]["model"] = tela_model or None
+    if tela_root_dir:
+        data["tela"]["root_dir"] = tela_root_dir
+    else:
+        # 留空时删除覆盖，使 config.yaml 的 auto 自动探测生效。
+        data["tela"].pop("root_dir", None)
+    data["tela"]["mode"] = tela_mode
     serialized = yaml.safe_dump(data, allow_unicode=True, sort_keys=False).encode("utf-8")
     try:
         _atomic_write(path, serialized)

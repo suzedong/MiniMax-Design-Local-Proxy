@@ -123,8 +123,9 @@ def config_summary(config: dict[str, Any]) -> dict[str, Any]:
         },
         "tela": {
             "enabled": bool(tela.get("enabled", default_tela_enabled())),
-            "base_urls": tela.get("base_urls") or [],
-            "model": tela.get("model"),
+            "root_dir": tela.get("root_dir", "auto"),
+            "mode": tela.get("mode", "on_demand"),
+            "endpoint": "http://127.0.0.1:8765",
         },
         "cloud": {"base_url": cloud.get("base_url")},
         "storage": {
@@ -262,9 +263,10 @@ def probe_backends(
     """
     comfy = config.get("comfyui") or {}
     tela = config.get("tela") or {}
+    tela_urls = tela.get("base_urls") or ["http://127.0.0.1:8765"]
     endpoints: dict[str, list[str]] = {
         "comfyui": [str(url) for url in comfy.get("base_urls") or []],
-        "tela": [str(url).rstrip("/") + "/health" for url in tela.get("base_urls") or []],
+        "tela": [str(url).rstrip("/") + "/health" for url in tela_urls],
     }
     result: dict[str, Any] = {}
     for group, urls in endpoints.items():
@@ -360,7 +362,8 @@ def format_text(report: dict[str, Any]) -> str:
         lines.append(f"  ComfyUI 实例 {len(comfy.get('base_urls') or [])} 个：{comfy.get('base_urls')}")
         tela = config.get("tela", {})
         lines.append(
-            f"  tela 启用={tela.get('enabled')} 节点 {len(tela.get('base_urls') or [])} 个"
+            f"  tela 启用={tela.get('enabled')} 模式={tela.get('mode')} "
+            f"根目录={tela.get('root_dir')} 端点={tela.get('endpoint')}"
         )
 
     lines.append("")

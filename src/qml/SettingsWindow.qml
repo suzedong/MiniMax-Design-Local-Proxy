@@ -22,8 +22,8 @@ ApplicationWindow {
                                       && draft.urlsText !== baseline.urlsText
     readonly property bool telaDirty: baselineReady && !!draft
                                      && (draft.telaEnabled !== baseline.telaEnabled
-                                         || draft.telaUrlsText !== baseline.telaUrlsText
-                                         || draft.telaModel !== baseline.telaModel)
+                                         || draft.telaRootDir !== baseline.telaRootDir
+                                         || draft.telaMode !== baseline.telaMode)
     readonly property bool proxyDirty: baselineReady && !!draft
                                       && (draft.outputDir !== baseline.outputDir
                                           || draft.autoStart !== baseline.autoStart
@@ -79,8 +79,8 @@ ApplicationWindow {
             panoramaLocal: draft.panoramaLocal,
             layerLocal: draft.layerLocal,
             telaEnabled: draft.telaEnabled,
-            telaUrlsText: draft.telaUrlsText,
-            telaModel: draft.telaModel,
+            telaRootDir: draft.telaRootDir,
+            telaMode: draft.telaMode,
         }
         baselineReady = true
     }
@@ -149,10 +149,8 @@ ApplicationWindow {
             autoStartControl.checked = draft.autoStart
         if (telaEnabledControl.checked !== draft.telaEnabled)
             telaEnabledControl.checked = draft.telaEnabled
-        if (telaUrlsField.text !== draft.telaUrlsText)
-            telaUrlsField.text = draft.telaUrlsText
-        if (telaModelField.text !== draft.telaModel)
-            telaModelField.text = draft.telaModel
+        if (telaRootDirField.text !== draft.telaRootDir)
+            telaRootDirField.text = draft.telaRootDir
         syncTakeoverControls()
         syncing = false
         captureBaseline()
@@ -768,7 +766,7 @@ ApplicationWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: "tela 为独立生成节点：总开关未配置时 Windows 默认开启、macOS 默认关闭；开启后命中资格且通过预检时使用 tela，提交后失败不回退其他引擎。"
+                                text: "tela 由控制台托管：指定 Tela-H3-Studio 根目录，代理按需启动 tela serve；常驻模式可选，启动前提示显存风险，并与 Tela-H3-Studio 互斥。"
                                 color: Theme.muted
                                 font.family: Theme.sansFamily
                                 font.pixelSize: Theme.fontBody
@@ -779,9 +777,9 @@ ApplicationWindow {
                             HudPanel {
                                 id: telaPanel
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: root.width >= 900 ? 290 : 430
-                                titleText: "TELA 本地节点"
-                                subtitle: "T2I / REFERENCE EDIT / SEPARATE CAPACITY"
+                                Layout.preferredHeight: root.width >= 900 ? 330 : 460
+                                titleText: "TELA 本地服务"
+                                subtitle: "LOCAL SERVICE / MUTUAL EXCLUSION"
                                 headerHeight: 36
                                 padding: 12
                                 surface: Theme.background
@@ -800,9 +798,9 @@ ApplicationWindow {
                                             objectName: "telaEnabledControl"
                                             index: -1
                                             draftKey: "telaEnabled"
-                                            text: "启用 tela 节点"
+                                            text: "允许本代理在兜底时使用 tela"
                                             previousFocus: saveSettingsButton
-                                            nextFocus: telaUrlsField
+                                            nextFocus: telaRootDirField
                                         }
                                         Item { Layout.fillWidth: true }
                                     }
@@ -819,51 +817,44 @@ ApplicationWindow {
                                             spacing: 6
 
                                             Text {
-                                                text: "服务地址（每行一个节点）"
+                                                text: "Tela-H3-Studio 根目录"
                                                 color: Theme.body
                                                 font.family: Theme.sansFamily
                                                 font.pixelSize: Theme.fontCaption
                                                 font.weight: Font.Medium
                                             }
-                                            Rectangle {
+                                            TextField {
+                                                id: telaRootDirField
+                                                objectName: "telaRootDirField"
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 58
-                                                color: Theme.inset
-                                                border.color: telaUrlsField.activeFocus ? Theme.brand : Theme.inputBorder
-                                                border.width: 1
-                                                radius: 6
-
-                                                TextArea {
-                                                    id: telaUrlsField
-                                                    objectName: "telaUrlsField"
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 10
-                                                    anchors.rightMargin: 8
-                                                    anchors.topMargin: 6
-                                                    anchors.bottomMargin: 6
-                                                    color: Theme.code
-                                                    font.family: Theme.monoFamily
-                                                    font.pixelSize: Theme.fontCaption
-                                                    wrapMode: TextArea.NoWrap
-                                                    textFormat: TextEdit.PlainText
-                                                    selectByMouse: true
-                                                    persistentSelection: true
-                                                    selectionColor: Theme.raised
-                                                    selectedTextColor: Theme.text
-                                                    placeholderText: "http://127.0.0.1:8765"
-                                                    placeholderTextColor: Theme.disabledText
-                                                    background: null
-                                                    Keys.onTabPressed: telaModelField.forceActiveFocus()
-                                                    Keys.onBacktabPressed: telaEnabledControl.forceActiveFocus()
-                                                    onTextEdited: {
-                                                        if (!root.syncing && root.draft)
-                                                            root.draft.telaUrlsText = text
-                                                    }
+                                                Layout.preferredHeight: 34
+                                                color: Theme.code
+                                                font.family: Theme.monoFamily
+                                                font.pixelSize: Theme.fontCaption
+                                                selectByMouse: true
+                                                selectionColor: Theme.raised
+                                                selectedTextColor: Theme.text
+                                                placeholderText: "留空自动探测 · 例：D:\\Tela-H3-Studio-v0.4.11"
+                                                placeholderTextColor: Theme.disabledText
+                                                leftPadding: 10
+                                                rightPadding: 10
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                Keys.onTabPressed: telaModeDemandButton.forceActiveFocus()
+                                                Keys.onBacktabPressed: telaEnabledControl.forceActiveFocus()
+                                                background: Rectangle {
+                                                    color: Theme.inset
+                                                    border.color: telaRootDirField.activeFocus ? Theme.brand : Theme.inputBorder
+                                                    border.width: 1
+                                                    radius: 6
+                                                }
+                                                onTextEdited: {
+                                                    if (!root.syncing && root.draft)
+                                                        root.draft.telaRootDir = text
                                                 }
                                             }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: "按顺序参与节点选择；非回环地址必须配置 api_key。"
+                                                text: "只读 studio_config.json 的 models_dir；tela serve 固定 127.0.0.1:8765，复用同目录 bin/tela.exe。"
                                                 color: Theme.muted
                                                 font.family: Theme.sansFamily
                                                 font.pixelSize: Theme.fontMicro
@@ -879,54 +870,53 @@ ApplicationWindow {
                                             spacing: 6
 
                                             Text {
-                                                text: "模型标识（GET /v1/models）"
+                                                text: "启动模式"
                                                 color: Theme.body
                                                 font.family: Theme.sansFamily
                                                 font.pixelSize: Theme.fontCaption
                                                 font.weight: Font.Medium
                                             }
-                                            TextField {
-                                                id: telaModelField
-                                                objectName: "telaModelField"
+                                            RowLayout {
                                                 Layout.fillWidth: true
                                                 Layout.preferredHeight: 34
-                                                color: Theme.code
-                                                font.family: Theme.monoFamily
-                                                font.pixelSize: Theme.fontCaption
-                                                selectByMouse: true
-                                                selectionColor: Theme.raised
-                                                selectedTextColor: Theme.text
-                                                placeholderText: "minimax-h3-image-int4.safetensors"
-                                                placeholderTextColor: Theme.disabledText
-                                                leftPadding: 10
-                                                rightPadding: 10
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                Keys.onTabPressed: saveSettingsButton.forceActiveFocus()
-                                                Keys.onBacktabPressed: telaUrlsField.forceActiveFocus()
-                                                background: Rectangle {
-                                                    color: Theme.inset
-                                                    border.color: telaModelField.activeFocus ? Theme.brand : Theme.inputBorder
-                                                    border.width: 1
-                                                    radius: 6
+                                                spacing: 8
+
+                                                HudButton {
+                                                    id: telaModeDemandButton
+                                                    objectName: "telaModeDemandButton"
+                                                    text: "按需启动（推荐）"
+                                                    dense: true
+                                                    variant: root.draft && root.draft.telaMode === "on_demand"
+                                                             ? "primary" : "ghost"
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 34
+                                                    Keys.onTabPressed: telaModeResidentButton.forceActiveFocus()
+                                                    Keys.onBacktabPressed: telaRootDirField.forceActiveFocus()
+                                                    onClicked: {
+                                                        if (root.draft)
+                                                            root.draft.request_tela_mode("on_demand")
+                                                    }
                                                 }
-                                                onTextEdited: {
-                                                    if (!root.syncing && root.draft)
-                                                        root.draft.telaModel = text
+                                                HudButton {
+                                                    id: telaModeResidentButton
+                                                    objectName: "telaModeResidentButton"
+                                                    text: "常驻服务（占用显存）"
+                                                    dense: true
+                                                    variant: root.draft && root.draft.telaMode === "resident"
+                                                             ? "primary" : "ghost"
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 34
+                                                    Keys.onTabPressed: telaServiceStartButton.forceActiveFocus()
+                                                    Keys.onBacktabPressed: telaModeDemandButton.forceActiveFocus()
+                                                    onClicked: {
+                                                        if (root.draft)
+                                                            root.draft.request_tela_mode("resident")
+                                                    }
                                                 }
                                             }
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: "需与节点 /v1/models 返回的精确模型 ID 一致。"
-                                                color: Theme.muted
-                                                font.family: Theme.sansFamily
-                                                font.pixelSize: Theme.fontMicro
-                                                wrapMode: Text.Wrap
-                                                maximumLineCount: 2
-                                                elide: Text.ElideRight
-                                            }
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: "upscaler、视频模型与 quant 由配置文件维护。"
+                                                text: "按需启动仅在任务需要 tela 兜底时拉起；常驻服务保持就绪但空闲时仍占用显存。"
                                                 color: Theme.muted
                                                 font.family: Theme.sansFamily
                                                 font.pixelSize: Theme.fontMicro
@@ -937,9 +927,100 @@ ApplicationWindow {
                                         }
                                     }
 
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: "服务状态"
+                                            color: Theme.muted
+                                            font.family: Theme.sansFamily
+                                            font.pixelSize: Theme.fontCaption
+                                        }
+                                        Text {
+                                            objectName: "telaServiceStatusText"
+                                            Layout.fillWidth: true
+                                            text: controller.telaServiceStatusText
+                                            color: controller.telaServiceState === "error"
+                                                   ? Theme.warning
+                                                   : (controller.telaServiceState === "conflict"
+                                                      ? Theme.accent : Theme.body)
+                                            font.family: Theme.monoFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    Text {
+                                        objectName: "telaServiceDetail"
+                                        Layout.fillWidth: true
+                                        visible: text.length > 0
+                                        text: controller.telaServiceDetail
+                                        color: Theme.muted
+                                        font.family: Theme.monoFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        objectName: "telaServiceOfflineHint"
+                                        Layout.fillWidth: true
+                                        visible: !controller.proxyOnline
+                                        text: "本地代理未运行，服务按钮暂不可用：tela 服务由代理进程托管，请先在主窗口点击“启动代理”，再打开此页启停或检查。"
+                                        color: Theme.warning
+                                        font.family: Theme.sansFamily
+                                        font.pixelSize: Theme.fontMicro
+                                        wrapMode: Text.Wrap
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 32
+                                        spacing: 8
+
+                                        HudButton {
+                                            id: telaServiceStartButton
+                                            objectName: "telaServiceStartButton"
+                                            text: "启动服务"
+                                            dense: true
+                                            enabled: controller.proxyOnline && !controller.telaServiceBusy
+                                            Layout.preferredWidth: 96
+                                            Layout.preferredHeight: 32
+                                            onClicked: controller.telaServiceStart()
+                                        }
+                                        HudButton {
+                                            objectName: "telaServiceStopButton"
+                                            text: "停止服务"
+                                            dense: true
+                                            enabled: controller.proxyOnline && !controller.telaServiceBusy
+                                            Layout.preferredWidth: 96
+                                            Layout.preferredHeight: 32
+                                            onClicked: controller.telaServiceStop()
+                                        }
+                                        HudButton {
+                                            objectName: "telaServiceRestartButton"
+                                            text: "重启服务"
+                                            dense: true
+                                            enabled: controller.proxyOnline && !controller.telaServiceBusy
+                                            Layout.preferredWidth: 96
+                                            Layout.preferredHeight: 32
+                                            onClicked: controller.telaServiceRestart()
+                                        }
+                                        HudButton {
+                                            objectName: "telaServiceCheckButton"
+                                            text: "检查服务"
+                                            dense: true
+                                            enabled: controller.proxyOnline && !controller.telaServiceBusy
+                                            Layout.preferredWidth: 96
+                                            Layout.preferredHeight: 32
+                                            onClicked: controller.telaServiceCheck()
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                    }
+
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "总开关统一控制 tela 已接入的文生图、参考图编辑、高清和视频能力；api_key、quant、upscaler 等高级键仍由配置文件维护。"
+                                        text: "总开关关闭、Studio 占用或服务未就绪时 tela 视为不可用，按既有规则任务失败；不排队、不等 Studio 退出。"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontMicro
@@ -949,7 +1030,7 @@ ApplicationWindow {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "tela 开关、地址或模型变更保存后需重启代理；有活动任务时不会停止代理。"
+                                        text: "根目录或模式变更保存后需重启代理；根目录留空时自动探测本机 Tela-H3-Studio 安装目录。"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontMicro
@@ -976,7 +1057,7 @@ ApplicationWindow {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "仅在 tela 开关开启且通过预检时接管；未命中、预检失败或提交前参数失败时回退 ComfyUI 或原有云端路由。"
+                                        text: "仅在 ComfyUI 全部忙或不可用时由 tela 兜底；Tela-H3-Studio 运行期间代理暂停向 tela 派单，空闲 serve 立即停止让出显存。"
                                         color: Theme.body
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontBody
@@ -984,7 +1065,7 @@ ApplicationWindow {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "提交后失败不回退其他引擎，也不跨 tela 节点重试；tela 图片无远端任务 ID，重启后未完成任务直接失败。"
+                                        text: "常驻服务随代理退出停止，残留子进程在下次启动时清理；tela 提交后失败不回退其他节点，图片任务重启后未完成直接失败。"
                                         color: Theme.muted
                                         font.family: Theme.sansFamily
                                         font.pixelSize: Theme.fontMicro
@@ -1927,6 +2008,44 @@ ApplicationWindow {
         }
     }
 
+    AppDialog {
+        id: telaResidentRiskDialog
+        objectName: "telaResidentRiskDialog"
+        kind: "tela_risk"
+        severity: "warning"
+        onDecision: function(result) {
+            if (!root.draft)
+                return
+            if (result === "confirm")
+                root.draft.confirm_tela_resident()
+            else
+                root.draft.cancel_tela_resident()
+        }
+    }
+
+    AppDialog {
+        id: telaStartRiskDialog
+        objectName: "telaStartRiskDialog"
+        kind: "tela_risk"
+        severity: "warning"
+        onDecision: function(result) {
+            if (result === "confirm")
+                controller.confirmTelaStartRisk()
+            else
+                controller.cancelTelaStartRisk()
+        }
+    }
+
+    Connections {
+        target: controller
+
+        function onTelaStartRiskRequested(title, message) {
+            telaStartRiskDialog.title = title
+            telaStartRiskDialog.message = message
+            telaStartRiskDialog.open()
+        }
+    }
+
     Connections {
         target: root.draft
 
@@ -1970,13 +2089,15 @@ ApplicationWindow {
                     && telaEnabledControl.checked !== root.draft.telaEnabled)
                 telaEnabledControl.checked = root.draft.telaEnabled
         }
-        function onTelaUrlsTextChanged() {
-            if (!root.syncing && root.draft && telaUrlsField.text !== root.draft.telaUrlsText)
-                telaUrlsField.text = root.draft.telaUrlsText
+        function onTelaRootDirChanged() {
+            if (!root.syncing && root.draft
+                    && telaRootDirField.text !== root.draft.telaRootDir)
+                telaRootDirField.text = root.draft.telaRootDir
         }
-        function onTelaModelChanged() {
-            if (!root.syncing && root.draft && telaModelField.text !== root.draft.telaModel)
-                telaModelField.text = root.draft.telaModel
+        function onTelaResidentRiskRequested(title, message) {
+            telaResidentRiskDialog.title = title
+            telaResidentRiskDialog.message = message
+            telaResidentRiskDialog.open()
         }
         function onMultiShotLocalChanged() {
             if (!root.syncing && root.draft

@@ -43,23 +43,19 @@ comfyui:
   output_download_retry_backoff_seconds: 0.5
 
 # 实验性 tela 节点。总开关未配置时按平台取缺省：Windows 默认开启，macOS 等其他平台默认关闭；
-# 显式配置 enabled 时以配置为准。开启后统一接管 tela 已接入的能力：普通 minimax 文生图、
-# openai 无参考全景 T2I、普通参考图编辑（含 Storyboard）、独立 upscaler 高清，以及标准 H3
-# 文生视频、首末帧和普通图片/音频 R2V；不再为单项能力设置独立开关。
+# 显式配置 enabled 时以配置为准。图片与图片工具（普通 minimax 文生图/参考图编辑、openai 无参考
+# 全景 T2I、Storyboard、Multi-shot/Relight H3 形态、Nano 扩图 H3 形态及独立 upscaler 高清）
+# 仅在全部 ComfyUI 实例忙或不可用时由 tela 兜底；tela 不能接或失败即任务失败，不回落、不转云端。
+# 标准 H3 文生视频、首末帧和普通图片/音频 R2V 暂保持原 tela 优先执行顺序（规则后续再分析）；
+# 不再为单项能力设置独立开关。
 tela:
-  video_model: "minimax-h3-fl2va-int4.safetensors"
-  video_ref_model: "minimax-h3-ref2va-int4.safetensors"
-  base_urls:
-    - "http://127.0.0.1:8765"
-  # 配置后发送 Authorization: Bearer；非回环地址必须配置。
-  api_key: null
-  # 必须填写 GET /v1/models 中可见的 H3-Image 模型标识。
-  model: "minimax-h3-image-int4.safetensors"
-  # 高清使用 /v1/models 中标记 upscaler=true 的独立模型，不发送 model/prompt。
-  upscaler: "seedvr2_3b_int8_convrot.safetensors"
-  # 为 null 时不发送 quant，继承 tela serve 启动参数。
-  quant: null
-  preflight_cache_seconds: 30
+  # 本地托管 tela serve：root_dir 指向 Tela-H3-Studio 根目录（从 bin/tela.exe 与
+  # studio_config.json 的 models_dir 推导启动参数，端口固定 127.0.0.1:8765）；
+  # auto 表示自动探测常见安装目录，留空表示不托管、仅按 base_urls 连接外部节点。
+  root_dir: "auto"
+  # on_demand：任务需要 tela 兜底时启动，空闲超时或 Tela-H3-Studio 运行时停止让出显存；
+  # resident：启动后保持常驻（控制台启用前会提示长期占用显存风险），Studio 运行时让出并在退出后恢复。
+  mode: "on_demand"
 
 # 非接管请求（登录、额度、文件上传等）原样转发到这里。
 cloud:
@@ -82,7 +78,8 @@ server:
   allowed_origins: []
   max_request_body_bytes: 268435456
   # 同时活动的本地任务上限（含 pending/submitting/running/unknown）；超限立即拒绝新任务，同指纹活动任务仍复用。0 表示不限制。
-  # 设为 4 以容纳 Design「生成数量 ×4」拆分出的 4 个并发请求；ComfyUI 只有 3 个实例时第 4 个会在队列中等待。
+  # 设为 4 以容纳 Design「生成数量 ×4」拆分出的 4 个并发请求；图片任务在 3 个 ComfyUI 实例全忙时
+  # 第 4 个改由 tela 兜底，tela 也不能接则任务失败（本地不排队）。
   max_active_tasks: 4
 
 storage:
@@ -98,15 +95,11 @@ storage:
 
 desktop:
   # 仅控制新的 Design 多角度 DAG 提交；已提交的本地任务仍可轮询完成。
+  # 本地工作流自动选择：优先 Qwen-Image-2511 多角度模板，仅模板/预检不适用时改走 H3 Image Edit。
   multi_shot_local: true
-  # 多角度本地引擎：qwen 使用 Qwen-Image-Edit-2511 + 多角度 LoRA 的 camera_prompt；
-  # 其他任何值（含 h3）都回退到 image.default.edit 的 H3 提示词近似。
-  multi_shot_engine: "qwen"
   # 仅控制新的 Design 重打光 DAG 提交；已提交的本地任务仍可轮询完成。
+  # 自动工作流：单图优先 Qwen-Image-2509 Relight 模板，带灯光参考图或模板/预检不适用时改走 H3 Image Edit。
   relight_local: true
-  # 重打光本地引擎：qwen2509 使用官方 Qwen-Image-Edit-2509 + Relight LoRA 的描述式提示词；
-  # 其他任何值（含 h3）都回退到 image.default.edit 的 H3 参数式提示词近似。带灯光参考图的请求固定走 H3。
-  relight_engine: "qwen2509"
   # 设置窗口“故事板”；按请求网格一次生成整张分镜，不做自动拆镜与逐镜拼版。
   storyboard_local: true
   # 设置窗口“重绘”“擦除”“扩图”；只控制匹配的本地 Seedream 重绘、多框擦除和 Nano Banana 扩图请求。
@@ -271,8 +264,9 @@ workflows:
         first_frame_image: "114.inputs.image"
 
   image:
-    # 多角度：Qwen-Image-Edit-2511、多角度 LoRA 与 4-step Lightning；desktop.multi_shot_engine
-    # 为 h3 时改用 image.default.edit，不再读取本块。
+    # 多角度首选工作流：Qwen-Image-Edit-2511、多角度 LoRA 与 4-step Lightning。
+    # 自动选择；模板不适用或空闲实例预检不通过时改出 H3 版本（image.default.edit），
+    # 改出后按 H3 调度（ComfyUI 空闲 → tela → 失败）；非 H3 分支实例全忙直接失败，不进入 tela。
     multi_shot_qwen:
       template: "workflows/api_image_qwen_edit_2511_multiangle.json"
       min_reference_images: 1
@@ -283,8 +277,10 @@ workflows:
         reference_images:
           - "1.inputs.image"
 
-    # 重打光：Qwen-Image-Edit-2509、Relight LoRA 与 4-step Lightning；desktop.relight_engine
-    # 为 h3 时改用 image.default.edit，带灯光参考图的请求也回落该默认模板。
+    # 重打光首选工作流：Qwen-Image-2509、Relight LoRA 与 4-step Lightning。
+    # 自动选择；带灯光参考图（两张参考图）的请求直接使用 H3 版本并按 H3 调度；
+    # 单图形态在模板不适用或空闲实例预检不通过时改出 H3 版本（image.default.edit），
+    # 非 H3 分支实例全忙直接失败，不进入 tela。
     relight_qwen2509:
       template: "workflows/api_image_qwen_edit_2509_relight.json"
       min_reference_images: 1
