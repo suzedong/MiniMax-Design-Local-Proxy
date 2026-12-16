@@ -1,0 +1,11 @@
+{
+  "status": "failed",
+  "base_resp": {
+    "status_code": 500,
+    "status_msg": "本地无可用执行器：Tela-H3-Studio 正在运行，代理已暂停使用 tela 并让出显存"
+  },
+  "base": {
+    "message": "本地无可用执行器：Tela-H3-Studio 正在运行，代理已暂停使用 tela 并让出显存",
+    "user_message": "本地无可用执行器：Tela-H3-Studio 正在运行，代理已暂停使用 tela 并让出显存"
+  }
+}
