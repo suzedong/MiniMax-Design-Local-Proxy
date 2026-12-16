@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -47,12 +48,18 @@ class WorkflowTemplateCacheTests(unittest.TestCase):
         )
 
     def test_load_template_reuses_json_and_returns_independent_copies(self):
-        with patch.object(workflows.json, "loads", wraps=json.loads) as json_loads:
+        # 只替换 workflows 模块持有的 json 引用，避免全量测试中其它线程的 json.loads
+        # 被同一个全局补丁计数，导致缓存命中断言出现顺序相关的假失败。
+        json_stub = SimpleNamespace(
+            loads=Mock(wraps=json.loads),
+            JSONDecodeError=json.JSONDecodeError,
+        )
+        with patch.object(workflows, "json", json_stub):
             first = self.manager.load_template(self.spec)
             first["1"]["inputs"]["prompt"] = "mutated"
             second = self.manager.load_template(self.spec)
 
-        self.assertEqual(json_loads.call_count, 1)
+        self.assertEqual(json_stub.loads.call_count, 1)
         self.assertEqual(second["1"]["inputs"]["prompt"], "default")
 
     def test_load_template_reloads_after_same_size_file_change(self):

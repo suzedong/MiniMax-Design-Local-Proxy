@@ -72,7 +72,7 @@ class StoryboardPlanTests(unittest.TestCase):
                 encoding="utf-8",
             )
             plan = probe.load_plan(plan_path)
-            self.assertEqual(plan["reference_images"], [str(base / "ref.png")])
+            self.assertEqual(plan["reference_images"], [str((base / "ref.png").resolve())])
 
     def test_invalid_plans_are_rejected(self) -> None:
         valid = {

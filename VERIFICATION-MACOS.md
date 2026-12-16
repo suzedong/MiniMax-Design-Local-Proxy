@@ -1,13 +1,13 @@
 # macOS 核验记录
 
 > **所属平台**：macOS。
-> **核对日期**：2026-12-13。
+> **核对日期**：2026-12-16。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 > **证据边界**：本文件只保存 macOS 专属的真实客户端、桌面控制台、打包、权限、启动恢复和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录和离屏测试可覆盖对应模拟行为；真实 macOS 证据只用于安装、升级、权限、网关和原生操作等无法完全模拟的平台边界，不要求通过 Design 发起生成或代理请求。
 
 ## 未验证
 
-截至 2026-12-13，当前没有可主动执行的 macOS 专属待补证事项。旧 Build 自然升级后的启动记录与提示、外部安装器并发升级缺少可信旧版安装包，而 Design 采用自动升级，因此不列为待办；未来自动升级发生时可顺带观察，不能用受控修改的启动记录冒充自然升级。共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，后续若出现本机问题再跟踪到 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
+截至 2026-12-16，当前没有可主动执行的 macOS 专属待补证事项。旧 Build 自然升级后的启动记录与提示、外部安装器并发升级缺少可信旧版安装包，而 Design 采用自动升级，因此不列为待办；未来自动升级发生时可顺带观察，不能用受控修改的启动记录冒充自然升级。共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，后续若出现本机问题再跟踪到 [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。
 
 macOS 的真实生成与客户端样本范围保留下文：4.0.20.178 的一次 H3 Image 1K 文生图和 4.0.22.184 的补丁、启动及导航证据均只代表对应版本和环境，不据此推断其他生成类型、画质或打包 GPU 行为。
 
@@ -160,3 +160,12 @@ macOS 的真实生成与客户端样本范围保留下文：4.0.20.178 的一次
 - 冒烟由系统 `/usr/bin/python3` 驱动，App 与工作目录均在项目仓库外，使用独立 HOME、`H3_PROXY_DATA_DIR` 和仅含 `HOME`、`PATH`、`LANG`、`H3_PROXY_DATA_DIR` 的最小环境，不传入 `VIRTUAL_ENV`、`PYTHONPATH` 或 `PYTHONHOME`。ComfyUI 指向未使用的 `127.0.0.1:9`，未执行真实生成。
 - `--proxy-child` 和正常启动的原生 QML 控制台均通过健康及最近任务请求；校验非法 Host 返回 400、9 个生产模板存在、`project_root` 位于 App 内、数据目录已隔离，`lsof` 未发现代理或控制台打开项目仓库文件。SQLite `PRAGMA integrity_check` 为 `ok`，内置 FFmpeg 可执行并报告 9.0，`--design-gateway --help` 返回 0；控制台进程存活，其自动启动的代理父 PID 与控制台 PID 一致。
 - 收尾仅按本轮记录的精确 PID 发送 SIGTERM，并确认 8787 释放；这不是正常窗口关闭或“停止并退出”点击验收。本轮未执行真实 Design、ComfyUI 或云端链路。运行环境仍是同一台构建机。
+
+#### macOS 测试环境对齐与顺序用例隔离（2026-12-16）
+
+- 在新提交 `b083fd7` 的 macOS 工作树执行 `scripts/check_quality.py`，首次为 `Ran 714 tests`，`FAILED (failures=10, errors=2, skipped=1)`。定位后按问题逐类处理，最终 `Ran 714 tests`，`OK (skipped=1)`。首轮 10 failures / 2 errors 中，路径规范化 3 项、Starlette 版本漂移 2 项、顺序相关 1 项按测试与环境对齐修复；余下 4 项 `/__proxy/tela/action` 与 2 项 `SingleInstanceTests` 均由当前沙箱禁止执行 `/bin/ps` 造成，属环境限制，不是产品缺陷，改为在测试中注入确定令牌绕开。
+- 路径规范化：`tests/test_tela_service.py` 的临时 Studio 配置改为写入 `models_dir.resolve()`，启动命令期望改为 `(root / "bin" / ...).resolve()`；`tests/test_storyboard_shots_probe.py` 的参考图期望改为 `(base / "ref.png").resolve()`。三处断言不再把 macOS `/var` 与 `Path.resolve()` 的 `/private/var` 当成不同路径。
+- 依赖版本：本机 `.venv` 的 Starlette 由 1.10.0 对齐到 `requirements.lock` 的 1.7.0；原先 2 项 `/__proxy/files/{file_id}` 响应体为空断言已通过，FastAPI 0.165.0 对 Starlette `>=1.6.0` 的约束仍满足。
+- 顺序隔离：`tests/test_workflows.py` 的缓存用例原本给标准库 `json.loads` 打全局补丁，全量运行时会计入其它模块/线程的调用（3 次，期望 1 次）。改为只替换 `workflows` 模块持有的 `json` 引用，仍断言模板缓存命中时仅解析一次；全量运行已不再出现该失败。
+- 启动令牌：当前沙箱禁止执行 `/bin/ps`，即使关闭命令沙箱仍为 `operation not permitted`，macOS 上 `process_start_token()` 无法取到真实值。`tests/test_proxy_tela.py` 的 4 项 tela action 测试用 `@patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")` 注入确定令牌；`tests/test_desktop_services.py` 的 2 项 `SingleInstanceTests` 用 `@patch.object(desktop_services, "process_start_token", return_value="test-process-token")` 注入。生产代码的空令牌安全降级（令牌缺失返回 503、身份不符拒绝激活）保持不变，仅测试不再依赖真实进程令牌。
+- 本轮只改测试与环境对齐，未改生产路由、模板、配置或界面行为；未重建 macOS 包、未执行 Design 或 ComfyUI 真实生成。修复后 `scripts/check_quality.py` 为 `Ran 714 tests`，`OK (skipped=1)`；`ruff`、`scripts/check_docs.py`（13 份文档、525 链接、26 图片、362 文件）与 `git diff --check` 均通过。

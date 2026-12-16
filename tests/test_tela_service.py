@@ -53,7 +53,7 @@ def make_studio_root(base: Path, *, gpu_device: int = 0) -> Path:
     diffusion.mkdir(parents=True)
     (diffusion / tela_service.DEFAULT_TELA_CHECKPOINT).write_bytes(b"model")
     (root / "studio_config.json").write_text(
-        json.dumps({"models_dir": str(models), "gpu_device": gpu_device}),
+        json.dumps({"models_dir": str(models.resolve()), "gpu_device": gpu_device}),
         encoding="utf-8",
     )
     return root
@@ -188,7 +188,7 @@ class TelaServiceTests(unittest.TestCase):
             self.assertEqual(snapshot["state"], "starting")
             self.assertEqual(snapshot["pid"], process.pid)
             self.assertEqual(len(calls), 1)
-            self.assertEqual(Path(calls[0][0][0]), root / "bin" / process_name())
+            self.assertEqual(Path(calls[0][0][0]), (root / "bin" / process_name()).resolve())
             self.assertEqual(Path(calls[0][1]["cwd"]), root.resolve())
             self.assertTrue(service.pid_path.is_file())
             self.assertTrue(service.log_path.is_file())

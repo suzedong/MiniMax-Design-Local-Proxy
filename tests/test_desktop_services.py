@@ -331,8 +331,16 @@ class DesktopSettingsTests(unittest.TestCase):
 
 
 class SingleInstanceTests(unittest.TestCase):
+    # 沙箱/无 ps 权限环境无法读取真实启动令牌，注入确定值验证复核逻辑本身。
     @unittest.skipUnless(sys.platform in {"win32", "darwin"}, "desktop platforms only")
-    def test_second_instance_activates_verified_existing_process(self) -> None:
+    @patch.object(
+        desktop_services,
+        "process_start_token",
+        return_value="test-process-token",
+    )
+    def test_second_instance_activates_verified_existing_process(
+        self, _mock_token
+    ) -> None:
         with tempfile.TemporaryDirectory() as temp:
             paths = RuntimePaths(False, Path(temp), Path(temp))
             first = SingleInstance(paths)
@@ -357,7 +365,12 @@ class SingleInstanceTests(unittest.TestCase):
                 first.close()
 
     @unittest.skipUnless(sys.platform in {"win32", "darwin"}, "desktop platforms only")
-    def test_activation_rejects_process_identity_mismatch(self) -> None:
+    @patch.object(
+        desktop_services,
+        "process_start_token",
+        return_value="test-process-token",
+    )
+    def test_activation_rejects_process_identity_mismatch(self, _mock_token) -> None:
         with tempfile.TemporaryDirectory() as temp:
             paths = RuntimePaths(False, Path(temp), Path(temp))
             instance = SingleInstance(paths)

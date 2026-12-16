@@ -1071,6 +1071,8 @@ class ProxyTelaTests(ProxyStateTestCase):
         )
         return status, json.loads(raw.decode("utf-8"))
 
+    # 沙箱/无 ps 权限环境无法读取真实启动令牌，注入确定值验证校验逻辑本身。
+    @patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")
     async def test_tela_action_endpoint_validates_token_and_payload(self) -> None:
         status, data = await self.post_tela_action({"action": "check"}, token=None)
         self.assertEqual(status, 403)
@@ -1109,6 +1111,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             self.assertIn("根目录", data["error"])
             self.assertFalse(data["tela"]["managed"])
 
+    @patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")
     async def test_tela_action_check_probes_health_and_models(self) -> None:
         fake = SimpleNamespace(
             managed=True,
@@ -1158,6 +1161,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             self.assertIn("未就绪", data["detail"])
             self.assertIn("connection refused", data["detail"])
 
+    @patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")
     async def test_tela_action_start_stop_restart_sequence(self) -> None:
         events: list[str] = []
 
@@ -1194,6 +1198,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             self.assertEqual(status, 200)
             self.assertEqual(events, ["start", "stop", "start", "stop"])
 
+    @patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")
     async def test_tela_action_maps_start_error_to_conflict(self) -> None:
         def fail():
             raise proxy.tela_service.TelaServiceError("tela serve 启动失败：boom")
