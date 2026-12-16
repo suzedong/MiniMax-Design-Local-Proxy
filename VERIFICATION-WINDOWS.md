@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-16（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针，完成 tela 显式尺寸、真实 HTTPS 素材双图编辑及一次 `submitting` 中断恢复抽样，并完成一次直接 HTTP 最小 t2v 协议/GPU 探针及 T2V、首末帧和普通 R2V 生产接入的 Windows 模拟质量门禁；2026-12-15 完成一次代理重启使 tela 生效，并取得一次经生产代理的标准 H3 无参考 T2V 真实 tela 样本，另取得两次经生产代理的 FL2VA 首末帧/I2V 真实样本（合成输入下出现中段黑场）；并取得一次经生产代理的 Ref2VA 图音 R2V 最小真实样本，完成降级状态下的模型切换成本单样本取样；另完成 tela 与代理的 256 MiB 请求体边界实测（恰好等于上限通过、超 1 字节返回 413，无挂起）；随后先补齐取消/恢复/错误分支模拟断言（全量 660 项通过），再取得 4 个经生产代理的小尺寸视频真实样本：远端 job 被删按失败不重提、优雅关停短任务排空完成、代理强杀后重启恢复成功、客户端 RST 断连不取消任务）；另临时开启 `image_edit_enabled` 后取得一次 1 图和一次 3 图经生产代理的真实编辑样本，随后已恢复开关为 `false` 并重启代理；本轮又取得一次 4 图编辑样本、容量跨类型共用与满载跳过、多 base URL 失效节点回落、图片无远端 ID 强杀重启按失败收尾三组真实样本；随后再次临时开启 `image_edit_enabled`，对 N=5–16 每个参考图数各取得 1 个经生产代理的真实编辑样本（共 12 个，全部成功且 `<Picture 1>`/`<Picture ⌈N/2⌉>`/`<Picture N>` 三锚点落位），完成后已恢复开关为 `false` 并重启代理，`base_urls` 与开关配置均已恢复；2026-12-16 复核 tela 本地服务托管仅模拟证据边界并同步 Windows 开发计划）。
+> **核对日期**：2026-12-16（2026-12-13 已按当前工作树重跑 Windows 质量门禁、冻结包构建与冒烟，复验 windowed 冻结代理的本地关闭与退出码，完成真实 4.0.22 网关替换、启动、恢复及入口异常核验，并完成 4K 三图超时根因复现及 Qwen 降采样修复后的直接 ComfyUI 真实 GPU 回归；未提交新的 Design GUI 生成；2026-12-14 复核并追加 Ref2VA `denoise=1.0` 单变量探针，完成 tela 显式尺寸、真实 HTTPS 素材双图编辑及一次 `submitting` 中断恢复抽样，并完成一次直接 HTTP 最小 t2v 协议/GPU 探针及 T2V、首末帧和普通 R2V 生产接入的 Windows 模拟质量门禁；2026-12-15 完成一次代理重启使 tela 生效，并取得一次经生产代理的标准 H3 无参考 T2V 真实 tela 样本，另取得两次经生产代理的 FL2VA 首末帧/I2V 真实样本（合成输入下出现中段黑场）；并取得一次经生产代理的 Ref2VA 图音 R2V 最小真实样本，完成降级状态下的模型切换成本单样本取样；另完成 tela 与代理的 256 MiB 请求体边界实测（恰好等于上限通过、超 1 字节返回 413，无挂起）；随后先补齐取消/恢复/错误分支模拟断言（全量 660 项通过），再取得 4 个经生产代理的小尺寸视频真实样本：远端 job 被删按失败不重提、优雅关停短任务排空完成、代理强杀后重启恢复成功、客户端 RST 断连不取消任务）；另临时开启 `image_edit_enabled` 后取得一次 1 图和一次 3 图经生产代理的真实编辑样本，随后已恢复开关为 `false` 并重启代理；本轮又取得一次 4 图编辑样本、容量跨类型共用与满载跳过、多 base URL 失效节点回落、图片无远端 ID 强杀重启按失败收尾三组真实样本；随后再次临时开启 `image_edit_enabled`，对 N=5–16 每个参考图数各取得 1 个经生产代理的真实编辑样本（共 12 个，全部成功且 `<Picture 1>`/`<Picture ⌈N/2⌉>`/`<Picture N>` 三锚点落位），完成后已恢复开关为 `false` 并重启代理，`base_urls` 与开关配置均已恢复；2026-12-16 追加 tela 本地服务托管真机抽样并同步 Windows 开发计划）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -19,7 +19,7 @@
 - **tela 参考图编辑**：已取得双图（含显式尺寸与真实 HTTPS 参考图）、1 图、3 图、4 图及 N=5–16 每个数量各一次的经生产代理真实样本（见[编辑数量记录](#tela-参考图编辑-1-至-16-图经生产代理的真实样本2026-12-15)），以及一次低负载 `submitting` 阶段强杀后的重启失败分流；其中 1 图的位置约束遵循有限。乱序/重复/越界引用与其他排列、`<Picture N>` 语义泛化、其他比例/尺寸组合、真实大参考图及 48 MiB 累计参考图/64 MiB 请求体边界、真实在途请求下的正常关闭与客户端断连取消、远端任务取消，以及 `running`/`unknown`、多节点、高负载和长稳恢复均未取得真实证据。
 - **tela 提示引用语义**：`<Picture N>`/`<Audio N>` 只在一次 R2V 2 图 1 音样本中核对过原样透传，其他编号、数量与语义泛化未验证。
 - **仅模拟证据的 tela 分支**：精确 Storyboard 转换图、独立 upscaler 高清、无参考全景 T2I，以及 Nano Banana 扩图 H3 形态、Multi-shot / Relight 的 H3 版本（带灯光参考图直接使用，或模板不适用 / 预检失败改出）目前只有模拟回归，尚无经生产代理的真实 tela GPU 样本。
-- **tela 本地服务托管**：根目录自动探测与配置推导、按需/常驻状态机、空闲 300 秒停止、Studio 端口 `17860–17889` 互斥让出与恢复、控制台风险确认及启停/检查按钮目前只有单元、ASGI、Fake 进程与 offscreen QML 模拟证据；尚未在真实 `tela serve` 上验证按需拉起与 `/health` 就绪等待、空闲停止、常驻及与真实 Tela-H3-Studio 的切换恢复，也未验证控制台“停止并退出/保留代理”和代理异常残留清理的真机路径。
+- **tela 本地服务托管**：已取得真实 Windows 代理与 `tela.exe serve` 的启停、就绪、端口互斥模拟、空闲停止、优雅关闭和强杀残留清理样本（见[托管真机抽样](#tela-本地服务托管真机抽样2026-12-16)）；尚未在真实 Tela-H3-Studio 应用窗口上验证启动让出/退出恢复，未通过真实图片/视频任务兜底触发按需启动（本轮用管理端点直接 start），控制台按钮与风险弹窗仍只有 offscreen QML 证据。
 - **明确排除、不再列为待验证的项**：Ref2VA 局部编辑仅保留两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝的历史探针记录，其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图与采样配方不再列为待验收项；tela 不代理重绘、擦除、带参考画布的 360° 全景及其 H3 版本、Nano Banana 扩图的 Qwen 分支、去背景、图层拆分、Multi-shot 的 Qwen 分支和 Relight 的 Qwen-2509 分支，相关提示词、mask/几何/Alpha/接缝/多层后处理及提交/恢复/取消不再列为待验证事项；Nano Banana 扩图的 H3 形态（未进入 Qwen 分支，含 Qwen 分支改出 H3 版本）按普通参考图编辑进入 tela，Multi-shot 与 Relight 的 H3 版本（带灯光参考图直接使用，或模板不适用 / 预检失败改出）同样按普通参考图编辑进入 tela（见上一项“仅模拟证据”，对应 Qwen 分支不进入且非 H3 分支实例全忙直接失败）；固定四关键帧、控制/参考视频和续片不接入 tela，继续使用现有 ComfyUI 路径。
 - **效果问题与通用边界**：多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景、tela 和 4K 的真实样本范围及已暴露效果问题保留下文与[公共历史记录](VERIFICATION.md#已核验)；画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
 
@@ -436,6 +436,15 @@
 - 实际执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`unittest discover -s tests` 共 **285 项全部通过**，退出码为 0。
 - 使用 PyInstaller 重新完成隔离 Windows `onedir` 构建。先以源码 `pythonw.exe src/proxy_client.py --proxy-child`、再以打包 `MiniMaxDesignLocalProxy.exe --proxy-child` 和独立数据目录、配置及端口 `18787` 启动；两者 `/__proxy/health` 均返回 `status=ok`，打包健康 PID 与启动 EXE 一致、数据目录匹配。打包 stdout 记录健康请求 200，stderr 记录 Uvicorn 启动完成；停止测试进程后端口释放。
 - 本轮未通过真实代理写满生产 4 MiB 日志，也未在打包 GUI 中点击诊断导出或一键清除；这些边界由上述阈值测试和自动化状态回归覆盖，不记为原生 GUI 操作或长期高写入验收。未访问真实 ComfyUI、MiniMax Design 或云端，未执行真实生成，也未做 macOS 日志轮转实机验证。
+
+#### tela 本地服务托管真机抽样（2026-12-16）
+
+- 在当前 Windows 工作树以 `.venv` 真实启动 `src/proxy.py`：自动探测到 `D:\Tela-H3-Studio-v0.4.11`，从 `studio_config.json` 读取 `models_dir=D:\Tela_Models`，实际执行 `bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765`；`tela/tela-serve.log` 记录 tela v0.5.21 在 RTX 4060 加载模型并约 6.7 秒就绪，`tela/tela-serve.pid` 写入真实 PID。
+- 带 `X-Proxy-Process-Token` 调用 `POST /__proxy/tela/action`：`check` 返回 `ok=true`（健康且模型 `minimax-h3-image-int4.safetensors` 可见）；`stop` 后 8765 关闭、pid 文件删除；`start` 与 `restart` 均回到 `ready`，restart 后旧 PID 退出、pid 文件指向新进程。
+- 用户覆盖配置为常驻模式时，用 `127.0.0.1:17860` 本地监听模拟 Studio 端口占用：一个轮询周期内状态转 `conflict`、停止 tela serve 并关闭 8765，`start` 请求返回 409“Tela-H3-Studio 正在运行……”；关闭占用后自动恢复 `ready`。该项是端口占用模拟，不是真实 Tela-H3-Studio 应用窗口。
+- 临时将用户覆盖改为 `mode: on_demand`、`idle_stop_seconds: 4` 后重启代理（验收后已还原原配置）：启动时为 `stopped` 且不监听 8765；未就绪时 `check` 返回 `ok=false`（`tela serve 未就绪：ConnectTimeout`）；`start` 约 4.1 秒就绪，随后在 4 秒空闲阈值和停止等待后自动停止，8765 与 pid 文件消失。
+- `POST /__proxy/shutdown` 优雅关闭代理时同时停止 tela serve（8765 无监听、pid 文件删除）；用 `taskkill /F` 强杀代理后 8765 仍监听且 pid 文件保留，重新启动代理后 `startup_cleanup` 终止残留 tela 进程并删除 pid 文件。
+- 本轮未通过真实生成任务触发 tela 兜底按需启动，未操作真实 Tela-H3-Studio 应用，也未在真实窗口点击控制台按钮或风险弹窗（仍为 offscreen QML 证据）；`tela/` 运行目录已加入 `.gitignore`。
 
 ### 代理协议、任务存储与故障恢复
 

@@ -5,6 +5,7 @@
 .archify/
 generated_files/
 logs/
+/tela/
 __pycache__/
 data/
 config.user.yaml
