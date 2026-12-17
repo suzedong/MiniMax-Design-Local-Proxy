@@ -1,0 +1,9 @@
+2026-12-16 13:26:51,490 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-16 13:27:10,208 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_765f6e36a2d04f03ba66045e21708f42 kind=image provider=minimax
+2026-12-16 13:27:18,843 INFO 任务 comfy_765f6e36a2d04f03ba66045e21708f42 阶段耗时：phase=prepare duration_ms=8625 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:27:32,976 INFO 任务 comfy_765f6e36a2d04f03ba66045e21708f42 阶段耗时：phase=submit prompt_id=img_00000007_29882b80 duration_ms=14141 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:27:32,981 INFO tela 任务返回实际尺寸：1536x864
+2026-12-16 13:27:33,003 INFO 任务阶段耗时：phase=output_download duration_ms=16 outcome=success
+2026-12-16 13:27:36,543 INFO Design 本地查询 task_id=comfy_765f6e36a2d04f03ba66045e21708f42 status=success
+2026-12-16 13:27:46,277 INFO Design 本地文件下载 status=200
+2026-12-16 13:29:14,631 INFO 停止托管 tela serve：pid=19584

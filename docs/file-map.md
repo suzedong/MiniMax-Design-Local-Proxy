@@ -1,8 +1,8 @@
 # 文件职责索引
 
 > **定位**：这是从 [AGENTS.md](../AGENTS.md) 拆出的逐文件职责清单，供需要定位"某个职责在哪个文件"时按需查阅。AGENTS.md 只保留入口指针，不在每次对话中加载本表；新增、重命名或删除文件时仍须同步本表与所有反向引用。
-> **文档边界**：本表只描述文件职责，不写当前行为、规则或历史证据。程序职责、路由、工作流、输入、启动和运行边界以 [README.md](../README.md) 为准；开发导航、模板调整和文档治理以 [AGENTS.md](../AGENTS.md) 为准；未完成任务见 [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) 及平台分册；核验证据见 [VERIFICATION.md](../VERIFICATION.md) 及平台分册。
-> **核对日期**：2026-12-15。
+> **文档边界**：本表只描述文件职责，不写当前行为、规则或历史证据。程序职责、路由、工作流、输入、启动和运行边界以 [README.md](../README.md) 为准；开发导航、模板调整和文档治理以 [AGENTS.md](../AGENTS.md) 为准；未完成任务见 [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) 及平台分册；核验证据见 [VERIFICATION.md](../VERIFICATION.md) 及平台分册（含 Windows tela 分册）。
+> **核对日期**：2026-12-16。
 
 ## 一、逐文件职责
 
@@ -14,7 +14,8 @@
 | [DEVELOPMENT_PLAN-WINDOWS.md](../DEVELOPMENT_PLAN-WINDOWS.md) | Windows 专属未完成任务和验收标准 |
 | [DEVELOPMENT_PLAN-MACOS.md](../DEVELOPMENT_PLAN-MACOS.md) | macOS 专属未完成任务和验收标准 |
 | `VERIFICATION.md` | 公共/跨平台核验证据、共同未验证项及 Windows/macOS 分册索引 |
-| [VERIFICATION-WINDOWS.md](../VERIFICATION-WINDOWS.md) | Windows 专属 Design 客户端、桌面、打包、平台测试证据及未验证项 |
+| [VERIFICATION-WINDOWS.md](../VERIFICATION-WINDOWS.md) | Windows 专属 Design 客户端、网关、桌面、打包、平台测试与代理协议证据及未验证项；tela 证据见 tela 分册 |
+| [VERIFICATION-WINDOWS-TELA.md](../VERIFICATION-WINDOWS-TELA.md) | Windows 平台 tela 后端的真实服务托管、图片/视频生成与编辑、调度、边界和协议样本及未验证项；从 Windows 分册按能力域拆出 |
 | [VERIFICATION-MACOS.md](../VERIFICATION-MACOS.md) | macOS 专属 Design 客户端、桌面、权限、打包和平台测试证据及未验证项 |
 | [docs/topic-minimax-design-capability.md](topic-minimax-design-capability.md) | MiniMax Design、ComfyUI、tela 与其他相关运行时的调研、能力—代理对照及 tela 接入设计；当前行为以 README 为准，未完成事项见 Windows 开发计划，验收明细见 VERIFICATION 系列 |
 | [docs/topic-lan-agent-media-gateway.md](topic-lan-agent-media-gateway.md) | 尚未开发的局域网 Agent 媒体网关需求、公共 `/v1` API、MCP/Skill 方案和实施计划；首期聚焦图片，视频、音频、音乐等媒体能力按同一公共契约后续扩展；不是当前行为说明，完成后当前行为以 README 为准 |

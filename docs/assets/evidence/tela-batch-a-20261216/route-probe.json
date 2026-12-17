@@ -1,0 +1,85 @@
+{
+  "recorded_at": "2026-12-16T19:43:05+08:00",
+  "source_task": "nano-banana-h3",
+  "image_id": "img_00000020_898315aa",
+  "tela_health_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 7,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 342,
+    "residency": {
+      "aux_evictions": 6,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 10,
+      "host_resident_bytes": 6940045312,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "probes": [
+    {
+      "method": "GET",
+      "path": "/v1/images/img_00000020_898315aa",
+      "status": 404,
+      "content_type": "application/json",
+      "bytes": 136,
+      "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for GET /v1/images/img_00000020_898315aa\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/images/img_00000020_898315aa/content",
+      "status": 200,
+      "content_type": "image/png",
+      "bytes": 2496049
+    },
+    {
+      "method": "POST",
+      "path": "/v1/images/img_00000020_898315aa/cancel",
+      "status": 404,
+      "content_type": "application/json",
+      "bytes": 144,
+      "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for POST /v1/images/img_00000020_898315aa/cancel\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/images/img_00000020_898315aa",
+      "status": 404,
+      "content_type": "application/json",
+      "bytes": 139,
+      "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for DELETE /v1/images/img_00000020_898315aa\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/images/img_00000020_898315aa/content",
+      "status": 200,
+      "content_type": "image/png",
+      "bytes": 2496049
+    }
+  ],
+  "tela_health_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 7,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 350,
+    "residency": {
+      "aux_evictions": 6,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 10,
+      "host_resident_bytes": 6940045312,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "name": "edit-16refs-max",
+  "started_at": "2026-12-17T07:18:28+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 7049,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 3,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 3,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 789,
+    "residency": {
+      "aux_evictions": 3,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 5,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.38,
+    "body": {
+      "task_id": "comfy_be464a887a7a477a8d04f50a158f328b",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_be464a887a7a477a8d04f50a158f328b",
+  "poll": {
+    "task_id": "comfy_be464a887a7a477a8d04f50a158f328b",
+    "elapsed": 294.05,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.05,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 293.76,
+        "status": "success",
+        "provider_task_id": "img_00000218_377baebb",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_be464a887a7a477a8d04f50a158f328b",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797463109.54734,
+      "updated_at": 1797463403.2953541,
+      "fingerprint": "0b84ba994e48cabe23542aed478a9afb1324565ee4af2332e602c5cebcba0ea9",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000218_377baebb",
+      "error": null,
+      "prompt": "综合 <Picture 1> 至 <Picture 16> 十六张色块参考图的配色与几何元素，生成干净的 1:1 拼贴插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 16 图 · seed 20261504",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab.png",
+          "filename": "tela-img_00000218_377baebb.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab",
+        "provider_task_id": "img_00000218_377baebb",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7124,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 4,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 4,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 717,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 6,
+      "host_resident_bytes": 5912440832,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab",
+      "path": "outputs\\edit-16refs-max__tela-img_00000218_377baebb.png",
+      "bytes": 1209233,
+      "sha256": "171884067ba468bf0d9496c716b4243adea5e007a381754747b7e2e7b395aa34",
+      "image_size": [
+        1024,
+        1024
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_be464a887a7a477a8d04f50a158f328b",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797463109.54734,
+    "updated_at": 1797463403.2953541,
+    "fingerprint": "0b84ba994e48cabe23542aed478a9afb1324565ee4af2332e602c5cebcba0ea9",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000218_377baebb",
+    "error": null,
+    "prompt": "综合 <Picture 1> 至 <Picture 16> 十六张色块参考图的配色与几何元素，生成干净的 1:1 拼贴插画，无文字无水印。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 16 图 · seed 20261504",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_2d1714b9ee9e45dfa5ff43a69fca84ab.png",
+        "filename": "tela-img_00000218_377baebb.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,264 @@
+serve listening on 127.0.0.1:8765 gpu=RTX 4060 (loading weights...)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-image-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+pdd loaded PDD head bank: video_steps=6 audio_steps=0 sigmas=7 has_audio=no
+w4a4 self-contained (11.0 GiB · loaded in 8.71 s · minimax-h3-image-int4.safetensors)
+dit_load budget_mib=6662 refiner=host resident=30/50 heap_mapped_mib=5888.0 heap_used_mib=9808.0 checkpoint_tail_bytes=0
+schedule source=pdd steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9675,0.8816)
+pdd active config: steps=6 sampler=euler cfg=1.0 mp=16.00 audio=none image_vae=ostris_h3_image_vae_fp16.safetensors
+codecs preload_codecs degraded to disk (reason=host_ram_insufficient need_gib=13.71 avail_gib=10.47 total_gib=31.76)
+  . : = +###   sfumato - tela v0.5.21  ready in 8.8 s
+   : = +####   gpu        RTX 4060 (sm_89, 8.0 GiB) | int4.w4a8.mma_fp8.mma_fp8
+  . : = +###   weights    minimax-h3-image-int4 | 9.6 GiB streamed (30/50)
+   : = +####   LoRAs      none
+  . : = +###   attention  dense
+               memory     5.8 GiB of 8.0 GiB in use | arena 0.0 GiB
+               license    BUSL-1.1 (free < $1M) | enterprise@scrapegraphai.com
+serve ready model=minimax-h3-image-int4.safetensors ready_s=8.96
+text_encoder prompt_cache=hit
+cache prompt=miss sheet=miss guide=miss sound=miss
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=482.3 heap_mib=5888.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=2.7 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=1.7 restore_ms=2550.6 sample_ms=4806.4 decode_ms=293.6
+render · render · still at 0.94 MP · 8.5 s (DiT 4.6 · encode 0.6 · decode 0.3 · other 3.0) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=2 streamed_blocks=20/50 load=2.55s enc=0.57s dit=4.64s vae=0.29s total=8.51s peak_vram=7.43GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6820
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=2 (ensure_vram)
+text_encoder prompt_cache=hit
+cache prompt=miss sheet=hit guide=hit sound=hit
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=483.2 heap_mib=5888.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=1.7 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=1.5 restore_ms=540.0 sample_ms=3935.4 decode_ms=278.6
+render · render · still at 0.95 MP · 5.4 s (DiT 3.8 · encode 0.4 · decode 0.3 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=2 streamed_blocks=20/50 load=0.54s enc=0.39s dit=3.79s vae=0.28s total=5.38s peak_vram=7.42GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6821
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=2 (ensure_vram)
+text_encoder prompt_cache=hit
+cache prompt=miss sheet=hit guide=hit sound=hit
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=483.2 heap_mib=5888.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=1.4 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=1.5 restore_ms=538.7 sample_ms=3900.8 decode_ms=280.2
+render · render · still at 0.95 MP · 5.4 s (DiT 3.7 · encode 0.4 · decode 0.3 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=2 streamed_blocks=20/50 load=0.54s enc=0.41s dit=3.75s vae=0.28s total=5.35s peak_vram=7.43GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6821
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=2 (ensure_vram)
+text_encoder prompt_cache=hit
+cache prompt=miss sheet=hit guide=hit sound=hit
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=716.9 heap_mib=5888.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=1.4 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=5.9 restore_ms=529.1 sample_ms=12164.3 decode_ms=730.5
+render · render · still at 3.52 MP · 14.0 s (DiT 12.0 · encode 0.3 · decode 0.7 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=2 streamed_blocks=20/50 load=0.53s enc=0.34s dit=12.01s vae=0.73s total=14.01s peak_vram=7.65GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=7054
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=2 (ensure_vram)
+cache prompt=hit sheet=hit guide=hit sound=hit
+dit_stream resident=29/50 streamed=21 ring=block ring_mib=388.5 arena_mib=716.9 heap_mib=5692.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=0.0 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=5.9 restore_ms=450.0 sample_ms=12146.8 decode_ms=732.2
+render · render · still at 3.52 MP · 13.5 s (DiT 12.0 · encode 0.0 · decode 0.7 · other 0.8) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=1 streamed_blocks=21/50 load=0.45s enc=0.00s dit=11.99s vae=0.73s total=13.53s peak_vram=7.46GiB vram_plan=resident=29/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6858
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=1 (decode_vram)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1018.6 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=6773.3 sheet_ms=477.4 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=10.8 restore_ms=506.6 sample_ms=23921.6 decode_ms=222.0
+render · render · still at 0.94 MP · 33.1 s (DiT 23.7 · encode 8.2 · decode 0.2 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=0.51s enc=8.17s dit=23.75s vae=0.22s total=33.06s peak_vram=7.58GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6964
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+text_encoder prefix=hit
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=hit guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=21/50 streamed=29 ring=block ring_mib=388.5 arena_mib=2418.2 heap_mib=4124.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=4375.5 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=34.6 restore_ms=302.8 sample_ms=110960.0 decode_ms=3028.5
+render · render · still at 16.04 MP · 119.2 s (DiT 110.7 · encode 4.7 · decode 3.0 · other 0.7) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=29/50 load=0.30s enc=4.72s dit=110.70s vae=3.03s total=119.18s peak_vram=7.60GiB vram_plan=resident=21/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6992
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+text_encoder prefix=hit
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=hit guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1008.7 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=4777.0 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=10.5 restore_ms=493.4 sample_ms=23499.3 decode_ms=224.3
+render · render · still at 1.00 MP · 29.4 s (DiT 23.3 · encode 5.1 · decode 0.2 · other 0.8) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=0.49s enc=5.08s dit=23.33s vae=0.22s total=29.41s peak_vram=7.56GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6954
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+text_encoder prefix=hit
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=hit guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1031.8 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=4363.9 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=9.8 restore_ms=453.8 sample_ms=24517.5 decode_ms=321.5
+render · render · still at 1.27 MP · 30.2 s (DiT 24.4 · encode 4.8 · decode 0.3 · other 0.7) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=0.45s enc=4.82s dit=24.35s vae=0.32s total=30.24s peak_vram=7.59GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6977
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=29/50 streamed=21 ring=block ring_mib=388.5 arena_mib=952.3 heap_mib=5692.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=4857.4 sheet_ms=606.5 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=10.5 restore_ms=554.6 sample_ms=21693.9 decode_ms=262.2
+render · render · still at 0.98 MP · 28.9 s (DiT 21.5 · encode 6.0 · decode 0.3 · other 1.1) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=2 streamed_blocks=21/50 load=0.55s enc=6.05s dit=21.53s vae=0.26s total=28.91s peak_vram=7.69GiB vram_plan=resident=29/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=7094
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=2 (ensure_vram)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=hit sound=hit
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1005.9 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=5868.5 sheet_ms=472.6 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=10.8 restore_ms=494.3 sample_ms=23290.5 decode_ms=226.6
+render · render · still at 1.00 MP · 31.2 s (DiT 23.1 · encode 7.0 · decode 0.2 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=0.49s enc=6.98s dit=23.11s vae=0.23s total=31.24s peak_vram=7.57GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6951
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-fl2va-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+w4a4 self-contained (11.0 GiB · loaded in 6.59 s · minimax-h3-fl2va-int4.safetensors)
+dit_load budget_mib=6651 refiner=host resident=30/50 heap_mapped_mib=5884.0 heap_used_mib=9804.0 checkpoint_tail_bytes=0
+schedule source=default steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9730,0.9000)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=miss sound=miss
+codecs evicted text_encoder after encode
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=630.8 heap_mib=5884.0 branch_mib=0.0
+video_vae loaded ViT3DDecoder file=minimax_h3_video_vae_int8_convrot.safetensors prec=int8
+decode video_vae: minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+render · render · 2.3 s at 0.14 MP · 17.1 s (DiT 8.5 · encode 4.7 · decode 2.5 · other 1.3) · 7.3 s per output second · vae minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=2 streamed_blocks=20/50 load=0.47s enc=4.75s dit=8.53s vae=2.52s total=17.09s peak_vram=7.54GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6964
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=2 (ensure_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-fl2va-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+schedule source=default steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9730,0.9000)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=hit guide=hit sound=miss
+codecs evicted text_encoder after encode
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=700.1 heap_mib=5884.0 branch_mib=0.0
+video_vae loaded ViT3DDecoder file=minimax_h3_video_vae_int8_convrot.safetensors prec=int8
+decode video_vae: minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+render · render · 3.0 s at 0.14 MP · 20.1 s (DiT 11.1 · encode 4.3 · decode 3.3 · other 1.4) · 6.6 s per output second · vae minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=20/50 load=0.52s enc=4.30s dit=11.10s vae=3.26s total=20.07s peak_vram=7.64GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=7034
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (decode_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-ref2va-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+w4a4 self-contained (11.0 GiB · loaded in 5.15 s · minimax-h3-ref2va-int4.safetensors)
+dit_load budget_mib=6649 refiner=host resident=30/50 heap_mapped_mib=5884.0 heap_used_mib=9804.0 checkpoint_tail_bytes=0
+schedule source=default steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9730,0.9000)
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=miss sound=miss
+audio_refs count=2 mode=generate ref_t=80
+codecs evicted text_encoder after encode
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=660.2 heap_mib=5884.0 branch_mib=0.0
+video_vae loaded ViT3DDecoder file=minimax_h3_video_vae_int8_convrot.safetensors prec=int8
+decode video_vae: minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+render · render · 1.6 s at 0.14 MP · 19.2 s (DiT 9.5 · encode 6.5 · decode 1.8 · other 1.4) · 11.8 s per output second · vae minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=2 streamed_blocks=20/50 load=0.47s enc=6.52s dit=9.47s vae=1.79s total=19.16s peak_vram=7.60GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6994
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=2 (ensure_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-image-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+pdd loaded PDD head bank: video_steps=6 audio_steps=0 sigmas=7 has_audio=no
+w4a4 self-contained (11.0 GiB · loaded in 5.63 s · minimax-h3-image-int4.safetensors)
+dit_load budget_mib=6649 refiner=host resident=30/50 heap_mapped_mib=5888.0 heap_used_mib=9808.0 checkpoint_tail_bytes=0
+schedule source=pdd steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9675,0.8816)
+pdd active config: steps=6 sampler=euler cfg=1.0 mp=16.00 audio=none image_vae=ostris_h3_image_vae_fp16.safetensors
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=miss sound=miss
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1006.0 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=5770.2 sheet_ms=453.1 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=10.2 restore_ms=401.2 sample_ms=23296.9 decode_ms=226.2
+render · render · still at 1.00 MP · 31.0 s (DiT 23.1 · encode 6.9 · decode 0.2 · other 0.8) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=0.40s enc=6.86s dit=23.13s vae=0.23s total=31.02s peak_vram=7.55GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6952
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-fl2va-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+w4a4 self-contained (11.0 GiB · loaded in 5.72 s · minimax-h3-fl2va-int4.safetensors)
+dit_load budget_mib=6649 refiner=host resident=30/50 heap_mapped_mib=5884.0 heap_used_mib=9804.0 checkpoint_tail_bytes=0
+schedule source=default steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9730,0.9000)
+text_encoder prompt_cache=hit
+cache prompt=miss sheet=miss guide=miss sound=miss
+dit_stream resident=24/50 streamed=26 ring=block ring_mib=388.5 arena_mib=1896.4 heap_mib=4708.0 branch_mib=0.0
+video_vae loaded ViT3DDecoder file=minimax_h3_video_vae_int8_convrot.safetensors prec=int8
+decode video_vae: minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+render · render · 2.3 s at 0.94 MP · 84.7 s (DiT 73.8 · encode 0.4 · decode 9.2 · other 1.3) · 36.3 s per output second · vae minimax_h3_video_vae_int8_convrot.safetensors (ViT3DDecoder int8)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) heap_parks=2 streamed_blocks=26/50 load=0.28s enc=0.36s dit=73.83s vae=9.21s total=84.67s peak_vram=7.62GiB vram_plan=resident=24/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=7054
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); heap_parks=2 (ensure_vram)
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-image-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+pdd loaded PDD head bank: video_steps=6 audio_steps=0 sigmas=7 has_audio=no
+w4a4 self-contained (11.0 GiB · loaded in 5.35 s · minimax-h3-image-int4.safetensors)
+dit_load budget_mib=6649 refiner=host resident=30/50 heap_mapped_mib=5888.0 heap_used_mib=9808.0 checkpoint_tail_bytes=0
+schedule source=pdd steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9675,0.8816)
+pdd active config: steps=6 sampler=euler cfg=1.0 mp=16.00 audio=none image_vae=ostris_h3_image_vae_fp16.safetensors
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=miss sound=miss
+codecs evicted text_encoder after encode
+dit_stream resident=30/50 streamed=20 ring=block ring_mib=388.5 arena_mib=757.4 heap_mib=5888.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=4598.8 sheet_ms=0.0 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=5.9 restore_ms=469.7 sample_ms=13414.6 decode_ms=821.1
+render · render · still at 3.96 MP · 20.0 s (DiT 13.3 · encode 5.0 · decode 0.8 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=2 streamed_blocks=20/50 load=0.47s enc=5.04s dit=13.27s vae=0.82s total=19.99s peak_vram=7.69GiB vram_plan=resident=30/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=7095
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=2 (ensure_vram)
+model upscaler=D:\Tela_Models\diffusion_models\seedvr2_3b_int8_convrot.safetensors [explicit]
+[tela:perf] cuda_graph=OFF(single_step) pdl=OFF(sm<90) streamed_blocks=0/32 load=1.83s enc=1.00s dit=0.39s vae=1.37s total=4.60s peak_vram=6.38GiB
+model checkpoint=D:\Tela_Models\diffusion_models\minimax-h3-image-int4.safetensors [path]
+model text_encoder=D:\Tela_Models\text_encoders\qwen3vl_32b_minimax_h3_int4.safetensors [path]
+model video_vae_decode=D:\Tela_Models\vae\minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+model audio_vae=D:\Tela_Models\vae\minimax_h3_audio_vae_fp32.safetensors [explicit]
+pdd loaded PDD head bank: video_steps=6 audio_steps=0 sigmas=7 has_audio=no
+w4a4 self-contained (11.0 GiB · loaded in 9.33 s · minimax-h3-image-int4.safetensors)
+dit_load budget_mib=6647 refiner=host resident=30/50 heap_mapped_mib=5888.0 heap_used_mib=9808.0 checkpoint_tail_bytes=0
+schedule source=pdd steps=6 shift=12/3 s0=(1.0000,1.0000) s1=(0.9675,0.8816)
+pdd active config: steps=6 sampler=euler cfg=1.0 mp=16.00 audio=none image_vae=ostris_h3_image_vae_fp16.safetensors
+codecs preload_codecs degraded to disk (reason=host_ram_insufficient need_gib=13.71 avail_gib=9.54 total_gib=31.76)
+  . : = +###   sfumato - tela v0.5.21  ready in 9.4 s
+   : = +####   gpu        RTX 4060 (sm_89, 8.0 GiB) | int4.w4a8.mma_fp8.mma_fp8
+  . : = +###   weights    minimax-h3-image-int4 | 9.6 GiB streamed (30/50)
+   : = +####   LoRAs      none
+  . : = +###   attention  dense
+               memory     5.8 GiB of 8.0 GiB in use | arena 0.0 GiB
+               license    BUSL-1.1 (free < $1M) | enterprise@scrapegraphai.com
+text_encoder prefix=miss
+text_w4a8 host=mmap g=256 r=32 smooth=on gib=12.99 slot_mb=243.3 load_s=0.00
+cache prompt=miss sheet=miss guide=miss sound=miss
+codecs evicted text_encoder after encode
+dit_stream resident=28/50 streamed=22 ring=block ring_mib=388.5 arena_mib=1006.2 heap_mib=5496.0 branch_mib=0.0
+image_vae loaded MiniMaxH3ImageVAE file=ostris_h3_image_vae_fp16.safetensors layers=24 dim=1024 heads=16
+decode image_vae: ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+stages prompt_ms=5896.1 sheet_ms=475.7 keyframe_ms=0.0 guide_ms=0.0 sound_ms=0.0 pack_ms=11.7 restore_ms=1443.6 sample_ms=23834.0 decode_ms=230.9
+render · render · still at 1.00 MP · 33.0 s (DiT 23.7 · encode 7.2 · decode 0.2 · other 1.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)
+[tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 heap_parks=1 streamed_blocks=22/50 load=1.44s enc=7.21s dit=23.67s vae=0.23s total=33.03s peak_vram=7.57GiB vram_plan=resident=28/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6952
+[tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt); heap_parks=1 (ensure_vram)

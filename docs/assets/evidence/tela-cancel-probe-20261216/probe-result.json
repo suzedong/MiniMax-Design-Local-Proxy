@@ -1,0 +1,115 @@
+{
+  "probed_at": "2026-12-16T18:39:52+08:00",
+  "tela_version": "0.5.21",
+  "gpu": "RTX 4060 8GB",
+  "request": {
+    "model": "minimax-h3-fl2va-int4.safetensors",
+    "prompt": "a calm blue sky with slow drifting clouds",
+    "size": "512x288",
+    "frames": 39,
+    "seed": 20261216,
+    "audio": "none"
+  },
+  "create": {
+    "status": 202,
+    "body": {
+      "completed_at": null,
+      "created_at": 1797417592,
+      "elapsed_s": 0.0,
+      "error": null,
+      "expires_at": null,
+      "frames": 39,
+      "id": "vid_00000040_a8aedd3c",
+      "model": "minimax-h3-fl2va-int4.safetensors",
+      "object": "video",
+      "progress": 0,
+      "remixed_from_video_id": null,
+      "seconds": "1.62",
+      "size": "512x288",
+      "status": "queued"
+    }
+  },
+  "job_id": "vid_00000040_a8aedd3c",
+  "timeline": [
+    {
+      "t": 0.07,
+      "status": "in_progress"
+    },
+    {
+      "t": 0.08,
+      "status": null
+    }
+  ],
+  "in_progress_probes": [
+    {
+      "method": "DELETE",
+      "path": "/v1/videos/vid_00000040_a8aedd3c",
+      "status": 200,
+      "body": {
+        "deleted": true,
+        "id": "vid_00000040_a8aedd3c",
+        "object": "video.deleted"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/vid_00000040_a8aedd3c/cancel",
+      "status": 405,
+      "body": {
+        "error": {
+          "code": "method_not_allowed",
+          "message": "method POST not allowed for /v1/videos/vid_00000040_a8aedd3c/cancel",
+          "param": null,
+          "type": "invalid_request_error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/videos/vid_00000040_a8aedd3c/stop",
+      "status": 405,
+      "body": {
+        "error": {
+          "code": "method_not_allowed",
+          "message": "method POST not allowed for /v1/videos/vid_00000040_a8aedd3c/stop",
+          "param": null,
+          "type": "invalid_request_error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/cancel",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no route for POST /v1/cancel",
+          "param": null,
+          "type": "invalid_request_error"
+        }
+      }
+    }
+  ],
+  "final_status": null,
+  "final_job": {
+    "error": {
+      "code": "not_found",
+      "message": "video job not found: vid_00000040_a8aedd3c",
+      "param": "id",
+      "type": "invalid_request_error"
+    }
+  },
+  "delete_after_complete": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "video job not found: vid_00000040_a8aedd3c",
+        "param": "id",
+        "type": "invalid_request_error"
+      }
+    }
+  },
+  "elapsed_sec": 60.2
+}

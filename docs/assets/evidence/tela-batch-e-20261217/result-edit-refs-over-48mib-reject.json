@@ -1,0 +1,146 @@
+{
+  "name": "edit-refs-over-48mib-reject",
+  "started_at": "2026-12-17T07:23:25+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 7124,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 4,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 4,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 704,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 6,
+      "host_resident_bytes": 5912440832,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 1.11,
+    "body": {
+      "task_id": "comfy_8be0649c31ea4bd39c29f742ebd9c831",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_8be0649c31ea4bd39c29f742ebd9c831",
+  "poll": {
+    "task_id": "comfy_8be0649c31ea4bd39c29f742ebd9c831",
+    "elapsed": 9.31,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.05,
+        "status": "failed",
+        "provider_task_id": null,
+        "error": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_8be0649c31ea4bd39c29f742ebd9c831",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797463406.6621368,
+      "updated_at": 1797463415.5873737,
+      "fingerprint": "a67a60b2e18fbc22a2f9e875ccb0d2e440f69fe63670dfc73967e0a903d61727",
+      "instance_url": null,
+      "provider_task_id": null,
+      "error": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）",
+      "prompt": "综合参考图的形状与配色，生成干净的 1:1 插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261505",
+      "vibe_dag_id": null,
+      "executor": null,
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）"
+        },
+        "base": {
+          "message": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）",
+          "user_message": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7124,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 5,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 4,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 717,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 6,
+      "host_resident_bytes": 5912440832,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [],
+  "final_row": {
+    "id": "comfy_8be0649c31ea4bd39c29f742ebd9c831",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797463406.6621368,
+    "updated_at": 1797463415.5873737,
+    "fingerprint": "a67a60b2e18fbc22a2f9e875ccb0d2e440f69fe63670dfc73967e0a903d61727",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": "本地无可用执行器：tela 无法接单（参考图准备失败：参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求）",
+    "prompt": "综合参考图的形状与配色，生成干净的 1:1 插画，无文字无水印。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261505",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": []
+  }
+}

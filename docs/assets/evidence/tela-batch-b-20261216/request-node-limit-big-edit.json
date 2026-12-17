@@ -1,0 +1,13 @@
+{
+  "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 900000,
+      "sha256": "9eff0bf43c6648545caeb617ad7e7dffab5b3cefbc7cead6ee82663a4adb8c67"
+    }
+  ],
+  "size": "1024x1024",
+  "seed": 20261312,
+  "n": 1
+}

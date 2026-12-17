@@ -1,0 +1,28 @@
+{
+  "prompt": "保持 <Picture 1> 的主体构图，将画面整理为干净的 1:1 方形海报，无文字无水印。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12550000,
+      "sha256": "bba785c1502c59f04e2cbb65746939c47f90358799b01f6f8625a5db33bf4137"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12550000,
+      "sha256": "bba785c1502c59f04e2cbb65746939c47f90358799b01f6f8625a5db33bf4137"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12550000,
+      "sha256": "bba785c1502c59f04e2cbb65746939c47f90358799b01f6f8625a5db33bf4137"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12550000,
+      "sha256": "bba785c1502c59f04e2cbb65746939c47f90358799b01f6f8625a5db33bf4137"
+    }
+  ],
+  "size": "1024x1024",
+  "seed": 20261282,
+  "n": 1
+}

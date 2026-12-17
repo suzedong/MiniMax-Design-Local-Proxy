@@ -1,0 +1,187 @@
+{
+  "name": "soak-1-t2i",
+  "started_at": "2026-12-17T07:23:45+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 7124,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 6,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 4,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 717,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 6,
+      "host_resident_bytes": 5912440832,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.36,
+    "body": {
+      "task_id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+  "poll": {
+    "task_id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+    "elapsed": 11.31,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 7.03,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 10.55,
+        "status": "running",
+        "provider_task_id": "img_00000229_17e66b28",
+        "error": null
+      },
+      {
+        "t": 11.05,
+        "status": "success",
+        "provider_task_id": "img_00000229_17e66b28",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797463425.9184844,
+      "updated_at": 1797463436.5609322,
+      "fingerprint": "c237f10695afc856ae67de8604d1836a1ff474785c29fb19f32d2ef14f2bdeca",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000229_17e66b28",
+      "error": null,
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · seed 20261601",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_0e7fd0c2575442379adcb04faf8864d5",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_0e7fd0c2575442379adcb04faf8864d5.png",
+          "filename": "tela-img_00000229_17e66b28.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_0e7fd0c2575442379adcb04faf8864d5"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_0e7fd0c2575442379adcb04faf8864d5",
+        "provider_task_id": "img_00000229_17e66b28",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 6960,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 7,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 876,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 7,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_0e7fd0c2575442379adcb04faf8864d5",
+      "path": "outputs\\soak-1-t2i__tela-img_00000229_17e66b28.png",
+      "bytes": 449934,
+      "sha256": "1b368f4e5dbe3625ead614fdd6c1e1b3513363eface9e3d1bbd30cea21c2d7c3",
+      "image_size": [
+        512,
+        512
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797463425.9184844,
+    "updated_at": 1797463436.5609322,
+    "fingerprint": "c237f10695afc856ae67de8604d1836a1ff474785c29fb19f32d2ef14f2bdeca",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000229_17e66b28",
+    "error": null,
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "1:1 · 512×512 · 0.26MP · seed 20261601",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_0e7fd0c2575442379adcb04faf8864d5",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_0e7fd0c2575442379adcb04faf8864d5.png",
+        "filename": "tela-img_00000229_17e66b28.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

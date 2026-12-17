@@ -3,7 +3,7 @@
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
-> **核对日期**：2026-12-15。
+> **核对日期**：2026-12-16。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -16,7 +16,7 @@
 | 查请求体、素材和输出限额 | [5.3 请求体与输入资产限制](#53-请求体与输入资产限制) |
 | 查配置覆盖和运行目录 | [5.4 运行路径与配置覆盖](#54-运行路径与配置覆盖) |
 
-相关资料：[AGENTS.md](AGENTS.md)（开发导航与文档治理）、[能力调研及代理对照](docs/topic-minimax-design-capability.md)、[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)、[公共核验记录](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md)、[macOS 核验记录](VERIFICATION-MACOS.md)。
+相关资料：[AGENTS.md](AGENTS.md)（开发导航与文档治理）、[能力调研及代理对照](docs/topic-minimax-design-capability.md)、[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)、[公共核验记录](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md)、[Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md)、[macOS 核验记录](VERIFICATION-MACOS.md)。
 
 ## 快速开始
 
@@ -191,10 +191,10 @@ tela:
 - 高清请求同样为 `POST /v1/images/edits`，但只发送单张 data URI、`response_format="url"`、`output_format="png"` 和独立 `upscaler`，不发送 `model`、`prompt`、`seed` 或 `quant`。目标宽高存在时发送 `size="<width>x<height>"` 及配置的 upscaler，忽略 `multiple`；否则发送 `upscaler="<配置模型>:x<multiple>"`，不发送 `size`。
 - 编辑（含 Storyboard）原始参考图累计超过 48 MiB 时停止准备，高清输入使用同一素材下载和总大小保护；紧凑 JSON 请求体序列化后超过 64 MiB 时 tela 无法接单、图片任务直接失败（不回落 ComfyUI）。64 MiB 只是代理首版限制，不是所有 tela 部署的统一服务端上限；节点自身 `--max-body-mb` 更小时仍可能在收到请求后拒绝。参考图下载、参数转换和请求体构造均在 `mark_tela_submitting()` 前完成；图片任务在这些阶段失败即任务失败（写明“本地无可用执行器”），不回落 ComfyUI。
 - 图片响应 URL 必须与配置的 base URL 同源，也接受可由图片 ID 构造内容地址的响应；HTTP 重定向不跟随。任务写入 tela submitting 和执行器记录后才调用生成、编辑或高清接口。此后的请求失败、HTTP 错误、超时、断连、取消和输出下载失败均直接结束该 tela 任务，不回退 ComfyUI、不跨 tela 节点重试；tela 在提交前不能接单同样直接失败，不回落。生成、编辑、高清与下载共用 `comfyui.image_max_wait_seconds`；未配置该覆盖项时回落 `comfyui.max_wait_seconds`（代码缺省 1800 秒，当前配置显式设为 3600 秒，图片覆盖为 900 秒）；下载流式写入同一输出目录，单文件和任务累计大小分别复用 `comfyui.max_output_bytes` 与 `comfyui.max_total_output_bytes`，临时 `.part` 文件在失败或取消时清理。
-- 视频提交为 `POST /v1/videos`，基础字段为 `model`、`prompt`、`size="<width>x<height>"`、`frames`、`seed` 和 `audio`；首末帧分支附加非空 `first_frame`/`last_frame`，R2V 分支附加 `refs` 数组。紧凑 JSON 整体超过 256 MiB 或无法序列化时在提交前回退；构造前检查的序列化参数与实际发送一致（`ensure_ascii=False`、无空格分隔、禁止 NaN），恰好等于 256 MiB 时允许提交。tela 不按 `Content-Length` 提前拒绝，而是读完请求体后才返回 413，因此以代理提交前检查为主要保护（实测见 [边界记录](VERIFICATION-WINDOWS.md#tela-与代理-256-mib-请求体边界实测2026-12-15)）。取得 job ID 后持久化到任务记录，并每 2 秒请求 `GET /v1/videos/{id}`：`queued`/`pending`/`in_progress`/`running` 继续等待，`completed`/`succeeded`/`success` 完成，`failed`/`cancelled`/`canceled` 失败；404 和其他 4xx 终止，5xx 与网络错误重试。完成后从 `GET /v1/videos/{id}/content` 下载 `video/mp4`，成功保存任务结果后尽力 `DELETE /v1/videos/{id}`。等待和下载使用 `comfyui.video_max_wait_seconds`，输出大小限制与图片相同；取得 ID 后的等待超时或连接中断进入 unknown/恢复，取得 ID 前的提交中断不自动重提。
+- 视频提交为 `POST /v1/videos`，基础字段为 `model`、`prompt`、`size="<width>x<height>"`、`frames`、`seed` 和 `audio`；首末帧分支附加非空 `first_frame`/`last_frame`，R2V 分支附加 `refs` 数组。紧凑 JSON 整体超过 256 MiB 或无法序列化时在提交前回退；构造前检查的序列化参数与实际发送一致（`ensure_ascii=False`、无空格分隔、禁止 NaN），恰好等于 256 MiB 时允许提交。tela 不按 `Content-Length` 提前拒绝，而是读完请求体后才返回 413，因此以代理提交前检查为主要保护（实测见 [边界记录](VERIFICATION-WINDOWS-TELA.md#tela-与代理-256-mib-请求体边界实测2026-12-15)）。取得 job ID 后持久化到任务记录，并每 2 秒请求 `GET /v1/videos/{id}`：`queued`/`pending`/`in_progress`/`running` 继续等待，`completed`/`succeeded`/`success` 完成，`failed`/`cancelled`/`canceled` 失败；404 和其他 4xx 终止，5xx 与网络错误重试。完成后从 `GET /v1/videos/{id}/content` 下载 `video/mp4`，成功保存任务结果后尽力 `DELETE /v1/videos/{id}`。等待和下载使用 `comfyui.video_max_wait_seconds`，输出大小限制与图片相同；取得 ID 后的等待超时或连接中断进入 unknown/恢复，取得 ID 前的提交中断不自动重提。
 - tela 任务的本地 ID 仍为 `comfy_<uuid>`；普通 minimax 与 Storyboard 转换任务的 `provider` 仍为 `minimax`，无参考全景仍为 `openai`，高清任务仍为 `enhance`，请求指纹和去重规则不变。`instance_url` 保存 tela 端点（托管模式固定为 `http://127.0.0.1:8765`，旧配置为对应 base URL），`provider_task_id` 保存图片 ID 或视频 job ID。`route_key` 只作为后台 worker 的内存参数，不写入任务 payload、params、指纹或主任务表；重启恢复和取消只依据执行器记录分流。图片是同步请求，没有远端 job ID；重启后与既有 tela 图片一样按未完成任务直接失败，取消不查询或改投 ComfyUI，视频 job 轮询机制不适用于普通图片或高清。成功后的任务查询、文件索引、`/__proxy/files/{file_id}` 下载、保留清理和一键清除沿用原机制。
-- 真实样本范围与未验证项统一维护在 [Windows 核验记录](VERIFICATION-WINDOWS.md)，当前未覆盖的维度见[未验证项](VERIFICATION-WINDOWS.md#未验证)；本文件只写当前路由与行为，不记录抽样流水。
-- 只有单元测试、ASGI 路由回归与 Fake tela 模拟证据、尚无真实 tela GPU 样本或 Design 端到端验收的分支：Storyboard、图片高清、无参考全景、Nano Banana 扩图 H3 形态、Multi-shot / Relight 的 H3 版本及 B 类非 H3 工作流改出 H3 版本的路径；经生产代理的真实样本范围以核验记录为准。
+- 真实样本范围与未验证项统一维护在 [Windows 核验记录](VERIFICATION-WINDOWS.md)，当前未覆盖的维度见[未验证项](VERIFICATION-WINDOWS.md#未验证)；其中 tela 后端的真实服务、图片/视频生成、调度与边界样本及未验证项单独维护在 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md)。本文件只写当前路由与行为，不记录抽样流水。
+- 真实样本仍有限的已实施分支：Storyboard、图片高清、无参考全景、Relight H3 带灯光参考图、Nano Banana 扩图 H3 形态（单图无 `org_input`、白名单提示词）与 Multi-shot H3 版本（Qwen 预检失败改出）均已取得经代理真实 tela GPU 样本（见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#tela-未验证项批量真实抽样2026-12-16) 与 [A 类补充抽样](VERIFICATION-WINDOWS-TELA.md#tela-a-类未验证项补充抽样2026-12-16)）；模板不适用或几何不可恢复等其他改出 H3 触发路径、Relight 单图改出形态、更大素材与参考组合及 Design 端到端验收尚无真实证据，经生产代理的真实样本范围以核验记录为准。
 
 #### 多角度 Vibe DAG
 

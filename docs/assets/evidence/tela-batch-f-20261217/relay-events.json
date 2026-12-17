@@ -1,0 +1,237 @@
+{
+  "recorded_at": "2026-12-17T07:50:09+08:00",
+  "target": "http://127.0.0.1:8765",
+  "relay": "http://127.0.0.1:8799",
+  "rules": {
+    "video-poll-503-retry-success": "GET /v1/videos/{id} 前 3 次返回 503，其后透传",
+    "video-download-500-failed": "GET /v1/videos/{id}/content 返回 500",
+    "image-download-500-failed": "GET /v1/images/{id}/content 返回 500",
+    "others": "全部透传；JSON 中绝对 8765 地址改写为 8799 以保持同源"
+  },
+  "events": [
+    {
+      "t": 0.609,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 8.656,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.0,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.281,
+      "method": "POST",
+      "path": "/v1/videos",
+      "action": "passthrough",
+      "status": 202,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.297,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=2"
+    },
+    {
+      "t": 11.328,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=1"
+    },
+    {
+      "t": 13.313,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=0"
+    },
+    {
+      "t": 15.625,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 17.938,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 20.234,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 22.563,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 24.859,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 27.125,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 27.391,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f/content",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "video/mp4"
+    },
+    {
+      "t": 27.703,
+      "method": "DELETE",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 32.578,
+      "method": "POST",
+      "path": "/v1/videos",
+      "action": "passthrough",
+      "status": 202,
+      "extra": "application/json"
+    },
+    {
+      "t": 32.859,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 35.125,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 37.438,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 39.734,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 42.063,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 44.359,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 46.641,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 46.641,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000030_1fc5c23c/content",
+      "action": "content_500",
+      "status": 500,
+      "extra": "video"
+    },
+    {
+      "t": 57.625,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 57.906,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 68.922,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 68.938,
+      "method": "GET",
+      "path": "/v1/images/img_00000043_f55c2579/content",
+      "action": "content_500",
+      "status": 500,
+      "extra": "image"
+    }
+  ]
+}

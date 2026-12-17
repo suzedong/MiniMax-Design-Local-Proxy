@@ -1,0 +1,8 @@
+2026-12-16 13:44:44,098 INFO 启动托管 tela serve：D://Tela-H3-Studio-v0.4.11//bin//tela.exe serve --models D://Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-16 13:44:55,593 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-16 13:45:08,238 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_ea217ba30f9543a7bfb4826e41a41e24 kind=video provider=minimax_v3
+2026-12-16 13:45:10,233 INFO 任务 ... phase=prepare duration_ms=2000 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:45:10,237 INFO 任务 ... prompt_id=vid_00000009_60cca2fb phase=submit duration_ms=0 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:50:26,992 INFO 任务 ... prompt_id=vid_00000009_60cca2fb phase=queue_execute duration_ms=316750 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:50:27,028 INFO 任务 ... prompt_id=vid_00000009_60cca2fb phase=output_download duration_ms=32 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 13:50:39,157 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_ea217ba30f9543a7bfb4826e41a41e24 status=success

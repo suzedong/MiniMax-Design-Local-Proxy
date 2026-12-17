@@ -1,0 +1,185 @@
+{
+  "name": "image-download-500-failed",
+  "started_at": "2026-12-17T07:49:46+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 7042,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 2,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 802,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 3,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.38,
+    "body": {
+      "task_id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+  "poll": {
+    "task_id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+    "elapsed": 20.91,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.55,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 20.59,
+        "status": "failed",
+        "provider_task_id": "img_00000043_f55c2579",
+        "error": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797464987.8325598,
+      "updated_at": 1797465008.3139699,
+      "fingerprint": "363bea374538824ec53caa984e14a2279fa4e813287e76942621cb58c5869398",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "img_00000043_f55c2579",
+      "error": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · seed 20261706",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500"
+        },
+        "base": {
+          "message": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+          "user_message": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 6954,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 3,
+    "active_tasks": 0
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 3,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 887,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 5,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [],
+  "relay_fault": "GET /v1/images/{id}/content 返回 500",
+  "relay_events": [
+    {
+      "t": 57.625,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 57.906,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 68.922,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 68.938,
+      "method": "GET",
+      "path": "/v1/images/img_00000043_f55c2579/content",
+      "action": "content_500",
+      "status": 500,
+      "extra": "image"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797464987.8325598,
+    "updated_at": 1797465008.3139699,
+    "fingerprint": "363bea374538824ec53caa984e14a2279fa4e813287e76942621cb58c5869398",
+    "instance_url": "http://127.0.0.1:8799",
+    "provider_task_id": "img_00000043_f55c2579",
+    "error": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "1:1 · 512×512 · 0.26MP · seed 20261706",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  }
+}

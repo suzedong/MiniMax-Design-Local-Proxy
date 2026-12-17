@@ -1,0 +1,42 @@
+[
+  {
+    "original": "panorama-t2i-noref__tela-img_00000280_2caecde1.png",
+    "bytes": 6527703,
+    "preview": "panorama-t2i-noref__tela-img_00000280_2caecde1-1600w.png",
+    "preview_bytes": 1850793,
+    "original_size": [
+      2880,
+      1440
+    ]
+  },
+  {
+    "original": "relight-h3-ref__tela-img_00000063_ed9906ea.png",
+    "bytes": 17361739,
+    "preview": "relight-h3-ref__tela-img_00000063_ed9906ea-1600w.png",
+    "preview_bytes": 1587610,
+    "original_size": [
+      4736,
+      3552
+    ]
+  },
+  {
+    "original": "t2i-4mp-a__tela-img_00000036_d1ba538c.png",
+    "bytes": 6253594,
+    "preview": "t2i-4mp-a__tela-img_00000036_d1ba538c-1600w.png",
+    "preview_bytes": 2299296,
+    "original_size": [
+      2560,
+      1440
+    ]
+  },
+  {
+    "original": "t2i-4mp-b__tela-img_00000043_48787553.png",
+    "bytes": 5536667,
+    "preview": "t2i-4mp-b__tela-img_00000043_48787553-1600w.png",
+    "preview_bytes": 1924266,
+    "original_size": [
+      2560,
+      1440
+    ]
+  }
+]

@@ -1,0 +1,152 @@
+{
+  "name": "nano-outpaint-geo-fallback-h3",
+  "started_at": "2026-12-16T22:59:10+08:00",
+  "endpoint": "/api/v1/image/nano_banana/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 1300,
+    "tasks": 0,
+    "active_tasks": 0,
+    "process_start_token": 134419067352732593
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 970,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 33.45,
+    "body": {
+      "status": "success",
+      "task_id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+      "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_cee6014db7db467dbc32c60e177f6d82",
+      "image_urls": [
+        "http://127.0.0.1:8790/__proxy/files/comfy_file_cee6014db7db467dbc32c60e177f6d82"
+      ],
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+  "poll": {
+    "task_id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+    "elapsed": 0.0,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "success",
+        "provider_task_id": "img_00000013_fada397b",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+      "kind": "image",
+      "provider": "nano_banana",
+      "status": "success",
+      "created_at": 1797433151.9873774,
+      "updated_at": 1797433184.9380538,
+      "fingerprint": "c9d9f95a30d209be98e89f19ab7a3a8f0071c13568ebcb4b4f275df8fa81eeea",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000013_fada397b",
+      "error": null,
+      "prompt": "/* SYSTEM: UNIVERSAL OUTPAINTING ENGINE */\n/* TASK: CONTEXT-AWARE EXTENSION ONLY */\n[INSTRUCTION: Analyze the pixel data at the boundary of the unmasked area. Detect style, lighting, perspective, and texture automatically. Extend the scene logically into the masked area.]\nSeamlessly extend the image, high coherence, invisible transition.\n1. Geometry & Perspective: Auto-detect vanishing points. Extend existing lines (walls, floors, horizons, structures) naturally into the empty space. Maintain the exact scale and proportion of the source image.\n2. Texture Matching: Clone and generate adjacent textures. If the edge is concrete, extend concrete. If sky, extend sky. Match the ISO noise and film grain of the source.\n3. Lighting Consistency: Calculate the light source direction and temperature from the original image. Apply consistent shadows and highlights to the new area.\n4. Style Preservation: Strictly adhere to the aesthetic of the input image (whether photorealistic, anime, or artistic). Do not introduce new art styles.\n/* QUALITY BOOSTERS */\nMasterpiece, 8k resolution, highest fidelity, raw photo, seamless blending, perfect composition, sharp focus, hyper-detailed.\n--no borders, no frames, no vignettes, no color shift, no distortion, no text, no watermarks, no altering source pixels.",
+      "params": "16:9 · 1K · 1 图",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_cee6014db7db467dbc32c60e177f6d82",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_cee6014db7db467dbc32c60e177f6d82.png",
+          "filename": "tela-img_00000013_fada397b.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": null
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 1300,
+    "tasks": 1,
+    "active_tasks": 0,
+    "process_start_token": 134419067352732593
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 749,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_cee6014db7db467dbc32c60e177f6d82",
+      "path": "outputs\\nano-outpaint-geo-fallback-h3__tela-img_00000013_fada397b.png",
+      "bytes": 2611859,
+      "sha256": "9d33d6d3b719ac63a6c6a07929f74779e8e45d2d9c0d3b35403b5f629b11b279",
+      "image_size": [
+        1536,
+        864
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+    "kind": "image",
+    "provider": "nano_banana",
+    "status": "success",
+    "created_at": 1797433151.9873774,
+    "updated_at": 1797433184.9380538,
+    "fingerprint": "c9d9f95a30d209be98e89f19ab7a3a8f0071c13568ebcb4b4f275df8fa81eeea",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000013_fada397b",
+    "error": null,
+    "prompt": "/* SYSTEM: UNIVERSAL OUTPAINTING ENGINE */\n/* TASK: CONTEXT-AWARE EXTENSION ONLY */\n[INSTRUCTION: Analyze the pixel data at the boundary of the unmasked area. Detect style, lighting, perspective, and texture automatically. Extend the scene logically into the masked area.]\nSeamlessly extend the image, high coherence, invisible transition.\n1. Geometry & Perspective: Auto-detect vanishing points. Extend existing lines (walls, floors, horizons, structures) naturally into the empty space. Maintain the exact scale and proportion of the source image.\n2. Texture Matching: Clone and generate adjacent textures. If the edge is concrete, extend concrete. If sky, extend sky. Match the ISO noise and film grain of the source.\n3. Lighting Consistency: Calculate the light source direction and temperature from the original image. Apply consistent shadows and highlights to the new area.\n4. Style Preservation: Strictly adhere to the aesthetic of the input image (whether photorealistic, anime, or artistic). Do not introduce new art styles.\n/* QUALITY BOOSTERS */\nMasterpiece, 8k resolution, highest fidelity, raw photo, seamless blending, perfect composition, sharp focus, hyper-detailed.\n--no borders, no frames, no vignettes, no color shift, no distortion, no text, no watermarks, no altering source pixels.",
+    "params": "16:9 · 1K · 1 图",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_cee6014db7db467dbc32c60e177f6d82",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_cee6014db7db467dbc32c60e177f6d82.png",
+        "filename": "tela-img_00000013_fada397b.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

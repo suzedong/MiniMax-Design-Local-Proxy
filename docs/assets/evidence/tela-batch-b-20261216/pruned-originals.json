@@ -1,0 +1,34 @@
+[
+  {
+    "path": "outputs/relight-single-h3__tela-img_00000144_1c33e4d2.png",
+    "bytes": 19002888,
+    "sha256": "8956a9328fb096044adbc45825b5a7586bc36c73bdddaf1b37b008784d359de6",
+    "image_size": [
+      4736,
+      3552
+    ],
+    "image_format": "PNG",
+    "preview": "previews/relight-single-h3__tela-img_00000144_1c33e4d2-1600w.jpg",
+    "preview_bytes": 157284,
+    "preview_size": [
+      1600,
+      1200
+    ]
+  },
+  {
+    "path": "outputs/t2i-5120x2880-5k__tela-img_00000136_34b979a5.png",
+    "bytes": 20719902,
+    "sha256": "2e016f898b956f1ae354780c64170bf872a742721aa112b040c18b13989dcc8c",
+    "image_size": [
+      5120,
+      2880
+    ],
+    "image_format": "PNG",
+    "preview": "previews/t2i-5120x2880-5k__tela-img_00000136_34b979a5-1600w.jpg",
+    "preview_bytes": 239546,
+    "preview_size": [
+      1600,
+      900
+    ]
+  }
+]

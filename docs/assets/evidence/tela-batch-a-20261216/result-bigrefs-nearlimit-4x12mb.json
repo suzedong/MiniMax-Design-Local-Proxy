@@ -1,0 +1,173 @@
+{
+  "name": "bigrefs-nearlimit-4x12mb",
+  "started_at": "2026-12-16T19:37:05+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 20880,
+    "tasks": 2,
+    "active_tasks": 0,
+    "process_start_token": 134418944555596307
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 484,
+    "residency": {
+      "aux_evictions": 2,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 3,
+      "host_resident_bytes": 7351087104,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 1.2,
+    "body": {
+      "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+  "poll": {
+    "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+    "elapsed": 55.56,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.55,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 55.25,
+        "status": "success",
+        "provider_task_id": "img_00000039_80367e76",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797421026.9644823,
+      "updated_at": 1797421081.928061,
+      "fingerprint": "d834376daf1d82f3ea0899c980b52003c643dacc49ff31b73fecf14a6299dfa7",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000039_80367e76",
+      "error": null,
+      "prompt": "保持 <Picture 1> 的主体构图，将画面整理为干净的 1:1 方形海报，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261270",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_34076f3a5ad14e97bbf921f365986d7a.png",
+          "filename": "tela-img_00000039_80367e76.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_34076f3a5ad14e97bbf921f365986d7a"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+        "provider_task_id": "img_00000039_80367e76",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 20880,
+    "tasks": 3,
+    "active_tasks": 0,
+    "process_start_token": 134418944555596307
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 3,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 611,
+    "residency": {
+      "aux_evictions": 3,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 4,
+      "host_resident_bytes": 6529003520,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+      "path": "outputs\\bigrefs-nearlimit-4x12mb__tela-img_00000039_80367e76.png",
+      "bytes": 949582,
+      "sha256": "5200411c40cf90264d24d11970b2aabc567717ccb192289070c689a14d1f551c",
+      "image_size": [
+        1024,
+        1024
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797421026.9644823,
+    "updated_at": 1797421081.928061,
+    "fingerprint": "d834376daf1d82f3ea0899c980b52003c643dacc49ff31b73fecf14a6299dfa7",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000039_80367e76",
+    "error": null,
+    "prompt": "保持 <Picture 1> 的主体构图，将画面整理为干净的 1:1 方形海报，无文字无水印。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261270",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_34076f3a5ad14e97bbf921f365986d7a.png",
+        "filename": "tela-img_00000039_80367e76.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

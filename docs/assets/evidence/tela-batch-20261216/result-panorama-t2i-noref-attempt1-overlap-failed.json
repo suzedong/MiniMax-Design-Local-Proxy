@@ -1,0 +1,86 @@
+{
+  "name": "panorama-t2i-noref",
+  "started_at": "2026-12-16T18:52:40+08:00",
+  "endpoint": "/api/v2/image/openai/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 7,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 801,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 9,
+      "host_resident_bytes": 6529003520,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "sync_http": {
+    "status_code": 200,
+    "elapsed": 0.39,
+    "body": {
+      "task_id": "comfy_1e6a1bd7f49049aa8b32aeebed1977db",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_1e6a1bd7f49049aa8b32aeebed1977db",
+  "final_row": {
+    "id": "comfy_1e6a1bd7f49049aa8b32aeebed1977db",
+    "kind": "image",
+    "provider": "openai",
+    "status": "pending",
+    "created_at": 1797418361.2840726,
+    "updated_at": 1797418361.2840726,
+    "fingerprint": "732fe1f27a309f462eabd251ab0693b19ae23c86dfec8508400d99d92904c669",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": null,
+    "prompt": "Generate a 360-degree equirectangular panorama with seamless left and right edges, soft daylight, clean sky and distant hills.",
+    "params": "2:1 · 2880×1440 · 4.15MP",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": []
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 8,
+    "active_tasks": 1,
+    "process_start_token": 134418918218459333
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 800,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 9,
+      "host_resident_bytes": 6529003520,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  }
+}

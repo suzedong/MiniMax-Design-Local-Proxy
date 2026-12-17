@@ -1,0 +1,369 @@
+{
+  "name": "tela-crash-mid-render",
+  "started_at": "2026-12-17T08:28:11+08:00",
+  "gpu_before": {
+    "used_mib": 6805,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 23216,
+    "tasks": 8,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "inflight_requests": 0,
+    "accepting_new": true,
+    "draining": false
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 878,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "tela_pids_before": [
+    24680
+  ],
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.31,
+    "body": {
+      "task_id": "comfy_f472036956de496f9c57aa00c0956591",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_f472036956de496f9c57aa00c0956591",
+  "pre_kill": {
+    "at": "2026-12-17T08:28:15+08:00",
+    "db": {
+      "id": "comfy_f472036956de496f9c57aa00c0956591",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "running",
+      "created_at": 1797467292.391761,
+      "updated_at": 1797467294.5436957,
+      "fingerprint": "c725b2bd50f366354fa83c556f9cbfc540045a1f174e398d38a57fcfebdc9c0a",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000017_2604da3a",
+      "error": null,
+      "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261910 · 3s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "tela": {
+      "ok": true,
+      "ready": true,
+      "version": "0.5.21",
+      "renders": 0,
+      "jobs_in_progress": 1,
+      "jobs_queued": 0,
+      "vram_free_mb": 7102,
+      "residency": {
+        "aux_evictions": 0,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 0,
+        "host_resident_bytes": 5706919936,
+        "preload_requested": true,
+        "spill_bytes": 0
+      }
+    },
+    "tela_pids": [
+      24680
+    ],
+    "tela_admin": {
+      "error": "TypeError: Header value must be str or bytes, not <class 'int'>"
+    },
+    "running_for_sec": 1.02,
+    "tela_busy_for_sec": 1.02,
+    "snapshots": [
+      {
+        "t": 0.28,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 0.88,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 1.47,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 2.12,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 2.73,
+        "status": "running",
+        "jobs_in_progress": 1,
+        "jobs_queued": 0,
+        "renders": 0
+      }
+    ]
+  },
+  "taskkill": {
+    "pid": 24680,
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "after_kill_transitions": [
+    {
+      "t": 0.16,
+      "status": "running",
+      "provider_task_id": "vid_00000017_2604da3a",
+      "error": null
+    },
+    {
+      "t": 18.59,
+      "status": "unknown",
+      "provider_task_id": "vid_00000017_2604da3a",
+      "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000017_2604da3a 等待超时，保留远端任务以便恢复"
+    }
+  ],
+  "time_to_unknown_sec": 18.59,
+  "db_at_unknown": {
+    "id": "comfy_f472036956de496f9c57aa00c0956591",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "unknown",
+    "created_at": 1797467292.391761,
+    "updated_at": 1797467314.5606227,
+    "fingerprint": "c725b2bd50f366354fa83c556f9cbfc540045a1f174e398d38a57fcfebdc9c0a",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000017_2604da3a",
+    "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000017_2604da3a 等待超时，保留远端任务以便恢复",
+    "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261910 · 3s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "tela_after_kill": {
+    "error": "ConnectError: [WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+  },
+  "tela_pids_after_kill": [],
+  "tela_admin_after_kill": {
+    "error": "TypeError: Header value must be str or bytes, not <class 'int'>"
+  },
+  "auto_restart_observation": [
+    {
+      "t": 21.59,
+      "tela_pids": [],
+      "tela_health": {
+        "error": "ConnectError: [WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+      },
+      "admin_state": null
+    },
+    {
+      "t": 26.61,
+      "tela_pids": [],
+      "tela_health": {
+        "ok": true,
+        "ready": false,
+        "version": "0.5.21",
+        "renders": 0,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 7098,
+        "residency": {
+          "aux_evictions": 0,
+          "aux_resident": false,
+          "aux_tier": "none",
+          "degraded_reason": "",
+          "has_aux_stages": false,
+          "heap_parks": 0,
+          "host_resident_bytes": 0,
+          "preload_requested": true,
+          "spill_bytes": 0
+        }
+      },
+      "admin_state": null
+    }
+  ],
+  "auto_restarted": true,
+  "db_before_trigger": {
+    "id": "comfy_f472036956de496f9c57aa00c0956591",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "unknown",
+    "created_at": 1797467292.391761,
+    "updated_at": 1797467314.5606227,
+    "fingerprint": "c725b2bd50f366354fa83c556f9cbfc540045a1f174e398d38a57fcfebdc9c0a",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000017_2604da3a",
+    "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000017_2604da3a 等待超时，保留远端任务以便恢复",
+    "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261910 · 3s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "trigger_after": {
+    "task_id": "comfy_b94a5bae03b84bc58ff6a023abbcf6a2",
+    "final_status": "failed",
+    "error": "本地无可用执行器：tela 节点全部忙或未配置",
+    "elapsed": 75.31
+  },
+  "tela_after_trigger": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 965,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "tela_pids_after_trigger": [
+    8652
+  ],
+  "tela_admin_after_trigger": {
+    "error": "TypeError: Header value must be str or bytes, not <class 'int'>"
+  },
+  "recovery_poll": {
+    "task_id": "comfy_f472036956de496f9c57aa00c0956591",
+    "elapsed": 0.28,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "failed",
+        "provider_task_id": "vid_00000017_2604da3a",
+        "error": "tela 视频任务 vid_00000017_2604da3a 不存在或已过期"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_f472036956de496f9c57aa00c0956591",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797467292.391761,
+      "updated_at": 1797467402.3173096,
+      "fingerprint": "c725b2bd50f366354fa83c556f9cbfc540045a1f174e398d38a57fcfebdc9c0a",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000017_2604da3a",
+      "error": "tela 视频任务 vid_00000017_2604da3a 不存在或已过期",
+      "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261910 · 3s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 视频任务 vid_00000017_2604da3a 不存在或已过期"
+        }
+      }
+    }
+  },
+  "final_row": {
+    "id": "comfy_f472036956de496f9c57aa00c0956591",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "failed",
+    "created_at": 1797467292.391761,
+    "updated_at": 1797467402.3173096,
+    "fingerprint": "c725b2bd50f366354fa83c556f9cbfc540045a1f174e398d38a57fcfebdc9c0a",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000017_2604da3a",
+    "error": "tela 视频任务 vid_00000017_2604da3a 不存在或已过期",
+    "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261910 · 3s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "gpu_after": {
+    "used_mib": 6835,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 23216,
+    "tasks": 10,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "inflight_requests": 0,
+    "accepting_new": true,
+    "draining": false
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 954,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [],
+  "restart_analysis": {
+    "note": "生命周期循环 (_managed_tela_tick) 仅处理 state 为 stopped/conflict 的托管启动；tela 进程被强杀后 snapshot 变为 error，tick 不自动拉起。本次重新启动发生在任务进入 unknown 之后：恢复 worker 调用 _ensure_managed_tela_ready 发现无 pid 后执行 local_tela.start（代理日志 08:28:43.160 启动托管 tela serve）。",
+    "unknown_at_log_sec_after_kill": 18.59,
+    "tela_restart_started_log": "2026-12-17 08:28:43.160 启动托管 tela serve",
+    "tela_ready_log": "2026-12-17 08:30:02.035 托管 tela serve 已就绪",
+    "second_startup_ready_seconds": 78.34,
+    "second_startup_note": "tela 日志：w4a4 self-contained (11.0 GiB · loaded in 78.11 s) / serve ready ... ready_s=78.34；首轮加载为 5–7 秒，本轮冷加载异常偏慢（同一模型文件、同一 GPU）。",
+    "trigger_image_failure_reason": "unknown 恢复 worker 正在启动/等待 tela 并占用唯一节点槽位（tela_pool capacity=1）；新图片任务等待 tela 就绪（prepare 74,907 ms）后 _idle_tela_candidate_urls 返回空，失败为“本地无可用执行器：tela 节点全部忙或未配置”。",
+    "original_task_final": "恢复 worker 于 tela 就绪后查询旧 job id，新 tela 进程无该任务（404）→ 任务 failed：tela 视频任务 vid_00000017_2604da3a 不存在或已过期；无重提。"
+  }
+}

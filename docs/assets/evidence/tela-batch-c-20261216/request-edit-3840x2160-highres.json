@@ -1,0 +1,13 @@
+{
+  "prompt": "保持 <Picture 1> 的红色圆形主体，扩展为 16:9 电影感场景，柔和光线，无文字无水印。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    }
+  ],
+  "size": "3840x2160",
+  "seed": 20261326,
+  "n": 1
+}

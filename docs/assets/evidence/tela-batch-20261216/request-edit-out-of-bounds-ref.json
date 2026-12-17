@@ -1,0 +1,18 @@
+{
+  "prompt": "将 <Picture 1> 的红色圆放在 <Picture 2> 的深蓝色背景中央，再把 <Picture 3> 的紫色六边形放在右上角；保持其余不变。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 3013,
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    }
+  ],
+  "size": "1536x864",
+  "seed": 20261238,
+  "n": 1
+}

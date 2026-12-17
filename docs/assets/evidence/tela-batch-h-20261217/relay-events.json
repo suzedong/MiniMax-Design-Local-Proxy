@@ -1,0 +1,126 @@
+{
+  "recorded_at": "2026-12-17T08:27:32+08:00",
+  "target": "http://127.0.0.1:8765",
+  "relay": "http://127.0.0.1:8799",
+  "rules": {
+    "image-download-truncated-failed": "GET /v1/images/{id}/content 返回 200 并声明完整 Content-Length，仅发送约 1/3 后断开",
+    "image-download-empty-failed": "GET /v1/images/{id}/content 返回 200 且 Content-Length 0",
+    "image-download-oversize-failed": "GET /v1/images/{id}/content 返回 200、Content-Length: 600000000",
+    "disk-write-failed": "无中继故障；改为对输出目录 icacls /deny 当前用户写权限",
+    "others": "全部透传；JSON 中绝对 8765 地址改写为 8799 保持同源"
+  },
+  "events": [
+    {
+      "t": 0.61,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 10.438,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 10.735,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 14.61,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 14.61,
+      "method": "GET",
+      "path": "/v1/images/img_00000038_bc415574/content",
+      "action": "content_truncate",
+      "status": 200,
+      "extra": "declared full length, body ~1/3"
+    },
+    {
+      "t": 14.922,
+      "method": "GET",
+      "path": "/v1/images/img_00000038_bc415574/content",
+      "action": "truncate_sent",
+      "status": 200,
+      "extra": "sent 173520/520560"
+    },
+    {
+      "t": 29.391,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 29.391,
+      "method": "GET",
+      "path": "/v1/images/img_00000043_452b89cc/content",
+      "action": "content_empty",
+      "status": 200,
+      "extra": "content-length 0"
+    },
+    {
+      "t": 44.25,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 44.266,
+      "method": "GET",
+      "path": "/v1/images/img_00000047_5f1d67cf/content",
+      "action": "content_oversize_header",
+      "status": 200,
+      "extra": "declared 600000000"
+    },
+    {
+      "t": 55.735,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 56.032,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 59.985,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 60.282,
+      "method": "GET",
+      "path": "/v1/images/img_00000054_dc1a87f9/content",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "image/png"
+    }
+  ]
+}

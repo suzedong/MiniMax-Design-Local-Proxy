@@ -1,0 +1,645 @@
+{
+  "recorded_at": "2026-12-16T19:50:00+08:00",
+  "scope": "Windows 真机 A 类未验证项补充抽样：隔离代理（127.0.0.1:8790，ComfyUI 三实例指向不可达 127.0.0.1:18000-18002 强制 tela 兜底；tela.enabled=true、mode=resident、root_dir=auto 托管 tela serve 0.5.21，RTX 4060 8GB）逐项补齐 VERIFICATION-WINDOWS-TELA.md 顶部 A 类可本机抽样条目；所有代理请求经回环直连，不经 Design 客户端。",
+  "environment": {
+    "proxy_base": "http://127.0.0.1:8790",
+    "isolated_config_diff": "config.diff（主批次 + 会话2：max_active_tasks=1、image_max_wait_seconds=1；独立 tela 8766 --max-body-mb 1）",
+    "comfyui_instances": [
+      "http://127.0.0.1:18000",
+      "http://127.0.0.1:18001",
+      "http://127.0.0.1:18002"
+    ],
+    "tela_endpoint": "http://127.0.0.1:8765（独立边界探针 8766）",
+    "tela_version": "0.5.21",
+    "tela_managed": true,
+    "studio_install_root": "D://Tela-H3-Studio-v0.4.11",
+    "gpu": "RTX 4060 8GB",
+    "degraded_reason": "各样本健康采样均为 degraded_reason=host_ram_insufficient",
+    "window": "2026-12-16 19:34-19:46 +08:00"
+  },
+  "controls": [
+    "未修改源码、模板、生产配置或 config.user.yaml；隔离配置为项目根临时文件，结束后已删除（差异见 config.diff）。",
+    "会话1 运行主批次（main）；会话2 以 config.tela-batch-a2.yaml 重启代理运行队列上限与图片超时样本；独立 tela serve（8766，--max-body-mb 1）仅用于 HTTP 层边界探针，探针后已停止。",
+    "Nano Banana 扩图固定白名单提示词从本机安装的 Design 4.0.22 全量包（com.minimax.hub-4.0.22-hilo-desktop-184-full.nupkg 内 gateway/dist/main.js）中提取原文到 inputs/nano-outpaint-prompt.txt（1304 字符，SHA-256 2df5cecd…3e9d，与代理白名单一致）；未改动 Design 安装。",
+    "run_batch_a.py 落盘 request-*.json 时把 data URL 替换为 {bytes,sha256} 摘要；实际发送的是完整 data URL。",
+    "大于 3 MB 的原图（multi-shot-h3 18.9 MB、t2i-4096 25.3 MB）保留 1600px 宽预览于 previews/ 并记录原字节/SHA-256 于 result JSON 与 pruned-originals.json；其余产物原件在 outputs/。",
+    "数据目录 sqlite/generated_files、临时配置已清理；保留 state-db-export.json（tasks/files/task_executors 只读导出）、proxy-session1/2.log、tela-serve-log.txt（含两会话）、tela-standalone-8766.log、timeout-aftermath.json。"
+  ],
+  "samples": [
+    {
+      "name": "nano-banana-h3",
+      "request": "request-nano-banana-h3.json",
+      "result": "result-nano-banana-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步等待）",
+      "description": "Nano Banana 扩图 H3 形态：model_name=nano_banana_2、白名单固定提示词、image_paths 仅 1 张图且无 org_input、aspect_ratio=16:9、resolution=1K",
+      "task_id": "comfy_e3bbba162ed949e0b63de989542cda9b",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "img_00000020_898315aa",
+      "params": "16:9 · 1K · 1 图",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_a6b6abe5fe4e4efcb01ee0599e659879",
+          "bytes": 2496049,
+          "sha256": "0117f583edcf7c06f56cc3db830636ed0ffab541bd1bb98ced1f2f6ce79b5630",
+          "image_size": [
+            1536,
+            864
+          ],
+          "image_format": "PNG",
+          "archived": "outputs/nano-banana-h3__tela-img_00000020_898315aa.png"
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:34:37+08:00",
+      "task_duration_sec": 34.92,
+      "tela_renders": [
+        0,
+        1
+      ],
+      "note": "同步响应 status=success（HTTP 200，35.45s）返回 image_url/task_id；executor=tela、provider=nano_banana、params=16:9 · 1K · 1 图，输出 1536×864 PNG 2,496,049 B；tela 日志 1.27 MP / 25.8 s。证明未进入 Qwen 扩图分支的 H3 形态经代理由 tela 完成。"
+    },
+    {
+      "name": "multi-shot-h3",
+      "request": "request-multi-shot-h3.json",
+      "result": "result-multi-shot-h3.json",
+      "endpoint": "POST /vibe/dag/522773312714575872/run（轮询 /vibe/dag/run/{run_id}）",
+      "description": "Multi-shot H3 形态（Qwen 预检失败改出）：inputs.image_url 为 1 张 data URL 图，horizontal_angle=90、vertical_angle=20、zoom=5",
+      "task_id": "comfy_12b8adacce0141fd830ac275246d5e40",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "img_00000028_8110ff74",
+      "params": "1 图 · H90° / V20° / Z5",
+      "vibe_dag_id": "522773312714575872",
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_b9656d6a3b2a4b1da4fbfb3d4c27593f",
+          "bytes": 18925426,
+          "sha256": "4aae1abe0fc2a8f47ab5dc77c1f00663c8a88daab48a763a3b03f7adf249c72b",
+          "image_size": [
+            4736,
+            3552
+          ],
+          "image_format": "PNG",
+          "archived": "outputs/multi-shot-h3__tela-img_00000028_8110ff74.png",
+          "archived_original_pruned": true,
+          "archived_preview": "previews/multi-shot-h3__tela-img_00000028_8110ff74-1600w.png"
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 9.05,
+          "status": "submitting"
+        },
+        {
+          "t": 108.01,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:35:14+08:00",
+      "task_duration_sec": 107.94,
+      "tela_renders": [
+        1,
+        2
+      ],
+      "note": "隔离环境下 ComfyUI 不可达，multi_shot_qwen 计划预检失败后按既有 fallback 改出 H3 版本并交 tela（代理日志“非 H3 工作流预检不适用，改出 H3 版本继续调度”）；executor=tela、params=1 图 · H90° / V20° / Z5，输出 4736×3552 PNG 18,925,426 B（16.04MP，H3 默认尺寸），成功耗时 108.01s。注意：此处触发原因是实例连接失败而非模板兼容性差异，但走的是同一改出分支。"
+    },
+    {
+      "name": "bigrefs-nearlimit-4x12mb",
+      "request": "request-bigrefs-nearlimit-4x12mb.json",
+      "result": "result-bigrefs-nearlimit-4x12mb.json",
+      "endpoint": "POST /api/v2/image/minimax/generate（轮询 /api/v2/image/minimax/tasks/{id}）",
+      "description": "接近上限但成功的大素材端到端请求：4 张各 12,000,000 B 合成 PNG 参考图（原始合计 48,000,000 B < 48 MiB=50,331,648 B；base64+JSON 请求体约 64,000,000 B < 64 MiB），1:1 / 1024×1024 / seed 20261270",
+      "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "img_00000039_80367e76",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261270",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+          "bytes": 949582,
+          "sha256": "5200411c40cf90264d24d11970b2aabc567717ccb192289070c689a14d1f551c",
+          "image_size": [
+            1024,
+            1024
+          ],
+          "image_format": "PNG",
+          "archived": "outputs/bigrefs-nearlimit-4x12mb__tela-img_00000039_80367e76.png"
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 9.55,
+          "status": "submitting"
+        },
+        {
+          "t": 55.25,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:37:05+08:00",
+      "task_duration_sec": 54.96,
+      "tela_renders": [
+        2,
+        3
+      ],
+      "note": "success：executor=tela、provider=minimax、params=1:1 · 1024×1024 · 1.05MP · 4 图，输出 1024×1024 PNG 949,582 B；状态 pending(0s)→submitting(9.55s)→success(55.25s)，说明 4 张大参考图未被代理预算拒绝并成功提交/渲染（tela 1.00 MP / 44.0 s）。"
+    },
+    {
+      "name": "r2v-1p2a",
+      "request": "request-r2v-1p2a.json",
+      "result": "result-r2v-1p2a.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate（轮询 /api/v1/video/minimax-v3/tasks/{id}）",
+      "description": "R2V 参考组合与顺序：1 张参考图 + 2 段音频（reference_images=[p1]、reference_audios=[440Hz,660Hz]），提示引用 <Picture 1>/<Audio 2>，width=512、height=288、duration=1、generate_audio=true、seed 20261271",
+      "task_id": "comfy_15414edc3d6b4ecc9c9950bfd440e102",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "vid_00000049_4d475658",
+      "params": "16:9 · 512×288 · 0.15MP · 1 图 · seed 20261271 · 1s",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_e51ee3bcee0d4ce29fc6d06a1ac7089c",
+          "bytes": 81654,
+          "sha256": "7f3ae9912e35903df895312c66eea5b69cbb641e3d340d7264308d47776afafa",
+          "archived": "outputs/r2v-1p2a__tela-vid_00000049_4d475658.mp4",
+          "video": {
+            "width": 512,
+            "height": 288,
+            "nb_frames": "39",
+            "duration": "1.625000",
+            "r_frame_rate": "24/1",
+            "audio": {
+              "codec": "aac",
+              "sample_rate": "32000",
+              "channels": 2
+            }
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.52,
+          "status": "running"
+        },
+        {
+          "t": 26.12,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:38:03+08:00",
+      "task_duration_sec": 26.07,
+      "tela_renders": [
+        3,
+        4
+      ],
+      "note": "success：executor=tela、params=16:9 · 512×288 · 0.15MP · 1 图 · seed 20261271 · 1s，输出 512×288 / 24fps / 39 帧 / 1.625s / AAC 32kHz 双声道（81,654 B）；tela 日志 audio_refs count=2 mode=generate ref_t=80，模型切到 minimax-h3-ref2va-int4。"
+    },
+    {
+      "name": "video-16x9-768p-2s",
+      "request": "request-video-16x9-768p-2s.json",
+      "result": "result-video-16x9-768p-2s.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate",
+      "description": "视频更大尺寸：ratio=16:9、resolution=768p、duration=2、无音频、seed 20261272",
+      "task_id": "comfy_6b78afc9fe544315a94b870a5fd27d4d",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "vid_00000070_f2b823e7",
+      "params": "16:9 · 768P · seed 20261272 · 2s",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_97b2dd82d6c64d9a922972e5ad24a55d",
+          "bytes": 1465005,
+          "sha256": "c1a01efbd1914c7696a0d44a9dfdbd41a50a9b06eb67f5fda026964fd2c17960",
+          "archived": "outputs/video-16x9-768p-2s__tela-vid_00000070_f2b823e7.mp4",
+          "video": {
+            "width": 1536,
+            "height": 864,
+            "nb_frames": "56",
+            "duration": "2.333333",
+            "r_frame_rate": "24/1",
+            "audio": null
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.01,
+          "status": "running"
+        },
+        {
+          "t": 140.17,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:38:31+08:00",
+      "task_duration_sec": 140.06,
+      "tela_renders": [
+        4,
+        5
+      ],
+      "note": "success：executor=tela、params=16:9 · 768P · seed 20261272 · 2s，实际输出 **1536×864** / 24fps / 56 帧 / 2.333s / 无音轨（1,465,005 B）；tela 日志 1.27 MP · 128.6 s。注意 16:9/768p 在本机 tela 0.5.21 实际按 1.27MP 的 1536×864 渲染，而非 1376×768。"
+    },
+    {
+      "name": "video-512x288-5s",
+      "request": "request-video-512x288-5s.json",
+      "result": "result-video-512x288-5s.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate",
+      "description": "视频更长时长与其他帧数：width=512、height=288、duration=5、无音频、seed 20261273（未带 ratio，默认 16:9 → 0.15MP 映射 512×288）",
+      "task_id": "comfy_9359c38f468349a98ee6bbe4f3e24f1d",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "vid_00000148_bd8baa3f",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261273 · 5s",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_347307ef9d544b298cbdef166194549d",
+          "bytes": 191478,
+          "sha256": "7459c35ab591c723163c5a3dd164f6730fac86906435ee68eec6a4425ca26171",
+          "archived": "outputs/video-512x288-5s__tela-vid_00000148_bd8baa3f.mp4",
+          "video": {
+            "width": 512,
+            "height": 288,
+            "nb_frames": "124",
+            "duration": "5.166667",
+            "r_frame_rate": "24/1",
+            "audio": null
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.02,
+          "status": "running"
+        },
+        {
+          "t": 34.16,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:40:54+08:00",
+      "task_duration_sec": 34.08,
+      "tela_renders": [
+        5,
+        6
+      ],
+      "note": "success：params=16:9 · 512×288 · 0.15MP · seed 20261273 · 5s，实际输出 512×288 / 24fps / **124 帧 / 5.167s** / 无音轨（191,478 B）；tela 日志 0.14 MP · 31.3 s。"
+    },
+    {
+      "name": "t2i-4096x4096-over16mp",
+      "request": "request-t2i-4096x4096-over16mp.json",
+      "result": "result-t2i-4096x4096-over16mp.json",
+      "endpoint": "POST /api/v2/image/minimax/generate",
+      "description": "超过 16MP 档位：显式 size=4096x4096（1:1、16.78MP）、seed 20261274",
+      "task_id": "comfy_ddb0a3e8b0fe481698670614fd1138eb",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "img_00000173_25334370",
+      "params": "1:1 · 4096×4096 · 16.78MP · seed 20261274",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_2f841b58ab7f4f798e1de5abc4c96937",
+          "bytes": 25344390,
+          "sha256": "49f17c8e65165347591410cf1ee565853961c481601b54b8a1146856a230f02f",
+          "image_size": [
+            4096,
+            4096
+          ],
+          "image_format": "PNG",
+          "archived": "outputs/t2i-4096x4096-over16mp__tela-img_00000173_25334370.png",
+          "archived_original_pruned": true,
+          "archived_preview": "previews/t2i-4096x4096-over16mp__tela-img_00000173_25334370-1600w.png"
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 8.55,
+          "status": "submitting"
+        },
+        {
+          "t": 91.94,
+          "status": "running"
+        },
+        {
+          "t": 92.45,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:41:30+08:00",
+      "task_duration_sec": 92.31,
+      "tela_renders": [
+        6,
+        7
+      ],
+      "note": "success：params=1:1 · 4096×4096 · 16.78MP，输出 **4096×4096** PNG 25,344,390 B（原件已替换为 1600w 预览）；状态 pending(0s)→submitting(8.55s)→running(91.94s)→success(92.45s)，观察到短暂 running 中间态；tela 日志 16.00 MP · 77.0 s。显式尺寸可超过 4K/16MP 档，未报参数拒绝。"
+    },
+    {
+      "name": "route-probe",
+      "request": null,
+      "result": "route-probe.json",
+      "endpoint": "GET/POST/DELETE http://127.0.0.1:8765/v1/images/...",
+      "description": "图片任务路由/取消探针：对已完成图片任务 img_00000020_898315aa 依次 GET 详情、GET content、POST cancel、DELETE、再次 GET content",
+      "probes": [
+        {
+          "method": "GET",
+          "path": "/v1/images/img_00000020_898315aa",
+          "status": 404,
+          "content_type": "application/json",
+          "bytes": 136,
+          "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for GET /v1/images/img_00000020_898315aa\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/images/img_00000020_898315aa/content",
+          "status": 200,
+          "content_type": "image/png",
+          "bytes": 2496049
+        },
+        {
+          "method": "POST",
+          "path": "/v1/images/img_00000020_898315aa/cancel",
+          "status": 404,
+          "content_type": "application/json",
+          "bytes": 144,
+          "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for POST /v1/images/img_00000020_898315aa/cancel\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/v1/images/img_00000020_898315aa",
+          "status": 404,
+          "content_type": "application/json",
+          "bytes": 139,
+          "body": "{\"error\":{\"code\":\"not_found\",\"message\":\"no route for DELETE /v1/images/img_00000020_898315aa\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        },
+        {
+          "method": "GET",
+          "path": "/v1/images/img_00000020_898315aa/content",
+          "status": 200,
+          "content_type": "image/png",
+          "bytes": 2496049
+        }
+      ],
+      "note": "tela 0.5.21 图片路由仅支持 GET /v1/images/{id}/content（200 image/png）；GET 详情、POST /cancel、DELETE 均为 404 no route（随后 content 仍可下载）。图片生成/编辑是同步 HTTP（响应返回时已渲染完成，无任务状态/取消端点）；代理也无 HTTP 取消入口。因此“图片远端任务取消”在当前接口下不可执行，不是未测遗漏。"
+    },
+    {
+      "name": "direct-tela-r2v",
+      "request": "request-direct-tela-r2v.json",
+      "result": "result-direct-tela-r2v.json",
+      "endpoint": "POST http://127.0.0.1:8765/v1/videos（直接 tela，不经代理）",
+      "description": "普通 R2V 独立直接 tela GPU 样本：model=minimax-h3-ref2va-int4.safetensors、size=512x288、frames=39、audio=generate、refs=2 张参考图+2 段音频、seed=20261275",
+      "video_id": "vid_00000189_81682f20",
+      "status": "completed",
+      "submit_http": 202,
+      "transitions": [
+        {
+          "t": 0.64,
+          "status": "in_progress",
+          "progress": 1
+        },
+        {
+          "t": 25.77,
+          "status": "completed",
+          "progress": 100
+        }
+      ],
+      "output": {
+        "bytes": 134893,
+        "sha256": "06b58c31a6fb502f337fee3148c615d253d4eca7a9ec884702cb39c59a013b3d",
+        "path": "outputs\\direct-tela-r2v.mp4",
+        "video": {
+          "width": 512,
+          "height": 288,
+          "nb_frames": "39",
+          "duration": "1.625000",
+          "audio": {
+            "codec": "aac",
+            "sample_rate": "32000",
+            "channels": 2
+          }
+        }
+      },
+      "delete": {
+        "status": 200,
+        "body": "{\"deleted\":true,\"id\":\"vid_00000189_81682f20\",\"object\":\"video.deleted\"}"
+      },
+      "note": "直连 tela R2V：POST 返回 202 与 vid_00000189_81682f20；轮询 in_progress(0.64s)→completed(25.77s)，下载 134,893 B（512×288、39 帧、1.625s、AAC 32kHz 双声道），DELETE 返回 200 deleted=true。"
+    },
+    {
+      "name": "queue-limit-rejected-image",
+      "request": "request-queue-limit-rejected-image.json",
+      "result": "result-queue-limit-rejected-image.json",
+      "endpoint": "POST /api/v2/image/minimax/generate（会话2：max_active_tasks=1）",
+      "description": "队列/活动任务上限真实拒绝：唯一活动槽被运行中的 2 秒视频任务占用时，立即提交 1K 文生图请求",
+      "active_task": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+      "active_status": "running",
+      "health": {
+        "status": "ok",
+        "pid": 14344,
+        "tasks": 8,
+        "active_tasks": 1,
+        "process_start_token": 134418950398195193
+      },
+      "submit": {
+        "http_status": 503,
+        "elapsed": 0.72,
+        "body": {
+          "base_resp": {
+            "status_code": 503,
+            "status_msg": "本地任务已达 1 个上限，请稍后重试"
+          }
+        }
+      },
+      "note": "HTTP 503，0.72s 返回 {\"base_resp\":{\"status_code\":503,\"status_msg\":\"本地任务已达 1 个上限，请稍后重试\"}}；health active_tasks=1，未创建/排队任务（代理无等待队列，超限立即拒绝）。"
+    },
+    {
+      "name": "queue-occupier-video",
+      "request": "request-queue-occupier-video.json",
+      "result": "result-queue-occupier-video.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate（会话2：max_active_tasks=1）",
+      "description": "占用唯一活动槽的 2 秒视频任务（512×288、无音频、seed 20261260）",
+      "task_id": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+      "status": "success",
+      "executor": "tela",
+      "provider_task_id": "vid_00000019_8ebfaed1",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261260 · 2s",
+      "vibe_dag_id": null,
+      "error": null,
+      "outputs": [
+        {
+          "file_id": "comfy_file_17affd1f94cd4b6babc0216a0767192e",
+          "bytes": 164944,
+          "sha256": "9eadcbcb39d2ae7e02bb5e8d486d5f67b1686f59fd9497d50f8098518af8fcd3",
+          "archived": "outputs/queue-occupier-video__tela-vid_00000019_8ebfaed1.mp4",
+          "video": {
+            "width": 512,
+            "height": 288,
+            "nb_frames": "56",
+            "duration": "2.333333",
+            "r_frame_rate": "24/1",
+            "audio": null
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "running"
+        },
+        {
+          "t": 21.59,
+          "status": "success"
+        }
+      ],
+      "started_at": "2026-12-16T19:44:20+08:00",
+      "task_duration_sec": 24.11,
+      "tela_renders": [
+        0,
+        1
+      ],
+      "note": "success 耗时 21.89s，vid_00000019_8ebfaed1，输出 164,944 B；其运行期间对并发图片请求返回 503（见 queue-limit-rejected-image）。"
+    },
+    {
+      "name": "image-wait-timeout",
+      "request": "request-image-wait-timeout.json",
+      "result": "result-image-wait-timeout.json",
+      "endpoint": "POST /api/v2/image/minimax/generate（会话2：image_max_wait_seconds=1）",
+      "description": "图片同步请求超时受控样本：视频完成后提交 16:9/1K 文生图（seed 20261261），总预算被缩短为 1 秒",
+      "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+      "status": "failed",
+      "executor": "tela",
+      "provider_task_id": null,
+      "params": "16:9 · 1K · seed 20261261",
+      "vibe_dag_id": null,
+      "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+      "outputs": [],
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 8.5,
+          "status": "submitting"
+        },
+        {
+          "t": 9.53,
+          "status": "failed"
+        }
+      ],
+      "started_at": "2026-12-16T19:44:47+08:00",
+      "task_duration_sec": 9.56,
+      "tela_renders": [
+        1,
+        1
+      ],
+      "note": "受理 200（0.36s 返回 task_id）后状态 pending(0s)→submitting(8.5s)→failed(9.53s)，error=“tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成”，executor=tela、provider_task_id 为空、无产物；未持久化 unknown（图片同步路径超时直接 failed）。timeout-aftermath.json 记录 tela 随后仍完成一次孤立渲染（renders 1→2、1.27 MP / 6.2 s）。",
+      "aftermath": "timeout-aftermath.json"
+    },
+    {
+      "name": "node-max-body-mb-1",
+      "request": null,
+      "result": "body-limit-result.json",
+      "endpoint": "POST http://127.0.0.1:8766/v1/videos（独立 tela serve，--max-body-mb 1）",
+      "description": "节点调小 --max-body-mb 的 HTTP 层边界探针：1,024 B / 1,048,576 B / 1,048,577 B 请求体（合法 JSON、model=no-such-model，不触发渲染）",
+      "cases": {
+        "under_limit_valid_shape": {
+          "content_length": 1024,
+          "send_elapsed_s": 0.0,
+          "total_elapsed_s": 0.052,
+          "send_error": null,
+          "status": 404,
+          "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"model not found: no-such-model\",\"param\":\"model\",\"type\":\"invalid_request_error\"}}"
+        },
+        "exact_limit": {
+          "content_length": 1048576,
+          "send_elapsed_s": 0.003,
+          "total_elapsed_s": 0.021,
+          "send_error": null,
+          "status": 404,
+          "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"model not found: no-such-model\",\"param\":\"model\",\"type\":\"invalid_request_error\"}}"
+        },
+        "over_limit_1byte": {
+          "content_length": 1048577,
+          "send_elapsed_s": 0.003,
+          "total_elapsed_s": 0.017,
+          "send_error": null,
+          "status": 413,
+          "body": "{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        }
+      },
+      "note": "--max-body-mb 1 生效：1,024 B 与恰好 1 MiB=1,048,576 B 通过 HTTP 层并由路由返回 404 model_not_found；超 1 字节=1,048,577 B 返回 413 payload_too_large（0.017s）。说明节点配置上限低于代理 64 MiB 编辑预算时会拒绝代理可放行的请求，且超限仍先读完请求体后返回 413。"
+    }
+  ],
+  "behavior_findings": [
+    "Nano Banana 扩图 H3 形态（无 org_input 的单图 image_paths + 白名单固定提示词）与 Multi-shot H3 形态（ComfyUI 不可达导致 Qwen 预检失败改出 H3）均经代理由 tela 出图；后者因未带显式尺寸，按 H3 编辑默认输出 4736×3552（16.04MP）大图，耗时 108s。",
+    "接近上限大素材：4 张各 12,000,000 B（原始合计 48,000,000 B，JSON 约 64 MB）成功端到端提交并输出 1024×1024；说明 48 MiB/64 MiB 代理预算在边界以下留有可成功空间。",
+    "视频 16:9 / 768p 在 tela 0.5.21 实际按 1.27 MP 渲染为 1536×864（不是 1376×768）；请求 2 秒输出 56 帧/2.333s，5 秒输出 124 帧/5.167s，均 24fps，时长/帧数与请求秒数也不完全相等（沿用上一轮观察）。",
+    "R2V 1 图 2 音（提示 <Picture 1>/<Audio 2>）与直连 tela 2 图 2 音 R2V 均成功，tela 日志 audio_refs count=2 mode=generate；直连 tela 提交返回 202，轮询 in_progress→completed，DELETE 返回 200 deleted=true。",
+    "显式 size=4096x4096（16.78MP）成功出图（tela 日志 16.00 MP），超过 4K/16MP 档位的请求在当前 H3 图片工作流中未被代理拒绝；期间观测到 pending→submitting(8.55s)→running(91.94s)→success(92.45s) 的短暂 running 状态。",
+    "图片 API 无任务状态/取消路由：GET /v1/images/{id}、POST /cancel、DELETE /v1/images/{id} 均为 404 no route，仅 GET .../content 200；图片请求为同步 HTTP（响应返回即完成），代理无取消入口，因此图片远端任务取消当前不可执行。",
+    "图片同步请求超时（受控 image_max_wait_seconds=1）时 task 直接 failed（错误含“结果未知；不会自动重试”，provider_task_id 为空，无 unknown 持久化）；但 tela 之后仍完成一次孤立渲染（renders 1→2、1.27 MP / 6.2 s），任务失败后 GPU 仍被占用一段时间的现象首次在图片路径记录。",
+    "活动任务达到 max_active_tasks 上限时新任务立即 503（“本地任务已达 N 个上限，请稍后重试”），代理不排队；max_active_tasks=1 会话中 active_tasks=1 时并发图片请求 0.72s 被拒。",
+    "节点 --max-body-mb 调小为 1 后，HTTP 层接受恰好 1 MiB（进入路由后因 model 不存在 404），1 MiB+1 字节 413 payload_too_large；说明节点侧更小限制会先于代理 64 MiB 预算拒绝请求。",
+    "两次会话全程 tela degraded_reason=host_ram_insufficient；多模型按需切换（image→ref2va→fl2va→image→ref2va→image 等）成功，无 OOM/非预期失败。"
+  ],
+  "verified_items": [
+    "Nano Banana 扩图 H3 形态（单图无 org_input）与 Multi-shot H3（Qwen 预检失败改出）各 1 个经代理真实 tela 样本",
+    "接近 48 MiB/64 MiB 上限的大素材端到端成功样本（4×12,000,000 B，输出 1024×1024）",
+    "节点 --max-body-mb=1 的 HTTP 层边界（1 MiB 通过、1 MiB+1 413）",
+    "视频 16:9/768p/2s（实际 1536×864/56 帧/2.333s）、512×288/5s（124 帧/5.167s）、R2V 1 图 2 音、直连 tela 2 图 2 音 R2V 各 1 个样本",
+    "显式 4096×4096（16.78MP）超过 16MP 档位成功样本 1 个，并观测到图片 running 中间态",
+    "图片路由探针：仅 /content 存在，无任务详情/取消/删除路由（同步接口无线程可取消）",
+    "图片同步超时直接 failed、无 unknown 持久化并出现 tela 孤立渲染的受控样本 1 个",
+    "max_active_tasks=1 时活动槽占满返回 503、不排队的真实样本 1 个"
+  ],
+  "boundaries": [
+    "每类仅 1–2 个单次样本、固定 seed/提示词/单实例；不代表画质、提示遵循、音画同步、性能分布、并发上限或长稳结论。",
+    "大图（multi-shot-h3 18.9 MB、t2i-4096 25.3 MB）原件未入仓，保留 1600px 宽预览；原字节与 SHA-256 见各 result JSON 与 pruned-originals.json。",
+    "未覆盖：更大/更长视频的任意组合、Nano Banana Qwen 分支几何不可恢复改出 H3 的单独样本、经由代理把节点 --max-body-mb 调小后的端到端失败（本轮为独立 tela HTTP 层探针）、并发任务数 >2 的排队/满载、其他尺寸/帧数组合、长时运行、真实轮询/下载失败、GUI 控制台按钮与风险弹窗。",
+    "image-wait-timeout 受控把 image_max_wait_seconds 缩短至 1 秒，不代表默认 900 秒行为；max_active_tasks=1 也是隔离配置受控值，不代表默认 4 的并发表现。",
+    "全程 host_ram_insufficient 降级，风险仍未排除。"
+  ],
+  "no_design": "未通过 Design 客户端发起生成或代理请求；仅从本机安装包静态读取 Nano 扩图固定提示词用于构造真实请求。"
+}

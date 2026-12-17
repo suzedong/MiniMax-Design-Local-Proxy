@@ -1,0 +1,64 @@
+{
+  "source": "proxy_state.sqlite3（只读导出，最终态）",
+  "tasks": [
+    {
+      "id": "comfy_1df9bdf94d0b44b88dfe4f2f361b4a9e",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "provider_task_id": "vid_00000007_4347893f",
+      "instance_url": "http://127.0.0.1:8765",
+      "error": null,
+      "created_at": 1797402986.8078039,
+      "updated_at": 1797403018.2257068
+    },
+    {
+      "id": "comfy_d0d34a21f93f43aea2739dcc96974e77",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "provider_task_id": "vid_00000020_b551f02e",
+      "instance_url": "http://127.0.0.1:8765",
+      "error": null,
+      "created_at": 1797403045.6115265,
+      "updated_at": 1797403057.8196132
+    },
+    {
+      "id": "comfy_abfe79bf079f44a3b71722efa3c98362",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "provider_task_id": "vid_00000007_f4e154da",
+      "instance_url": "http://127.0.0.1:8765",
+      "error": "tela 视频任务 vid_00000007_f4e154da 不存在或已过期",
+      "created_at": 1797403108.281585,
+      "updated_at": 1797403132.6726599
+    }
+  ],
+  "files": [
+    {
+      "task_id": "comfy_1df9bdf94d0b44b88dfe4f2f361b4a9e",
+      "filename": "tela-vid_00000007_4347893f.mp4",
+      "media_type": "video/mp4"
+    },
+    {
+      "task_id": "comfy_d0d34a21f93f43aea2739dcc96974e77",
+      "filename": "tela-vid_00000020_b551f02e.mp4",
+      "media_type": "video/mp4"
+    }
+  ],
+  "executors": [
+    {
+      "task_id": "comfy_1df9bdf94d0b44b88dfe4f2f361b4a9e",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_abfe79bf079f44a3b71722efa3c98362",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_d0d34a21f93f43aea2739dcc96974e77",
+      "executor": "tela"
+    }
+  ]
+}

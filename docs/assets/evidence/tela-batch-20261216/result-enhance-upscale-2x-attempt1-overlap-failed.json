@@ -1,0 +1,86 @@
+{
+  "name": "enhance-upscale-2x",
+  "started_at": "2026-12-16T18:52:41+08:00",
+  "endpoint": "/api/v2/image/enhance/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 8,
+    "active_tasks": 1,
+    "process_start_token": 134418918218459333
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 800,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 9,
+      "host_resident_bytes": 6529003520,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "sync_http": {
+    "status_code": 200,
+    "elapsed": 0.38,
+    "body": {
+      "task_id": "comfy_d88f7150fd1f4e54a4174b8a9447a3dc",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_d88f7150fd1f4e54a4174b8a9447a3dc",
+  "final_row": {
+    "id": "comfy_d88f7150fd1f4e54a4174b8a9447a3dc",
+    "kind": "image",
+    "provider": "enhance",
+    "status": "pending",
+    "created_at": 1797418362.8319929,
+    "updated_at": 1797418362.8319929,
+    "fingerprint": "efe2e6f397e916a1a495f018529315f0fbf4c441c8b74c35a58b55abd997dfe5",
+    "instance_url": null,
+    "provider_task_id": null,
+    "error": null,
+    "prompt": null,
+    "params": "1 图",
+    "vibe_dag_id": null,
+    "executor": null,
+    "files": []
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 9,
+    "active_tasks": 2,
+    "process_start_token": 134418918218459333
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 792,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 9,
+      "host_resident_bytes": 6529003520,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  }
+}

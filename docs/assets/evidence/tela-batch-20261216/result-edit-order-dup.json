@@ -1,0 +1,171 @@
+{
+  "name": "edit-order-dup",
+  "started_at": "2026-12-16T18:55:32+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 11,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "renders": 7,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 398,
+    "residency": {
+      "aux_evictions": 2,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 11,
+      "host_resident_bytes": 7556608000,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.38,
+    "body": {
+      "task_id": "comfy_c403052c3ffa48e1975cebc00090ce43",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_c403052c3ffa48e1975cebc00090ce43",
+  "poll": {
+    "task_id": "comfy_c403052c3ffa48e1975cebc00090ce43",
+    "elapsed": 38.98,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.05,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 38.69,
+        "status": "success",
+        "provider_task_id": "img_00000072_8a3e288b",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_c403052c3ffa48e1975cebc00090ce43",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797418533.5401266,
+      "updated_at": 1797418571.890236,
+      "fingerprint": "98847d7dccbad5ebce5f1bd22ffcb52f1618a1167a6745854ebef0d0ac9e1057",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000072_8a3e288b",
+      "error": null,
+      "prompt": "以 <Picture 2> 的深蓝色背景作为整幅背景，把 <Picture 1> 的红色圆放在画面中央，并在右上角再放一个较小的 <Picture 1> 红色圆；保持颜色与形状。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 2 图 · seed 20261237",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_8d505d82b5684133b0d8c496ce169caf",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_8d505d82b5684133b0d8c496ce169caf.png",
+          "filename": "tela-img_00000072_8a3e288b.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_8d505d82b5684133b0d8c496ce169caf"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_8d505d82b5684133b0d8c496ce169caf",
+        "provider_task_id": "img_00000072_8a3e288b",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 12,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 8,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 468,
+    "residency": {
+      "aux_evictions": 3,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 12,
+      "host_resident_bytes": 6117961728,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_8d505d82b5684133b0d8c496ce169caf",
+      "path": "outputs\\edit-order-dup__tela-img_00000072_8a3e288b.png",
+      "bytes": 980924,
+      "sha256": "e6cf7c64d39837409a7d5c8f402a0b2de5b57b25b48c3f85813a27ebe8e72a53",
+      "image_size": [
+        1024,
+        1024
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_c403052c3ffa48e1975cebc00090ce43",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797418533.5401266,
+    "updated_at": 1797418571.890236,
+    "fingerprint": "98847d7dccbad5ebce5f1bd22ffcb52f1618a1167a6745854ebef0d0ac9e1057",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000072_8a3e288b",
+    "error": null,
+    "prompt": "以 <Picture 2> 的深蓝色背景作为整幅背景，把 <Picture 1> 的红色圆放在画面中央，并在右上角再放一个较小的 <Picture 1> 红色圆；保持颜色与形状。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 2 图 · seed 20261237",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_8d505d82b5684133b0d8c496ce169caf",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_8d505d82b5684133b0d8c496ce169caf.png",
+        "filename": "tela-img_00000072_8a3e288b.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

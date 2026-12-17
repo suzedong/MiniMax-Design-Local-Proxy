@@ -1,0 +1,176 @@
+{
+  "name": "managed-kill-mid-video",
+  "started_at": "2026-12-17T08:06:13+08:00",
+  "gpu_before": {
+    "used_mib": 6667,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 14448,
+    "tasks": 5,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1152,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.3,
+    "body": {
+      "task_id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+  "pre_kill": {
+    "at": "2026-12-17T08:06:17+08:00",
+    "db": {
+      "id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "running",
+      "created_at": 1797465974.1149707,
+      "updated_at": 1797465976.4111662,
+      "fingerprint": "50e0bb1b97b3fd1ce62fc1dfce7633680c256cfeede6eff29e4167489b0a7b23",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000014_23574a45",
+      "error": null,
+      "prompt": "一个红色圆形在浅色桌面上缓慢移动，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261810 · 1s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "health": {
+      "status": "ok",
+      "pid": 14448,
+      "tasks": 6,
+      "active_tasks": 1
+    },
+    "tela": {
+      "ok": true,
+      "ready": true,
+      "version": "0.5.21",
+      "renders": 0,
+      "jobs_in_progress": 1,
+      "jobs_queued": 0,
+      "vram_free_mb": 6706,
+      "residency": {
+        "aux_evictions": 0,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 0,
+        "host_resident_bytes": 5706919936,
+        "preload_requested": true,
+        "spill_bytes": 0
+      }
+    },
+    "snapshots": [
+      {
+        "t": 0.58,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 1.19,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 1.81,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 2.45,
+        "status": "pending",
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 3.08,
+        "status": "running",
+        "jobs_in_progress": 1,
+        "jobs_queued": 0,
+        "renders": 0
+      }
+    ],
+    "running_for_sec": 0.62,
+    "tela_busy_for_sec": 0.62
+  },
+  "taskkill": {
+    "pid": 14448,
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "proxy_down": true,
+  "down_at": "2026-12-17T08:06:18+08:00",
+  "tela_after_kill": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 1,
+    "jobs_queued": 0,
+    "vram_free_mb": 3808,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "db_after_kill": {
+    "id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "running",
+    "created_at": 1797465974.1149707,
+    "updated_at": 1797465976.4111662,
+    "fingerprint": "50e0bb1b97b3fd1ce62fc1dfce7633680c256cfeede6eff29e4167489b0a7b23",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000014_23574a45",
+    "error": null,
+    "prompt": "一个红色圆形在浅色桌面上缓慢移动，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261810 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  }
+}

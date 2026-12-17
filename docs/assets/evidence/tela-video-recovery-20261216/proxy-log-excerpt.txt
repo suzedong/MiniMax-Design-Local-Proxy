@@ -1,0 +1,14 @@
+2026-12-16 14:36:26,814 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_1df9bdf94d0b44b88dfe4f2f361b4a9e kind=video provider=minimax_v3
+2026-12-16 14:36:29,035 INFO 任务 comfy_1df9... phase=prepare duration_ms=2219 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 14:36:29,039 INFO 任务 comfy_1df9... prompt_id=vid_00000007_4347893f phase=submit duration_ms=0 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 14:36:41,049 INFO 任务 comfy_1df9... prompt_id=vid_00000007_4347893f phase=queue_execute duration_ms=12016 outcome=unknown instance_url=http://127.0.0.1:8765
+2026-12-16 14:36:41,053 WARNING 任务 comfy_1df9... 已保留 tela 视频恢复状态：tela 视频 vid_00000007_4347893f 等待超时，保留远端任务以便恢复
+2026-12-16 14:37:04,262 INFO Design 本地查询 ... task_id=comfy_1df9... status=success  （15s 后自动恢复轮询并下载完成，无二次 create/submit）
+--- 样本C（重启后 timeout=5s）---
+2026-12-16 14:38:28,294 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_abfe79bf079f44a3b71722efa3c98362 kind=video provider=minimax_v3
+2026-12-16 14:38:30,517 INFO 任务 comfy_abfe... phase=prepare duration_ms=2218 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 14:38:30,520 INFO 任务 comfy_abfe... prompt_id=vid_00000007_f4e154da phase=submit duration_ms=0 outcome=success instance_url=http://127.0.0.1:8765
+2026-12-16 14:38:35,520 INFO 任务 comfy_abfe... prompt_id=vid_00000007_f4e154da phase=queue_execute duration_ms=5000 outcome=unknown instance_url=http://127.0.0.1:8765
+2026-12-16 14:38:35,523 WARNING 任务 comfy_abfe... 已保留 tela 视频恢复状态：tela 视频 vid_00000007_f4e154da 等待超时，保留远端任务以便恢复
+（+7.26s 对 tela DELETE /v1/videos/vid_00000007_f4e154da -> HTTP 200 deleted=true）
+2026-12-16 14:38:52,675 ERROR 恢复 tela 视频任务 comfy_abfe... 失败：tela.TelaError: tela 视频任务 vid_00000007_f4e154da 不存在或已过期

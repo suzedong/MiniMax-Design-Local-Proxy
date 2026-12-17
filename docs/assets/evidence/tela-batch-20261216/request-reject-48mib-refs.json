@@ -1,0 +1,28 @@
+{
+  "prompt": "保持 <Picture 1> 主体不变，背景改为浅蓝色。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12600000,
+      "sha256": "69e27c8aa61a57c4572e5214969a3b7dec582f7968a7fa116cd12995b5d82d12"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12600000,
+      "sha256": "69e27c8aa61a57c4572e5214969a3b7dec582f7968a7fa116cd12995b5d82d12"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12600000,
+      "sha256": "69e27c8aa61a57c4572e5214969a3b7dec582f7968a7fa116cd12995b5d82d12"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 12600000,
+      "sha256": "69e27c8aa61a57c4572e5214969a3b7dec582f7968a7fa116cd12995b5d82d12"
+    }
+  ],
+  "size": "1024x1024",
+  "seed": 20261230,
+  "n": 1
+}

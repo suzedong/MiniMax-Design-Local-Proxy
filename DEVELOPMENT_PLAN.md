@@ -1,7 +1,7 @@
 # 开发计划
 
 > **适用范围**：MiniMax 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器的后续开发。
-> **核对日期**：2026-12-14。
+> **核对日期**：2026-12-16。
 > **文档职责**：记录尚未完成的开发任务（含优先级、实施要求和验收标准）与长期驻留的共同验收约束两类内容；待办条目完成后删除，不以勾选或“已取消”形式保留，第一节的网关与档案共同验收约束是长期驻留的未来变更准入规则，不适用“完成后移除”。历史核验证据以 [VERIFICATION.md](VERIFICATION.md) 及其平台分册为准，未完成条目不得作为已支持能力或已完成验收引用。
 > **平台分册**：[Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md) · [macOS 开发计划](DEVELOPMENT_PLAN-MACOS.md)。本文件保留双平台共同任务、共同验收标准和执行规则，平台专属事项只在对应分册维护。
 > **范围边界**：程序不计划发布；公开发布、签名公证、分发和发布前净机/双平台发布验收不列入待办。下列平台任务只服务本机使用所需的网关兼容、安装升级与桌面操作。
@@ -13,7 +13,7 @@
 
 - **平台待办**：网关方面 [Windows](DEVELOPMENT_PLAN-WINDOWS.md) 和 [macOS](DEVELOPMENT_PLAN-MACOS.md) 均无专属未完成任务；tela 的 Windows 后续接入与验证另见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 - **共同验收**：新增版本档案不会使旧版本失效；未知 Build/哈希不会经普通状态检测、启动前自动补丁或恢复写入或启动，只有用户在设置页显式准备并确认后，才能对安装发现的原版文件生成补丁或先登记后替换；已有档案更新、内置覆盖、损坏存储和哈希冲突仍不得由自动登记处理；任何跨 Build 备份都不会覆盖当前客户端；本地档案不能注入任意代码；Windows 与 macOS 使用一致的状态语义和操作边界。
-- **证据边界**：受控修改记录和模拟旧身份不能替代真实升级证据。各平台已执行范围以 [VERIFICATION.md](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md) 和 [macOS 核验记录](VERIFICATION-MACOS.md) 为准，文档变更继续同步 README、AGENTS 和打包说明。
+- **证据边界**：受控修改记录和模拟旧身份不能替代真实升级证据。各平台已执行范围以 [VERIFICATION.md](VERIFICATION.md)、[Windows 核验记录](VERIFICATION-WINDOWS.md)、[Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md) 和 [macOS 核验记录](VERIFICATION-MACOS.md) 为准，文档变更继续同步 README、AGENTS 和打包说明。
 
 ## 二、未启动候选：局域网 Agent 媒体网关
 

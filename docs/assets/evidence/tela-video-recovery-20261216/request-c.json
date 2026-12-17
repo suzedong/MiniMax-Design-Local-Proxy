@@ -1,0 +1,11 @@
+{
+  "_endpoint": "POST http://127.0.0.1:8790/api/v1/video/minimax-v3/generate",
+  "_note": "样本C：受控 video_max_wait_seconds=5s；进入 unknown 后对 tela DELETE 远端 job",
+  "prompt": "a calm blue sky with slow drifting clouds",
+  "model": "minimax-h3",
+  "width": 512,
+  "height": 288,
+  "duration": 1,
+  "generate_audio": false,
+  "seed": 20261222
+}

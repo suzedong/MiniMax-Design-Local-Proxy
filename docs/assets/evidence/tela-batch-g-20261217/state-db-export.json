@@ -1,0 +1,158 @@
+{
+  "files": [
+    {
+      "id": "comfy_file_3b26617c5d464ed580506becac069520",
+      "task_id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-g-20261217\\generated_files\\comfy_file_3b26617c5d464ed580506becac069520.mp4",
+      "filename": "tela-vid_00000011_f2220737.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_55fd876a09a94080b87510cac3560316",
+      "task_id": "comfy_0311e1fbc4484fe7bd5ac019569bba5a",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-g-20261217\\generated_files\\comfy_file_55fd876a09a94080b87510cac3560316.mp4",
+      "filename": "tela-vid_00000010_77b1df70.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    }
+  ],
+  "pending_file_deletions": [],
+  "task_executors": [
+    {
+      "task_id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_a6ce54bcb0e74679b822da5954e026c4",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_c6f4e7caf99047f597cadea479256d4f",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_71bbd0a02fde4a99a8750aa7d8eba988",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_6133baa810b846d1a70c12543e02fa71",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_0311e1fbc4484fe7bd5ac019569bba5a",
+      "executor": "tela"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797465790.1801584,
+      "updated_at": 1797465871.7833886,
+      "fingerprint": "776354ab7e3ee61e584fbdbdeea98d56d93b8a399f51949bb27366ccf2c9b5eb",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000011_f2220737",
+      "error": null,
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261801 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_a6ce54bcb0e74679b822da5954e026c4",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797465874.1861782,
+      "updated_at": 1797465887.092377,
+      "fingerprint": "ae4b3362d4fd8228f64a56ba7341369f6990a1e11f04e45b7ad013055cabf3a6",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000020_b1be11f6",
+      "error": "tela 视频下载失败：peer closed connection without sending complete message body (received 47589 bytes, expected 142769)",
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261802 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_c6f4e7caf99047f597cadea479256d4f",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797465889.0219622,
+      "updated_at": 1797465900.9454725,
+      "fingerprint": "535a4e13d4108851f2ffcec5c2e98a537162798b04ad7b024cde63d20ff62900",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000030_a1e87ed0",
+      "error": "tela 视频超过输出大小限制",
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261803 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_71bbd0a02fde4a99a8750aa7d8eba988",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797465902.9818118,
+      "updated_at": 1797465915.0293438,
+      "fingerprint": "8eaf301a85d9ab5f8c937f6aae99cd10c368a50f32ab1380637e41b757951135",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000039_47c1c1a4",
+      "error": "tela 下载到空视频",
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261804 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_6133baa810b846d1a70c12543e02fa71",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797465916.8683648,
+      "updated_at": 1797465937.1866922,
+      "fingerprint": "45ee06782799eff872958088cbebacd7b0e13c688f1f04541cf6fbda0b5d88e4",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "img_00000050_8d6eb05e",
+      "error": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · seed 20261805",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_9c3a22057af54b91a1cd97b617bbc9da",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797465974.1149707,
+      "updated_at": 1797466000.5656185,
+      "fingerprint": "50e0bb1b97b3fd1ce62fc1dfce7633680c256cfeede6eff29e4167489b0a7b23",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000014_23574a45",
+      "error": "tela 视频任务 vid_00000014_23574a45 不存在或已过期",
+      "prompt": "一个红色圆形在浅色桌面上缓慢移动，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261810 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_0311e1fbc4484fe7bd5ac019569bba5a",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797466038.851384,
+      "updated_at": 1797466056.7519,
+      "fingerprint": "f0e968c529a891dd5fc683dfc8da16d008e702f475412da0f3e5b350b848d363",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000010_77b1df70",
+      "error": null,
+      "prompt": "一个红色圆形在浅色桌面上缓慢移动，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261820 · 1s",
+      "vibe_dag_id": null
+    }
+  ]
+}

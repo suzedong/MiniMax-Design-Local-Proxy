@@ -1,0 +1,141 @@
+{
+  "name": "edit-disconnect-rst",
+  "started_at": "2026-12-16T18:57:55+08:00",
+  "note": "发送完整请求后约 0.15s 以 SO_LINGER=(1,0) RST 关闭连接",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 15,
+    "active_tasks": 1,
+    "process_start_token": 134418918218459333
+  },
+  "task_id": "comfy_59a5fcee6a8846c5a88bd5410773dcc9",
+  "poll": {
+    "task_id": "comfy_59a5fcee6a8846c5a88bd5410773dcc9",
+    "elapsed": 40.47,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 8.55,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 40.19,
+        "status": "success",
+        "provider_task_id": "img_00000097_85c3aab1",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_59a5fcee6a8846c5a88bd5410773dcc9",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797418675.2298393,
+      "updated_at": 1797418715.4875922,
+      "fingerprint": "51b606e67e713ef8860570e6a11411c098da194ae98ca9f0272be014f5aeb469",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000097_85c3aab1",
+      "error": null,
+      "prompt": "把 <Picture 1> 的红色圆放在 <Picture 2> 的深蓝色背景中央，做成柔和插画，client-rst-sample。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 2 图 · seed 20261240",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0.png",
+          "filename": "tela-img_00000097_85c3aab1.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0",
+        "provider_task_id": "img_00000097_85c3aab1",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "final_row": {
+    "id": "comfy_59a5fcee6a8846c5a88bd5410773dcc9",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797418675.2298393,
+    "updated_at": 1797418715.4875922,
+    "fingerprint": "51b606e67e713ef8860570e6a11411c098da194ae98ca9f0272be014f5aeb469",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000097_85c3aab1",
+    "error": null,
+    "prompt": "把 <Picture 1> 的红色圆放在 <Picture 2> 的深蓝色背景中央，做成柔和插画，client-rst-sample。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 2 图 · seed 20261240",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0.png",
+        "filename": "tela-img_00000097_85c3aab1.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 15,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 11,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 460,
+    "residency": {
+      "aux_evictions": 6,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 16,
+      "host_resident_bytes": 6117961728,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_755e7b1b100b4bb6a510d2a4e7970cf0",
+      "path": "outputs\\edit-disconnect-rst__tela-img_00000097_85c3aab1.png",
+      "bytes": 960113,
+      "sha256": "58e97d09d8c3ef260bdbfb95513612509778aa835503dad1a40741368390039d",
+      "image_size": [
+        1024,
+        1024
+      ],
+      "image_format": "PNG"
+    }
+  ]
+}

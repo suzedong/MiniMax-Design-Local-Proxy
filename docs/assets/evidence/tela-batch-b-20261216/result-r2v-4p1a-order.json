@@ -1,0 +1,300 @@
+{
+  "name": "r2v-4p1a-order",
+  "started_at": "2026-12-16T22:59:45+08:00",
+  "endpoint": "/api/v1/video/minimax-v3/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 1300,
+    "tasks": 1,
+    "active_tasks": 0,
+    "process_start_token": 134419067352732593
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 749,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.3,
+    "body": {
+      "task_id": "comfy_237852dc16124e99b6f55565a57fe121",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_237852dc16124e99b6f55565a57fe121",
+  "poll": {
+    "task_id": "comfy_237852dc16124e99b6f55565a57fe121",
+    "elapsed": 30.92,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 2.5,
+        "status": "running",
+        "provider_task_id": "vid_00000025_1121c6c8",
+        "error": null
+      },
+      {
+        "t": 30.64,
+        "status": "success",
+        "provider_task_id": "vid_00000025_1121c6c8",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_237852dc16124e99b6f55565a57fe121",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797433186.7580836,
+      "updated_at": 1797433216.9190013,
+      "fingerprint": "1aff4a2c5b7288fc9ce5e04fe6ffa8c64abb03bfdf13545f997ed1ec72a6e236",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000025_1121c6c8",
+      "error": null,
+      "prompt": "画面依次出现 <Picture 4>、<Picture 3>、<Picture 2> 与 <Picture 1> 的元素，随 <Audio 1> 的节奏轻微变化，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · 4 图 · seed 20261281 · 1s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0.mp4",
+          "filename": "tela-vid_00000025_1121c6c8.mp4",
+          "media_type": "video/mp4",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "file_id": "comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0",
+        "provider_task_id": "vid_00000025_1121c6c8",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 1300,
+    "tasks": 2,
+    "active_tasks": 0,
+    "process_start_token": 134419067352732593
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 698,
+    "residency": {
+      "aux_evictions": 2,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 4,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0",
+      "path": "outputs\\r2v-4p1a-order__tela-vid_00000025_1121c6c8.mp4",
+      "bytes": 95421,
+      "sha256": "0f74eb653dcb5670880269b68f1f9237b4fded712145c1b2bfa5cb2f3c457d8b",
+      "ffprobe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "level": 21,
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.640015",
+            "width": 512,
+            "height": 288,
+            "coded_width": 512,
+            "coded_height": 288,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "time_base": "1/12288",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 19968,
+            "duration": "1.625000",
+            "bit_rate": "255842",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "39",
+            "extradata_size": 45,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.30.100 libx264"
+            }
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_long_name": "AAC (Advanced Audio Coding)",
+            "profile": "LC",
+            "codec_type": "audio",
+            "codec_tag_string": "mp4a",
+            "codec_tag": "0x6134706d",
+            "mime_codec_string": "mp4a.40.2",
+            "sample_fmt": "fltp",
+            "sample_rate": "32000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "bits_per_sample": 0,
+            "initial_padding": 1024,
+            "seek_preroll": 1024,
+            "id": "0x2",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/32000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 52000,
+            "duration": "1.625000",
+            "bit_rate": "195918",
+            "nb_frames": "52",
+            "extradata_size": 5,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "SoundHandler"
+            }
+          }
+        ],
+        "format": {
+          "filename": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\outputs\\r2v-4p1a-order__tela-vid_00000025_1121c6c8.mp4",
+          "nb_streams": 2,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "1.625000",
+          "size": "95421",
+          "bit_rate": "469764",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.21.102"
+          }
+        }
+      }
+    }
+  ],
+  "final_row": {
+    "id": "comfy_237852dc16124e99b6f55565a57fe121",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797433186.7580836,
+    "updated_at": 1797433216.9190013,
+    "fingerprint": "1aff4a2c5b7288fc9ce5e04fe6ffa8c64abb03bfdf13545f997ed1ec72a6e236",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000025_1121c6c8",
+    "error": null,
+    "prompt": "画面依次出现 <Picture 4>、<Picture 3>、<Picture 2> 与 <Picture 1> 的元素，随 <Audio 1> 的节奏轻微变化，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · 4 图 · seed 20261281 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0.mp4",
+        "filename": "tela-vid_00000025_1121c6c8.mp4",
+        "media_type": "video/mp4",
+        "position": 0
+      }
+    ]
+  }
+}

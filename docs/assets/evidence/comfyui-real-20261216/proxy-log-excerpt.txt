@@ -1,0 +1,12 @@
+2026-12-16 13:38:02,876 INFO ComfyUI http://10.203.3.52:8000 的 17 个工作流兼容性预检通过
+2026-12-16 13:38:02,951 INFO ComfyUI http://10.203.3.52:8001 的 17 个工作流兼容性预检通过
+2026-12-16 13:38:03,464 INFO ComfyUI http://10.203.3.52:8002 的 17 个工作流兼容性预检通过
+2026-12-16 13:38:10,381 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_3e1b5ce8e6344818b1d5c92416e78893 kind=image provider=minimax
+2026-12-16 13:38:10,480 INFO 任务 ... phase=prepare duration_ms=93 outcome=success instance_url=http://10.203.3.52:8000
+2026-12-16 13:38:10,633 INFO ComfyUI API task_id=comfy_3e1b5ce8e6344818b1d5c92416e78893 instance=http://10.203.3.52:8000 method=POST path=/prompt status=200 duration_ms=157
+2026-12-16 13:38:10,633 INFO 任务 ... prompt_id=f5eaea35-bc00-4354-961c-e003233111b3 phase=submit duration_ms=157 outcome=success instance_url=http://10.203.3.52:8000
+2026-12-16 13:38:10,636 INFO 任务 ... 已提交到 ComfyUI http://10.203.3.52:8000，prompt_id=f5eaea35-bc00-4354-961c-e003233111b3
+2026-12-16 13:38:44,462 INFO 任务 ... phase=queue_execute duration_ms=33828 outcome=success instance_url=http://10.203.3.52:8000
+2026-12-16 13:38:44,505 INFO ComfyUI API task_id=comfy_3e1b5ce8e6344818b1d5c92416e78893 instance=http://10.203.3.52:8000 method=GET path=/view status=200 duration_ms=47
+2026-12-16 13:38:44,835 INFO 任务 ... phase=output_download duration_ms=375 outcome=success
+2026-12-16 13:38:44,842 INFO 任务 ... 已完成，ComfyUI prompt_id=f5eaea35-bc00-4354-961c-e003233111b3

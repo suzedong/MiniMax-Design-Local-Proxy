@@ -1,0 +1,184 @@
+{
+  "name": "relight-h3-ref",
+  "started_at": "2026-12-16T18:53:21+08:00",
+  "endpoint": "/vibe/dag/510954878823452675/run",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 10,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "renders": 6,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 442,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 10,
+      "host_resident_bytes": 6117961728,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.39,
+    "body": {
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": ""
+      },
+      "data": {
+        "run_id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e"
+      }
+    }
+  },
+  "task_id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e",
+  "poll": {
+    "task_id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e",
+    "elapsed": 129.26,
+    "transitions": [
+      {
+        "t": 0.39,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.44,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 128.5,
+        "status": "running",
+        "provider_task_id": "img_00000063_ed9906ea",
+        "error": null
+      },
+      {
+        "t": 129.0,
+        "status": "success",
+        "provider_task_id": "img_00000063_ed9906ea",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797418402.752059,
+      "updated_at": 1797418530.9693913,
+      "fingerprint": "b10dfa52c9535279f15b93761fa098966e3452e5544afb96ef42a797b140464c",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000063_ed9906ea",
+      "error": null,
+      "prompt": "Use <Picture 1> as the source image. Relight only its illumination and shadows.\nPreserve the subject identity, geometry, camera angle, framing, layout, material colors and unchanged details. Do not add or remove objects, split the image into panels, or create a contact sheet.\n<Picture 2> is a 3D lighting-setup reference only. Use it to infer light direction, color and shadow behavior; do not copy unrelated objects, camera composition or its background.\nLight 1: type=spotlight, intensity=1.2, azimuth=45, elevation=30.\nBackground: keep the source background unless instructed otherwise.\nUser intent: Relight the red circle with warm side light; keep the subject unchanged.",
+      "params": "2 图 · 重打光 · 1 灯",
+      "vibe_dag_id": "510954878823452675",
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_a5c84ecaba8f4f01ac02e6403129aa66",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_a5c84ecaba8f4f01ac02e6403129aa66.png",
+          "filename": "tela-img_00000063_ed9906ea.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    }
+  },
+  "http_final": {
+    "status_code": 200,
+    "body": {
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": ""
+      },
+      "data": {
+        "run_id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e",
+        "status": "finished",
+        "asset_outputs": [
+          {
+            "key": "relight_image_v4",
+            "status": "finished",
+            "url": "http://127.0.0.1:8790/__proxy/files/comfy_file_a5c84ecaba8f4f01ac02e6403129aa66"
+          }
+        ]
+      }
+    }
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 11,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 7,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 426,
+    "residency": {
+      "aux_evictions": 2,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 11,
+      "host_resident_bytes": 7556608000,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_a5c84ecaba8f4f01ac02e6403129aa66",
+      "path": "outputs\\relight-h3-ref__tela-img_00000063_ed9906ea.png",
+      "bytes": 17361739,
+      "sha256": "9c34d299e87c8c0ee132e5e2e42c63c19346bd4e0fb79dc830608d4552476001",
+      "image_size": [
+        4736,
+        3552
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_f7cb83b810b64e6f96885cfbd2224b7e",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797418402.752059,
+    "updated_at": 1797418530.9693913,
+    "fingerprint": "b10dfa52c9535279f15b93761fa098966e3452e5544afb96ef42a797b140464c",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000063_ed9906ea",
+    "error": null,
+    "prompt": "Use <Picture 1> as the source image. Relight only its illumination and shadows.\nPreserve the subject identity, geometry, camera angle, framing, layout, material colors and unchanged details. Do not add or remove objects, split the image into panels, or create a contact sheet.\n<Picture 2> is a 3D lighting-setup reference only. Use it to infer light direction, color and shadow behavior; do not copy unrelated objects, camera composition or its background.\nLight 1: type=spotlight, intensity=1.2, azimuth=45, elevation=30.\nBackground: keep the source background unless instructed otherwise.\nUser intent: Relight the red circle with warm side light; keep the subject unchanged.",
+    "params": "2 图 · 重打光 · 1 灯",
+    "vibe_dag_id": "510954878823452675",
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_a5c84ecaba8f4f01ac02e6403129aa66",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_a5c84ecaba8f4f01ac02e6403129aa66.png",
+        "filename": "tela-img_00000063_ed9906ea.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

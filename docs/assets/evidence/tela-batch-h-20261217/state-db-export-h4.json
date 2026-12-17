@@ -1,0 +1,36 @@
+{
+  "files": [
+    {
+      "id": "comfy_file_ed66a08fa00b4fa3a82574f922ebc61d",
+      "task_id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-h-20261217\\generated_files\\comfy_file_ed66a08fa00b4fa3a82574f922ebc61d.mp4",
+      "filename": "tela-vid_00000009_071a3796.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    }
+  ],
+  "pending_file_deletions": [],
+  "task_executors": [
+    {
+      "task_id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "executor": "tela"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797467555.8117363,
+      "updated_at": 1797467592.1594944,
+      "fingerprint": "1ac1ed58a4a3292df3bb36fe982094e2a7bd17a87915742124f1efc195be3059",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000009_071a3796",
+      "error": null,
+      "prompt": "一个绿色圆环在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261930 · 5s",
+      "vibe_dag_id": null
+    }
+  ]
+}

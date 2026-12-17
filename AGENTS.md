@@ -3,9 +3,9 @@
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：程序按本地自用项目维护，不计划发布；不主动推进公开分发、签名、公证或发布前净机验收。现有打包配置仅作可选的本地运行与开发资产。
 > **Design 实例边界**：Windows 和 macOS 上的 MiniMax Design 不会出现两个版本并存，程序不允许，也不可能多开；不得把多版本安装、多 App 共存或多开列为兼容/验收目标。多版本网关档案仅用于顺序升级、版本哈希识别和备份隔离。Design 通过自动升级更新，没有旧版安装包；真实低版本拒绝、自然跨 Build 升级和安装器并发不能主动安排，不列为待办，只能在未来自动升级时顺带观察，不得用受控修改的启动记录冒充自然升级。
-> **核对日期**：2026-12-15。
+> **核对日期**：2026-12-16。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
-> **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；本文不保存核验明细。
+> **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据单独归集在 [VERIFICATION-WINDOWS-TELA.md](VERIFICATION-WINDOWS-TELA.md)。本文不保存核验明细。
 > **调研、对照与设计**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系和 tela 接入设计统一维护在[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
@@ -13,7 +13,7 @@
 
 - **当前行为**（程序职责、路由、工作流、输入、启动和运行边界）以 [README.md](README.md) 为准，唯一一份。
 - **开发规则与文档治理**见本文第二节；验收口径见 [2.5](#25-验收口径)。
-- **未完成任务**见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 系列（共同 / Windows / macOS）；**历史核验证据**见 [VERIFICATION.md](VERIFICATION.md) 系列（公共 / Windows / macOS，冷归档，按需检索）。
+- **未完成任务**见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 系列（共同 / Windows / macOS）；**历史核验证据**见 [VERIFICATION.md](VERIFICATION.md) 系列（公共 / Windows / Windows tela / macOS，冷归档，按需检索）。
 - **能力调研、代理对照与后端接入设计**见[能力调研及代理对照](docs/topic-minimax-design-capability.md)；**官方模板清单、参考件维护与接入流程**见[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md#四参考件使用与维护约束)；**局域网 Agent 媒体网关**（尚未开发）见[主题文档](docs/topic-lan-agent-media-gateway.md)。四类主文档划分见 [2.2](#22-单一来源与去重)与[文档体系架构图](docs/doc-architecture.svg)。
 - **逐文件职责清单**已拆至 [docs/file-map.md](docs/file-map.md)，按需查阅，不在每次对话中加载。新增、重命名或删除文件时同步更新它；系统架构图的更新约定及"不使用 manifest.json"的边界见 [file-map.md 维护约定](docs/file-map.md#二维护约定)。
 
@@ -32,7 +32,7 @@
 - 同一事实只保留一个权威位置，各类文档主场见[第一节](#一文档入口与文件职责)，官方模板见[基准库总览](_ref_官方模板/官方模板基准库总览.md)；其他位置用相对链接引用，不复制清单、默认值、大段规则或核验明细。
 - 新增前先搜索现有文档、优先更新原章节，不建并行说明或重复摘要；确需新增长期文档须明确独立职责与权威范围。删除过时内容不让新旧并存，保留失效结论须标注原因、日期与当前链接，不得作为当前行为引用。
 - [VERIFICATION.md](VERIFICATION.md) 及平台分册是带日期的历史证据，不是行为说明书，同一事实只写一份（公共进索引、平台专属进分册）。新记录只写范围、结果和必要证据并链接当前章节。它是持续累积的冷归档，按需检索不整体预加载：按能力域、日期或任务 ID 定位后局部阅读，不据此推导当前行为、规则或待办，也不把明细复制、摘要或拆分到热路径文档。
-- 样本范围、次数、任务 ID 与未验证缺口只在 VERIFICATION 系列维护，未验证每条按分类写一行短条目；[README.md](README.md) 不写日期化抽样流水与样本计数，主题文档只保留设计结论与边界（请求字段、默认值、样本数量等改链到 ①/④），开发计划只写仍未完成的任务和验收标准，不重复列举已取得样本；任何热路径文档不得复述或摘要核验明细。三份核验分册固定为“未验证”在前、“已核验”在后。
+- 样本范围、次数、任务 ID 与未验证缺口只在 VERIFICATION 系列维护，未验证每条按分类写一行短条目；[README.md](README.md) 不写日期化抽样流水与样本计数，主题文档只保留设计结论与边界（请求字段、默认值、样本数量等改链到 ①/④），开发计划只写仍未完成的任务和验收标准，不重复列举已取得样本；任何热路径文档不得复述或摘要核验明细。各核验分册固定为“未验证”在前、“已核验”在后。
 - 主文档按职责与变更频率分四类（当前行为、后端主题、新服务对象主题、状态类），数量不随能力增长；各类的权威范围与主客场见[文档体系架构图](docs/doc-architecture.svg)和[第一节](#一文档入口与文件职责)。
 - 索引与流程（[docs/file-map.md](docs/file-map.md)、[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md)）、镜像与快照（[docs/project-memory.md](docs/project-memory.md)、系统架构图与代码诊断快照）、专题图（`topic-*-map.svg`、`doc-architecture.svg` 等）属四类之外的辅助资料，不单独成类、不改变归位规则；只被主文档或索引引用，不承载当前行为结论。
 - 服务对象与执行后端是两个正交维度，不按任一维度切分主文档：新增后端只在主题文档增章、README 补开关，新增服务对象才建主题文档并入 README/DEVELOPMENT_PLAN 入口；新主题按"是否独立且持续演进"决定独立成文或并入 README（论证见[文档体系架构图](docs/doc-architecture.svg)）。

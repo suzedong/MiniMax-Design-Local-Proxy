@@ -1,0 +1,6 @@
+[image-download-truncated-failed] done status=failed elapsed=13.61s
+[image-download-empty-failed] done status=failed elapsed=13.0s
+[image-download-oversize-failed] done status=failed elapsed=13.0s
+[disk-write-failed] done status=failed elapsed=13.92s
+[disk-write] restore={'returncode': 0, 'stdout': '已处理的文件: D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-h-20261217\\generated_files\n已成功处理 1 个文件; 处理 0 个文件时失败', 'stderr': '', 'probe_after_restore': {'writable': True, 'bytes': 2}}
+batch-h main1 done

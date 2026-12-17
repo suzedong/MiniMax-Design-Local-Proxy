@@ -1,0 +1,153 @@
+INFO:     Started server process [8868]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8790 (Press CTRL+C to quit)
+2026-12-17 00:13:24,898 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2218 error=ConnectError
+2026-12-17 00:13:24,898 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:13:24,901 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2125 error=ConnectError
+2026-12-17 00:13:24,901 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:13:24,902 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2015 error=ConnectError
+2026-12-17 00:13:24,902 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:13:26,367 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-17 00:13:34,136 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 00:13:37,911 INFO Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流
+2026-12-17 00:13:37,914 INFO Design 接管 method=POST path=/api/v1/image/nano_banana/generate task_id=comfy_d5fb62bc20164a55b83888a6d03009bb kind=image provider=nano_banana
+2026-12-17 00:13:40,150 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:13:40,151 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:13:40,151 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:13:42,368 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2000 error=ConnectError
+2026-12-17 00:13:42,368 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:13:42,368 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:13:44,584 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:13:44,584 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:13:44,584 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:13:46,660 INFO 任务 comfy_d5fb62bc20164a55b83888a6d03009bb 阶段耗时：task_id=comfy_d5fb62bc20164a55b83888a6d03009bb prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=8750 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:06,055 INFO 任务 comfy_d5fb62bc20164a55b83888a6d03009bb 阶段耗时：task_id=comfy_d5fb62bc20164a55b83888a6d03009bb prompt_id=img_00000013_bfed0bce instance_url=http://127.0.0.1:8765 phase=submit duration_ms=19391 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:06,110 INFO tela 任务 comfy_d5fb62bc20164a55b83888a6d03009bb 返回实际尺寸：1536x864
+2026-12-17 00:14:06,175 INFO 任务 comfy_d5fb62bc20164a55b83888a6d03009bb 阶段耗时：task_id=comfy_d5fb62bc20164a55b83888a6d03009bb prompt_id=img_00000013_bfed0bce instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=63 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:07,851 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_89aaa6871b5a4466a8c308590cf7c0c0 status=200
+2026-12-17 00:14:08,950 INFO Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流
+2026-12-17 00:14:08,953 INFO Design 接管 method=POST path=/api/v1/image/nano_banana/generate task_id=comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 kind=image provider=nano_banana
+2026-12-17 00:14:11,168 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-17 00:14:11,168 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:14:11,168 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:14:13,369 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2000 error=ConnectError
+2026-12-17 00:14:13,369 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:14:13,369 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:14:15,601 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:14:15,601 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:14:15,601 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:14:17,736 INFO 任务 comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 阶段耗时：task_id=comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=8781 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:39,437 INFO 任务 comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 阶段耗时：task_id=comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 prompt_id=img_00000021_4948900c instance_url=http://127.0.0.1:8765 phase=submit duration_ms=21688 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:40,375 INFO tela 任务 comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 返回实际尺寸：1536x864
+2026-12-17 00:14:40,467 INFO 任务 comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 阶段耗时：task_id=comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2 prompt_id=img_00000021_4948900c instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=78 outcome=success recovered=false initial_status=-
+2026-12-17 00:14:42,305 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_960c32fe8a5548789a1d654d87d63e62 status=200
+2026-12-17 00:14:43,350 INFO Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流
+2026-12-17 00:14:43,355 INFO Design 接管 method=POST path=/api/v1/image/nano_banana/generate task_id=comfy_cde6b0f121314715b00678a610c11c07 kind=image provider=nano_banana
+2026-12-17 00:14:45,567 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2015 error=ConnectError
+2026-12-17 00:14:45,568 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:14:45,568 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:14:47,784 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:14:47,785 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:14:47,785 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:14:50,003 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2032 error=ConnectError
+2026-12-17 00:14:50,004 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:14:50,004 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:14:52,113 INFO 任务 comfy_cde6b0f121314715b00678a610c11c07 阶段耗时：task_id=comfy_cde6b0f121314715b00678a610c11c07 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=8766 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:13,357 INFO 任务 comfy_cde6b0f121314715b00678a610c11c07 阶段耗时：task_id=comfy_cde6b0f121314715b00678a610c11c07 prompt_id=img_00000029_dded3948 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=21234 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:13,360 INFO tela 任务 comfy_cde6b0f121314715b00678a610c11c07 返回实际尺寸：1536x864
+2026-12-17 00:15:13,421 INFO 任务 comfy_cde6b0f121314715b00678a610c11c07 阶段耗时：task_id=comfy_cde6b0f121314715b00678a610c11c07 prompt_id=img_00000029_dded3948 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=47 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:15,301 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_9f84aed79de34bc4b80c926e24420753 status=200
+2026-12-17 00:15:16,414 INFO Design 接管 method=POST path=/api/v1/image/nano_banana/generate task_id=comfy_12f1cf80d28d425eb31888a0b7e35811 kind=image provider=nano_banana
+2026-12-17 00:15:18,651 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2047 error=ConnectError
+2026-12-17 00:15:18,651 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:15:18,651 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:15:20,853 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2015 error=ConnectError
+2026-12-17 00:15:20,854 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:15:20,854 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:15:23,072 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:15:23,072 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:15:23,072 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:15:23,072 WARNING 非 H3 工作流预检不适用，改出 H3 版本继续调度：本地无可用执行器：ComfyUI 空闲实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:15:23,174 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:15:23,274 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:15:23,370 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:15:25,473 INFO 任务 comfy_12f1cf80d28d425eb31888a0b7e35811 阶段耗时：task_id=comfy_12f1cf80d28d425eb31888a0b7e35811 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=9062 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:46,706 INFO 任务 comfy_12f1cf80d28d425eb31888a0b7e35811 阶段耗时：task_id=comfy_12f1cf80d28d425eb31888a0b7e35811 prompt_id=img_00000037_78a44ca6 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=21235 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:46,709 INFO tela 任务 comfy_12f1cf80d28d425eb31888a0b7e35811 返回实际尺寸：1536x864
+2026-12-17 00:15:47,040 INFO 任务 comfy_12f1cf80d28d425eb31888a0b7e35811 阶段耗时：task_id=comfy_12f1cf80d28d425eb31888a0b7e35811 prompt_id=img_00000037_78a44ca6 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=328 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:48,401 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_1ee4f88ed6424729a2724478c9ce979c status=200
+2026-12-17 00:15:49,328 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd kind=video provider=minimax_v3
+2026-12-17 00:15:51,461 INFO 任务 comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd 阶段耗时：task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=2141 outcome=success recovered=false initial_status=-
+2026-12-17 00:15:51,475 INFO 任务 comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd 阶段耗时：task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd prompt_id=vid_00000053_39499617 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=15 outcome=success recovered=false initial_status=-
+2026-12-17 00:16:21,572 INFO 任务 comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd 阶段耗时：task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd prompt_id=vid_00000053_39499617 instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=30094 outcome=success recovered=false initial_status=-
+2026-12-17 00:16:21,581 INFO 任务 comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd 阶段耗时：task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd prompt_id=vid_00000053_39499617 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=16 outcome=success recovered=false initial_status=-
+2026-12-17 00:16:22,279 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd task_id=comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd kind=video status=success
+2026-12-17 00:16:23,218 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_1f4b3bcaf0f641558c2fa45cf5b4b374 status=200
+2026-12-17 00:16:24,208 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f kind=video provider=minimax_v3
+2026-12-17 00:16:26,150 INFO 任务 comfy_cb9aafc9d6024f428fdf5b20e11d195f 阶段耗时：task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=1937 outcome=success recovered=false initial_status=-
+2026-12-17 00:16:26,152 INFO 任务 comfy_cb9aafc9d6024f428fdf5b20e11d195f 阶段耗时：task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f prompt_id=vid_00000077_79736a2f instance_url=http://127.0.0.1:8765 phase=submit duration_ms=0 outcome=success recovered=false initial_status=-
+2026-12-17 00:17:30,140 INFO 任务 comfy_cb9aafc9d6024f428fdf5b20e11d195f 阶段耗时：task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f prompt_id=vid_00000077_79736a2f instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=63985 outcome=success recovered=false initial_status=-
+2026-12-17 00:17:30,175 INFO 任务 comfy_cb9aafc9d6024f428fdf5b20e11d195f 阶段耗时：task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f prompt_id=vid_00000077_79736a2f instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=47 outcome=success recovered=false initial_status=-
+2026-12-17 00:17:30,839 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_cb9aafc9d6024f428fdf5b20e11d195f task_id=comfy_cb9aafc9d6024f428fdf5b20e11d195f kind=video status=success
+2026-12-17 00:17:31,771 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_75de685ac00243618504bf1c39ee050a status=200
+2026-12-17 00:17:32,819 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_8730e8a52d4c496ba264b786f1248964 kind=video provider=minimax_v3
+2026-12-17 00:17:34,815 INFO 任务 comfy_8730e8a52d4c496ba264b786f1248964 阶段耗时：task_id=comfy_8730e8a52d4c496ba264b786f1248964 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=2000 outcome=success recovered=false initial_status=-
+2026-12-17 00:17:34,818 INFO 任务 comfy_8730e8a52d4c496ba264b786f1248964 阶段耗时：task_id=comfy_8730e8a52d4c496ba264b786f1248964 prompt_id=vid_00000118_d82a5aad instance_url=http://127.0.0.1:8765 phase=submit duration_ms=0 outcome=success recovered=false initial_status=-
+2026-12-17 00:20:32,813 INFO 任务 comfy_8730e8a52d4c496ba264b786f1248964 阶段耗时：task_id=comfy_8730e8a52d4c496ba264b786f1248964 prompt_id=vid_00000118_d82a5aad instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=177985 outcome=success recovered=false initial_status=-
+2026-12-17 00:20:32,834 INFO 任务 comfy_8730e8a52d4c496ba264b786f1248964 阶段耗时：task_id=comfy_8730e8a52d4c496ba264b786f1248964 prompt_id=vid_00000118_d82a5aad instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=31 outcome=success recovered=false initial_status=-
+2026-12-17 00:20:33,479 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_8730e8a52d4c496ba264b786f1248964 task_id=comfy_8730e8a52d4c496ba264b786f1248964 kind=video status=success
+2026-12-17 00:20:34,392 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_b31c213191e14dbca8f21f7775a0bd67 status=200
+2026-12-17 00:20:35,428 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_2c0a2a2400b14d989200fe046245913e kind=image provider=minimax
+2026-12-17 00:20:37,659 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:20:37,659 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:20:37,659 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:20:39,876 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-17 00:20:39,876 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:20:39,876 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:20:42,091 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-17 00:20:42,091 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:20:42,091 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:20:44,092 INFO 任务 comfy_2c0a2a2400b14d989200fe046245913e 阶段耗时：task_id=comfy_2c0a2a2400b14d989200fe046245913e prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=8656 outcome=success recovered=false initial_status=-
+2026-12-17 00:22:54,828 INFO 任务 comfy_2c0a2a2400b14d989200fe046245913e 阶段耗时：task_id=comfy_2c0a2a2400b14d989200fe046245913e prompt_id=img_00000216_9f3cca59 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=130734 outcome=success recovered=false initial_status=-
+2026-12-17 00:22:54,830 INFO tela 任务 comfy_2c0a2a2400b14d989200fe046245913e 返回实际尺寸：6912x3456
+2026-12-17 00:22:54,966 INFO 任务 comfy_2c0a2a2400b14d989200fe046245913e 阶段耗时：task_id=comfy_2c0a2a2400b14d989200fe046245913e prompt_id=img_00000216_9f3cca59 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=141 outcome=success recovered=false initial_status=-
+2026-12-17 00:22:55,478 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_2c0a2a2400b14d989200fe046245913e task_id=comfy_2c0a2a2400b14d989200fe046245913e kind=image status=success
+2026-12-17 00:22:56,328 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_e601cf9a2b8342b0a1cb4c10530cd32c status=200
+2026-12-17 00:22:58,514 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_3e088806477c44099a4303281cdbce81 kind=image provider=minimax
+2026-12-17 00:23:00,715 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-17 00:23:00,716 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:23:00,716 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:23:02,932 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2032 error=ConnectError
+2026-12-17 00:23:02,932 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:23:02,932 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:23:05,146 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:23:05,146 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:23:05,146 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:23:07,760 INFO 任务 comfy_3e088806477c44099a4303281cdbce81 阶段耗时：task_id=comfy_3e088806477c44099a4303281cdbce81 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=9250 outcome=success recovered=false initial_status=-
+2026-12-17 00:25:00,354 INFO 任务 comfy_3e088806477c44099a4303281cdbce81 阶段耗时：task_id=comfy_3e088806477c44099a4303281cdbce81 prompt_id=img_00000227_5f4e50c6 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=112593 outcome=success recovered=false initial_status=-
+2026-12-17 00:25:00,722 INFO tela 任务 comfy_3e088806477c44099a4303281cdbce81 返回实际尺寸：1024x1024
+2026-12-17 00:25:00,752 INFO 任务 comfy_3e088806477c44099a4303281cdbce81 阶段耗时：task_id=comfy_3e088806477c44099a4303281cdbce81 prompt_id=img_00000227_5f4e50c6 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=31 outcome=success recovered=false initial_status=-
+2026-12-17 00:25:01,498 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_3e088806477c44099a4303281cdbce81 task_id=comfy_3e088806477c44099a4303281cdbce81 kind=image status=success
+2026-12-17 00:25:02,367 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_1e6ceff46fbd48d48373c3217ae40e6d status=200
+2026-12-17 00:25:45,637 INFO Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流
+2026-12-17 00:25:45,643 INFO Design 接管 method=POST path=/api/v1/image/nano_banana/generate task_id=comfy_814ec6c7137c4466adc16e9cf0301175 kind=image provider=nano_banana
+2026-12-17 00:25:47,883 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2047 error=ConnectError
+2026-12-17 00:25:47,883 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:25:47,883 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 00:25:50,100 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:25:50,100 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:25:50,100 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 00:25:52,332 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 00:25:52,333 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:25:52,333 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 00:25:54,411 INFO 任务 comfy_814ec6c7137c4466adc16e9cf0301175 阶段耗时：task_id=comfy_814ec6c7137c4466adc16e9cf0301175 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=8765 outcome=success recovered=false initial_status=-
+2026-12-17 00:26:15,788 INFO 任务 comfy_814ec6c7137c4466adc16e9cf0301175 阶段耗时：task_id=comfy_814ec6c7137c4466adc16e9cf0301175 prompt_id=img_00000235_4a6c2845 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=21391 outcome=success recovered=false initial_status=-
+2026-12-17 00:26:15,796 INFO tela 任务 comfy_814ec6c7137c4466adc16e9cf0301175 返回实际尺寸：1536x864
+2026-12-17 00:26:15,887 INFO 任务 comfy_814ec6c7137c4466adc16e9cf0301175 阶段耗时：task_id=comfy_814ec6c7137c4466adc16e9cf0301175 prompt_id=img_00000235_4a6c2845 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=94 outcome=success recovered=false initial_status=-
+2026-12-17 00:26:17,553 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_8947ccd9436d479bb452779f462f9d2d status=200
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-17 00:26:24,119 INFO 停止托管 tela serve：pid=2780
+INFO:     Application shutdown complete.
+INFO:     Finished server process [8868]

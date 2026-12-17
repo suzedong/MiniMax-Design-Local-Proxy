@@ -1,0 +1,470 @@
+{
+  "recorded_at": "2026-12-17T07:52:00+08:00",
+  "scope": "Windows 真机 tela 第六批抽样（2026-12-17 早晨）：3 个参考数量超限 HTTP 503 workflow_spec 拒绝样本 + 3 个经同机透明故障注入中继的真实轮询/下载故障样本（视频轮询 503 重试后成功、视频内容 500 下载失败、图片内容 500 下载失败）。全部经回环代理直连，不经 Design 客户端。",
+  "environment": {
+    "proxy_base": "http://127.0.0.1:8790",
+    "isolated_config_diff": "config.diff（默认 max_active_tasks=4；额外 tela.base_urls 指向同机临时中继 http://127.0.0.1:8799）",
+    "comfyui_instances": [
+      "http://127.0.0.1:18000",
+      "http://127.0.0.1:18001",
+      "http://127.0.0.1:18002"
+    ],
+    "comfyui_state": "三实例均不可达（ConnectError），图片强制走 tela 兜底，视频优先 tela 且回退 ComfyUI 时在预检阶段快速失败",
+    "tela_version": "0.5.21",
+    "tela_endpoint": "http://127.0.0.1:8765（resident 托管，root_dir=auto）",
+    "fault_relay": "同机临时 HTTP 中继 127.0.0.1:8799 -> 127.0.0.1:8765（随 run_batch_f.py 启动，结束后关闭）；仅在指定样本对指定 GET 路径注入 503/500，其余请求透传；绝对 8765 URL 改写为 8799 以保持同源",
+    "gpu": "RTX 4060 8GB",
+    "degraded_reason": "全部 tela /health 采样均为 residency.degraded_reason=host_ram_insufficient",
+    "window": "2026-12-17 07:48-07:50 +08:00"
+  },
+  "controls": [
+    "未修改源码、模板、生产配置或 config.user.yaml；隔离配置为项目根临时 YAML（差异见 config.diff），结束后删除。",
+    "全部输入为合成 PNG/WAV（16 张 256×256 参考图、4 段 1 秒 16kHz WAV）；未通过 Design 发起任何生成或代理请求。",
+    "单会话默认 max_active_tasks=4 运行 run_batch_f.py main：3 个超限拒绝（无任务行）+ 3 个故障注入任务（1 success / 2 failed，均为 tela 执行器）；tela 渲染计数 0→3。",
+    "中继仅注入 HTTP 状态码（轮询 503×3、内容 GET 500）；未注入连接中断、下载截断、进程崩溃或磁盘错误；未改动 tela 产物文件。",
+    "只读导出 state-db-export.json 含 3 条任务（1 success / 2 failed）、3 条 task_executors、1 条 files、0 条 pending_file_deletions；tela-serve-session1.log、proxy-session1.log、main-batch.log、relay-events.json 保留。",
+    "代理以 POST /__proxy/shutdown 正常关闭；结束后 8765/8790/8799 无监听、无 tela 进程；data/、generated_files/、__pycache__ 已清理。"
+  ],
+  "samples": [
+    {
+      "name": "edit-17refs-over-limit",
+      "request": "request-edit-17refs-over-limit.json",
+      "result": "result-edit-17refs-over-limit.json",
+      "endpoint": "/api/v2/image/minimax/generate",
+      "description": "图片编辑提交 17 张参考图（16 张输入 + 重复 1 张），size=1024x1024, seed=20261701, n=1",
+      "http_status": 503,
+      "elapsed_sec": 0.28,
+      "response_body": {
+        "base_resp": {
+          "status_code": 503,
+          "status_msg": "所选工作流最多支持 16 张参考图片，当前为 17 张"
+        }
+      },
+      "expected_message": "所选工作流最多支持 16 张参考图片，当前为 17 张",
+      "task_created": false,
+      "tela_renders": [
+        0,
+        0
+      ],
+      "note": "在任务创建与 tela 路由之前由 spec 校验以 HTTP 503 workflow_spec 拒绝；无任务行、无 provider_task_id、无渲染；tela renders 不变。"
+    },
+    {
+      "name": "r2v-10images-over-limit",
+      "request": "request-r2v-10images-over-limit.json",
+      "result": "result-r2v-10images-over-limit.json",
+      "endpoint": "/api/v1/video/minimax-v3/generate",
+      "description": "R2V 提交 10 张参考图（无音频），width=512,height=288,duration=1, seed=20261702",
+      "http_status": 503,
+      "elapsed_sec": 0.3,
+      "response_body": {
+        "base_resp": {
+          "status_code": 503,
+          "status_msg": "所选工作流最多支持 9 张参考图片，当前为 10 张"
+        }
+      },
+      "expected_message": "所选工作流最多支持 9 张参考图片，当前为 10 张",
+      "task_created": false,
+      "tela_renders": [
+        0,
+        0
+      ],
+      "note": "在任务创建与 tela 路由之前由 spec 校验以 HTTP 503 workflow_spec 拒绝；无任务行、无 provider_task_id、无渲染；tela renders 不变。"
+    },
+    {
+      "name": "r2v-4audios-over-limit",
+      "request": "request-r2v-4audios-over-limit.json",
+      "result": "result-r2v-4audios-over-limit.json",
+      "endpoint": "/api/v1/video/minimax-v3/generate",
+      "description": "R2V 提交 1 张参考图 + 4 段 1 秒 WAV（440/660/880/990Hz），width=512,height=288,duration=1, seed=20261703",
+      "http_status": 503,
+      "elapsed_sec": 0.31,
+      "response_body": {
+        "base_resp": {
+          "status_code": 503,
+          "status_msg": "所选工作流最多支持 3 个参考音频，当前为 4 个"
+        }
+      },
+      "expected_message": "所选工作流最多支持 3 个参考音频，当前为 4 个",
+      "task_created": false,
+      "tela_renders": [
+        0,
+        0
+      ],
+      "note": "在任务创建与 tela 路由之前由 spec 校验以 HTTP 503 workflow_spec 拒绝；无任务行、无 provider_task_id、无渲染；tela renders 不变。"
+    },
+    {
+      "name": "video-poll-503-retry-success",
+      "request": "request-video-poll-503-retry-success.json",
+      "result": "result-video-poll-503-retry-success.json",
+      "endpoint": "/api/v1/video/minimax-v3/generate",
+      "description": "512×288/1 秒/无音频 T2V，seed 20261704；中继对 GET /v1/videos/{id} 前 3 次返回 503，其后透传",
+      "task_id": "comfy_71741e21de0e46dd976380e31d255ca3",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax_v3",
+      "provider_task_id": "vid_00000018_4351c69f",
+      "duration_sec": 21.91,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending",
+          "provider_task_id": null,
+          "error": null
+        },
+        {
+          "t": 3.03,
+          "status": "submitting",
+          "provider_task_id": null,
+          "error": null
+        },
+        {
+          "t": 3.53,
+          "status": "running",
+          "provider_task_id": "vid_00000018_4351c69f",
+          "error": null
+        },
+        {
+          "t": 21.62,
+          "status": "success",
+          "provider_task_id": "vid_00000018_4351c69f",
+          "error": null
+        }
+      ],
+      "error": null,
+      "relay_fault": "前 3 次轮询返回 503，其余透传",
+      "relay_events": [
+        {
+          "t": 8.656,
+          "method": "GET",
+          "path": "/health",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 9.0,
+          "method": "GET",
+          "path": "/v1/models",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 9.281,
+          "method": "POST",
+          "path": "/v1/videos",
+          "action": "passthrough",
+          "status": 202,
+          "extra": "application/json"
+        },
+        {
+          "t": 9.297,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "poll_503",
+          "status": 503,
+          "extra": "remaining=2"
+        },
+        {
+          "t": 11.328,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "poll_503",
+          "status": 503,
+          "extra": "remaining=1"
+        },
+        {
+          "t": 13.313,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "poll_503",
+          "status": 503,
+          "extra": "remaining=0"
+        },
+        {
+          "t": 15.625,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 17.938,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 20.234,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 22.563,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 24.859,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 27.125,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 27.391,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000018_4351c69f/content",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "video/mp4"
+        },
+        {
+          "t": 27.703,
+          "method": "DELETE",
+          "path": "/v1/videos/vid_00000018_4351c69f",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        }
+      ],
+      "tela_renders": [
+        0,
+        1
+      ],
+      "outputs": [
+        {
+          "bytes": 134300,
+          "sha256": "ed407528c9d7f0a99123bb83755eb8a36eaad8927f3b75ade1f7c51b4cda20a5",
+          "archived": "outputs\\video-poll-503-retry-success__tela-vid_00000018_4351c69f.mp4",
+          "media": "512×288 / 24/1 / 39 帧 / 1.625000 秒 / 音轨 0"
+        }
+      ]
+    },
+    {
+      "name": "video-download-500-failed",
+      "request": "request-video-download-500-failed.json",
+      "result": "result-video-download-500-failed.json",
+      "endpoint": "/api/v1/video/minimax-v3/generate",
+      "description": "512×288/1 秒/无音频 T2V，seed 20261705；中继对 GET /v1/videos/{id}/content 返回 500",
+      "task_id": "comfy_5d4256123efe4941b59e2fe2d8ca7417",
+      "status": "failed",
+      "executor": "tela",
+      "provider": "minimax_v3",
+      "provider_task_id": "vid_00000030_1fc5c23c",
+      "duration_sec": 16.88,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending",
+          "provider_task_id": null,
+          "error": null
+        },
+        {
+          "t": 2.52,
+          "status": "running",
+          "provider_task_id": "vid_00000030_1fc5c23c",
+          "error": null
+        },
+        {
+          "t": 16.58,
+          "status": "failed",
+          "provider_task_id": "vid_00000030_1fc5c23c",
+          "error": "tela 视频下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/videos/vid_00000030_1fc5c23c/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500"
+        }
+      ],
+      "error": "tela 视频下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/videos/vid_00000030_1fc5c23c/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "relay_fault": "GET /v1/videos/{id}/content 返回 500",
+      "relay_events": [
+        {
+          "t": 32.578,
+          "method": "POST",
+          "path": "/v1/videos",
+          "action": "passthrough",
+          "status": 202,
+          "extra": "application/json"
+        },
+        {
+          "t": 32.859,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 35.125,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 37.438,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 39.734,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 42.063,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 44.359,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 46.641,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 46.641,
+          "method": "GET",
+          "path": "/v1/videos/vid_00000030_1fc5c23c/content",
+          "action": "content_500",
+          "status": 500,
+          "extra": "video"
+        }
+      ],
+      "tela_renders": [
+        1,
+        2
+      ],
+      "outputs": []
+    },
+    {
+      "name": "image-download-500-failed",
+      "request": "request-image-download-500-failed.json",
+      "result": "result-image-download-500-failed.json",
+      "endpoint": "/api/v2/image/minimax/generate",
+      "description": "512×512 文生图，seed 20261706；中继对 GET /v1/images/{id}/content 返回 500",
+      "task_id": "comfy_637ae5d47cf64c71b02b233a7031fc9d",
+      "status": "failed",
+      "executor": "tela",
+      "provider": "minimax",
+      "provider_task_id": "img_00000043_f55c2579",
+      "duration_sec": 20.91,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending",
+          "provider_task_id": null,
+          "error": null
+        },
+        {
+          "t": 9.55,
+          "status": "submitting",
+          "provider_task_id": null,
+          "error": null
+        },
+        {
+          "t": 20.59,
+          "status": "failed",
+          "provider_task_id": "img_00000043_f55c2579",
+          "error": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500"
+        }
+      ],
+      "error": "tela 图片下载失败：Server error '500 Internal Server Error' for url 'http://127.0.0.1:8799/v1/images/img_00000043_f55c2579/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500",
+      "relay_fault": "GET /v1/images/{id}/content 返回 500",
+      "relay_events": [
+        {
+          "t": 57.625,
+          "method": "GET",
+          "path": "/health",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 57.906,
+          "method": "GET",
+          "path": "/v1/models",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 68.922,
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "action": "passthrough",
+          "status": 200,
+          "extra": "application/json"
+        },
+        {
+          "t": 68.938,
+          "method": "GET",
+          "path": "/v1/images/img_00000043_f55c2579/content",
+          "action": "content_500",
+          "status": 500,
+          "extra": "image"
+        }
+      ],
+      "tela_renders": [
+        2,
+        3
+      ],
+      "outputs": []
+    }
+  ],
+  "behavior_findings": [
+    "参考数量超限在任务创建前被 spec 校验拒绝：17 图编辑、10 图 R2V、4 音 R2V 均在 0.28–0.31 秒返回 HTTP 503（reason=workflow_spec）并给出“最多支持 16/9/3 …当前为 17/10/4”的明确消息，无任务行、无 provider_task_id、未产生渲染；此前把参考数量超限并入“无 HTTP 触发面”的判断不准确，已更正。",
+    "真实轮询 5xx 故障可重试：对 GET /v1/videos/{id} 连续注入 3 次 503，代理日志出现 3 条“查询返回 HTTP 503，将重试”，任务 pending→submitting(3.03s)→running(3.53s)→success(21.62s)，未重复提交，输出 512×288/39 帧/1.625 秒/无音轨 134,300 B。",
+    "真实下载 HTTP 500 不做重试：视频与图片分别完成渲染（tela 日志 render 10.0 s / 13.1 s 与 still at 0.25 MP 5.1 s）后，内容 GET 返回 500 即令任务 failed（output_download 阶段耗时 0 ms、outcome=failed），错误为“tela 视频/图片下载失败：Server error '500 Internal Server Error' …”；无输出文件归档、无二次内容请求、无回退 ComfyUI、无重提。",
+    "下载失败后 tela 侧 renders 计数继续递增（视频 1→2、图片 2→3），渲染产物没有随任务 failed 回滚，代理也未对失败任务做清理。"
+  ],
+  "verified_items": [
+    "编辑 17 图、R2V 10 图、R2V 4 音三条参考数量超限 HTTP 503 workflow_spec 拒绝样本",
+    "真实视频轮询前 3 次注入 503 重试后成功样本 1 个",
+    "真实视频内容 GET 注入 500 下载失败收尾样本 1 个",
+    "真实图片内容 GET 注入 500 下载失败收尾样本 1 个"
+  ],
+  "boundaries": [
+    "故障由同机透明中继注入 HTTP 状态码实现，不是 tela 自身异常，也不覆盖真实网络中断/超时、响应体截断、磁盘写入失败或产物文件被删除。",
+    "未覆盖持续轮询失败至 3600 秒预算耗尽转 unknown 的路径、高负载下的重启/取消恢复，以及下载失败的自动清理。",
+    "每类仅单样本、固定 seed/提示词、单实例、RTX 4060 8GB；不代表画质、提示遵循、性能分布或稳定性结论。",
+    "模板不适用（spec 校验失败）分支在现有 HTTP 路由与配置下仍无触发面，只有单元模拟。"
+  ],
+  "no_design": "全部请求经回环代理 127.0.0.1:8790 直连，未启动或操作 Design 客户端。"
+}

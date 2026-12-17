@@ -1,0 +1,30 @@
+{
+  "model": "minimax-h3-ref2va-int4.safetensors",
+  "prompt": "<Picture 1> 中的红色圆形与 <Picture 2> 的蓝色三角并列，背景随 <Audio 1> 轻微变化，无文字无水印。",
+  "size": "512x288",
+  "frames": 39,
+  "seed": 20261275,
+  "audio": "generate",
+  "refs": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 3013,
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    },
+    {
+      "$data_url": "data:audio/wav;base64",
+      "bytes": 32044,
+      "sha256": "9e2c610d9b40fbfe83c6de65590d815834bfd2669e493c58ec526874222ec545"
+    },
+    {
+      "$data_url": "data:audio/wav;base64",
+      "bytes": 32044,
+      "sha256": "95a31448c54aa90905802587178ac3d57ccdf00b7ec7b9dff423d315c6b0cb33"
+    }
+  ]
+}

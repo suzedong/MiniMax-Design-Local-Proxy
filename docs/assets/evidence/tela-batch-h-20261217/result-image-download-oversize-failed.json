@@ -1,0 +1,178 @@
+{
+  "name": "image-download-oversize-failed",
+  "started_at": "2026-12-17T08:27:01+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 6868,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 17632,
+    "tasks": 6,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "inflight_requests": 0,
+    "accepting_new": true,
+    "draining": false
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 6,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 798,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 7,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.39,
+    "body": {
+      "task_id": "comfy_57104149a84247c4a1a211c7abfd4fe1",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_57104149a84247c4a1a211c7abfd4fe1",
+  "poll": {
+    "task_id": "comfy_57104149a84247c4a1a211c7abfd4fe1",
+    "elapsed": 13.0,
+    "transitions": [
+      {
+        "t": 0.02,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 8.78,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 12.72,
+        "status": "failed",
+        "provider_task_id": "img_00000047_5f1d67cf",
+        "error": "tela 图片超过输出大小限制"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_57104149a84247c4a1a211c7abfd4fe1",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797467222.2549083,
+      "updated_at": 1797467234.9655564,
+      "fingerprint": "b62fd6ae5d093c9237fdd547187d539d1569bc49742e53dba35c4e61a5611b62",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "img_00000047_5f1d67cf",
+      "error": "tela 图片超过输出大小限制",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · seed 20261903",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 图片超过输出大小限制"
+        },
+        "base": {
+          "message": "tela 图片超过输出大小限制",
+          "user_message": "tela 图片超过输出大小限制"
+        }
+      }
+    }
+  },
+  "final_row": {
+    "id": "comfy_57104149a84247c4a1a211c7abfd4fe1",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797467222.2549083,
+    "updated_at": 1797467234.9655564,
+    "fingerprint": "b62fd6ae5d093c9237fdd547187d539d1569bc49742e53dba35c4e61a5611b62",
+    "instance_url": "http://127.0.0.1:8799",
+    "provider_task_id": "img_00000047_5f1d67cf",
+    "error": "tela 图片超过输出大小限制",
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "1:1 · 512×512 · 0.26MP · seed 20261903",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "gpu_after": {
+    "used_mib": 6868,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 17632,
+    "tasks": 7,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "inflight_requests": 0,
+    "accepting_new": true,
+    "draining": false
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 7,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 825,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 8,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [],
+  "relay_fault": "GET /v1/images/{id}/content 注入 oversize",
+  "relay_events": [
+    {
+      "t": 44.25,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 44.266,
+      "method": "GET",
+      "path": "/v1/images/img_00000047_5f1d67cf/content",
+      "action": "content_oversize_header",
+      "status": 200,
+      "extra": "declared 600000000"
+    }
+  ],
+  "download_tmp_leftovers": []
+}

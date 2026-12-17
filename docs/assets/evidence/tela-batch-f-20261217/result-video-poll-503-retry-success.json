@@ -1,0 +1,374 @@
+{
+  "name": "video-poll-503-retry-success",
+  "started_at": "2026-12-17T07:49:04+08:00",
+  "endpoint": "/api/v1/video/minimax-v3/generate",
+  "gpu_before": {
+    "used_mib": 6690,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 0,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1148,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.28,
+    "body": {
+      "task_id": "comfy_71741e21de0e46dd976380e31d255ca3",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_71741e21de0e46dd976380e31d255ca3",
+  "poll": {
+    "task_id": "comfy_71741e21de0e46dd976380e31d255ca3",
+    "elapsed": 21.91,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 3.03,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 3.53,
+        "status": "running",
+        "provider_task_id": "vid_00000018_4351c69f",
+        "error": null
+      },
+      {
+        "t": 21.62,
+        "status": "success",
+        "provider_task_id": "vid_00000018_4351c69f",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_71741e21de0e46dd976380e31d255ca3",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797464945.5775864,
+      "updated_at": 1797464966.7803128,
+      "fingerprint": "e0af90e57bdbbb4303104f9f6278bd3b265bc95839e4ed79b81279ff08189484",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000018_4351c69f",
+      "error": null,
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261704 · 1s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_8edee1bf90154a5a9f55ba06de42a23a",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-f-20261217\\generated_files\\comfy_file_8edee1bf90154a5a9f55ba06de42a23a.mp4",
+          "filename": "tela-vid_00000018_4351c69f.mp4",
+          "media_type": "video/mp4",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "file_id": "comfy_file_8edee1bf90154a5a9f55ba06de42a23a",
+        "provider_task_id": "vid_00000018_4351c69f",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7042,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 1,
+    "active_tasks": 0
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 802,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_8edee1bf90154a5a9f55ba06de42a23a",
+      "path": "outputs\\video-poll-503-retry-success__tela-vid_00000018_4351c69f.mp4",
+      "bytes": 134300,
+      "sha256": "ed407528c9d7f0a99123bb83755eb8a36eaad8927f3b75ade1f7c51b4cda20a5",
+      "ffprobe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "level": 21,
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.640015",
+            "width": 512,
+            "height": 288,
+            "coded_width": 512,
+            "coded_height": 288,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "time_base": "1/12288",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 19968,
+            "duration": "1.625000",
+            "bit_rate": "654390",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "39",
+            "extradata_size": 45,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.30.100 libx264"
+            }
+          }
+        ],
+        "format": {
+          "filename": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-f-20261217\\outputs\\video-poll-503-retry-success__tela-vid_00000018_4351c69f.mp4",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "1.625000",
+          "size": "134300",
+          "bit_rate": "661169",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.21.102"
+          }
+        }
+      }
+    }
+  ],
+  "relay_fault": "前 3 次轮询返回 503，其余透传",
+  "relay_events": [
+    {
+      "t": 8.656,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.0,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.281,
+      "method": "POST",
+      "path": "/v1/videos",
+      "action": "passthrough",
+      "status": 202,
+      "extra": "application/json"
+    },
+    {
+      "t": 9.297,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=2"
+    },
+    {
+      "t": 11.328,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=1"
+    },
+    {
+      "t": 13.313,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "remaining=0"
+    },
+    {
+      "t": 15.625,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 17.938,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 20.234,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 22.563,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 24.859,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 27.125,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 27.391,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000018_4351c69f/content",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "video/mp4"
+    },
+    {
+      "t": 27.703,
+      "method": "DELETE",
+      "path": "/v1/videos/vid_00000018_4351c69f",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_71741e21de0e46dd976380e31d255ca3",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797464945.5775864,
+    "updated_at": 1797464966.7803128,
+    "fingerprint": "e0af90e57bdbbb4303104f9f6278bd3b265bc95839e4ed79b81279ff08189484",
+    "instance_url": "http://127.0.0.1:8799",
+    "provider_task_id": "vid_00000018_4351c69f",
+    "error": null,
+    "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261704 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_8edee1bf90154a5a9f55ba06de42a23a",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-f-20261217\\generated_files\\comfy_file_8edee1bf90154a5a9f55ba06de42a23a.mp4",
+        "filename": "tela-vid_00000018_4351c69f.mp4",
+        "media_type": "video/mp4",
+        "position": 0
+      }
+    ]
+  }
+}

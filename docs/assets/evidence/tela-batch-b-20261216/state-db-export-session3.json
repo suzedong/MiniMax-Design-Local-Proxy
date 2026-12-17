@@ -1,0 +1,101 @@
+{
+  "files": [
+    {
+      "id": "comfy_file_310d04f9e03140be8ca53d56eb5943e9",
+      "task_id": "comfy_a3e270c780d44eb0a18b9d3d43aa2621",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files3\\comfy_file_310d04f9e03140be8ca53d56eb5943e9.png",
+      "filename": "tela-img_00000010_e4160f3e.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_4bb7bde0577e4806a6912c095721e412",
+      "task_id": "comfy_c1aa29c5321c4e429adc93d3fcd9d8ad",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files3\\comfy_file_4bb7bde0577e4806a6912c095721e412.png",
+      "filename": "tela-img_00000021_605b313f.png",
+      "media_type": "image/png",
+      "position": 0
+    }
+  ],
+  "pending_file_deletions": [],
+  "task_executors": [
+    {
+      "task_id": "comfy_a3e270c780d44eb0a18b9d3d43aa2621",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_53252ffaac57460da99a49f10a095e44",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_c1aa29c5321c4e429adc93d3fcd9d8ad",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+      "executor": "tela"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "comfy_a3e270c780d44eb0a18b9d3d43aa2621",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797433776.637773,
+      "updated_at": 1797433797.5559618,
+      "fingerprint": "b2be7b2d265a40fe1202b3d09ea08cb5e08eb2f08db295779b2df043835dbcc8",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000010_e4160f3e",
+      "error": null,
+      "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261301",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_53252ffaac57460da99a49f10a095e44",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797434079.2856975,
+      "updated_at": 1797434086.3464496,
+      "fingerprint": "ff3539302b7da9a94fbdb2171f37551f0f060360ceca368c6de1b0c31ff2b0a9",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+      "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261302",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_c1aa29c5321c4e429adc93d3fcd9d8ad",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797434108.4450846,
+      "updated_at": 1797434128.7840948,
+      "fingerprint": "9a69bcb114357f5f6156e62c3085cf19961101768a3b237b955744a246ccece8",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000021_605b313f",
+      "error": null,
+      "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261311",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797434131.551189,
+      "updated_at": 1797434138.5513499,
+      "fingerprint": "5cf0890b0a77c735597d792ac43e2b30d121a676585f652796f599c7b406e565",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+      "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261312",
+      "vibe_dag_id": null
+    }
+  ]
+}

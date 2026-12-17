@@ -1,0 +1,218 @@
+[
+  {
+    "file": "inputs/canvas-mismatch-1024x768.png",
+    "bytes": 5062,
+    "sha256": "b9f261cdf13357a6c824a5cff4b39266bbb6801fa41ffe71539b94d86936a8a4",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/canvas-white-1024x768.png",
+    "bytes": 4022,
+    "sha256": "1049fcaeed80dcc8ff05456c397e7b0cbbf2d5dd641fa3e5d45f0bbd570a7033",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/geo-canvas-12.png",
+    "bytes": 4050,
+    "sha256": "476c28f3e7fb35be6c03cfef587be18270ae351162a57650c4d5ebd6f2a45b40",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/geo-canvas-200.png",
+    "bytes": 4759,
+    "sha256": "11f530e948e08a737ca7292ab1d2e32ccf74e98f2b108d7129b4d839e96bc101",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/geo-canvas-noise-200.png",
+    "bytes": 130218,
+    "sha256": "6140b1aa5e8b056008c41b08cf5ad72a945bdaddc916dda7577e3c9be5eb949e",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/geo-canvas-white-1024x768.png",
+    "bytes": 4022,
+    "sha256": "1049fcaeed80dcc8ff05456c397e7b0cbbf2d5dd641fa3e5d45f0bbd570a7033",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/geo-orig-20.png",
+    "bytes": 2057,
+    "sha256": "d612ce7f959196fc6b48ffe61e38c4064fce49831433c5a78bc1d9e99342b22b",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/geo-orig-200.png",
+    "bytes": 1978,
+    "sha256": "f3687d02c01382bee49679a862fa6aef6c4493bf760cfd62859f7929a614e7fc",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/geo-orig-400.png",
+    "bytes": 1974,
+    "sha256": "8e6dc6ae045b156afe47ceae2ad7d0699ac6c06ad778a895645f383d899e975a",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/geo-orig-tiny-content.png",
+    "bytes": 1973,
+    "sha256": "98afe282854c6e8a7e9984c4d734d74727f113e2ac9363a25c25cab8ef305045",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-1-red-circle.png",
+    "bytes": 2851,
+    "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-2-blue-triangle.png",
+    "bytes": 3013,
+    "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-3-green-square.png",
+    "bytes": 1981,
+    "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-4-yellow-diamond.png",
+    "bytes": 2437,
+    "sha256": "a2edd463dcb5f8c2b374d9c7934acce6247bf44514a093a7f12f72bfe3c9c204",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-5-purple-star.png",
+    "bytes": 3337,
+    "sha256": "7aaceed0a049a3d2532b26bae78a8da46189efd783214e1b5b34136a970a3af5",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/input-6-cyan-hexagon.png",
+    "bytes": 2833,
+    "sha256": "262f0b77453c3c19fc4872d9e275e0eada0bd8959177a2af2505c7d20787a38a",
+    "size": [
+      640,
+      480
+    ]
+  },
+  {
+    "file": "inputs/nano-outpaint-prompt.txt",
+    "bytes": 1304,
+    "sha256": "2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d",
+    "chars": 1304
+  },
+  {
+    "file": "inputs/tone-440.wav",
+    "bytes": 32044,
+    "sha256": "9e2c610d9b40fbfe83c6de65590d815834bfd2669e493c58ec526874222ec545",
+    "audio": {
+      "channels": 1,
+      "rate": 16000,
+      "seconds": 1.0
+    }
+  },
+  {
+    "file": "inputs/tone-660.wav",
+    "bytes": 32044,
+    "sha256": "95a31448c54aa90905802587178ac3d57ccdf00b7ec7b9dff423d315c6b0cb33",
+    "audio": {
+      "channels": 1,
+      "rate": 16000,
+      "seconds": 1.0
+    }
+  },
+  {
+    "file": "inputs/tone-880.wav",
+    "bytes": 32044,
+    "sha256": "bb916216d1f079cfb1ffc38a88b293a348b96fdbe3da8e49de7cbe927e301247",
+    "audio": {
+      "channels": 1,
+      "rate": 16000,
+      "seconds": 1.0
+    }
+  },
+  {
+    "file": "inputs/vary-1024x768.png",
+    "bytes": 5600,
+    "sha256": "4eb57ddd01b0ee47ea88ffd74c6f663ac9ff7f39a53068bc33df039395149acf",
+    "size": [
+      1024,
+      768
+    ]
+  },
+  {
+    "file": "inputs/vary-2048x512.png",
+    "bytes": 5736,
+    "sha256": "73de7f7d9039f18071123d2f34c5004948bcdcda4b5b7bf3d1b9bcc98b88daa6",
+    "size": [
+      2048,
+      512
+    ]
+  },
+  {
+    "file": "inputs/vary-320x480.png",
+    "bytes": 2209,
+    "sha256": "bb2419a9e0ac71fd06ce31c211815e5517452d1f1447ddfb15804f1f9163f4fe",
+    "size": [
+      320,
+      480
+    ]
+  },
+  {
+    "file": "inputs/vary-640x1280.png",
+    "bytes": 6519,
+    "sha256": "40d68aa879b4408cf1da8e9744148fdbff045ed6d2626b8f9d728166ed5d512f",
+    "size": [
+      640,
+      1280
+    ]
+  }
+]

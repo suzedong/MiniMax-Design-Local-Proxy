@@ -1,0 +1,10 @@
+{
+  "captured_at_elapsed_sec": 3.52,
+  "status": "unknown",
+  "provider_task_id": "vid_00000007_4347893f",
+  "instance_url": "http://127.0.0.1:8765",
+  "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000007_4347893f 等待超时，保留远端任务以便恢复",
+  "executor": "tela",
+  "created_at": 1797402986.8078039,
+  "updated_at": 1797403001.0517006
+}

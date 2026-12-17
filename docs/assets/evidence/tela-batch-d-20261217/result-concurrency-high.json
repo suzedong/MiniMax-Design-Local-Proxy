@@ -1,0 +1,943 @@
+{
+  "name": "concurrency-high",
+  "started_at": "2026-12-17T00:26:37+08:00",
+  "health_before": {
+    "status": "ok",
+    "pid": 16388,
+    "tasks": 10,
+    "active_tasks": 0,
+    "process_start_token": 134419119856033427
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1009,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submits": [
+    {
+      "i": 0,
+      "seed": 20261410,
+      "http_status": 200,
+      "elapsed": 2.05,
+      "task_id": "comfy_98c4584f25e14c03936b3eca9bfe0ed7",
+      "body": {
+        "task_id": "comfy_98c4584f25e14c03936b3eca9bfe0ed7",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_98c4584f25e14c03936b3eca9bfe0ed7",
+        "elapsed": 6.42,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "pending",
+            "provider_task_id": null,
+            "error": null
+          },
+          {
+            "t": 5.03,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_98c4584f25e14c03936b3eca9bfe0ed7",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6608524,
+          "updated_at": 1797438404.4596777,
+          "fingerprint": "650c43ae84dab51ab7a376212457718ee43796613f6ad4658082c52f82e9403a",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261410 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_98c4584f25e14c03936b3eca9bfe0ed7",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6608524,
+        "updated_at": 1797438404.4596777,
+        "fingerprint": "650c43ae84dab51ab7a376212457718ee43796613f6ad4658082c52f82e9403a",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261410 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 1,
+      "seed": 20261411,
+      "http_status": 200,
+      "elapsed": 2.03,
+      "task_id": "comfy_be2037b715ca482883fe72bae9f4528c",
+      "body": {
+        "task_id": "comfy_be2037b715ca482883fe72bae9f4528c",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_be2037b715ca482883fe72bae9f4528c",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_be2037b715ca482883fe72bae9f4528c",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6577425,
+          "updated_at": 1797438405.4344568,
+          "fingerprint": "3943d60e958f902531a4b4cef9b62abd62b5012db50ab2579a78ceddd7516c3d",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261411 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_be2037b715ca482883fe72bae9f4528c",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6577425,
+        "updated_at": 1797438405.4344568,
+        "fingerprint": "3943d60e958f902531a4b4cef9b62abd62b5012db50ab2579a78ceddd7516c3d",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261411 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 2,
+      "seed": 20261412,
+      "http_status": 200,
+      "elapsed": 2.06,
+      "task_id": "comfy_1a6d31e63f4447c9a2bf31bd0418d298",
+      "body": {
+        "task_id": "comfy_1a6d31e63f4447c9a2bf31bd0418d298",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_1a6d31e63f4447c9a2bf31bd0418d298",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_1a6d31e63f4447c9a2bf31bd0418d298",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.676714,
+          "updated_at": 1797438406.121563,
+          "fingerprint": "6502ef494b4e93a0512de6ea9c8194ab7825d2cf1f6c3b6bb447265109585883",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261412 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_1a6d31e63f4447c9a2bf31bd0418d298",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.676714,
+        "updated_at": 1797438406.121563,
+        "fingerprint": "6502ef494b4e93a0512de6ea9c8194ab7825d2cf1f6c3b6bb447265109585883",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261412 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 3,
+      "seed": 20261413,
+      "http_status": 200,
+      "elapsed": 2.05,
+      "task_id": "comfy_dfbb493154534761a448c89cae9ff688",
+      "body": {
+        "task_id": "comfy_dfbb493154534761a448c89cae9ff688",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_dfbb493154534761a448c89cae9ff688",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_dfbb493154534761a448c89cae9ff688",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6657994,
+          "updated_at": 1797438405.234876,
+          "fingerprint": "8f94ad3a481485849390205be226be1b1bf6d1c7f0880a70de87c85e2b3ebf02",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261413 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_dfbb493154534761a448c89cae9ff688",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6657994,
+        "updated_at": 1797438405.234876,
+        "fingerprint": "8f94ad3a481485849390205be226be1b1bf6d1c7f0880a70de87c85e2b3ebf02",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261413 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 4,
+      "seed": 20261414,
+      "http_status": 200,
+      "elapsed": 2.05,
+      "task_id": "comfy_1361637a188047a0bec5660e1a3af617",
+      "body": {
+        "task_id": "comfy_1361637a188047a0bec5660e1a3af617",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_1361637a188047a0bec5660e1a3af617",
+        "elapsed": 13.84,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "running",
+            "provider_task_id": "vid_00000012_ec4a9907",
+            "error": null
+          },
+          {
+            "t": 13.58,
+            "status": "success",
+            "provider_task_id": "vid_00000012_ec4a9907",
+            "error": null
+          }
+        ],
+        "final_row": {
+          "id": "comfy_1361637a188047a0bec5660e1a3af617",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "success",
+          "created_at": 1797438399.6689303,
+          "updated_at": 1797438420.2278013,
+          "fingerprint": "80cb2aab4c3e84d4ee7a9ebf457cdff4d73c3da3fb2e38b960349c5e91cf6960",
+          "instance_url": "http://127.0.0.1:8765",
+          "provider_task_id": "vid_00000012_ec4a9907",
+          "error": null,
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261414 · 1s",
+          "vibe_dag_id": null,
+          "executor": "tela",
+          "files": [
+            {
+              "id": "comfy_file_f030c6b568404781b68f58b7e8242138",
+              "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-d-20261217\\generated_files\\comfy_file_f030c6b568404781b68f58b7e8242138.mp4",
+              "filename": "tela-vid_00000012_ec4a9907.mp4",
+              "media_type": "video/mp4",
+              "position": 0
+            }
+          ]
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "success",
+            "file_id": "comfy_file_f030c6b568404781b68f58b7e8242138",
+            "provider_task_id": "vid_00000012_ec4a9907",
+            "base_resp": {
+              "status_code": 0,
+              "status_msg": "success"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_1361637a188047a0bec5660e1a3af617",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "success",
+        "created_at": 1797438399.6689303,
+        "updated_at": 1797438420.2278013,
+        "fingerprint": "80cb2aab4c3e84d4ee7a9ebf457cdff4d73c3da3fb2e38b960349c5e91cf6960",
+        "instance_url": "http://127.0.0.1:8765",
+        "provider_task_id": "vid_00000012_ec4a9907",
+        "error": null,
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261414 · 1s",
+        "vibe_dag_id": null,
+        "executor": "tela",
+        "files": [
+          {
+            "id": "comfy_file_f030c6b568404781b68f58b7e8242138",
+            "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-d-20261217\\generated_files\\comfy_file_f030c6b568404781b68f58b7e8242138.mp4",
+            "filename": "tela-vid_00000012_ec4a9907.mp4",
+            "media_type": "video/mp4",
+            "position": 0
+          }
+        ]
+      }
+    },
+    {
+      "i": 5,
+      "seed": 20261415,
+      "http_status": 200,
+      "elapsed": 2.06,
+      "task_id": "comfy_1361c781d383498fbc457e9fd8ea6506",
+      "body": {
+        "task_id": "comfy_1361c781d383498fbc457e9fd8ea6506",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_1361c781d383498fbc457e9fd8ea6506",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_1361c781d383498fbc457e9fd8ea6506",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6841106,
+          "updated_at": 1797438405.5343795,
+          "fingerprint": "8f87febec0529255df902c01373ecd498e7ad72edcc83f5ee7d7959b18f42e9d",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261415 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_1361c781d383498fbc457e9fd8ea6506",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6841106,
+        "updated_at": 1797438405.5343795,
+        "fingerprint": "8f87febec0529255df902c01373ecd498e7ad72edcc83f5ee7d7959b18f42e9d",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261415 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 6,
+      "seed": 20261416,
+      "http_status": 200,
+      "elapsed": 2.06,
+      "task_id": "comfy_51b8cf7b6c404824b4619057ca17f27b",
+      "body": {
+        "task_id": "comfy_51b8cf7b6c404824b4619057ca17f27b",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_51b8cf7b6c404824b4619057ca17f27b",
+        "elapsed": 0.28,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_51b8cf7b6c404824b4619057ca17f27b",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6808078,
+          "updated_at": 1797438404.8913581,
+          "fingerprint": "d277908578658859ca6796b72177a0a6ab6527243fbc0052220bc9b8c294d1d1",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261416 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_51b8cf7b6c404824b4619057ca17f27b",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6808078,
+        "updated_at": 1797438404.8913581,
+        "fingerprint": "d277908578658859ca6796b72177a0a6ab6527243fbc0052220bc9b8c294d1d1",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261416 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 7,
+      "seed": 20261417,
+      "http_status": 200,
+      "elapsed": 2.05,
+      "task_id": "comfy_932302d3323a4ee582d47c587e6b5f9c",
+      "body": {
+        "task_id": "comfy_932302d3323a4ee582d47c587e6b5f9c",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_932302d3323a4ee582d47c587e6b5f9c",
+        "elapsed": 0.26,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_932302d3323a4ee582d47c587e6b5f9c",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6724598,
+          "updated_at": 1797438405.1360536,
+          "fingerprint": "7371ca79fd98e75fbb6d24ae27c12518ac521e4efab0863c6325ca1831dd1552",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261417 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_932302d3323a4ee582d47c587e6b5f9c",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6724598,
+        "updated_at": 1797438405.1360536,
+        "fingerprint": "7371ca79fd98e75fbb6d24ae27c12518ac521e4efab0863c6325ca1831dd1552",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261417 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 8,
+      "seed": 20261418,
+      "http_status": 503,
+      "elapsed": 2.08,
+      "task_id": null,
+      "body": {
+        "base_resp": {
+          "status_code": 503,
+          "status_msg": "本地任务已达 12 个上限，请稍后重试"
+        }
+      }
+    },
+    {
+      "i": 9,
+      "seed": 20261419,
+      "http_status": 200,
+      "elapsed": 2.08,
+      "task_id": "comfy_3924b4fede0f43c5ac2886584a830bb5",
+      "body": {
+        "task_id": "comfy_3924b4fede0f43c5ac2886584a830bb5",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_3924b4fede0f43c5ac2886584a830bb5",
+        "elapsed": 0.27,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_3924b4fede0f43c5ac2886584a830bb5",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.68879,
+          "updated_at": 1797438405.3359933,
+          "fingerprint": "3746c9455d2abb999966f35d143596afa9d23c1d13a5da3dc5429ef90e89981a",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261419 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_3924b4fede0f43c5ac2886584a830bb5",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.68879,
+        "updated_at": 1797438405.3359933,
+        "fingerprint": "3746c9455d2abb999966f35d143596afa9d23c1d13a5da3dc5429ef90e89981a",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261419 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 10,
+      "seed": 20261420,
+      "http_status": 200,
+      "elapsed": 2.08,
+      "task_id": "comfy_bdd9c644ff0e4885bed678415e3fbc75",
+      "body": {
+        "task_id": "comfy_bdd9c644ff0e4885bed678415e3fbc75",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_bdd9c644ff0e4885bed678415e3fbc75",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_bdd9c644ff0e4885bed678415e3fbc75",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6918077,
+          "updated_at": 1797438404.6544955,
+          "fingerprint": "985c4819a9e98e201074d1a245c04220df8ff5764154eee4a79c619aef486191",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261420 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_bdd9c644ff0e4885bed678415e3fbc75",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6918077,
+        "updated_at": 1797438404.6544955,
+        "fingerprint": "985c4819a9e98e201074d1a245c04220df8ff5764154eee4a79c619aef486191",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261420 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 11,
+      "seed": 20261421,
+      "http_status": 200,
+      "elapsed": 2.03,
+      "task_id": "comfy_faa45cafabbf4bc987cd315b62450255",
+      "body": {
+        "task_id": "comfy_faa45cafabbf4bc987cd315b62450255",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_faa45cafabbf4bc987cd315b62450255",
+        "elapsed": 0.3,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_faa45cafabbf4bc987cd315b62450255",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6536233,
+          "updated_at": 1797438405.7283533,
+          "fingerprint": "0f9dc16d434a02869e1280c0460e2f0154b6a3a6ec71251b6c007e0877123748",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261421 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_faa45cafabbf4bc987cd315b62450255",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6536233,
+        "updated_at": 1797438405.7283533,
+        "fingerprint": "0f9dc16d434a02869e1280c0460e2f0154b6a3a6ec71251b6c007e0877123748",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261421 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    },
+    {
+      "i": 12,
+      "seed": 20261422,
+      "http_status": 200,
+      "elapsed": 2.03,
+      "task_id": "comfy_6a9307752db7437ba5263b9bfed3746a",
+      "body": {
+        "task_id": "comfy_6a9307752db7437ba5263b9bfed3746a",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      },
+      "poll": {
+        "task_id": "comfy_6a9307752db7437ba5263b9bfed3746a",
+        "elapsed": 0.25,
+        "transitions": [
+          {
+            "t": 0.0,
+            "status": "failed",
+            "provider_task_id": null,
+            "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+          }
+        ],
+        "final_row": {
+          "id": "comfy_6a9307752db7437ba5263b9bfed3746a",
+          "kind": "video",
+          "provider": "minimax_v3",
+          "status": "failed",
+          "created_at": 1797438399.6429112,
+          "updated_at": 1797438405.9267886,
+          "fingerprint": "866a7415ed6b5509794de5cd848f0f112046883d92b7a0c3fd2404dcff1806b1",
+          "instance_url": null,
+          "provider_task_id": null,
+          "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+          "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+          "params": "16:9 · 512×288 · 0.15MP · seed 20261422 · 1s",
+          "vibe_dag_id": null,
+          "executor": null,
+          "files": []
+        },
+        "http_final": {
+          "status_code": 200,
+          "body": {
+            "status": "failed",
+            "base_resp": {
+              "status_code": 500,
+              "status_msg": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed"
+            }
+          }
+        }
+      },
+      "final_row": {
+        "id": "comfy_6a9307752db7437ba5263b9bfed3746a",
+        "kind": "video",
+        "provider": "minimax_v3",
+        "status": "failed",
+        "created_at": 1797438399.6429112,
+        "updated_at": 1797438405.9267886,
+        "fingerprint": "866a7415ed6b5509794de5cd848f0f112046883d92b7a0c3fd2404dcff1806b1",
+        "instance_url": null,
+        "provider_task_id": null,
+        "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+        "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+        "params": "16:9 · 512×288 · 0.15MP · seed 20261422 · 1s",
+        "vibe_dag_id": null,
+        "executor": null,
+        "files": []
+      }
+    }
+  ],
+  "health_after": {
+    "status": "ok",
+    "pid": 16388,
+    "tasks": 22,
+    "active_tasks": 0,
+    "process_start_token": 134419119856033427
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 774,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  }
+}

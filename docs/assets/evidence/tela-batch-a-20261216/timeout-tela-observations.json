@@ -1,0 +1,98 @@
+{
+  "recorded_at": "2026-12-16T19:45:02+08:00",
+  "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+  "observations": [
+    {
+      "t": null,
+      "health": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 1,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 4380,
+        "residency": {
+          "aux_evictions": 0,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 2,
+          "host_resident_bytes": 8173170688,
+          "preload_requested": true,
+          "spill_bytes": 0
+        }
+      }
+    },
+    {
+      "t": null,
+      "health": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 1,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 822,
+        "residency": {
+          "aux_evictions": 0,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 2,
+          "host_resident_bytes": 8173170688,
+          "preload_requested": true,
+          "spill_bytes": 0
+        }
+      }
+    },
+    {
+      "t": null,
+      "health": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 1,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 798,
+        "residency": {
+          "aux_evictions": 0,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 2,
+          "host_resident_bytes": 8173170688,
+          "preload_requested": true,
+          "spill_bytes": 0
+        }
+      }
+    },
+    {
+      "t": null,
+      "health": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 1,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 2658,
+        "residency": {
+          "aux_evictions": 0,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 2,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 0
+        }
+      }
+    }
+  ]
+}

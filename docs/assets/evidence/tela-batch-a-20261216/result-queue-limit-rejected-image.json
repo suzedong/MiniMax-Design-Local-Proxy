@@ -1,0 +1,40 @@
+{
+  "name": "queue-limit-rejected-image",
+  "recorded_at": "2026-12-16T19:44:23+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "active_task": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+  "active_status": {
+    "id": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "running",
+    "created_at": 1797421461.2337484,
+    "updated_at": 1797421463.2872791,
+    "fingerprint": "96a9a0428d08a1967246019e265943afd2cbc4fd5ebd8559c139ea4cfcbfa520",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000019_8ebfaed1",
+    "error": null,
+    "prompt": "一只橘猫在窗边缓慢抬头，柔和阳光，镜头轻微推进，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261260 · 2s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "health": {
+    "status": "ok",
+    "pid": 14344,
+    "tasks": 8,
+    "active_tasks": 1,
+    "process_start_token": 134418950398195193
+  },
+  "submit": {
+    "http_status": 503,
+    "elapsed": 0.72,
+    "body": {
+      "base_resp": {
+        "status_code": 503,
+        "status_msg": "本地任务已达 1 个上限，请稍后重试"
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "recorded_at": "2026-12-16T19:46:20+08:00",
+  "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+  "note": "image-wait-timeout 在提交约 1 秒后客户端 ReadTimeout，代理任务立即 failed（无 unknown 持久化、无自动重试）；随后 tela 仍完成一次孤立渲染：health renders 1→2，日志出现 1.27 MP / 6.2 s 渲染行。",
+  "tela_health_after": {"ok": true, "ready": true, "version": "0.5.21", "renders": 2, "jobs_in_progress": 0, "jobs_queued": 0},
+  "tela_log_line": "render · render · still at 1.27 MP · 6.2 s (DiT 4.5 · encode 0.4 · decode 0.4 · other 0.9) · vae ostris_h3_image_vae_fp16.safetensors (MiniMaxH3ImageVAE 24L 1024d 2D)"
+}

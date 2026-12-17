@@ -1,0 +1,9 @@
+[nano-banana-h3] done status=None elapsed=0.0s
+[multi-shot-h3] done status=success elapsed=108.01s
+[bigrefs-nearlimit-4x12mb] done status=None elapsed=55.56s
+[r2v-1p2a] done status=None elapsed=26.42s
+[video-16x9-768p-2s] done status=None elapsed=140.48s
+[video-512x288-5s] done status=None elapsed=34.45s
+[t2i-4096x4096-over16mp] done status=None elapsed=92.75s
+[route-probe] done
+[direct-tela-r2v] done

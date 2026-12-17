@@ -1,0 +1,76 @@
+{
+  "name": "r2v-10images-over-limit",
+  "started_at": "2026-12-17T07:49:01+08:00",
+  "endpoint": "/api/v1/video/minimax-v3/generate",
+  "gpu_before": {
+    "used_mib": 6694,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 0,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1136,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 503,
+    "elapsed": 0.3,
+    "body": {
+      "base_resp": {
+        "status_code": 503,
+        "status_msg": "所选工作流最多支持 9 张参考图片，当前为 10 张"
+      }
+    }
+  },
+  "task_id": null,
+  "gpu_after": {
+    "used_mib": 6694,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 13780,
+    "tasks": 0,
+    "active_tasks": 0
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1136,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  }
+}

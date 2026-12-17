@@ -1,0 +1,577 @@
+{
+  "name": "video-poll-503-unknown-recover-success",
+  "started_at": "2026-12-17T08:03:09+08:00",
+  "endpoint": "/api/v1/video/minimax-v3/generate",
+  "gpu_before": {
+    "used_mib": 6687,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 4080,
+    "tasks": 0,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1150,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.31,
+    "body": {
+      "task_id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+  "poll": {
+    "task_id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+    "elapsed": 82.06,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 3.02,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 3.33,
+        "status": "running",
+        "provider_task_id": "vid_00000011_f2220737",
+        "error": null
+      },
+      {
+        "t": 52.94,
+        "status": "unknown",
+        "provider_task_id": "vid_00000011_f2220737",
+        "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000011_f2220737 等待超时，保留远端任务以便恢复"
+      },
+      {
+        "t": 61.09,
+        "status": "running",
+        "provider_task_id": "vid_00000011_f2220737",
+        "error": null
+      },
+      {
+        "t": 81.66,
+        "status": "success",
+        "provider_task_id": "vid_00000011_f2220737",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_6f52ca085cf04389bb7420f2683b111e",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797465790.1801584,
+      "updated_at": 1797465871.7833886,
+      "fingerprint": "776354ab7e3ee61e584fbdbdeea98d56d93b8a399f51949bb27366ccf2c9b5eb",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "vid_00000011_f2220737",
+      "error": null,
+      "prompt": "一个青色六边形在浅色桌面上缓慢自转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261801 · 1s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_3b26617c5d464ed580506becac069520",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-g-20261217\\generated_files\\comfy_file_3b26617c5d464ed580506becac069520.mp4",
+          "filename": "tela-vid_00000011_f2220737.mp4",
+          "media_type": "video/mp4",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "file_id": "comfy_file_3b26617c5d464ed580506becac069520",
+        "provider_task_id": "vid_00000011_f2220737",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7042,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4080,
+    "tasks": 1,
+    "active_tasks": 0
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 802,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_3b26617c5d464ed580506becac069520",
+      "path": "outputs\\video-poll-503-unknown-recover-success__tela-vid_00000011_f2220737.mp4",
+      "bytes": 133814,
+      "sha256": "01ea45fe78fa99c506eaaacd2e2a5a8ab466b9cb2ad7599f1006a5f3db149f8e",
+      "ffprobe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "level": 21,
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.640015",
+            "width": 512,
+            "height": 288,
+            "coded_width": 512,
+            "coded_height": 288,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "time_base": "1/12288",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 19968,
+            "duration": "1.625000",
+            "bit_rate": "652076",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "39",
+            "extradata_size": 45,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.30.100 libx264"
+            }
+          }
+        ],
+        "format": {
+          "filename": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-g-20261217\\outputs\\video-poll-503-unknown-recover-success__tela-vid_00000011_f2220737.mp4",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "1.625000",
+          "size": "133814",
+          "bit_rate": "658776",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.21.102"
+          }
+        }
+      }
+    }
+  ],
+  "relay_fault": "GET /v1/videos/{id} 在提交后 80 秒内持续返回 503，其后透传（video_max_wait_seconds=50、unknown_retry_seconds=6）",
+  "relay_events": [
+    {
+      "t": 3.984,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 4.313,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 4.609,
+      "method": "POST",
+      "path": "/v1/videos",
+      "action": "passthrough",
+      "status": 202,
+      "extra": "application/json"
+    },
+    {
+      "t": 4.609,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 6.609,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 8.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 10.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 12.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 14.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 16.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 18.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 20.594,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 22.625,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 24.625,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 26.625,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 28.641,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 30.656,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 32.656,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 34.656,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 36.656,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 38.656,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 40.672,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 42.688,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 44.703,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 46.688,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 48.688,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 50.703,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 52.688,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 62.516,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 64.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 66.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 68.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 70.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 72.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 74.531,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 76.547,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 78.547,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 80.547,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "poll_503",
+      "status": 503,
+      "extra": "persistent until deadline"
+    },
+    {
+      "t": 82.844,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 83.125,
+      "method": "GET",
+      "path": "/v1/videos/vid_00000011_f2220737/content",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "video/mp4"
+    },
+    {
+      "t": 83.531,
+      "method": "DELETE",
+      "path": "/v1/videos/vid_00000011_f2220737",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    }
+  ]
+}

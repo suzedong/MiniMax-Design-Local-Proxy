@@ -1,0 +1,353 @@
+INFO:     Started server process [5604]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8790 (Press CTRL+C to quit)
+2026-12-17 07:31:20,330 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2047 error=ConnectError
+2026-12-17 07:31:20,330 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:20,330 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2219 error=ConnectError
+2026-12-17 07:31:20,330 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:20,330 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2125 error=ConnectError
+2026-12-17 07:31:20,330 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:22,214 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-17 07:31:30,292 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 07:31:37,143 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_bd92f1cb92a84794987063f663e78635 kind=video provider=minimax_v3
+2026-12-17 07:31:37,169 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_29021244af7d45ad9d7541368af22587 kind=video provider=minimax_v3
+2026-12-17 07:31:37,186 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_eed4501506fa49998924142db72f31c2 kind=video provider=minimax_v3
+2026-12-17 07:31:37,215 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_789a8821a31b4a78a6900639969bc6e9 kind=video provider=minimax_v3
+2026-12-17 07:31:37,229 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_c76127807dfe4fc5a2b0a0622f5dda07 kind=video provider=minimax_v3
+2026-12-17 07:31:37,301 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_c30bc5344d144a519125565d747154d9 kind=video provider=minimax_v3
+2026-12-17 07:31:37,428 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_39d77772441b47e4bd3b007e28fd4070 kind=video provider=minimax_v3
+2026-12-17 07:31:37,439 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_db30047cd8234b0d83ed23151340d97d kind=video provider=minimax_v3
+2026-12-17 07:31:37,443 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_5a826b76c9fd4d3eb5349ffb451f7019 kind=video provider=minimax_v3
+2026-12-17 07:31:37,454 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_37586dc540c545879dd39dad19e8f8b4 kind=video provider=minimax_v3
+2026-12-17 07:31:37,470 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_d589e4e492b34eba9b84198ada00e8bf kind=video provider=minimax_v3
+2026-12-17 07:31:37,480 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f kind=video provider=minimax_v3
+2026-12-17 07:31:37,501 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_52139745e15544e2aa53fc3d568b0c6c kind=video provider=minimax_v3
+2026-12-17 07:31:37,519 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_08146cb4cc8a45059b29111edb281e08 kind=video provider=minimax_v3
+2026-12-17 07:31:37,523 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_b90581ed8f55485a9e8db75e6e74598f kind=video provider=minimax_v3
+2026-12-17 07:31:37,528 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_182c978fb7be4defb85a9915bfba7f7e kind=video provider=minimax_v3
+2026-12-17 07:31:37,531 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_ff64ec5fe062453b8c413332ba021969 kind=video provider=minimax_v3
+2026-12-17 07:31:37,537 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_61e9e353147d4793a425c9a74ddfd5aa kind=video provider=minimax_v3
+2026-12-17 07:31:37,542 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_4ea7975e260942d69849a510c88f65d7 kind=video provider=minimax_v3
+2026-12-17 07:31:37,544 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_b539650c7f5e4bc8826534a900a48c46 kind=video provider=minimax_v3
+2026-12-17 07:31:37,548 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_cc5f78be3b3e452dbb869db47a0a035c kind=video provider=minimax_v3
+2026-12-17 07:31:37,552 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_922d6153f6b44aa9b0b371a9e682405e kind=video provider=minimax_v3
+2026-12-17 07:31:37,562 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_9d417901716c4db19593dd62232b8d7b kind=video provider=minimax_v3
+2026-12-17 07:31:37,562 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_c65ce1b348b84c04ad91442876f29703 kind=video provider=minimax_v3
+2026-12-17 07:31:37,591 WARNING Design 拒绝 method=POST path=/api/v1/video/minimax-v3/generate status=503 reason=active_task_limit kind=video provider=minimax_v3 limit=24
+2026-12-17 07:31:39,889 INFO 任务 comfy_29021244af7d45ad9d7541368af22587 阶段耗时：task_id=comfy_29021244af7d45ad9d7541368af22587 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=2719 outcome=success recovered=false initial_status=-
+2026-12-17 07:31:40,068 INFO 任务 comfy_29021244af7d45ad9d7541368af22587 阶段耗时：task_id=comfy_29021244af7d45ad9d7541368af22587 prompt_id=vid_00000011_d20f958e instance_url=http://127.0.0.1:8765 phase=submit duration_ms=187 outcome=success recovered=false initial_status=-
+2026-12-17 07:31:41,607 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2078 error=ConnectError
+2026-12-17 07:31:41,607 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:41,686 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:41,784 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:41,873 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:41,967 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,053 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,140 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,238 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,328 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,420 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2719 error=ConnectError
+2026-12-17 07:31:42,420 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:42,420 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18002 method=GET path=/object_info status=- duration_ms=2531 error=ConnectError
+2026-12-17 07:31:42,420 WARNING ComfyUI http://127.0.0.1:18002 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:42,422 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:42,508 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:42,606 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,606 INFO 任务 comfy_eed4501506fa49998924142db72f31c2 阶段耗时：task_id=comfy_eed4501506fa49998924142db72f31c2 prompt_id=- instance_url=- phase=prepare duration_ms=5421 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:42,606 ERROR 任务 comfy_eed4501506fa49998924142db72f31c2 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,606 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:42,700 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:42,787 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,787 INFO 任务 comfy_c30bc5344d144a519125565d747154d9 阶段耗时：task_id=comfy_c30bc5344d144a519125565d747154d9 prompt_id=- instance_url=- phase=prepare duration_ms=5484 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:42,787 ERROR 任务 comfy_c30bc5344d144a519125565d747154d9 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,790 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:42,879 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:42,965 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,965 INFO 任务 comfy_db30047cd8234b0d83ed23151340d97d 阶段耗时：task_id=comfy_db30047cd8234b0d83ed23151340d97d prompt_id=- instance_url=- phase=prepare duration_ms=5531 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:42,965 ERROR 任务 comfy_db30047cd8234b0d83ed23151340d97d 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:42,965 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,064 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,152 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,152 INFO 任务 comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f 阶段耗时：task_id=comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f prompt_id=- instance_url=- phase=prepare duration_ms=5672 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,152 ERROR 任务 comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,156 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,247 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,335 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,335 INFO 任务 comfy_b90581ed8f55485a9e8db75e6e74598f 阶段耗时：task_id=comfy_b90581ed8f55485a9e8db75e6e74598f prompt_id=- instance_url=- phase=prepare duration_ms=5813 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,335 ERROR 任务 comfy_b90581ed8f55485a9e8db75e6e74598f 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,335 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,424 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,515 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,515 INFO 任务 comfy_61e9e353147d4793a425c9a74ddfd5aa 阶段耗时：task_id=comfy_61e9e353147d4793a425c9a74ddfd5aa prompt_id=- instance_url=- phase=prepare duration_ms=5969 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,515 ERROR 任务 comfy_61e9e353147d4793a425c9a74ddfd5aa 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,515 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,609 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,696 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,704 INFO 任务 comfy_cc5f78be3b3e452dbb869db47a0a035c 阶段耗时：task_id=comfy_cc5f78be3b3e452dbb869db47a0a035c prompt_id=- instance_url=- phase=prepare duration_ms=6156 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,707 ERROR 任务 comfy_cc5f78be3b3e452dbb869db47a0a035c 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:43,707 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,800 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,800 INFO 任务 comfy_9d417901716c4db19593dd62232b8d7b 阶段耗时：task_id=comfy_9d417901716c4db19593dd62232b8d7b prompt_id=- instance_url=- phase=prepare duration_ms=6234 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,800 ERROR 任务 comfy_9d417901716c4db19593dd62232b8d7b 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,800 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,898 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,898 INFO 任务 comfy_bd92f1cb92a84794987063f663e78635 阶段耗时：task_id=comfy_bd92f1cb92a84794987063f663e78635 prompt_id=- instance_url=- phase=prepare duration_ms=6765 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,898 ERROR 任务 comfy_bd92f1cb92a84794987063f663e78635 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,898 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:43,987 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,987 INFO 任务 comfy_c76127807dfe4fc5a2b0a0622f5dda07 阶段耗时：task_id=comfy_c76127807dfe4fc5a2b0a0622f5dda07 prompt_id=- instance_url=- phase=prepare duration_ms=6750 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:43,987 ERROR 任务 comfy_c76127807dfe4fc5a2b0a0622f5dda07 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:43,987 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,089 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,089 INFO 任务 comfy_5a826b76c9fd4d3eb5349ffb451f7019 阶段耗时：task_id=comfy_5a826b76c9fd4d3eb5349ffb451f7019 prompt_id=- instance_url=- phase=prepare duration_ms=6641 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,090 ERROR 任务 comfy_5a826b76c9fd4d3eb5349ffb451f7019 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,090 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,182 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,182 INFO 任务 comfy_d589e4e492b34eba9b84198ada00e8bf 阶段耗时：task_id=comfy_d589e4e492b34eba9b84198ada00e8bf prompt_id=- instance_url=- phase=prepare duration_ms=6719 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,182 ERROR 任务 comfy_d589e4e492b34eba9b84198ada00e8bf 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,182 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,275 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,275 INFO 任务 comfy_08146cb4cc8a45059b29111edb281e08 阶段耗时：task_id=comfy_08146cb4cc8a45059b29111edb281e08 prompt_id=- instance_url=- phase=prepare duration_ms=6765 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,275 ERROR 任务 comfy_08146cb4cc8a45059b29111edb281e08 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,275 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,368 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,368 INFO 任务 comfy_ff64ec5fe062453b8c413332ba021969 阶段耗时：task_id=comfy_ff64ec5fe062453b8c413332ba021969 prompt_id=- instance_url=- phase=prepare duration_ms=6844 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,368 ERROR 任务 comfy_ff64ec5fe062453b8c413332ba021969 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,368 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,460 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,460 INFO 任务 comfy_922d6153f6b44aa9b0b371a9e682405e 阶段耗时：task_id=comfy_922d6153f6b44aa9b0b371a9e682405e prompt_id=- instance_url=- phase=prepare duration_ms=6922 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,471 ERROR 任务 comfy_922d6153f6b44aa9b0b371a9e682405e 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,471 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,563 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:44,655 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,655 INFO 任务 comfy_789a8821a31b4a78a6900639969bc6e9 阶段耗时：task_id=comfy_789a8821a31b4a78a6900639969bc6e9 prompt_id=- instance_url=- phase=prepare duration_ms=7437 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,655 ERROR 任务 comfy_789a8821a31b4a78a6900639969bc6e9 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,655 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,751 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:44,842 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,842 INFO 任务 comfy_39d77772441b47e4bd3b007e28fd4070 阶段耗时：task_id=comfy_39d77772441b47e4bd3b007e28fd4070 prompt_id=- instance_url=- phase=prepare duration_ms=7406 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:44,842 ERROR 任务 comfy_39d77772441b47e4bd3b007e28fd4070 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:44,842 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:44,934 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:45,017 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,017 INFO 任务 comfy_37586dc540c545879dd39dad19e8f8b4 阶段耗时：task_id=comfy_37586dc540c545879dd39dad19e8f8b4 prompt_id=- instance_url=- phase=prepare duration_ms=7563 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:45,028 ERROR 任务 comfy_37586dc540c545879dd39dad19e8f8b4 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,028 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:45,112 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:45,212 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,212 INFO 任务 comfy_52139745e15544e2aa53fc3d568b0c6c 阶段耗时：task_id=comfy_52139745e15544e2aa53fc3d568b0c6c prompt_id=- instance_url=- phase=prepare duration_ms=7719 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:45,215 ERROR 任务 comfy_52139745e15544e2aa53fc3d568b0c6c 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,215 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:45,307 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:45,399 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,399 INFO 任务 comfy_182c978fb7be4defb85a9915bfba7f7e 阶段耗时：task_id=comfy_182c978fb7be4defb85a9915bfba7f7e prompt_id=- instance_url=- phase=prepare duration_ms=7875 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:45,401 ERROR 任务 comfy_182c978fb7be4defb85a9915bfba7f7e 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,401 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:45,491 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:45,590 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,590 INFO 任务 comfy_4ea7975e260942d69849a510c88f65d7 阶段耗时：task_id=comfy_4ea7975e260942d69849a510c88f65d7 prompt_id=- instance_url=- phase=prepare duration_ms=8047 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:45,592 ERROR 任务 comfy_4ea7975e260942d69849a510c88f65d7 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,595 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:45,713 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:45,844 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,844 INFO 任务 comfy_b539650c7f5e4bc8826534a900a48c46 阶段耗时：task_id=comfy_b539650c7f5e4bc8826534a900a48c46 prompt_id=- instance_url=- phase=prepare duration_ms=8297 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:45,846 ERROR 任务 comfy_b539650c7f5e4bc8826534a900a48c46 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:45,971 WARNING ComfyUI http://127.0.0.1:18001 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed
+2026-12-17 07:31:46,072 WARNING ComfyUI http://127.0.0.1:18002 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed
+2026-12-17 07:31:46,164 WARNING ComfyUI http://127.0.0.1:18000 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:46,164 INFO 任务 comfy_c65ce1b348b84c04ad91442876f29703 阶段耗时：task_id=comfy_c65ce1b348b84c04ad91442876f29703 prompt_id=- instance_url=- phase=prepare duration_ms=8609 outcome=failed recovered=false initial_status=-
+2026-12-17 07:31:46,164 ERROR 任务 comfy_c65ce1b348b84c04ad91442876f29703 失败
+Traceback (most recent call last):
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 2561, in process_task
+    comfy = await _select_instance(task_id, kind, spec)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\Code\MiniMax-Design-Local-Proxy\src\proxy.py", line 1673, in _select_instance
+    raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
+comfy.ComfyUIError: 所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed
+2026-12-17 07:31:46,168 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_182c978fb7be4defb85a9915bfba7f7e task_id=comfy_182c978fb7be4defb85a9915bfba7f7e kind=video status=failed
+2026-12-17 07:31:46,497 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_cc5f78be3b3e452dbb869db47a0a035c task_id=comfy_cc5f78be3b3e452dbb869db47a0a035c kind=video status=failed
+2026-12-17 07:31:46,793 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_d589e4e492b34eba9b84198ada00e8bf task_id=comfy_d589e4e492b34eba9b84198ada00e8bf kind=video status=failed
+2026-12-17 07:31:47,053 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_4ea7975e260942d69849a510c88f65d7 task_id=comfy_4ea7975e260942d69849a510c88f65d7 kind=video status=failed
+2026-12-17 07:31:47,348 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f task_id=comfy_a5d8b2f5f5f443e4aa06026cc24eaa5f kind=video status=failed
+2026-12-17 07:31:47,664 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_ff64ec5fe062453b8c413332ba021969 task_id=comfy_ff64ec5fe062453b8c413332ba021969 kind=video status=failed
+2026-12-17 07:31:47,970 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_52139745e15544e2aa53fc3d568b0c6c task_id=comfy_52139745e15544e2aa53fc3d568b0c6c kind=video status=failed
+2026-12-17 07:31:48,275 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_db30047cd8234b0d83ed23151340d97d task_id=comfy_db30047cd8234b0d83ed23151340d97d kind=video status=failed
+2026-12-17 07:31:48,565 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_b539650c7f5e4bc8826534a900a48c46 task_id=comfy_b539650c7f5e4bc8826534a900a48c46 kind=video status=failed
+2026-12-17 07:31:48,848 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_c30bc5344d144a519125565d747154d9 task_id=comfy_c30bc5344d144a519125565d747154d9 kind=video status=failed
+2026-12-17 07:31:49,140 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_789a8821a31b4a78a6900639969bc6e9 task_id=comfy_789a8821a31b4a78a6900639969bc6e9 kind=video status=failed
+2026-12-17 07:31:49,424 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_bd92f1cb92a84794987063f663e78635 task_id=comfy_bd92f1cb92a84794987063f663e78635 kind=video status=failed
+2026-12-17 07:31:49,697 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_61e9e353147d4793a425c9a74ddfd5aa task_id=comfy_61e9e353147d4793a425c9a74ddfd5aa kind=video status=failed
+2026-12-17 07:31:49,987 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_b90581ed8f55485a9e8db75e6e74598f task_id=comfy_b90581ed8f55485a9e8db75e6e74598f kind=video status=failed
+2026-12-17 07:31:50,280 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_eed4501506fa49998924142db72f31c2 task_id=comfy_eed4501506fa49998924142db72f31c2 kind=video status=failed
+2026-12-17 07:31:57,883 INFO 任务 comfy_29021244af7d45ad9d7541368af22587 阶段耗时：task_id=comfy_29021244af7d45ad9d7541368af22587 prompt_id=vid_00000011_d20f958e instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=17813 outcome=success recovered=false initial_status=-
+2026-12-17 07:31:57,900 INFO 任务 comfy_29021244af7d45ad9d7541368af22587 阶段耗时：task_id=comfy_29021244af7d45ad9d7541368af22587 prompt_id=vid_00000011_d20f958e instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=15 outcome=success recovered=false initial_status=-
+2026-12-17 07:31:58,613 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_29021244af7d45ad9d7541368af22587 task_id=comfy_29021244af7d45ad9d7541368af22587 kind=video status=success
+2026-12-17 07:31:58,881 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_97e391e008d44bd0aff8bef21d510aa4 status=200
+2026-12-17 07:31:59,226 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_c76127807dfe4fc5a2b0a0622f5dda07 task_id=comfy_c76127807dfe4fc5a2b0a0622f5dda07 kind=video status=failed
+2026-12-17 07:31:59,517 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_08146cb4cc8a45059b29111edb281e08 task_id=comfy_08146cb4cc8a45059b29111edb281e08 kind=video status=failed
+2026-12-17 07:31:59,793 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_c65ce1b348b84c04ad91442876f29703 task_id=comfy_c65ce1b348b84c04ad91442876f29703 kind=video status=failed
+2026-12-17 07:32:00,063 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_5a826b76c9fd4d3eb5349ffb451f7019 task_id=comfy_5a826b76c9fd4d3eb5349ffb451f7019 kind=video status=failed
+2026-12-17 07:32:00,333 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_922d6153f6b44aa9b0b371a9e682405e task_id=comfy_922d6153f6b44aa9b0b371a9e682405e kind=video status=failed
+2026-12-17 07:32:00,618 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_39d77772441b47e4bd3b007e28fd4070 task_id=comfy_39d77772441b47e4bd3b007e28fd4070 kind=video status=failed
+2026-12-17 07:32:00,903 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_9d417901716c4db19593dd62232b8d7b task_id=comfy_9d417901716c4db19593dd62232b8d7b kind=video status=failed
+2026-12-17 07:32:01,160 INFO Design 本地查询 method=GET path=/api/v1/video/minimax-v3/tasks/comfy_37586dc540c545879dd39dad19e8f8b4 task_id=comfy_37586dc540c545879dd39dad19e8f8b4 kind=video status=failed
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-17 07:32:11,795 INFO 停止托管 tela serve：pid=16124
+INFO:     Application shutdown complete.
+INFO:     Finished server process [5604]

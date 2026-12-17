@@ -1,0 +1,93 @@
+{
+  "prompt": "综合 <Picture 1> 至 <Picture 17> 参考图的配色与几何元素，生成 1:1 插画，无文字无水印。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 3013,
+      "sha256": "36fb8fe5e1b2cf4b2a0bca2f601af0ccb0b35402b97c7dbacf7431619b4bccc7"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1981,
+      "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2437,
+      "sha256": "a2edd463dcb5f8c2b374d9c7934acce6247bf44514a093a7f12f72bfe3c9c204"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 3337,
+      "sha256": "7aaceed0a049a3d2532b26bae78a8da46189efd783214e1b5b34136a970a3af5"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2833,
+      "sha256": "262f0b77453c3c19fc4872d9e275e0eada0bd8959177a2af2505c7d20787a38a"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1846,
+      "sha256": "db31cc56224d272eb149581eca3ff05ae50be86a6e5145b5af7747a86d451494"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1064,
+      "sha256": "85d4af252f533d7efe9e60f3ebb78eb7b2f85cbbe3ea78443fa77531e968c1e1"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1733,
+      "sha256": "f29ef2517a7b2ef53963584dab021f73bee3072879f26a699c2212cb2dc6db01"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1902,
+      "sha256": "f7e3036e50851be9089939b38cbaed9991ac507294e77c3a54f383a2666aee0e"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 877,
+      "sha256": "38a59f05240a309d90abdfb59d931dff2993662c8c97aa515d6bade4bb46295c"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1761,
+      "sha256": "7b4cf355ead3c5b0e90c080e2a48b4618f388c3cf5dca9f0c9a4dffcebc2525d"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1932,
+      "sha256": "86bf9083af4a9f303306b604d227c77a2b6317e45d556e5951bc4e64839a1f15"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1011,
+      "sha256": "3496f83eb3d87413071b38cff37bc4e3637c01d3c81480f9f9390a8981a299b8"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1753,
+      "sha256": "559f09e820aad887813964af2d588a26b06763631707dbc1d61f7c097dc2102e"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1956,
+      "sha256": "cbe1a3bbb862f293971cc7e7af686a632b23f1462a8a0177475908c2c778127f"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    }
+  ],
+  "size": "1024x1024",
+  "seed": 20261701,
+  "n": 1
+}

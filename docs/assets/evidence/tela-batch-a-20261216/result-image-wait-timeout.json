@@ -1,0 +1,144 @@
+{
+  "name": "image-wait-timeout",
+  "started_at": "2026-12-16T19:44:47+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 14344,
+    "tasks": 8,
+    "active_tasks": 0,
+    "process_start_token": 134418950398195193
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 685,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 8173170688,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.36,
+    "body": {
+      "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+  "poll": {
+    "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+    "elapsed": 9.81,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 8.5,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.53,
+        "status": "failed",
+        "provider_task_id": null,
+        "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797421487.8696778,
+      "updated_at": 1797421497.4345942,
+      "fingerprint": "082c3c6cf3baff2cf9689e7d352f2f645cf007bb26beaaeb50b5ba2cf3ae74fd",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "16:9 · 1K · seed 20261261",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+        },
+        "base": {
+          "message": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+          "user_message": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+        }
+      }
+    }
+  },
+  "final_row": {
+    "id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797421487.8696778,
+    "updated_at": 1797421497.4345942,
+    "fingerprint": "082c3c6cf3baff2cf9689e7d352f2f645cf007bb26beaaeb50b5ba2cf3ae74fd",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261261",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 14344,
+    "tasks": 9,
+    "active_tasks": 0,
+    "process_start_token": 134418950398195193
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 1,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 5164,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 2,
+      "host_resident_bytes": 8173170688,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": []
+}

@@ -1,0 +1,289 @@
+{
+  "files": [
+    {
+      "id": "comfy_file_cee6014db7db467dbc32c60e177f6d82",
+      "task_id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_cee6014db7db467dbc32c60e177f6d82.png",
+      "filename": "tela-img_00000013_fada397b.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0",
+      "task_id": "comfy_237852dc16124e99b6f55565a57fe121",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_fd0ad3eb21b54548bf986e54c5c8b5c0.mp4",
+      "filename": "tela-vid_00000025_1121c6c8.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_f78aff1c93ee4d58a4466933d653e583",
+      "task_id": "comfy_d36b39f043ac49c399a314bb03c3514b",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_f78aff1c93ee4d58a4466933d653e583.png",
+      "filename": "tela-img_00000052_9f45e48d.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_dca8a73cee5b468cb9538e2b468c4fd8",
+      "task_id": "comfy_b606d535090c4a8f9324f3731d7acc99",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_dca8a73cee5b468cb9538e2b468c4fd8.mp4",
+      "filename": "tela-vid_00000059_c74b78ea.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_de946e8bd13544eb9dd30523bf08fa15",
+      "task_id": "comfy_2764d12649e64363864863ea571fd4f2",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_de946e8bd13544eb9dd30523bf08fa15.png",
+      "filename": "tela-img_00000136_34b979a5.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_8bc5137213164712b002a4fcbf08691f",
+      "task_id": "comfy_f92152f9b63047a39335b26cc96d6e58",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_8bc5137213164712b002a4fcbf08691f.png",
+      "filename": "tela-img_00000144_1c33e4d2.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_dbcfa526d5a34b3a90ec8ef9ad4c83de",
+      "task_id": "comfy_c8bcc8ed463c4227b4599a0100751bb0",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_dbcfa526d5a34b3a90ec8ef9ad4c83de.mp4",
+      "filename": "tela-vid_00000151_d49699dc.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_91c42a0292094288af799bf7344dcc76",
+      "task_id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_91c42a0292094288af799bf7344dcc76.mp4",
+      "filename": "tela-vid_00000017_9517717b.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    }
+  ],
+  "pending_file_deletions": [],
+  "task_executors": [
+    {
+      "task_id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_237852dc16124e99b6f55565a57fe121",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_d36b39f043ac49c399a314bb03c3514b",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_b606d535090c4a8f9324f3731d7acc99",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_2764d12649e64363864863ea571fd4f2",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_f92152f9b63047a39335b26cc96d6e58",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_c8bcc8ed463c4227b4599a0100751bb0",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+      "executor": "tela"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "comfy_fa5e54ab62e0421289ac19f2f583e0b5",
+      "kind": "image",
+      "provider": "nano_banana",
+      "status": "success",
+      "created_at": 1797433151.9873774,
+      "updated_at": 1797433184.9380538,
+      "fingerprint": "c9d9f95a30d209be98e89f19ab7a3a8f0071c13568ebcb4b4f275df8fa81eeea",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000013_fada397b",
+      "error": null,
+      "prompt": "/* SYSTEM: UNIVERSAL OUTPAINTING ENGINE */\n/* TASK: CONTEXT-AWARE EXTENSION ONLY */\n[INSTRUCTION: Analyze the pixel data at the boundary of the unmasked area. Detect style, lighting, perspective, and texture automatically. Extend the scene logically into the masked area.]\nSeamlessly extend the image, high coherence, invisible transition.\n1. Geometry & Perspective: Auto-detect vanishing points. Extend existing lines (walls, floors, horizons, structures) naturally into the empty space. Maintain the exact scale and proportion of the source image.\n2. Texture Matching: Clone and generate adjacent textures. If the edge is concrete, extend concrete. If sky, extend sky. Match the ISO noise and film grain of the source.\n3. Lighting Consistency: Calculate the light source direction and temperature from the original image. Apply consistent shadows and highlights to the new area.\n4. Style Preservation: Strictly adhere to the aesthetic of the input image (whether photorealistic, anime, or artistic). Do not introduce new art styles.\n/* QUALITY BOOSTERS */\nMasterpiece, 8k resolution, highest fidelity, raw photo, seamless blending, perfect composition, sharp focus, hyper-detailed.\n--no borders, no frames, no vignettes, no color shift, no distortion, no text, no watermarks, no altering source pixels.",
+      "params": "16:9 · 1K · 1 图",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_237852dc16124e99b6f55565a57fe121",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797433186.7580836,
+      "updated_at": 1797433216.9190013,
+      "fingerprint": "1aff4a2c5b7288fc9ce5e04fe6ffa8c64abb03bfdf13545f997ed1ec72a6e236",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000025_1121c6c8",
+      "error": null,
+      "prompt": "画面依次出现 <Picture 4>、<Picture 3>、<Picture 2> 与 <Picture 1> 的元素，随 <Audio 1> 的节奏轻微变化，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · 4 图 · seed 20261281 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_d36b39f043ac49c399a314bb03c3514b",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797433220.6924758,
+      "updated_at": 1797433277.7861235,
+      "fingerprint": "a0e571646e57c1ca8683c9d491cc77f6ca65bdbb1eaaf865a49d7baca0069585",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000052_9f45e48d",
+      "error": null,
+      "prompt": "保持 <Picture 1> 的主体构图，将画面整理为干净的 1:1 方形海报，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261282",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_b606d535090c4a8f9324f3731d7acc99",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797433280.1120481,
+      "updated_at": 1797433418.2234838,
+      "fingerprint": "db3bb1f37887d25588d828c2a91228960e5d6add7b56d228058d4e471a86c8b6",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000059_c74b78ea",
+      "error": null,
+      "prompt": "一个黄色菱形在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 1024×576 · 0.59MP · seed 20261283 · 5s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_2764d12649e64363864863ea571fd4f2",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797433420.7686641,
+      "updated_at": 1797433501.357956,
+      "fingerprint": "fdbbe9d42f7bc7569d6764a78609d539e6bfa40ef512585da45d30c9fe306dc7",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000136_34b979a5",
+      "error": null,
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "16:9 · 5120×2880 · 14.75MP · seed 20261284",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_f92152f9b63047a39335b26cc96d6e58",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797433503.9575574,
+      "updated_at": 1797433613.4528024,
+      "fingerprint": "3515906f2696549717d96fd1f9f56852b6ee664a4a4be48c4ebf4a808743b83f",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000144_1c33e4d2",
+      "error": null,
+      "prompt": "重新照明, relight the image using neutral white spotlight from the front-right at mid height with crisp shadows.\nKeep the subject, geometry, camera angle, framing, materials and all unchanged details; do not add or remove objects.\nKeep the source background.\nUser intent: Relight the red circle with warm side light; keep the subject unchanged.",
+      "params": "1 图 · 重打光 · 1 灯",
+      "vibe_dag_id": "510954878823452675"
+    },
+    {
+      "id": "comfy_cfabbd89b7a04041aad468f24e63a250",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797433625.591344,
+      "updated_at": 1797433630.4644501,
+      "fingerprint": "cf0ebe5d499763e9f15f70caaa28f7a9e0da86d3a7877de28f779ba8f56bf386",
+      "instance_url": null,
+      "provider_task_id": null,
+      "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed",
+      "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261294 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_d4c27c2ad2a84c49b5941b686fe4d9bb",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797433625.5955112,
+      "updated_at": 1797433630.360277,
+      "fingerprint": "68c9644f14702460bfadd1b99d5706fe725461d49a15fc54ac0e86d4aa5e7641",
+      "instance_url": null,
+      "provider_task_id": null,
+      "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+      "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261290 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_c8bcc8ed463c4227b4599a0100751bb0",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797433625.5983913,
+      "updated_at": 1797433650.273443,
+      "fingerprint": "bfcc18d3e5fb5ef117f444971479a123286013437bf80e0f3eacfc8cbe08e29f",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000151_d49699dc",
+      "error": null,
+      "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261291 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_03abd786da4e4d3a8c71b1945d5afedd",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "failed",
+      "created_at": 1797433625.601391,
+      "updated_at": 1797433630.4608521,
+      "fingerprint": "0adb00d09393975901c3fdcfd02732bbebdbf6f682fa2ffa984ef2f4b9037156",
+      "instance_url": null,
+      "provider_task_id": null,
+      "error": "所有 ComfyUI 实例均未通过兼容性预检：ComfyUI 实例兼容性预检失败（http://127.0.0.1:18001）：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18002）：请求 ComfyUI 失败（http://127.0.0.1:18002）：All connection attempts failed；ComfyUI 实例兼容性预检失败（http://127.0.0.1:18000）：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+      "prompt": "一个红色圆形在浅色桌面上轻微移动，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261293 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797433686.6004915,
+      "updated_at": 1797433696.2474957,
+      "fingerprint": "e61215323c84bcf912ceb6b9aa905b8623913c103dddce12ca25c4f4b3e1e00b",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "16:9 · 1K · seed 20261285",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797433696.9961755,
+      "updated_at": 1797433723.0742867,
+      "fingerprint": "dea4eef82e4638b05d0cc16ed7c138cd157e1028e68e77b4dea26f6dd9a0fde2",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000017_9517717b",
+      "error": null,
+      "prompt": "一个蓝色三角形在浅色桌面上缓慢旋转，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261286 · 1s",
+      "vibe_dag_id": null
+    }
+  ]
+}

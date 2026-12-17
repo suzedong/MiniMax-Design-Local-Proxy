@@ -1,0 +1,403 @@
+{
+  "name": "external-graceful-shutdown-inflight",
+  "label": "external",
+  "started_at": "2026-12-17T08:32:34+08:00",
+  "db": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-h-20261217\\data-h4\\proxy_state.sqlite3",
+  "gpu_before": {
+    "used_mib": 6798,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 30804,
+    "tasks": 0,
+    "active_tasks": 0,
+    "active_workers": 0,
+    "inflight_requests": 0,
+    "accepting_new": true,
+    "draining": false
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 942,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "tela_pids_before": [
+    19132
+  ],
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.58,
+    "body": {
+      "task_id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_2f5316ca349447f69edbd263039a588b",
+  "pre_shutdown": {
+    "at": "2026-12-17T08:32:37+08:00",
+    "db": {
+      "id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "running",
+      "created_at": 1797467555.8117363,
+      "updated_at": 1797467556.154627,
+      "fingerprint": "1ac1ed58a4a3292df3bb36fe982094e2a7bd17a87915742124f1efc195be3059",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000009_071a3796",
+      "error": null,
+      "prompt": "一个绿色圆环在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261930 · 5s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "tela": {
+      "ok": true,
+      "ready": true,
+      "version": "0.5.21",
+      "renders": 0,
+      "jobs_in_progress": 1,
+      "jobs_queued": 0,
+      "vram_free_mb": 6708,
+      "residency": {
+        "aux_evictions": 0,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 0,
+        "host_resident_bytes": 5706919936,
+        "preload_requested": true,
+        "spill_bytes": 0
+      }
+    },
+    "tela_pids": [
+      19132
+    ],
+    "tela_admin": {
+      "error": "TypeError: Header value must be str or bytes, not <class 'int'>"
+    },
+    "running_for_sec": 1.11,
+    "tela_busy_for_sec": 1.73,
+    "snapshots": [
+      {
+        "t": 0.31,
+        "status": "pending",
+        "jobs_in_progress": 1,
+        "jobs_queued": 0,
+        "renders": 0
+      },
+      {
+        "t": 0.94,
+        "status": "running",
+        "jobs_in_progress": 1,
+        "jobs_queued": 0,
+        "renders": 0
+      }
+    ]
+  },
+  "tela_pid": 19132,
+  "shutdown_request": {
+    "at": "2026-12-17T08:32:38+08:00",
+    "http_status": 200,
+    "body": "{\"ok\":true,\"stopping\":true}",
+    "response_elapsed": 0.31
+  },
+  "proxy_down_after_shutdown_sec": 1.61,
+  "proxy_down_detected": 1.3,
+  "db_after_shutdown": {
+    "id": "comfy_2f5316ca349447f69edbd263039a588b",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "running",
+    "created_at": 1797467555.8117363,
+    "updated_at": 1797467556.154627,
+    "fingerprint": "1ac1ed58a4a3292df3bb36fe982094e2a7bd17a87915742124f1efc195be3059",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000009_071a3796",
+    "error": null,
+    "prompt": "一个绿色圆环在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261930 · 5s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "tela_after_shutdown": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 1,
+    "jobs_queued": 0,
+    "vram_free_mb": 755,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "tela_pids_after_shutdown": [
+    19132
+  ],
+  "tela_job_after_shutdown": {
+    "http_status": 200,
+    "body": {
+      "completed_at": null,
+      "created_at": 1797467556,
+      "elapsed_s": 5.693,
+      "error": null,
+      "expires_at": null,
+      "frames": 120,
+      "id": "vid_00000009_071a3796",
+      "model": "minimax-h3-fl2va-int4.safetensors",
+      "object": "video",
+      "progress": 1,
+      "remixed_from_video_id": null,
+      "seconds": "5",
+      "size": "512x288",
+      "status": "in_progress"
+    }
+  },
+  "post_shutdown_observation": {
+    "observations": [
+      {
+        "t": 0.54,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 3.04,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 5.54,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 8.03,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 10.5,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 12.99,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 15.46,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 17.9,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 20.38,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 1,
+          "renders": 0
+        }
+      },
+      {
+        "t": 22.81,
+        "proxy_alive": true,
+        "db_status": "running",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 0,
+          "renders": 1
+        }
+      },
+      {
+        "t": 25.24,
+        "proxy_alive": false,
+        "db_status": "success",
+        "tela": {
+          "ok": true,
+          "ready": true,
+          "jobs_in_progress": 0,
+          "renders": 1
+        }
+      }
+    ],
+    "proxy_exited": true,
+    "db_final": {
+      "status": "success",
+      "error": null,
+      "provider_task_id": "vid_00000009_071a3796",
+      "updated_at": 1797467592.1594944
+    },
+    "log_tail": [
+      "2026-12-17 08:32:32,529 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18000 method=GET path=/object_info status=- duration_ms=2234 error=ConnectError",
+      "2026-12-17 08:32:32,530 WARNING ComfyUI http://127.0.0.1:18000 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18000）：All connection attempts failed",
+      "2026-12-17 08:32:32,530 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:18001 method=GET path=/object_info status=- duration_ms=2140 error=ConnectError",
+      "2026-12-17 08:32:32,530 WARNING ComfyUI http://127.0.0.1:18001 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:18001）：All connection attempts failed",
+      "2026-12-17 08:32:35,814 INFO Design 接管 method=POST path=/api/v1/video/minimax-v3/generate task_id=comfy_2f5316ca349447f69edbd263039a588b kind=video provider=minimax_v3",
+      "2026-12-17 08:32:36,151 INFO 任务 comfy_2f5316ca349447f69edbd263039a588b 阶段耗时：task_id=comfy_2f5316ca349447f69edbd263039a588b prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=328 outcome=success recovered=false initial_status=-",
+      "2026-12-17 08:32:36,154 INFO 任务 comfy_2f5316ca349447f69edbd263039a588b 阶段耗时：task_id=comfy_2f5316ca349447f69edbd263039a588b prompt_id=vid_00000009_071a3796 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=15 outcome=success recovered=false initial_status=-",
+      "INFO:     Shutting down",
+      "INFO:     Waiting for background tasks to complete. (CTRL+C to force quit)",
+      "2026-12-17 08:33:12,150 INFO 任务 comfy_2f5316ca349447f69edbd263039a588b 阶段耗时：task_id=comfy_2f5316ca349447f69edbd263039a588b prompt_id=vid_00000009_071a3796 instance_url=http://127.0.0.1:8765 phase=queue_execute duration_ms=35985 outcome=success recovered=false initial_status=-",
+      "2026-12-17 08:33:12,157 INFO 任务 comfy_2f5316ca349447f69edbd263039a588b 阶段耗时：task_id=comfy_2f5316ca349447f69edbd263039a588b prompt_id=vid_00000009_071a3796 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=15 outcome=success recovered=false initial_status=-",
+      "INFO:     Waiting for application shutdown.",
+      "INFO:     Application shutdown complete.",
+      "INFO:     Finished server process [30804]"
+    ],
+    "tela_tasklist_after": "\"tela.exe\",\"19132\",\"Console\",\"2\",\"6,365,000 K\"",
+    "db_final_row": {
+      "id": "comfy_2f5316ca349447f69edbd263039a588b",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797467555.8117363,
+      "updated_at": 1797467592.1594944,
+      "fingerprint": "1ac1ed58a4a3292df3bb36fe982094e2a7bd17a87915742124f1efc195be3059",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000009_071a3796",
+      "error": null,
+      "prompt": "一个绿色圆环在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261930 · 5s",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_ed66a08fa00b4fa3a82574f922ebc61d",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-h-20261217\\generated_files\\comfy_file_ed66a08fa00b4fa3a82574f922ebc61d.mp4",
+          "filename": "tela-vid_00000009_071a3796.mp4",
+          "media_type": "video/mp4",
+          "position": 0
+        }
+      ]
+    },
+    "outputs": [
+      {
+        "file_id": "comfy_file_ed66a08fa00b4fa3a82574f922ebc61d",
+        "path": "outputs\\external-graceful-shutdown-inflight__tela-vid_00000009_071a3796.mp4",
+        "bytes": 134107,
+        "sha256": "e878d547893f8ad4ef4c597cbd41822fd86f8c19dd2f58805a385778236456ed",
+        "ffprobe_summary": {
+          "width": 512,
+          "height": 288,
+          "fps": "24/1",
+          "nb_frames": "124",
+          "duration": "5.166667",
+          "audio": false,
+          "codec": "h264"
+        }
+      }
+    ]
+  },
+  "final_row": {
+    "id": "comfy_2f5316ca349447f69edbd263039a588b",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797467555.8117363,
+    "updated_at": 1797467592.1594944,
+    "fingerprint": "1ac1ed58a4a3292df3bb36fe982094e2a7bd17a87915742124f1efc195be3059",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000009_071a3796",
+    "error": null,
+    "prompt": "一个绿色圆环在浅色桌面上缓慢旋转，柔和顶光，画面干净，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261930 · 5s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_ed66a08fa00b4fa3a82574f922ebc61d",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-h-20261217\\generated_files\\comfy_file_ed66a08fa00b4fa3a82574f922ebc61d.mp4",
+        "filename": "tela-vid_00000009_071a3796.mp4",
+        "media_type": "video/mp4",
+        "position": 0
+      }
+    ]
+  }
+}

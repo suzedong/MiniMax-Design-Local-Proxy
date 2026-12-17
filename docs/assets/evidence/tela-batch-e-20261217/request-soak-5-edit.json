@@ -1,0 +1,18 @@
+{
+  "prompt": "参考 <Picture 1> 与 <Picture 3> 的配色，生成 1:1 几何海报，无文字无水印。",
+  "reference_images": [
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 2851,
+      "sha256": "289b635b6599afc3a0a68376d7ca74d50a71d1445cb81d63ee6e6186c375f7c5"
+    },
+    {
+      "$data_url": "data:image/png;base64",
+      "bytes": 1981,
+      "sha256": "703fb61a2ab6ddb48d11d75c25a76481ad21b8b804a6633a35c5dbc50669867e"
+    }
+  ],
+  "size": "512x512",
+  "seed": 20261605,
+  "n": 1
+}

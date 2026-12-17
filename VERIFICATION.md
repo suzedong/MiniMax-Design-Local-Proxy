@@ -1,9 +1,9 @@
 # MiniMax 本地生成代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
-> **核对日期**：2026-12-15。
+> **核对日期**：2026-12-16。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
-> **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册。
+> **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册，Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据见 tela 分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
 > **调研与对照**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理对照和接入设计见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 > **验收口径**：见 [AGENTS.md 验收口径](AGENTS.md#25-验收口径)。可模拟的链路以模拟测试为验收依据，模拟通过即记为验收；不通过 Design 发起生成或代理请求，ComfyUI 和 tela 可按需直接进行真实服务验证。
@@ -50,6 +50,8 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 2026-11-29 至 2026-11-30 的后续短任务复测结论一致。`resolution=2K` 别名任务 `comfy_272c43d59f7c4a5a909180963eccb06b` 的 history 仍为 `megapixels=1`，输出 `comfy_file_9959c256dcf444278e1284746043caee.mp4` 仍为 1024×1024，并非 2K；控制视频任务 `comfy_75bf54744f5046b08cf61d111bd9144f` 只登记 1 个 MP4，未把临时预览图下载或入库。
 - 2026-11-30，三并发 T2I `H3OPT-CONC-20261130-D/E/F` 分别固定到 `8001`、`8002`、`8000`；采样时各有 1 条运行且无排队积压，约 43 秒完成，三张 1024×1024 PNG 内容均符合提示。
 - 多轮 R2V 抽帧确认主体和主要构图稳定并有目标动作，但部分木牌小字发生模型生成漂移，另有一轮末帧变为近景推进；不保证参考图小字逐字一致或构图绝对不变。
+- 2026-12-16，通过隔离代理（临时配置 `config.comfyui-verify.yaml`，端口 `8790`，`tela.enabled=false`，ComfyUI `base_urls` 用生产真实地址、存储用绝对路径隔离）直接提交一张标准 H3 Image T2I：任务 `comfy_3e1b5ce8e6344818b1d5c92416e78893` 轮询分配到 `http://10.203.3.52:8000`，ComfyUI prompt `f5eaea35-bc00-4354-961c-e003233111b3`。三实例启动预检均 `passed`、各 17 个工作流兼容；阶段耗时 prepare 93ms → submit 157ms → queue_execute 33828ms → output_download 375ms；输出为 1376×768 PNG、1,453,367 字节，代理 HTTP 下载后 Pillow 校验完整。样本为 1K、16:9、合成提示词，未通过 Design 发起；不代表画质分布、其他尺寸/比例、并发分配或长稳结论。证据见 `docs/assets/evidence/comfyui-real-20261216/`。
+- 同日复核"ComfyUI 连不上"的疑问：生产配置指向的三台 `10.203.3.52:8000/8001/8002` 实测均在线（ping 通、端口返回 200、ComfyUI 0.48.0、`/system_stats` 正常），本机未安装 ComfyUI；此前 tela 隔离验收中三台不可达是把 `base_urls` 改指向本机 `18000-18002` 以迫使任务走 tela 兜底所致，并非服务故障。该次隔离配置因放在证据目录深处、模板路径按 `config_path.parent` 解析而预检全失败，改置项目根后三台预检恢复 `passed`。
 
 #### SeedVR2 直接代理真实放大（2026-12-12）
 
@@ -397,7 +399,7 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 新增 `tests/test_tela_client.py` 与 `tests/test_proxy_tela.py`，并在共享代理状态夹具中隔离 tela 池。覆盖 URL/非回环 API key 校验、独立容量和预检缓存、`/health` 与 `/v1/models`、请求体及 `quant`、相对 URL/图片 ID、同源和重定向边界、HTTP 400/401/429/500 不重试、超时/畸形响应/流中断、下载大小限制与临时文件清理。
 - 生产参数回归覆盖缺省 `16:9`/`4MP`（`2560×1440`）、`ratio` 优先于 `aspect_ratio`、1K/2K/4K、显式 `size` 或宽高、`seed=0`/缺失 seed 和无效尺寸；`3:1`、`2K` 的 tela 宽高与同一 payload 的生产 `manager.render()` 节点值均为 `3456×1152`。当时仅针对 t2i 首片的资格矩阵确认参考图编辑、Storyboard、Vibe、专用图片工具、其他 provider、多图和无效 prompt 不进入 tela；后续普通参考图编辑首片见下文。
 - 调度与状态回归覆盖默认关闭零 tela 调用、提交前预检/尺寸/容量失败回退、节点满载直接走 ComfyUI、请求发出后失败和下载失败不回退、活动计数释放、任务 ID/provider/指纹不变、活动任务复用、`mark_tela_submitting()` 先于生成、旧库 `tasks` 表结构不变、旁路表级联删除、tela 历史任务在禁用后取消/恢复不查询或重投 ComfyUI，以及 Fake tela 成功后的任务查询和 `/__proxy/files/{file_id}` 下载。桌面普通设置保存及无效字段修复均保留 `tela` 段。
-- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
+- 最终执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：`ruff check src tests scripts` 通过，`Ran 585 tests in 32.922s`，结果 `OK`，退出码为 0。该结果只证明当前工作树的模拟协议、生产配置渲染、SQLite 状态和既有回归；该次测试没有向真实 tela 节点或 GPU 提交生成，模拟本身不证明模型兼容性、性能、画质或 Design 实机显示。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；后续 Windows 真实服务预检及真实出图/下载见 [Windows 真实出图记录](VERIFICATION-WINDOWS-TELA.md#tela-真实出图下载与性能画质抽样2026-12-13)，剩余边界见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
 - 同日将本机 `config.yaml` 切到 `tela.enabled: true` 后，桌面 `test_source_python_launcher_adopts_only_verified_actual_listener` 暴露出对真实 8787 监听的环境依赖；已在该测试中固定 `sys.platform=darwin`，不再向运行中的代理发送关闭请求。停止空闲代理并在无 8787 监听环境重跑 `check_quality.py`，Ruff 通过，`Ran 585 tests in 29.543s`，结果 `OK`。
 
 #### tela 图片编辑资格、协议与提交边界回归（2026-12-13）
@@ -405,20 +407,20 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 当前工作树先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`，随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，592 个单元测试全部成功，退出码 0。该数量只对应本次工作树，不代表真实生成、长稳或画质验收。
 - `test_proxy_tela.py` 覆盖编辑独立开关、普通 minimax 资格与专用请求排除、比例/尺寸/seed 映射、参考图顺序和 data URI、执行器记录、禁用时不创建 tela 请求、参考图准备或请求体构造在提交前失败可回退，以及写入 submitting 后生成失败不回退 ComfyUI、不跨节点重试；同时断言任务 payload、params、指纹和主任务表没有 `route_key`。既有恢复、取消和 `task_executors` 测试继续覆盖两类 tela 任务共用的状态分流。
 - `test_tela_client.py` 覆盖 `POST /v1/images/edits` 的 JSON `images` 数组、可选 `size`、响应图片 ID 与同源 URL 解析，以及 0/17 张参考图、宽高不成对和请求体超过测试上限时的本地校验。参考图 HTTP 下载复用既有 ComfyUI 素材安全链路；其私网、重定向和大小限制由既有下载测试覆盖，本轮真实样本使用 data URI 输入。
-- 一次真实 Windows 双图编辑、输出元数据和预览见 [Windows 记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。该次成功只证明对应本机 tela 版本、两张输入、固定 seed 和省略 `size` 的链路，不覆盖其余图数、显式尺寸、恢复/取消或多节点。
+- 一次真实 Windows 双图编辑、输出元数据和预览见 [tela 核验记录](VERIFICATION-WINDOWS-TELA.md#tela-真实双图编辑与模拟回归2026-12-13)。该次成功只证明对应本机 tela 版本、两张输入、固定 seed 和省略 `size` 的链路，不覆盖其余图数、显式尺寸、恢复/取消或多节点。
 
 #### tela 编辑素材准备与累计大小回退回归（2026-12-14）
 
 - `ProxyTelaTests` 新增两项回归：一项通过生产 `ComfyUIClient` 素材下载器和 `httpx.MockTransport` 读取 HTTP、HTTPS 与 data URL 三路参考图，校验 MIME 规范化、顺序及临时输入文件清理；另一项使用两张参考图和测试中临时调低的累计阈值，确认原始字节超过 tela 参考图累计上限后在提交前回退 ComfyUI，且不留下 tela executor 或活动计数。当前限额以 [README](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制) 为准。
 - 在 Windows 开发环境执行 `$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 报告 `All checks passed!`，`Ran 603 tests in 33.571s`，结果 `OK`，退出码为 0。本轮只增加测试和同步文档，未改变生产路由、限额或状态逻辑。
-- MockTransport 不等于真实远端 HTTP 服务，Fake tela/ComfyUI 不等于真实 GPU 执行；该次模拟回归未发起真实生成、真实 HTTP(S) 素材下载或真实取消/重启恢复。后续同日真实服务抽样已补做显式 `size=1536x864`、真实 HTTPS 双参考图的成功编辑，以及一次 `submitting` 阶段强制中断后的重启失败分流；任务 ID、哈希、输出和限制见 [Windows 真实记录](VERIFICATION-WINDOWS.md#tela-真实双图编辑与模拟回归2026-12-13)。真实大小边界、正常/远端取消及其余恢复范围仍以 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)为准。
+- MockTransport 不等于真实远端 HTTP 服务，Fake tela/ComfyUI 不等于真实 GPU 执行；该次模拟回归未发起真实生成、真实 HTTP(S) 素材下载或真实取消/重启恢复。后续同日真实服务抽样已补做显式 `size=1536x864`、真实 HTTPS 双参考图的成功编辑，以及一次 `submitting` 阶段强制中断后的重启失败分流；任务 ID、哈希、输出和限制见 [Windows 真实记录](VERIFICATION-WINDOWS-TELA.md#tela-真实双图编辑与模拟回归2026-12-13)。真实大小边界、正常/远端取消及其余恢复范围仍以 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)为准。
 - 同日新增 `test_eight_specialized_image_capabilities_are_excluded_from_tela`，覆盖 Redraw、Erase、360° 全景、Outpaint、Remove background、Layer decompose、Multi-shot 和 Relight 的 provider、`workflow_provider`、内部素材标记及 Vibe DAG 标识；两项资格函数在 t2i/edit 调用形态下均返回 `None`，不会生成 tela `route_key`。再次执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 604 tests in 35.000s`，结果 `OK`，退出码为 0。本次只新增回归和同步范围文档，未改变生产路由逻辑，也未发起真实 GPU 生成。
 
 #### tela 标准 H3 T2V Design 转换与异步任务回归（2026-12-14）
 
 - `tests/test_proxy_tela.py` 覆盖标准 `minimax_v3` 无媒体 T2V 的资格边界：非 H3、显式执行器、续片 provider、非空首末帧/参考图/参考视频/参考音频/URL/续片路径均不进入 tela，空媒体字段不影响资格；同时覆盖 `generate_audio`/`audio` 映射、非法音频和 `adaptive` 比例等提交前回退。生产配置样本 `duration=6`、`resolution=2K`、`ratio=16:9`、`seed=7` 经当时的 `tela_t2v_parameters()`（现 `tela_video_parameters()`）转换为 `1536×864`、144 帧和 seed 7，未把该结果描述为精确 1 MP 或 ComfyUI 同分辨率。
 - Fake tela 回归覆盖 `POST /v1/videos` 请求体、缺失 seed、轮询状态、MP4 下载、成功后的 DELETE、Design 任务查询和 `/__proxy/files/{file_id}`；取得 job ID 后的 wait unknown 可在禁用 tela 时按原实例恢复，取得 ID 后取消保留恢复，create unknown 无 ID 时失败且不重复提交。图片与视频预检分别使用 `"image"`/`"video"` 缓存键。`tests/test_tela_client.py` 使用 `httpx.MockTransport` 验证 POST、GET job、GET content、DELETE 的路径、Bearer 鉴权、请求体、queued→completed 和视频输出文件名/媒体类型。
-- Windows 开发环境先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`：`Ran 49 tests in 1.961s`，结果 `OK`；随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff `All checks passed!`，全量 `Ran 613 tests in 28.436s`，结果 `OK`，退出码 0。该结果只证明当前工作树的模拟协议、生产参数转换、SQLite 状态与恢复分支及既有回归，不代表真实 tela GPU 生成、真实取消/重启、长稳、并发或 Design 端到端验收。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；唯一直接 HTTP 真实视频样本见 [Windows 记录](VERIFICATION-WINDOWS.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)，剩余事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
+- Windows 开发环境先运行 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*tela*.py" -v`：`Ran 49 tests in 1.961s`，结果 `OK`；随后运行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff `All checks passed!`，全量 `Ran 613 tests in 28.436s`，结果 `OK`，退出码 0。该结果只证明当前工作树的模拟协议、生产参数转换、SQLite 状态与恢复分支及既有回归，不代表真实 tela GPU 生成、真实取消/重启、长稳、并发或 Design 端到端验收。当前行为见 [README 的 tela 章节](README.md#可选-tela-图片与-h3-视频执行器仅总开关控制)；唯一直接 HTTP 真实视频样本见 [tela 核验记录](VERIFICATION-WINDOWS-TELA.md#tela-最小-t2v-视频协议gpu-探针2026-12-14)，剩余事项见 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md#二p2补齐-tela-视频真实样本与恢复边界)。
 
 #### tela 无参考全景 T2I 模拟回归（2026-12-14）
 
@@ -446,8 +448,8 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 - `tests/test_tela_client.py` 新增/增强：`test_build_video_body_adds_keyframes_and_refs_only_when_present` 断言紧凑 JSON 字节数恰好等于 `TELA_MAX_VIDEO_REQUEST_BODY_BYTES` 时通过、少 1 字节抛 `TelaError`（含 “256 MiB”）；`test_video_wait_status_errors_retries_and_timeout` 覆盖 `failed`/`cancelled`/`canceled`、404、403、未知状态、500 重试后成功及截止时间已过直接抛 `TelaSubmissionUnknown("等待超时")` 且不再请求；`test_video_create_and_delete_errors` 覆盖 create 连接错误（`TelaSubmissionUnknown`，结果未知）、HTTP 413（`TelaError` 且仅请求一次）、DELETE 404 忽略和 DELETE 400 抛错。
 - `tests/test_proxy_tela.py` 新增/增强：create 阶段 `TelaError`（HTTP 413）直接失败、无 `provider_task_id`、`executor=tela`、无 wait/download/delete、无 ComfyUI 提交、不调度恢复；`video_download_error` 失败保留 `provider_task_id`、不删除远端 job、不调度恢复；`delete_video` 抛错仍保持 `success`；`block_video_create` 期间取消得到 `failed`（“取得远端任务 ID 前已取消，不进入自动恢复”）、`provider_task_id is None`、无恢复、活动计数归零；删除阻塞后 `recover_task` 直接成功且 `create_video` 仍只调用 1 次、`wait_video` 2 次、download/delete 各 1 次；`unknown` 后关闭并重开 `TaskStore(output_dir, db_path)`，状态、`provider_task_id` 与执行器记录保持，`recover_task` 成功且无重复 create。
-- 2026-12-15 在 Windows 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 `Ran 660 tests`，结果 `OK`，退出码 0（较上一轮基线的 653 项增加 7 项）。本轮只补充模拟断言，未改变生产路由或恢复语义；真实服务抽样（远端 job 被删、强杀重启恢复、优雅关停排空、客户端 RST 断连）见 [Windows 恢复抽样记录](VERIFICATION-WINDOWS.md#tela-视频远端取消重启恢复与客户端断连真实抽样2026-12-15)，模拟通过不代表真实 GPU 取消或重启验收。
-- 同日另取得三组真实调度/恢复样本（容量跨类型共用与满载跳过、多 base URL 失效节点回落、图片无远端 ID 强杀重启按失败收尾）与一次 4 图编辑样本，随后对 N=5–16 每个数量各取得一次经生产代理的编辑样本（共 12 个全部成功，三个 `<Picture N>` 锚点全部落位）；以上均不涉及生产代码改动，证据见 [Windows 容量抽样记录](VERIFICATION-WINDOWS.md#tela-单节点容量跨类型共用满载跳过与多-base-url-失效节点回落2026-12-15)与 [Windows 编辑数量记录](VERIFICATION-WINDOWS.md#tela-参考图编辑-1-至-16-图经生产代理的真实样本2026-12-15)。
+- 2026-12-15 在 Windows 执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，全量 `Ran 660 tests`，结果 `OK`，退出码 0（较上一轮基线的 653 项增加 7 项）。本轮只补充模拟断言，未改变生产路由或恢复语义；真实服务抽样（远端 job 被删、强杀重启恢复、优雅关停排空、客户端 RST 断连）见 [Windows 恢复抽样记录](VERIFICATION-WINDOWS-TELA.md#tela-视频远端取消重启恢复与客户端断连真实抽样2026-12-15)，模拟通过不代表真实 GPU 取消或重启验收。
+- 同日另取得三组真实调度/恢复样本（容量跨类型共用与满载跳过、多 base URL 失效节点回落、图片无远端 ID 强杀重启按失败收尾）与一次 4 图编辑样本，随后对 N=5–16 每个数量各取得一次经生产代理的编辑样本（共 12 个全部成功，三个 `<Picture N>` 锚点全部落位）；以上均不涉及生产代码改动，证据见 [Windows 容量抽样记录](VERIFICATION-WINDOWS-TELA.md#tela-单节点容量跨类型共用满载跳过与多-base-url-失效节点回落2026-12-15)与 [Windows 编辑数量记录](VERIFICATION-WINDOWS-TELA.md#tela-参考图编辑-1-至-16-图经生产代理的真实样本2026-12-15)。
 
 #### SeedVR2 高清增强模拟接入（2026-12-12）
 
@@ -536,5 +538,5 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 #### tela 真实任务按需启动与就绪/默认模型修复回归（2026-12-16）
 
 - 真实 Windows 样本发现两处缺陷并修复：① tela v0.5.21 加载权重期间 `/health` 返回 200 与 `ok=true` 但 `ready=false`、`status=loading`，原 `_probe_tela_health` 过早判定就绪导致任务提交 503；现优先按 `ready`/`status` 判断（仅旧版缺省字段回退 `ok=true`），`src/tela.py` 预检同步拒绝未就绪响应。② 配置省略 `video_model`/`video_ref_model` 时，代理图片编辑与视频请求体仍从原始设置读取空模型名；现统一使用 `TelaClient` 已补默认值的 `model`/`video_model`/`video_ref_model`。新增 `test_probe_tela_health_requires_ready_flag_during_weight_load`、`test_preflight_rejects_health_loading_weights`、`test_edit_video_and_r2v_fall_back_to_client_default_models` 回归。
-- 2026-12-16 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 717 tests`，结果 `OK`，`scripts/check_docs.py` 通过（13 份文档、532 个本地链接、26 张图片、377 个仓库文件）。真实隔离配置下的按需启动/空闲停止样本与范围见 [Windows 核验记录](VERIFICATION-WINDOWS.md#真实任务触发-tela-按需启动与空闲停止2026-12-16)。
-- 同日追加真实 Tela-H3-Studio 应用常驻让出与自动恢复真机样本，证据与范围见 [Windows 核验记录](VERIFICATION-WINDOWS.md#真实-tela-h3-studio-启动让出与退出恢复2026-12-16)；本轮无源码、测试或配置变更，仅新增证据归档与文档同步，重跑 `scripts/check_quality.py`：Ruff 通过，`Ran 717 tests`，结果 `OK`，`scripts/check_docs.py` 通过（13 份文档、536 个本地链接、26 张图片、397 个仓库文件）。
+- 2026-12-16 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 717 tests`，结果 `OK`，`scripts/check_docs.py` 通过（13 份文档、532 个本地链接、26 张图片、377 个仓库文件）。真实隔离配置下的按需启动/空闲停止样本与范围见 [tela 核验记录](VERIFICATION-WINDOWS-TELA.md#真实任务触发-tela-按需启动与空闲停止2026-12-16)。
+- 同日追加真实 Tela-H3-Studio 应用常驻让出与自动恢复真机样本，证据与范围见 [tela 核验记录](VERIFICATION-WINDOWS-TELA.md#真实-tela-h3-studio-启动让出与退出恢复2026-12-16)；本轮无源码、测试或配置变更，仅新增证据归档与文档同步，重跑 `scripts/check_quality.py`：Ruff 通过，`Ran 717 tests`，结果 `OK`，`scripts/check_docs.py` 通过（13 份文档、536 个本地链接、26 张图片、397 个仓库文件）。

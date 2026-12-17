@@ -1,0 +1,138 @@
+{
+  "name": "node-limit-big-edit",
+  "started_at": "2026-12-16T23:15:30+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "health_before": {
+    "status": "ok",
+    "pid": 25248,
+    "tasks": 3,
+    "active_tasks": 0,
+    "process_start_token": 134419073679060007
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 791,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 3,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.41,
+    "body": {
+      "task_id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+  "poll": {
+    "task_id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+    "elapsed": 7.33,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 7.05,
+        "status": "failed",
+        "provider_task_id": null,
+        "error": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797434131.551189,
+      "updated_at": 1797434138.5513499,
+      "fingerprint": "5cf0890b0a77c735597d792ac43e2b30d121a676585f652796f599c7b406e565",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+      "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261312",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        },
+        "base": {
+          "message": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+          "user_message": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+        }
+      }
+    }
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 25248,
+    "tasks": 4,
+    "active_tasks": 0,
+    "process_start_token": 134419073679060007
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 830,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 3,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "outputs": [],
+  "final_row": {
+    "id": "comfy_c586dd31f13f43f9b803e84a71fe8b41",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797434131.551189,
+    "updated_at": 1797434138.5513499,
+    "fingerprint": "5cf0890b0a77c735597d792ac43e2b30d121a676585f652796f599c7b406e565",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": "tela 图片编辑失败（HTTP 413）：{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+    "prompt": "保持 <Picture 1> 的红色圆形，生成干净的 1024×1024 方形插画，无文字无水印。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 1 图 · seed 20261312",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  }
+}

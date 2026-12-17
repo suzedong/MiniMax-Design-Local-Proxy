@@ -1,0 +1,94 @@
+{
+  "recorded_at": "2026-12-16T14:39:22+08:00",
+  "scope": "Windows 真机：隔离代理（8790，ComfyUI 三实例指向不可达 18000-18002、tela resident 托管 v0.4.11/0.5.21、RTX 4060 8GB）受控缩短 video_max_wait_seconds 以触发真实 unknown 中间态；不经 Design 发起",
+  "control_note": "本轮用隔离配置把 video_max_wait_seconds 从生产默认 3600s 分别改为 12s（样本U）与 5s（样本C）、unknown_retry_seconds 从 60s 改为 15s，仅用于触发和加速观测 unknown；用当前代码、真实 tela 服务，未改源码/模板/生产配置。样本不代表默认超时下的行为。",
+  "environment": {
+    "tela_version": "0.5.21",
+    "gpu": "RTX 4060 8GB",
+    "degraded_reason": "host_ram_insufficient（全程）",
+    "proxy_instances": {
+      "http://127.0.0.1:18000": 0,
+      "http://127.0.0.1:18001": 0,
+      "http://127.0.0.1:18002": 0
+    },
+    "state_db": "docs/assets/evidence/tela-video-recovery-20261216/data/proxy_state.sqlite3"
+  },
+  "sample_u": {
+    "task_id": "comfy_1df9bdf94d0b44b88dfe4f2f361b4a9e",
+    "provider_task_id": "vid_00000007_4347893f",
+    "timeout_seconds": 12,
+    "unknown_snapshot": {
+      "captured_at_elapsed_sec": 3.52,
+      "status": "unknown",
+      "provider_task_id": "vid_00000007_4347893f",
+      "instance_url": "http://127.0.0.1:8765",
+      "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000007_4347893f 等待超时，保留远端任务以便恢复",
+      "executor": "tela",
+      "created_at": 1797402986.8078039,
+      "updated_at": 1797403001.0517006
+    },
+    "timeline_state_changes": [
+      {
+        "t": 0.0,
+        "status": "running",
+        "provider_task_id": "vid_00000007_4347893f",
+        "error": null
+      },
+      {
+        "t": 3.52,
+        "status": "unknown",
+        "provider_task_id": "vid_00000007_4347893f",
+        "error": "tela 视频结果未知，保留远端任务待恢复：tela 视频 vid_00000007_4347893f 等待超时，保留远端任务以便恢复"
+      },
+      {
+        "t": 20.63,
+        "status": "success",
+        "provider_task_id": "vid_00000007_4347893f",
+        "error": null
+      }
+    ],
+    "result": "running(+0..3.02s) -> unknown(+3.52s, 保留 provider_task_id 与 error) -> 持久化至 +20.13s -> success(+20.63s)",
+    "verified": [
+      "真实 unknown 中间状态持久化（数据库快照，非模拟）",
+      "provider_task_id 全程保留",
+      "error 记录『保留远端任务待恢复：等待超时』",
+      "自动恢复后 success，产物 tela-vid_00000007_4347893f.mp4",
+      "数据库中该任务仅 1 条、executor=tela，无重复 create/submit",
+      "恢复阶段 instance_url 保持 http://127.0.0.1:8765"
+    ],
+    "files": [
+      "request-u.json",
+      "sample-u-unknown-snapshot.json",
+      "sample-u-timeline.json"
+    ]
+  },
+  "sample_c": {
+    "task_id": "comfy_abfe79bf079f44a3b71722efa3c98362",
+    "provider_task_id": "vid_00000007_f4e154da",
+    "timeout_seconds": 5,
+    "timeline": "pending(+0..2.02s) -> running(+2.42s, ptid=vid_00000007_f4e154da) -> unknown(+7.26s) -> 对 tela DELETE /v1/videos/{id} 返回 HTTP 200 deleted=true(+7.26s) -> unknown 持久化至 +24.19s -> failed(+24.19s)",
+    "delete_remote_result": [
+      200,
+      "{\"deleted\":true,\"id\":\"vid_00000007_f4e154da\",\"object\":\"video.deleted\"}"
+    ],
+    "result": {
+      "status": "failed",
+      "error": "tela 视频任务 vid_00000007_f4e154da 不存在或已过期",
+      "files": 0
+    },
+    "verified": [
+      "unknown 状态下 tela 侧删除远端 job（真实 DELETE，非模拟）",
+      "恢复轮询命中 404，任务转 failed『不存在或已过期』",
+      "provider_task_id 保留、无产物文件",
+      "库内该任务仅 1 条、executor=tela，无重提",
+      "日志『恢复 tela 视频任务…失败』确认走恢复路径"
+    ],
+    "files": [
+      "request-c.json",
+      "sample-c-result.json"
+    ]
+  },
+  "note_on_extra_row": "库内另有 comfy_d0d34a21f93f43aea2739dcc96974e77（seed 20261221）为样本C 首次尝试：12s 预算下渲染在 12.58s 直接 success、未进入 unknown，故未作为取消样本，保留为如实记录",
+  "boundaries": "仅覆盖 512x288/1秒/无音频、单实例、单提示词、受控短超时下的 unknown 持久化与远端删除；代理本身无 HTTP 取消入口（现有路由无 cancel），本轮取消是 tela 侧远端 job 删除；不覆盖真实客户端取消、轮询/下载失败、队列满载、多节点、长时运行；不构成的画质、性能或长稳结论。",
+  "no_design": "未通过 Design 客户端发起生成或代理请求"
+}

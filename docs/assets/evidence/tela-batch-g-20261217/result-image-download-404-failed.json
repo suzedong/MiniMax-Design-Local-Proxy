@@ -1,0 +1,168 @@
+{
+  "name": "image-download-404-failed",
+  "started_at": "2026-12-17T08:05:15+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 7030,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 4080,
+    "tasks": 4,
+    "active_tasks": 0
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 4,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 802,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 5,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.38,
+    "body": {
+      "task_id": "comfy_6133baa810b846d1a70c12543e02fa71",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_6133baa810b846d1a70c12543e02fa71",
+  "poll": {
+    "task_id": "comfy_6133baa810b846d1a70c12543e02fa71",
+    "elapsed": 20.56,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.39,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 20.27,
+        "status": "failed",
+        "provider_task_id": "img_00000050_8d6eb05e",
+        "error": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_6133baa810b846d1a70c12543e02fa71",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797465916.8683648,
+      "updated_at": 1797465937.1866922,
+      "fingerprint": "45ee06782799eff872958088cbebacd7b0e13c688f1f04541cf6fbda0b5d88e4",
+      "instance_url": "http://127.0.0.1:8799",
+      "provider_task_id": "img_00000050_8d6eb05e",
+      "error": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · seed 20261805",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+        },
+        "base": {
+          "message": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+          "user_message": "tela 图片下载失败：Client error '404 Not Found' for url 'http://127.0.0.1:8799/v1/images/img_00000050_8d6eb05e/content'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7134,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 4080,
+    "tasks": 5,
+    "active_tasks": 0
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 694,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 7,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [],
+  "relay_fault": "GET /v1/images/{id}/content 返回 404",
+  "relay_events": [
+    {
+      "t": 137.406,
+      "method": "GET",
+      "path": "/health",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 137.672,
+      "method": "GET",
+      "path": "/v1/models",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 148.531,
+      "method": "POST",
+      "path": "/v1/images/generations",
+      "action": "passthrough",
+      "status": 200,
+      "extra": "application/json"
+    },
+    {
+      "t": 148.547,
+      "method": "GET",
+      "path": "/v1/images/img_00000050_8d6eb05e/content",
+      "action": "content_404",
+      "status": 404,
+      "extra": "image"
+    }
+  ]
+}

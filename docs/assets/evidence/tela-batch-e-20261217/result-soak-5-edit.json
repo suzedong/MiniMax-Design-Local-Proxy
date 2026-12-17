@@ -1,0 +1,181 @@
+{
+  "name": "soak-5-edit",
+  "started_at": "2026-12-17T07:25:26+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 6960,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 10,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 8,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 874,
+    "residency": {
+      "aux_evictions": 6,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 12,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.36,
+    "body": {
+      "task_id": "comfy_8f40b258502844bc9ed23408584b8620",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_8f40b258502844bc9ed23408584b8620",
+  "poll": {
+    "task_id": "comfy_8f40b258502844bc9ed23408584b8620",
+    "elapsed": 36.44,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.05,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 36.16,
+        "status": "success",
+        "provider_task_id": "img_00000268_df949cc5",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_8f40b258502844bc9ed23408584b8620",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797463527.3603826,
+      "updated_at": 1797463563.4402416,
+      "fingerprint": "6bb6d43300ecf2e32b789fb77fcabf6aeebfe7bf857a34b61faab75bdb037265",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000268_df949cc5",
+      "error": null,
+      "prompt": "参考 <Picture 1> 与 <Picture 3> 的配色，生成 1:1 几何海报，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · 2 图 · seed 20261605",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_97d09aa9213f403a87adfa1a71176a3e",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_97d09aa9213f403a87adfa1a71176a3e.png",
+          "filename": "tela-img_00000268_df949cc5.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_97d09aa9213f403a87adfa1a71176a3e"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_97d09aa9213f403a87adfa1a71176a3e",
+        "provider_task_id": "img_00000268_df949cc5",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7252,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 11,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 9,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 594,
+    "residency": {
+      "aux_evictions": 7,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 13,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_97d09aa9213f403a87adfa1a71176a3e",
+      "path": "outputs\\soak-5-edit__tela-img_00000268_df949cc5.png",
+      "bytes": 301729,
+      "sha256": "2ee33dad1a2082ecdb681ca3e22958524d8200e5c0cdb9de91ae83d6b547b210",
+      "image_size": [
+        512,
+        512
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_8f40b258502844bc9ed23408584b8620",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797463527.3603826,
+    "updated_at": 1797463563.4402416,
+    "fingerprint": "6bb6d43300ecf2e32b789fb77fcabf6aeebfe7bf857a34b61faab75bdb037265",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000268_df949cc5",
+    "error": null,
+    "prompt": "参考 <Picture 1> 与 <Picture 3> 的配色，生成 1:1 几何海报，无文字无水印。",
+    "params": "1:1 · 512×512 · 0.26MP · 2 图 · seed 20261605",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_97d09aa9213f403a87adfa1a71176a3e",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_97d09aa9213f403a87adfa1a71176a3e.png",
+        "filename": "tela-img_00000268_df949cc5.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "recorded_at": "2026-12-16T19:45:47+08:00",
+  "limit_bytes": 1048576,
+  "tela_health_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1009,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "cases": {
+    "under_limit_valid_shape": {
+      "content_length": 1024,
+      "send_elapsed_s": 0.0,
+      "total_elapsed_s": 0.052,
+      "send_error": null,
+      "status": 404,
+      "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"model not found: no-such-model\",\"param\":\"model\",\"type\":\"invalid_request_error\"}}"
+    },
+    "exact_limit": {
+      "content_length": 1048576,
+      "send_elapsed_s": 0.003,
+      "total_elapsed_s": 0.021,
+      "send_error": null,
+      "status": 404,
+      "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"model not found: no-such-model\",\"param\":\"model\",\"type\":\"invalid_request_error\"}}"
+    },
+    "over_limit_1byte": {
+      "content_length": 1048577,
+      "send_elapsed_s": 0.003,
+      "total_elapsed_s": 0.017,
+      "send_error": null,
+      "status": 413,
+      "body": "{\"error\":{\"code\":\"payload_too_large\",\"message\":\"request payload too large\",\"param\":null,\"type\":\"invalid_request_error\"}}"
+    }
+  },
+  "tela_health_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 1009,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  }
+}

@@ -1,0 +1,455 @@
+{
+  "recorded_at": "2026-12-17T00:26:00+08:00",
+  "scope": "Windows 真机 tela A 类剩余边界第三批抽样（2026-12-17 凌晨）：Nano 扩图其余几何边界（内容边过短、缩放 <0.05、缩放 >8、位置细化失败）、6 图 3 音 R2V、512×288/10 秒视频、1536×864/3 秒视频、6912×3456（23.89MP）显式超大尺寸文生图、4 张异构大素材逼近双上限、max_active_tasks=12 下 13 并发请求上限。全部经回环代理直连，不经 Design 客户端。",
+  "environment": {
+    "proxy_base": "http://127.0.0.1:8790",
+    "isolated_config_diff": "config.diff（会话1默认 max_active_tasks=4；会话2仅改 max_active_tasks=12）",
+    "comfyui_instances": [
+      "http://127.0.0.1:18000",
+      "http://127.0.0.1:18001",
+      "http://127.0.0.1:18002"
+    ],
+    "comfyui_state": "三实例均不可达（ConnectError），图片强制走 tela 兜底，视频优先 tela 且回退 ComfyUI 时在预检阶段快速失败",
+    "tela_version": "0.5.21",
+    "tela_endpoint": "http://127.0.0.1:8765（resident 托管，root_dir=auto，会话间分别启停一次）",
+    "gpu": "RTX 4060 8GB",
+    "degraded_reason": "两会话全部 tela /health 采样均为 residency.degraded_reason=host_ram_insufficient",
+    "window": "2026-12-17 00:12-00:26 +08:00"
+  },
+  "controls": [
+    "未修改源码、模板、生产配置或 config.user.yaml；两份隔离配置为项目根临时 YAML（差异见 config.diff），结束后删除。",
+    "全部输入为合成 PNG/WAV；未通过 Design 发起任何生成或代理请求。",
+    "会话 1 运行 run_batch_d.py main + 独立补跑第 5 个几何样本（共 10 个任务/10 次渲染，全部 success）；会话 2 仅把 server.max_active_tasks 改为 12，复用同一隔离 data 目录运行 13 并发探针（12 受理、1 个 503、1 成功 11 回退失败）。",
+    "t2i-6912x3456-24mp 原图 40,761,447 B 超 3 MB 未入仓，仅保留 previews/ 1600w 预览，原字节与 SHA-256 见 result JSON 与 pruned-originals.json；其余 9 个样本产物原件在 outputs/。",
+    "只读导出 state-db-export.json 含 22 条任务、11 条 task_executors、11 条 files；tela-serve-session1.log/session2.log 与 proxy-session1/2.log、main-batch.log、concurrency.log 保留。",
+    "会话 2 以 POST /__proxy/shutdown 正常关闭；结束后 8765/8790 无监听、无 tela 进程；data/、generated_files/、__pycache__ 已清理。"
+  ],
+  "samples": [
+    {
+      "name": "nano-outpaint-geo-content-short-h3",
+      "request": "request-nano-outpaint-geo-content-short-h3.json",
+      "result": "result-nano-outpaint-geo-content-short-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步）",
+      "description": "原图非白内容包围盒 8×8 px（min 边 < MIN_CONTENT_SIDE=12），画布全白 1024×768，aspect_ratio=16:9、resolution=1K",
+      "task_id": "comfy_d5fb62bc20164a55b83888a6d03009bb",
+      "status": "success",
+      "executor": "tela",
+      "provider": "nano_banana",
+      "provider_task_id": "img_00000013_bfed0bce",
+      "params": "16:9 · 1K · 1 图",
+      "duration_sec": 29.5,
+      "outputs": [
+        {
+          "bytes": 2460798,
+          "image_size": [
+            1536,
+            864
+          ],
+          "sha256": "06aa1513fffd3857cdbd375f77015fefd2724b6963dfa2d780f8b04529a3c8ac",
+          "archived": "outputs/nano-outpaint-geo-content-short-h3__tela-img_00000013_bfed0bce.png"
+        }
+      ],
+      "tela_renders": [
+        0,
+        1
+      ],
+      "note": "recover_geometry 因 original bbox 8×8 <12 返回 None，代理日志“Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流”，同步 200 输出 1536×864。"
+    },
+    {
+      "name": "nano-outpaint-geo-scale-min-h3",
+      "request": "request-nano-outpaint-geo-scale-min-h3.json",
+      "result": "result-nano-outpaint-geo-scale-min-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步）",
+      "description": "原图内容包围盒 400×400、画布非白内容 12×12 → scale≈0.03 < 0.05",
+      "task_id": "comfy_a5dc16bc0f7a4d6d95a1cd833f1005e2",
+      "status": "success",
+      "executor": "tela",
+      "provider": "nano_banana",
+      "provider_task_id": "img_00000021_4948900c",
+      "params": "16:9 · 1K · 1 图",
+      "duration_sec": 32.83,
+      "outputs": [
+        {
+          "bytes": 2448266,
+          "image_size": [
+            1536,
+            864
+          ],
+          "sha256": "f64fb652685a8b03235cfef2c6ffab6987a519b51388c36ae3a74f53ad6a4106",
+          "archived": "outputs/nano-outpaint-geo-scale-min-h3__tela-img_00000021_4948900c.png"
+        }
+      ],
+      "tela_renders": [
+        1,
+        2
+      ],
+      "note": "scale=12/400=0.03 低于下限 0.05，recover_geometry None，日志“几何不可恢复，改走 ComfyUI H3 工作流”。"
+    },
+    {
+      "name": "nano-outpaint-geo-scale-max-h3",
+      "request": "request-nano-outpaint-geo-scale-max-h3.json",
+      "result": "result-nano-outpaint-geo-scale-max-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步）",
+      "description": "原图内容 20×20、画布内容 200×200 → scale=10 > 8.0 上限",
+      "task_id": "comfy_cde6b0f121314715b00678a610c11c07",
+      "status": "success",
+      "executor": "tela",
+      "provider": "nano_banana",
+      "provider_task_id": "img_00000029_dded3948",
+      "params": "16:9 · 1K · 1 图",
+      "duration_sec": 31.44,
+      "outputs": [
+        {
+          "bytes": 2544345,
+          "image_size": [
+            1536,
+            864
+          ],
+          "sha256": "0e7ed32802bec485c2fbfab78e6059df1203d6164d43bf3ad0c6fddaf855bb18",
+          "archived": "outputs/nano-outpaint-geo-scale-max-h3__tela-img_00000029_dded3948.png"
+        }
+      ],
+      "tela_renders": [
+        2,
+        3
+      ],
+      "note": "scale=10 高于上限 8.0，recover_geometry None，日志同上。"
+    },
+    {
+      "name": "nano-outpaint-geo-refine-fail-h3",
+      "request": "request-nano-outpaint-geo-refine-fail-h3.json",
+      "result": "result-nano-outpaint-geo-refine-fail-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步）",
+      "description": "原图 200×200 纯绿色块、画布 200×200 随机噪声块，试图触发位置细化失败",
+      "task_id": "comfy_12f1cf80d28d425eb31888a0b7e35811",
+      "status": "success",
+      "executor": "tela",
+      "provider": "nano_banana",
+      "provider_task_id": "img_00000037_78a44ca6",
+      "params": "16:9 · 1K · 1 图",
+      "duration_sec": 31.55,
+      "outputs": [
+        {
+          "bytes": 2580757,
+          "image_size": [
+            1536,
+            864
+          ],
+          "sha256": "da489b41ce30a82bf06036cdfcc940c4020274f7e3c6c1e347110bbc4b88b6df",
+          "archived": "outputs/nano-outpaint-geo-refine-fail-h3__tela-img_00000037_78a44ca6.png"
+        }
+      ],
+      "tela_renders": [
+        3,
+        4
+      ],
+      "note": "命名保留但实际未命中位置细化失败：后验复算 recover_geometry 返回 OutpaintGeometry(212,154,640,480)（噪声区占 640×480 裁剪 13%，匹配误差低于阈值），进入 nano_outpaint 后因 ComfyUI 不可达预检失败，代理日志“非 H3 工作流预检不适用，改出 H3 版本继续调度”；不作为 refine 失败证据，改由 refine-none 样本覆盖。"
+    },
+    {
+      "name": "nano-outpaint-geo-refine-none-h3",
+      "request": "request-nano-outpaint-geo-refine-none-h3.json",
+      "result": "result-nano-outpaint-geo-refine-none-h3.json",
+      "endpoint": "POST /api/v1/image/nano_banana/generate（同步）",
+      "description": "原图 640×480 中 (120,40)-(520,440) 为 400×400 高对比彩色纹理、画布为 (412,284)-(812,684) 的 400×400 纯深蓝块；bbox 比一致 scale=1、XY 偏差 0，进入 _refine_position 后所有候选匹配误差超阈值",
+      "task_id": "comfy_814ec6c7137c4466adc16e9cf0301175",
+      "status": "success",
+      "executor": "tela",
+      "provider": "nano_banana",
+      "provider_task_id": "img_00000235_4a6c2845",
+      "params": "16:9 · 1K · 1 图",
+      "duration_sec": 31.5,
+      "outputs": [
+        {
+          "bytes": 2660758,
+          "image_size": [
+            1536,
+            864
+          ],
+          "sha256": "353165188f462b3be2f94cd970e5ce40a7b38e0c78aad756f2a91f12cad56233",
+          "archived": "outputs/nano-outpaint-geo-refine-none-h3__tela-img_00000235_4a6c2845.png"
+        }
+      ],
+      "tela_renders": [
+        9,
+        10
+      ],
+      "note": "本地后验 _refine_position(292,244,640,480) 返回 None，实际请求代理日志记录“Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流”，证明位置细化失败分支改出 H3。"
+    },
+    {
+      "name": "r2v-6p3a-order",
+      "request": "request-r2v-6p3a-order.json",
+      "result": "result-r2v-6p3a-order.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate",
+      "description": "6 张参考图 + 3 段音频，提示乱序引用 <Picture 6>/<Audio 3>/<Picture 4>/<Audio 2>/<Picture 2>/<Audio 1>/<Picture 1>，512×288、1 秒、generate_audio=true、seed 20261403",
+      "task_id": "comfy_aac0646e2bdc47f0ab7ff7ef7b3599fd",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax_v3",
+      "provider_task_id": "vid_00000053_39499617",
+      "params": "16:9 · 512×288 · 0.15MP · 6 图 · seed 20261403 · 1s",
+      "duration_sec": 32.94,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.5,
+          "status": "running"
+        },
+        {
+          "t": 32.66,
+          "status": "success"
+        }
+      ],
+      "outputs": [
+        {
+          "bytes": 124721,
+          "sha256": "5ba641a475bdfd4b287bb5a1f360ae50de9bfdaafc52b55b87abef17b59782a5",
+          "video": "512×288 / 24fps / 39 帧 / 1.625 秒 / AAC 32kHz 双声道（52 帧音轨）",
+          "archived": "outputs/r2v-6p3a-order__tela-vid_00000053_39499617.mp4"
+        }
+      ],
+      "tela_renders": [
+        4,
+        5
+      ],
+      "note": "tela 日志 audio_refs count=3 mode=generate ref_t=120；6 图 3 音共 9 个参考媒体一次接受并输出带音轨视频。"
+    },
+    {
+      "name": "video-512x288-10s",
+      "request": "request-video-512x288-10s.json",
+      "result": "result-video-512x288-10s.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate",
+      "description": "512×288 / duration=10 / 无音频 / seed 20261404",
+      "task_id": "comfy_cb9aafc9d6024f428fdf5b20e11d195f",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax_v3",
+      "provider_task_id": "vid_00000077_79736a2f",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261404 · 10s",
+      "duration_sec": 66.62,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.01,
+          "status": "running"
+        },
+        {
+          "t": 66.33,
+          "status": "success"
+        }
+      ],
+      "outputs": [
+        {
+          "bytes": 572825,
+          "sha256": "2b745aa4bcd5ceff973da6666e05eb923c2dc450858b2404f6cac712ea38601f",
+          "video": "512×288 / 24fps / 243 帧 / 10.125000 秒 / 无音轨",
+          "archived": "outputs/video-512x288-10s__tela-vid_00000077_79736a2f.mp4"
+        }
+      ],
+      "tela_renders": [
+        5,
+        6
+      ],
+      "note": "10 秒请求输出 243 帧/10.125 秒（+0.125 秒偏移，延续 3/5/8 秒非固定偏移规律）。"
+    },
+    {
+      "name": "video-1536x864-3s",
+      "request": "request-video-1536x864-3s.json",
+      "result": "result-video-1536x864-3s.json",
+      "endpoint": "POST /api/v1/video/minimax-v3/generate",
+      "description": "1536×864（1.33MP，大于此前 1280×720）/ duration=3 / 无音频 / seed 20261405",
+      "task_id": "comfy_8730e8a52d4c496ba264b786f1248964",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax_v3",
+      "provider_task_id": "vid_00000118_d82a5aad",
+      "params": "16:9 · 1536×864 · 1.33MP · seed 20261405 · 3s",
+      "duration_sec": 180.66,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 2.02,
+          "status": "running"
+        },
+        {
+          "t": 180.34,
+          "status": "success"
+        }
+      ],
+      "outputs": [
+        {
+          "bytes": 1719230,
+          "sha256": "0351b175814de81436a5fc4e1806c38722aab149dec099c06ba5969395640838",
+          "video": "1536×864 / 24fps / 73 帧 / 3.041667 秒 / 无音轨",
+          "archived": "outputs/video-1536x864-3s__tela-vid_00000118_d82a5aad.mp4"
+        }
+      ],
+      "tela_renders": [
+        6,
+        7
+      ],
+      "note": "实际输出 1536×864（均为 32 倍数，无需对齐），73 帧/3.041667 秒；耗时 180.66 秒（tela 与 CPU 共同受限的降级状态下较 1280×720 的 134.45 秒进一步增加）。"
+    },
+    {
+      "name": "t2i-6912x3456-24mp",
+      "request": "request-t2i-6912x3456-24mp.json",
+      "result": "result-t2i-6912x3456-24mp.json",
+      "endpoint": "POST /api/v2/image/minimax/generate",
+      "description": "显式 size=6912x3456（2:1，23.89MP，超过此前 21.23MP）/ seed 20261406",
+      "task_id": "comfy_2c0a2a2400b14d989200fe046245913e",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax",
+      "provider_task_id": "img_00000216_9f3cca59",
+      "params": "2:1 · 6912×3456 · 23.89MP · seed 20261406",
+      "duration_sec": 139.95,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 9.05,
+          "status": "submitting"
+        },
+        {
+          "t": 139.66,
+          "status": "success"
+        }
+      ],
+      "outputs": [
+        {
+          "bytes": 40761447,
+          "image_size": [
+            6912,
+            3456
+          ],
+          "sha256": "3a9eae7dffcd5944beca0efb0f2be887d87b54a235b6985d2fec042a3253df8f",
+          "archived": "previews/t2i-6912x3456-24mp__tela-img_00000216_9f3cca59-1600w.jpg",
+          "original_pruned": true
+        }
+      ],
+      "tela_renders": [
+        7,
+        8
+      ],
+      "note": "代理未按 16MP 档位拒绝；tela 日志 still at 22.78 MP / 124.8 s（DiT 119.4 · encode 1.1 · decode 4.1）；原图 40,761,447 B PNG 裁为 1600w 预览并记录哈希。"
+    },
+    {
+      "name": "edit-mixed-sizes-bigrefs-limit",
+      "request": "request-edit-mixed-sizes-bigrefs-limit.json",
+      "result": "result-edit-mixed-sizes-bigrefs-limit.json",
+      "endpoint": "POST /api/v2/image/minimax/generate",
+      "description": "4 张不同像素尺寸的填充 PNG：320×480 9,000,000 B + 1024×768 12,000,000 B + 2048×512 14,000,000 B + 640×1280 12,500,000 B = 47,500,000 B（<48 MiB 余 2,831,648 B；base64+JSON 约 63.33 MB <64 MiB）；1024×1024、seed 20261407",
+      "task_id": "comfy_3e088806477c44099a4303281cdbce81",
+      "status": "success",
+      "executor": "tela",
+      "provider": "minimax",
+      "provider_task_id": "img_00000227_5f4e50c6",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261407",
+      "duration_sec": 122.89,
+      "transitions": [
+        {
+          "t": 0.0,
+          "status": "pending"
+        },
+        {
+          "t": 9.55,
+          "status": "submitting"
+        },
+        {
+          "t": 122.59,
+          "status": "success"
+        }
+      ],
+      "outputs": [
+        {
+          "bytes": 1024114,
+          "image_size": [
+            1024,
+            1024
+          ],
+          "sha256": "58d042eba56c921c328b78867c820cb9b031be59dbbc0f8dbe2b3e786c5ecd86",
+          "archived": "outputs/edit-mixed-sizes-bigrefs-limit__tela-img_00000227_5f4e50c6.png"
+        }
+      ],
+      "tela_renders": [
+        8,
+        9
+      ],
+      "note": "4 张尺寸/纵横比各异的大素材同时接受并成功；tela 日志 still at 1.00 MP / 110.9 s（encode 19.5 s，其余 DiT 90.7 s），与小型异构 4 图编辑的 encode 现象一致。"
+    },
+    {
+      "name": "concurrency-high",
+      "request": null,
+      "result": "result-concurrency-high.json",
+      "endpoint": "13 个并发 POST /api/v1/video/minimax-v3/generate（会话 2 server.max_active_tasks=12）",
+      "description": "13 个 512×288/1 秒/无音频请求线程屏障同时提交，seed 20261410–20261422",
+      "status": "mixed",
+      "note": "13 个同时请求：12 个 HTTP 200 创建任务、1 个（i=8，seed 20261418）HTTP 503“本地任务已达 12 个上限，请稍后重试”（约 2.08 秒）；12 个受理任务中仅 i=4（seed 20261414，task comfy_1361637a188047a0bec5660e1a3af617，vid_00000012_ec4a9907）占用单 tela 节点成功（89,546 B，512×288/39 帧/1.625 秒/无音轨），其余 11 个因 tela 忙回退 ComfyUI，三实例不可达在预检阶段 failed（多数在 HTTP 返回前后失败，i=0 约 6.4 秒）；tela renders 0→1，代理 active_tasks 0→0。",
+      "detail": {
+        "max_active_tasks": 12,
+        "accepted": 12,
+        "rejected_503": 1,
+        "success": 1,
+        "failed_fallback": 11,
+        "rejected_item": {
+          "i": 8,
+          "seed": 20261418,
+          "http": 503,
+          "status_msg": "本地任务已达 12 个上限，请稍后重试"
+        },
+        "success_item": {
+          "i": 4,
+          "seed": 20261414,
+          "task_id": "comfy_1361637a188047a0bec5660e1a3af617",
+          "provider_task_id": "vid_00000012_ec4a9907",
+          "bytes": 89546,
+          "sha256": "f5488658e9d491e15051c40a9c25ed0fbf42e45307706279fa240ba89115a553",
+          "video": "512×288 / 24fps / 39 帧 / 1.625000 秒 / 无音轨",
+          "archived": "outputs/concurrency-high__tela-vid_00000012_ec4a9907.mp4"
+        },
+        "tela_renders": [
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "behavior_findings": [
+    "Nano 扩图几何不可恢复的其余校验分支已逐一用真实代理请求触发并改出 H3：原图内容 <12 px、scale<0.05、scale>8、_refine_position 匹配失败；四例均同步 200、输出 1536×864，代理日志“Nano outpaint 几何不可恢复，改走 ComfyUI H3 工作流”。",
+    "此前噪声画布样本（geo-refine-fail-h3）事后复算实际通过了 recover_geometry，走的是 nano_outpaint 预检不可达后改出 H3；已在 notes 如实标注，不作为位置细化失败证据。",
+    "参考组合扩展到 6 图 3 音（提示乱序引用全部 9 个媒体），tela 日志 audio_refs count=3 ref_t=120，成功输出 39 帧/1.625 秒/AAC 32kHz 双声道。",
+    "视频尺寸与时长继续外推：1536×864/3 秒输出原尺寸 73 帧/3.041667 秒，耗时 180.66 秒；512×288/10 秒输出 243 帧/10.125 秒（+0.125 秒），耗时 66.62 秒。",
+    "显式 6912×3456（2:1、23.89MP）成功输出同尺寸 PNG 40,761,447 B，未被 16MP 档位拒绝；tela 日志 22.78 MP / 124.8 秒。",
+    "4 张不同像素尺寸、原始合计 47,500,000 B 的大素材一次编辑成功（1024×1024），tela encode 19.5 秒明显高于普通编辑。",
+    "server.max_active_tasks=12 时 13 并发：12 个受理、第 13 个约 2.08 秒 503“本地任务已达 12 个上限”；受理任务中仅 1 个占用 tela 成功，其余 11 个回退 ComfyUI 快速 failed；上限随配置生效，仍不排队、单 tela 仍只接 1 个。",
+    "全程 host_ram_insufficient 降级；两会话各启动托管 tela 一次并正常关闭，11 次渲染全部正常，无 OOM。"
+  ],
+  "verified_items": [
+    "Nano 扩图几何边界 4 类真实样本：内容边过短、缩放 <0.05、缩放 >8、位置细化失败（另 1 个误命中预检回落样本如实记录）",
+    "6 图 3 音乱序引用 R2V 样本 1 个",
+    "10 秒视频（512×288，243 帧/10.125 秒）与 1536×864/3 秒视频样本各 1 个",
+    "显式 6912×3456（23.89MP）超大图样本 1 个",
+    "4 张异构大素材 47,500,000 B 逼近 48/64 MiB 双上限编辑样本 1 个",
+    "max_active_tasks=12 时 13 并发请求（12 受理/1 个 503/1 成功 11 回退失败）观测 1 份"
+  ],
+  "boundaries": [
+    "每类仅单次样本、固定 seed/提示词、单实例、RTX 4060 8GB；不代表画质、提示遵循、性能分布、并发容量或长稳结论。",
+    "模板不适用（spec 校验失败）分支在现有 HTTP 路由与配置下无法构造：multi_shot/relight 转换器生成参考图数始终为 1，不触发 spec 校验错误，仍只有单元模拟。",
+    "图片高负载并发下状态窗口观测受单 tela 节点活动容量=1 限制：代理并发只会使其任务回退/失败，tela 侧不会并行渲染多个请求。",
+    "更大尺寸（>1536×864）视频、更长时长（>10 秒）、其他帧数、超过 6 图或 3 音的更复杂参考组合仍未验证。",
+    "超过 23.89MP 的显式尺寸、更大规模或更贴近 48/64 MiB 上限的其他素材组合仍未验证；本次 4 图大素材为纯色+填充块合成图，未代表真实照片内容。",
+    "更高并发/更高 max_active_tasks、满载排队与长稳、真实轮询/下载失败、高负载重启恢复、控制台按钮与常驻弹窗、Design 端到端验收仍未覆盖；全程 host_ram_insufficient 降级风险未排除。",
+    "t2i-6912x3456-24mp 原图 40.7 MB 仅留 1600w 预览，原字节与 SHA-256 见 result JSON 与 pruned-originals.json。"
+  ],
+  "no_design": "未通过 Design 客户端发起生成或代理请求；仅使用回环代理与托管 tela HTTP 接口。"
+}

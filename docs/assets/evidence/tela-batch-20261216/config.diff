@@ -1,0 +1,12 @@
+隔离配置相对仓库 config.yaml 的生效差异（由 YAML 加载后逐键比对得出；其余配置项与生产一致，未写入生产配置或 config.user.yaml）：
+
+  comfyui.base_urls: [10.203.3.52:8000, 10.203.3.52:8001, 10.203.3.52:8002]
+    -> [http://127.0.0.1:18000, http://127.0.0.1:18001, http://127.0.0.1:18002]   # 本机不可达，强制 tela 兜底
+  server.port: 8787 -> 8790
+  server.public_base_url: http://127.0.0.1:8787 -> http://127.0.0.1:8790
+  storage.output_dir: generated_files -> docs/assets/evidence/tela-batch-20261216/generated_files
+  storage.state_db: 新增 -> docs/assets/evidence/tela-batch-20261216/data/proxy_state.sqlite3
+  tela.enabled: 新增 true
+  tela.mode: on_demand -> resident
+
+运行方式：H3_PROXY_CONFIG=<仓库根临时文件> H3_PROXY_DATA_DIR=<证据目录>\data python src/proxy.py，监听 127.0.0.1:8790；会话结束后临时配置与运行目录已清理。

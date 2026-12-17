@@ -1,0 +1,6 @@
+[nano-outpaint-geo-fallback-h3] done status=None elapsed=0.0s
+[r2v-4p1a-order] done status=None elapsed=30.92s
+[bigrefs-tight-4x12550k] done status=None elapsed=57.58s
+[video-1024x576-5s] done status=None elapsed=138.49s
+[t2i-5120x2880-5k] done status=None elapsed=81.19s
+[relight-single-h3] done status=success elapsed=109.53s

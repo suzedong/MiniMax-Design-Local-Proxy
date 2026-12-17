@@ -1,0 +1,181 @@
+{
+  "name": "soak-2-edit",
+  "started_at": "2026-12-17T07:23:58+08:00",
+  "endpoint": "/api/v2/image/minimax/generate",
+  "gpu_before": {
+    "used_mib": 6960,
+    "total_mib": 8188
+  },
+  "health_before": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 7,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 5,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 876,
+    "residency": {
+      "aux_evictions": 4,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 7,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "submit": {
+    "http_status": 200,
+    "elapsed": 0.39,
+    "body": {
+      "task_id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "task_id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+  "poll": {
+    "task_id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+    "elapsed": 36.47,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.05,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 36.17,
+        "status": "success",
+        "provider_task_id": "img_00000236_9a44ef06",
+        "error": null
+      }
+    ],
+    "final_row": {
+      "id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797463439.0805397,
+      "updated_at": 1797463475.3295343,
+      "fingerprint": "135d872ee8f1ad52e9f5c582907d62839e6f315b1bfa110bd687fb958a497da4",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000236_9a44ef06",
+      "error": null,
+      "prompt": "参考 <Picture 1> 的红色圆形配色，生成 1:1 简洁插画，无文字无水印。",
+      "params": "1:1 · 512×512 · 0.26MP · 2 图 · seed 20261602",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": [
+        {
+          "id": "comfy_file_a1a14b332bad43bb8ec627d291b65da0",
+          "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_a1a14b332bad43bb8ec627d291b65da0.png",
+          "filename": "tela-img_00000236_9a44ef06.png",
+          "media_type": "image/png",
+          "position": 0
+        }
+      ]
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "success",
+        "image_urls": [
+          "http://127.0.0.1:8790/__proxy/files/comfy_file_a1a14b332bad43bb8ec627d291b65da0"
+        ],
+        "image_url": "http://127.0.0.1:8790/__proxy/files/comfy_file_a1a14b332bad43bb8ec627d291b65da0",
+        "provider_task_id": "img_00000236_9a44ef06",
+        "base_resp": {
+          "status_code": 0,
+          "status_msg": "success"
+        }
+      }
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7248,
+    "total_mib": 8188
+  },
+  "health_after": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 8,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 6,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 594,
+    "residency": {
+      "aux_evictions": 5,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 8,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2260729856
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_a1a14b332bad43bb8ec627d291b65da0",
+      "path": "outputs\\soak-2-edit__tela-img_00000236_9a44ef06.png",
+      "bytes": 213607,
+      "sha256": "ed9a55e36e9fd54825b69772c1b8ed4b8770c4c5ddaf68511195c58605f82116",
+      "image_size": [
+        512,
+        512
+      ],
+      "image_format": "PNG"
+    }
+  ],
+  "final_row": {
+    "id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797463439.0805397,
+    "updated_at": 1797463475.3295343,
+    "fingerprint": "135d872ee8f1ad52e9f5c582907d62839e6f315b1bfa110bd687fb958a497da4",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000236_9a44ef06",
+    "error": null,
+    "prompt": "参考 <Picture 1> 的红色圆形配色，生成 1:1 简洁插画，无文字无水印。",
+    "params": "1:1 · 512×512 · 0.26MP · 2 图 · seed 20261602",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_a1a14b332bad43bb8ec627d291b65da0",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-e-20261217\\generated_files\\comfy_file_a1a14b332bad43bb8ec627d291b65da0.png",
+        "filename": "tela-img_00000236_9a44ef06.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  }
+}

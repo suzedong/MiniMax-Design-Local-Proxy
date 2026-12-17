@@ -1,0 +1,243 @@
+{
+  "tasks": [
+    {
+      "id": "comfy_e3bbba162ed949e0b63de989542cda9b",
+      "kind": "image",
+      "provider": "nano_banana",
+      "status": "success",
+      "created_at": 1797420878.3189561,
+      "updated_at": 1797420913.2416112,
+      "fingerprint": "541037af639f41a85361274414cd75d709e7fc4cf36ce8679ac3b5e6e2eccd48",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000020_898315aa",
+      "error": null,
+      "prompt": "/* SYSTEM: UNIVERSAL OUTPAINTING ENGINE */\n/* TASK: CONTEXT-AWARE EXTENSION ONLY */\n[INSTRUCTION: Analyze the pixel data at the boundary of the unmasked area. Detect style, lighting, perspective, and texture automatically. Extend the scene logically into the masked area.]\nSeamlessly extend the image, high coherence, invisible transition.\n1. Geometry & Perspective: Auto-detect vanishing points. Extend existing lines (walls, floors, horizons, structures) naturally into the empty space. Maintain the exact scale and proportion of the source image.\n2. Texture Matching: Clone and generate adjacent textures. If the edge is concrete, extend concrete. If sky, extend sky. Match the ISO noise and film grain of the source.\n3. Lighting Consistency: Calculate the light source direction and temperature from the original image. Apply consistent shadows and highlights to the new area.\n4. Style Preservation: Strictly adhere to the aesthetic of the input image (whether photorealistic, anime, or artistic). Do not introduce new art styles.\n/* QUALITY BOOSTERS */\nMasterpiece, 8k resolution, highest fidelity, raw photo, seamless blending, perfect composition, sharp focus, hyper-detailed.\n--no borders, no frames, no vignettes, no color shift, no distortion, no text, no watermarks, no altering source pixels.",
+      "params": "16:9 · 1K · 1 图",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_12b8adacce0141fd830ac275246d5e40",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797420915.3992743,
+      "updated_at": 1797421023.3425217,
+      "fingerprint": "cbf26a1a6cd1359e95dc5cc0dad1c6edf0c685fa46a82f26962d59e1a7243447",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000028_8110ff74",
+      "error": null,
+      "prompt": "right side view elevated shot medium shot",
+      "params": "1 图 · H90° / V20° / Z5",
+      "vibe_dag_id": "522773312714575872"
+    },
+    {
+      "id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797421026.9644823,
+      "updated_at": 1797421081.928061,
+      "fingerprint": "d834376daf1d82f3ea0899c980b52003c643dacc49ff31b73fecf14a6299dfa7",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000039_80367e76",
+      "error": null,
+      "prompt": "保持 <Picture 1> 的主体构图，将画面整理为干净的 1:1 方形海报，无文字无水印。",
+      "params": "1:1 · 1024×1024 · 1.05MP · 4 图 · seed 20261270",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_15414edc3d6b4ecc9c9950bfd440e102",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797421084.5608242,
+      "updated_at": 1797421110.635114,
+      "fingerprint": "5c454bfc88d3458ca6dcaf96bb6c082fbc637ced91cfaaeec4a77eedb673997e",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000049_4d475658",
+      "error": null,
+      "prompt": "<Picture 1> 中的红色圆形随 <Audio 2> 的节奏轻微移动，画面保持干净，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · 1 图 · seed 20261271 · 1s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_6b78afc9fe544315a94b870a5fd27d4d",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797421112.87356,
+      "updated_at": 1797421252.9382744,
+      "fingerprint": "bf5470e16bebf1215d2259f7a523c8fc93f6bbfec8f3d7f66e5b0f2d63973e6c",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000070_f2b823e7",
+      "error": null,
+      "prompt": "一只橘猫在窗边缓慢抬头，柔和阳光，镜头轻微推进，无文字无水印。",
+      "params": "16:9 · 768P · seed 20261272 · 2s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_9359c38f468349a98ee6bbe4f3e24f1d",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797421255.260869,
+      "updated_at": 1797421289.3378544,
+      "fingerprint": "c4a0ef706e140b6fa8822ceda6cf7ac6f9278c7f04032907bf3d83d2e523e659",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000148_bd8baa3f",
+      "error": null,
+      "prompt": "一个蓝色三角形在浅色桌面上缓慢旋转一周，柔和顶光，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261273 · 5s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_ddb0a3e8b0fe481698670614fd1138eb",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "success",
+      "created_at": 1797421291.580706,
+      "updated_at": 1797421383.889969,
+      "fingerprint": "ca1f521dc9e2090ab5c094330788d81c5dc02b5c2e3ce510705a7c3c8ae8ad95",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "img_00000173_25334370",
+      "error": null,
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "1:1 · 4096×4096 · 16.78MP · seed 20261274",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+      "kind": "video",
+      "provider": "minimax_v3",
+      "status": "success",
+      "created_at": 1797421461.2337484,
+      "updated_at": 1797421485.345391,
+      "fingerprint": "96a9a0428d08a1967246019e265943afd2cbc4fd5ebd8559c139ea4cfcbfa520",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": "vid_00000019_8ebfaed1",
+      "error": null,
+      "prompt": "一只橘猫在窗边缓慢抬头，柔和阳光，镜头轻微推进，无文字无水印。",
+      "params": "16:9 · 512×288 · 0.15MP · seed 20261260 · 2s",
+      "vibe_dag_id": null
+    },
+    {
+      "id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797421487.8696778,
+      "updated_at": 1797421497.4345942,
+      "fingerprint": "082c3c6cf3baff2cf9689e7d352f2f645cf007bb26beaaeb50b5ba2cf3ae74fd",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "16:9 · 1K · seed 20261261",
+      "vibe_dag_id": null
+    }
+  ],
+  "files": [
+    {
+      "id": "comfy_file_a6b6abe5fe4e4efcb01ee0599e659879",
+      "task_id": "comfy_e3bbba162ed949e0b63de989542cda9b",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_a6b6abe5fe4e4efcb01ee0599e659879.png",
+      "filename": "tela-img_00000020_898315aa.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_b9656d6a3b2a4b1da4fbfb3d4c27593f",
+      "task_id": "comfy_12b8adacce0141fd830ac275246d5e40",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_b9656d6a3b2a4b1da4fbfb3d4c27593f.png",
+      "filename": "tela-img_00000028_8110ff74.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_34076f3a5ad14e97bbf921f365986d7a",
+      "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_34076f3a5ad14e97bbf921f365986d7a.png",
+      "filename": "tela-img_00000039_80367e76.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_e51ee3bcee0d4ce29fc6d06a1ac7089c",
+      "task_id": "comfy_15414edc3d6b4ecc9c9950bfd440e102",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_e51ee3bcee0d4ce29fc6d06a1ac7089c.mp4",
+      "filename": "tela-vid_00000049_4d475658.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_97b2dd82d6c64d9a922972e5ad24a55d",
+      "task_id": "comfy_6b78afc9fe544315a94b870a5fd27d4d",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_97b2dd82d6c64d9a922972e5ad24a55d.mp4",
+      "filename": "tela-vid_00000070_f2b823e7.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_347307ef9d544b298cbdef166194549d",
+      "task_id": "comfy_9359c38f468349a98ee6bbe4f3e24f1d",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_347307ef9d544b298cbdef166194549d.mp4",
+      "filename": "tela-vid_00000148_bd8baa3f.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_2f841b58ab7f4f798e1de5abc4c96937",
+      "task_id": "comfy_ddb0a3e8b0fe481698670614fd1138eb",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_2f841b58ab7f4f798e1de5abc4c96937.png",
+      "filename": "tela-img_00000173_25334370.png",
+      "media_type": "image/png",
+      "position": 0
+    },
+    {
+      "id": "comfy_file_17affd1f94cd4b6babc0216a0767192e",
+      "task_id": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+      "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-a-20261216\\generated_files\\comfy_file_17affd1f94cd4b6babc0216a0767192e.mp4",
+      "filename": "tela-vid_00000019_8ebfaed1.mp4",
+      "media_type": "video/mp4",
+      "position": 0
+    }
+  ],
+  "task_executors": [
+    {
+      "task_id": "comfy_e3bbba162ed949e0b63de989542cda9b",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_12b8adacce0141fd830ac275246d5e40",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_94b282b7af7e44dcbe1c4234a8adeec2",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_15414edc3d6b4ecc9c9950bfd440e102",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_6b78afc9fe544315a94b870a5fd27d4d",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_9359c38f468349a98ee6bbe4f3e24f1d",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_ddb0a3e8b0fe481698670614fd1138eb",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_dcdd023b35964816bfc0b1b09b4e71ee",
+      "executor": "tela"
+    },
+    {
+      "task_id": "comfy_dd63602d9d7c41ed9cae987574fd38c5",
+      "executor": "tela"
+    }
+  ]
+}

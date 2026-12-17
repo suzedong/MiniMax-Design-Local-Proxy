@@ -1,0 +1,100 @@
+{
+  "name": "edit-inflight-shutdown",
+  "started_at": "2026-12-16T19:04:37+08:00",
+  "health_before": {
+    "status": "ok",
+    "pid": 4312,
+    "tasks": 22,
+    "active_tasks": 0,
+    "process_start_token": 134418918218459333
+  },
+  "note": "提交 2 图参考编辑任务后，在任务处于 submitting/running 时调用 POST /__proxy/shutdown（回环 + x-proxy-process-token 字符串），观察在途任务排空与进程退出",
+  "task_id": "comfy_2ab282fd71ac4827ab32bc89efa3196e",
+  "client_submit": {
+    "http_status": 200,
+    "body": {
+      "task_id": "comfy_2ab282fd71ac4827ab32bc89efa3196e",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "status_at_shutdown": "submitting",
+  "provider_task_id_at_shutdown": null,
+  "shutdown_response": {
+    "http_status": 200,
+    "body": "{\"ok\":true,\"stopping\":true}",
+    "request_elapsed": 0.31
+  },
+  "wait_elapsed": 1.61,
+  "port_closed_after_shutdown_sec": 1.92,
+  "final_row": {
+    "id": "comfy_2ab282fd71ac4827ab32bc89efa3196e",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "success",
+    "created_at": 1797419077.7647514,
+    "updated_at": 1797419129.239843,
+    "fingerprint": "c9329a5620749fb21f4fe43c319c73179535607c2fc824e65ffbc08ab25012df",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "img_00000296_1932e78e",
+    "error": null,
+    "prompt": "把 <Picture 1> 的红色圆放在 <Picture 2> 的深蓝色背景中央，做成柔和插画，inflight-shutdown-sample-v2。",
+    "params": "1:1 · 1024×1024 · 1.05MP · 2 图 · seed 20261246",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_bd740223aa504bb8a449b6d79bceef5a",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_bd740223aa504bb8a449b6d79bceef5a.png",
+        "filename": "tela-img_00000296_1932e78e.png",
+        "media_type": "image/png",
+        "position": 0
+      }
+    ]
+  },
+  "elapsed_total": 10.95,
+  "ports_after": {
+    "error": "ConnectError: [WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "renders": 18,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 2612,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "none",
+      "degraded_reason": "",
+      "has_aux_stages": false,
+      "heap_parks": 0,
+      "host_resident_bytes": 0,
+      "preload_requested": false,
+      "spill_bytes": 0
+    }
+  },
+  "outputs": [
+    {
+      "file_id": "comfy_file_bd740223aa504bb8a449b6d79bceef5a",
+      "path": "outputs\\edit-inflight-shutdown__comfy_file_bd740223aa504bb8a449b6d79bceef5a.png",
+      "bytes": 962131,
+      "sha256": "f2ef44c8e107421e96762838908421124c9fb9292f03ba064b7e31d8adfeef82",
+      "image_size": [
+        1024,
+        1024
+      ],
+      "source_path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-20261216\\generated_files\\comfy_file_bd740223aa504bb8a449b6d79bceef5a.png"
+    }
+  ],
+  "drain_completion": {
+    "note": "脚本在提交后仅等待约 10s 即返回，此时任务仍在途（submitting）；随后约 42.7s 时 tela 编辑完成、任务 success，代理等待后台任务完成后停止托管 tela serve 并退出（日志时间线见 evidence-notes 与代理日志）。",
+    "tela_submit_duration_ms": 42656,
+    "output_download_ms": 141,
+    "proxy_exit_at": "2026-12-16T19:05:30+08:00",
+    "total_shutdown_to_exit_sec": null
+  }
+}

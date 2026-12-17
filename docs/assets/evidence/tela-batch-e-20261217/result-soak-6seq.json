@@ -1,0 +1,418 @@
+{
+  "name": "soak-6seq",
+  "started_at": "2026-12-17T07:26:31+08:00",
+  "steps": [
+    {
+      "name": "soak-1-t2i",
+      "task_id": "comfy_1a256d08f3c24240a70e15ca060a7c7a",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 11.31,
+      "gpu_before": {
+        "used_mib": 7124,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 6960,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 4,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 717,
+        "residency": {
+          "aux_evictions": 4,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 6,
+          "host_resident_bytes": 5912440832,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 5,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 876,
+        "residency": {
+          "aux_evictions": 4,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 7,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 7,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    },
+    {
+      "name": "soak-2-edit",
+      "task_id": "comfy_dcb5bb909c644f37aa9c2f4e0dcedc3d",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 36.47,
+      "gpu_before": {
+        "used_mib": 6960,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 7248,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 5,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 876,
+        "residency": {
+          "aux_evictions": 4,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 7,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 6,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 594,
+        "residency": {
+          "aux_evictions": 5,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 8,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 8,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    },
+    {
+      "name": "soak-3-video",
+      "task_id": "comfy_fbc148fdf02b4eb0a208667f877d1729",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 20.88,
+      "gpu_before": {
+        "used_mib": 7248,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 7050,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 6,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 582,
+        "residency": {
+          "aux_evictions": 5,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 8,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 7,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 796,
+        "residency": {
+          "aux_evictions": 5,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 10,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2466250752
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 9,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    },
+    {
+      "name": "soak-4-t2i",
+      "task_id": "comfy_61017cac072d4ad285fd9ffdf4f9e0b5",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 25.39,
+      "gpu_before": {
+        "used_mib": 7050,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 6960,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 7,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 784,
+        "residency": {
+          "aux_evictions": 5,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 10,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2466250752
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 8,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 886,
+        "residency": {
+          "aux_evictions": 6,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 12,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 10,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    },
+    {
+      "name": "soak-5-edit",
+      "task_id": "comfy_8f40b258502844bc9ed23408584b8620",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 36.44,
+      "gpu_before": {
+        "used_mib": 6960,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 7252,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 8,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 874,
+        "residency": {
+          "aux_evictions": 6,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 12,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 9,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 594,
+        "residency": {
+          "aux_evictions": 7,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 13,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 11,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    },
+    {
+      "name": "soak-6-video",
+      "task_id": "comfy_6875b98535464ef0aea65f01a9a34f34",
+      "http_status": 200,
+      "status": "success",
+      "error": null,
+      "elapsed": 24.88,
+      "gpu_before": {
+        "used_mib": 7252,
+        "total_mib": 8188
+      },
+      "gpu_after": {
+        "used_mib": 7050,
+        "total_mib": 8188
+      },
+      "tela_before": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 9,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 582,
+        "residency": {
+          "aux_evictions": 7,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 13,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2260729856
+        }
+      },
+      "tela_after": {
+        "ok": true,
+        "ready": true,
+        "version": "0.5.21",
+        "renders": 10,
+        "jobs_in_progress": 0,
+        "jobs_queued": 0,
+        "vram_free_mb": 796,
+        "residency": {
+          "aux_evictions": 8,
+          "aux_resident": false,
+          "aux_tier": "disk",
+          "degraded_reason": "host_ram_insufficient",
+          "has_aux_stages": true,
+          "heap_parks": 15,
+          "host_resident_bytes": 5706919936,
+          "preload_requested": true,
+          "spill_bytes": 2466250752
+        }
+      },
+      "health_after": {
+        "status": "ok",
+        "pid": 28668,
+        "tasks": 12,
+        "active_tasks": 0,
+        "process_start_token": 134419363672131497
+      }
+    }
+  ],
+  "renders_before": 4,
+  "renders_after": 10,
+  "renders_delta": 6,
+  "tela_after_final": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 10,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 784,
+    "residency": {
+      "aux_evictions": 8,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 15,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "health_after_final": {
+    "status": "ok",
+    "pid": 28668,
+    "tasks": 12,
+    "active_tasks": 0,
+    "process_start_token": 134419363672131497
+  },
+  "gpu_after_final": {
+    "used_mib": 7050,
+    "total_mib": 8188
+  }
+}

@@ -1,0 +1,569 @@
+{
+  "name": "timeout-orphan",
+  "started_at": "2026-12-16T23:08:05+08:00",
+  "health_before": {
+    "status": "ok",
+    "pid": 4908,
+    "tasks": 10,
+    "active_tasks": 0,
+    "process_start_token": 134419072709351261
+  },
+  "tela_before": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 0,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 974,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 0
+    }
+  },
+  "gpu_before": {
+    "used_mib": 6790,
+    "total_mib": 8188
+  },
+  "image_submit": {
+    "http_status": 200,
+    "elapsed": 0.39,
+    "body": {
+      "task_id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "image_task_id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+  "image_poll": {
+    "task_id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+    "elapsed": 9.97,
+    "transitions": [
+      {
+        "t": 0.0,
+        "status": "pending",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 8.61,
+        "status": "submitting",
+        "provider_task_id": null,
+        "error": null
+      },
+      {
+        "t": 9.62,
+        "status": "failed",
+        "provider_task_id": null,
+        "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+      }
+    ],
+    "final_row": {
+      "id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+      "kind": "image",
+      "provider": "minimax",
+      "status": "failed",
+      "created_at": 1797433686.6004915,
+      "updated_at": 1797433696.2474957,
+      "fingerprint": "e61215323c84bcf912ceb6b9aa905b8623913c103dddce12ca25c4f4b3e1e00b",
+      "instance_url": "http://127.0.0.1:8765",
+      "provider_task_id": null,
+      "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+      "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+      "params": "16:9 · 1K · seed 20261285",
+      "vibe_dag_id": null,
+      "executor": "tela",
+      "files": []
+    },
+    "http_final": {
+      "status_code": 200,
+      "body": {
+        "status": "failed",
+        "base_resp": {
+          "status_code": 500,
+          "status_msg": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+        },
+        "base": {
+          "message": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+          "user_message": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成"
+        }
+      }
+    }
+  },
+  "image_final_row": {
+    "id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797433686.6004915,
+    "updated_at": 1797433696.2474957,
+    "fingerprint": "e61215323c84bcf912ceb6b9aa905b8623913c103dddce12ca25c4f4b3e1e00b",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261285",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  },
+  "video_submit": {
+    "http_status": 200,
+    "elapsed": 0.33,
+    "body": {
+      "task_id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+      "base_resp": {
+        "status_code": 0,
+        "status_msg": "success"
+      }
+    }
+  },
+  "video_task_id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+  "timeline": [
+    {
+      "t": 11.06,
+      "tela_renders": 0,
+      "tela_jobs_in_progress": 0,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 508,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7305,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "pending",
+      "video_provider_task_id": null,
+      "video_error": null
+    },
+    {
+      "t": 12.83,
+      "tela_renders": 0,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 511,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7305,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 14.47,
+      "tela_renders": 0,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 530,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7305,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 16.14,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 7092,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 911,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 17.8,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 3502,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 4639,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 19.45,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 797,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 6989,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 21.09,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 813,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 6989,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 22.75,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 2876,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 5127,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 24.39,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 2876,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 5127,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 26.03,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 2876,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 5127,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 27.73,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 473,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7355,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 29.38,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 493,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7355,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 31.03,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 480,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7355,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 32.69,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 465,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7355,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 34.33,
+      "tela_renders": 1,
+      "tela_jobs_in_progress": 1,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 693,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7139,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 35.98,
+      "tela_renders": 2,
+      "tela_jobs_in_progress": 0,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 698,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7143,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 1,
+      "video_status": "running",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    },
+    {
+      "t": 37.64,
+      "tela_renders": 2,
+      "tela_jobs_in_progress": 0,
+      "tela_jobs_queued": 0,
+      "tela_vram_free_mb": 720,
+      "tela_degraded_reason": "host_ram_insufficient",
+      "gpu": {
+        "used_mib": 7143,
+        "total_mib": 8188
+      },
+      "proxy_active_tasks": 0,
+      "video_status": "success",
+      "video_provider_task_id": "vid_00000017_9517717b",
+      "video_error": null
+    }
+  ],
+  "video_final_row": {
+    "id": "comfy_41d8bd4bad57410989e52075b2ea69e4",
+    "kind": "video",
+    "provider": "minimax_v3",
+    "status": "success",
+    "created_at": 1797433696.9961755,
+    "updated_at": 1797433723.0742867,
+    "fingerprint": "dea4eef82e4638b05d0cc16ed7c138cd157e1028e68e77b4dea26f6dd9a0fde2",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": "vid_00000017_9517717b",
+    "error": null,
+    "prompt": "一个蓝色三角形在浅色桌面上缓慢旋转，柔和顶光，无文字无水印。",
+    "params": "16:9 · 512×288 · 0.15MP · seed 20261286 · 1s",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": [
+      {
+        "id": "comfy_file_91c42a0292094288af799bf7344dcc76",
+        "path": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\generated_files\\comfy_file_91c42a0292094288af799bf7344dcc76.mp4",
+        "filename": "tela-vid_00000017_9517717b.mp4",
+        "media_type": "video/mp4",
+        "position": 0
+      }
+    ]
+  },
+  "video_outputs": [
+    {
+      "file_id": "comfy_file_91c42a0292094288af799bf7344dcc76",
+      "path": "outputs\\timeout-followup-video__tela-vid_00000017_9517717b.mp4",
+      "bytes": 104017,
+      "sha256": "8e9e3d04a984ffbb537c4a6c626755344168a70c975618f48c21bb45c4382b1e",
+      "ffprobe": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "level": 21,
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.640015",
+            "width": 512,
+            "height": 288,
+            "coded_width": 512,
+            "coded_height": 288,
+            "has_b_frames": 2,
+            "pix_fmt": "yuv420p",
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "time_base": "1/12288",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 19968,
+            "duration": "1.625000",
+            "bit_rate": "505304",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "39",
+            "extradata_size": 45,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.30.100 libx264"
+            }
+          }
+        ],
+        "format": {
+          "filename": "D:\\Code\\MiniMax-Design-Local-Proxy\\docs\\assets\\evidence\\tela-batch-b-20261216\\outputs\\timeout-followup-video__tela-vid_00000017_9517717b.mp4",
+          "nb_streams": 1,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "1.625000",
+          "size": "104017",
+          "bit_rate": "512083",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.21.102"
+          }
+        }
+      }
+    }
+  ],
+  "health_after": {
+    "status": "ok",
+    "pid": 4908,
+    "tasks": 12,
+    "active_tasks": 0,
+    "process_start_token": 134419072709351261
+  },
+  "tela_after": {
+    "ok": true,
+    "ready": true,
+    "version": "0.5.21",
+    "renders": 2,
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "vram_free_mb": 658,
+    "residency": {
+      "aux_evictions": 1,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 4,
+      "host_resident_bytes": 5706919936,
+      "preload_requested": true,
+      "spill_bytes": 2466250752
+    }
+  },
+  "gpu_after": {
+    "used_mib": 7159,
+    "total_mib": 8188
+  },
+  "elapsed": 38.97,
+  "final_row": {
+    "id": "comfy_265d5b0e970e457d9e6fe34e1f1d232a",
+    "kind": "image",
+    "provider": "minimax",
+    "status": "failed",
+    "created_at": 1797433686.6004915,
+    "updated_at": 1797433696.2474957,
+    "fingerprint": "e61215323c84bcf912ceb6b9aa905b8623913c103dddce12ca25c4f4b3e1e00b",
+    "instance_url": "http://127.0.0.1:8765",
+    "provider_task_id": null,
+    "error": "tela 生成请求超时或连接中断，结果未知；不会自动重试，请检查 tela 后重新生成",
+    "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
+    "params": "16:9 · 1K · seed 20261285",
+    "vibe_dag_id": null,
+    "executor": "tela",
+    "files": []
+  }
+}
