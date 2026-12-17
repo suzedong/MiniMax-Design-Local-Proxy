@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "note": "Design 4.0.22.184 真实 UI 出站图片请求（目标生成请求均在记录代理被拦截，未发往云端）。data URL 与 CDN URL 已脱敏，长提示词仅保留长度/SHA-256/首尾节选。",
+  "samples": [
+    {
+      "sample": "text-to-image-h3-node",
+      "captured_at": "2026-12-17T12:45:12.248",
+      "method": "POST",
+      "path": "/api/v2/image/minimax/generate",
+      "request_bytes": 162,
+      "request_sha256": "48550aef8c2bd8ec5abe4956c6ec6861bdb0ffb5c163355298ab12e9a9665a47",
+      "client_task_id": "tsk_87ffd6f949f5",
+      "json_keys": [
+        "aspect_ratio",
+        "image_paths",
+        "model",
+        "prompt",
+        "resolution"
+      ],
+      "body": {
+        "prompt": "一只戴眼镜的橘猫，坐在窗台上晒太阳，写实摄影",
+        "model": "MiniMax-H3-Image",
+        "image_paths": [],
+        "resolution": "4k",
+        "aspect_ratio": "1:1"
+      }
+    },
+    {
+      "sample": "enhance-2k",
+      "captured_at": "2026-12-17T12:46:50.415",
+      "method": "POST",
+      "path": "/api/v2/image/enhance/generate",
+      "request_bytes": 174,
+      "request_sha256": "e92281c0aee38aee5318cfbfd5a6c70f4f4d9246c9e72968de39afe7d7e130aa",
+      "client_task_id": "tsk_b61a1ba1a00e",
+      "json_keys": [
+        "image_url",
+        "target_height",
+        "target_width",
+        "tool_version"
+      ],
+      "body": {
+        "image_url": "https://cdn.hailuoai.com/<redacted-path>.png",
+        "tool_version": "professional",
+        "target_width": 2048,
+        "target_height": 1536
+      }
+    },
+    {
+      "sample": "redraw-bbox-selection",
+      "captured_at": "2026-12-17T12:51:26.978",
+      "method": "POST",
+      "path": "/api/v2/image/seedream/generate",
+      "request_bytes": 224,
+      "request_sha256": "704442abe30aef972b4a44510f22f6b9e5bc0715bee349ce87dd70c4a43e9857",
+      "client_task_id": "tsk_e92907209429",
+      "json_keys": [
+        "aspect_ratio",
+        "image_paths",
+        "model",
+        "prompt",
+        "size"
+      ],
+      "body": {
+        "prompt": "test<bbox>155 96 327 234</bbox>",
+        "image_paths": [
+          "https://cdn.hailuoai.com/<redacted-path>.png"
+        ],
+        "aspect_ratio": "4:3",
+        "model": "doubao-seedream-5-0-pro-260628",
+        "size": "2K"
+      }
+    },
+    {
+      "sample": "outpaint-default",
+      "captured_at": "2026-12-17T12:53:23.187",
+      "method": "POST",
+      "path": "/api/v1/image/nano_banana/generate",
+      "request_bytes": 42825,
+      "request_sha256": "641d50150ae8c0881c90cdf7b3915de760e62c1c591a8b1dc15e299a2640e066",
+      "client_task_id": "tsk_fbf97615ecf8",
+      "json_keys": [
+        "aspect_ratio",
+        "image_paths",
+        "model_name",
+        "org_input",
+        "prompt",
+        "resolution"
+      ],
+      "body": {
+        "prompt": {
+          "$long_prompt": true,
+          "chars": 1304,
+          "sha256": "2df5cecd0f2b7e620f2bc2d17128b34528fa07c74ea2266395c72eb151ec3e9d",
+          "head": "/* SYSTEM: UNIVERSAL OUTPAINTING ENGINE */\n/* TASK: CONTEXT-AWARE EXTENSION ONLY */\n[INSTRUCTION: Analyze the pixel data at the boundary of the unmasked area. Detect style, lighting, perspective, and texture automaticall",
+          "tail": "--no borders, no frames, no vignettes, no color shift, no distortion, no text, no watermarks, no altering source pixels."
+        },
+        "model_name": "nano_banana_2",
+        "image_paths": [
+          {
+            "$data_url": true,
+            "prefix": "data:image/png;base64,",
+            "chars": 31642,
+            "sha256": "9fbd874fd0ab9d2bd5f339eacd94a9a96e7398fd049744505eae0e7dabd3ad16"
+          }
+        ],
+        "org_input": {
+          "$data_url": true,
+          "prefix": "data:image/png;base64,",
+          "chars": 9754,
+          "sha256": "b77776af5f26737edbadbfd77b0ae82030b3d65cc8794251f0b372f62a818cc9"
+        },
+        "aspect_ratio": "4:3",
+        "resolution": "2K"
+      }
+    },
+    {
+      "sample": "erase-brush",
+      "captured_at": "2026-12-17T12:54:04.939",
+      "method": "POST",
+      "path": "/api/v2/image/seedream/generate",
+      "request_bytes": 320,
+      "request_sha256": "3d7193c9ec48f96dfe247b7db35146edbf6ecf56bc273c83632fc02267fa2bb3",
+      "client_task_id": "tsk_1703cf672180",
+      "json_keys": [
+        "aspect_ratio",
+        "image_paths",
+        "model",
+        "prompt",
+        "size"
+      ],
+      "body": {
+        "prompt": "请编辑图1，仅擦除 <bbox>285 397 428 492</bbox> 区域，并用周围环境自然补全。区域外内容保持不变。",
+        "image_paths": [
+          "https://cdn.hailuoai.com/<redacted-path>.png"
+        ],
+        "aspect_ratio": "4:3",
+        "model": "doubao-seedream-5-0-pro-260628",
+        "size": "2K"
+      }
+    },
+    {
+      "sample": "multi-angle-default",
+      "captured_at": "2026-12-17T12:54:33.205",
+      "method": "POST",
+      "path": "/vibe/dag/522773312714575872/run",
+      "request_bytes": 185,
+      "request_sha256": "fb4bfd8244b119cacac71dae6a9dd92930b2c673b1f93ac3c2f5a1e74a72a1d1",
+      "client_task_id": "tsk_aad9e1e5ea18",
+      "json_keys": [
+        "asset_keys",
+        "inputs"
+      ],
+      "body": {
+        "inputs": {
+          "image_url": "https://cdn.hailuoai.com/<redacted-path>.png",
+          "horizontal_angle": "0",
+          "vertical_angle": "0",
+          "zoom": "5"
+        },
+        "asset_keys": []
+      }
+    },
+    {
+      "sample": "relight-default",
+      "captured_at": "2026-12-17T12:54:57.322",
+      "method": "POST",
+      "path": "/vibe/dag/510954878823452675/run",
+      "request_bytes": 471,
+      "request_sha256": "94f05772cd32ec9547c514855ea8a3d73eee011ae4f7ff3bc8b6a3ce32c65793",
+      "client_task_id": "tsk_f210e86cc8db",
+      "json_keys": [
+        "asset_keys",
+        "inputs"
+      ],
+      "body": {
+        "inputs": {
+          "input_img": "https://cdn.hailuoai.com/<redacted-path>.png",
+          "reference_img": "https://cdn.hailuoai.com/<redacted-path>.png",
+          "light1": "{\"lightType\":\"spotlight\",\"lightness\":\"5.0\",\"azimuth\":\"0°\",\"elevation\":\"90°\",\"kelvin\":\"6500K\"}",
+          "light2": "",
+          "light3": "",
+          "background": "default",
+          "effect": "default",
+          "user_intent": "Relight"
+        },
+        "asset_keys": [
+          "relight_image_v4"
+        ]
+      }
+    },
+    {
+      "sample": "panorama-with-reference",
+      "captured_at": "2026-12-17T12:55:49.207",
+      "method": "POST",
+      "path": "/api/v2/image/openai/generate",
+      "request_bytes": 10041,
+      "request_sha256": "f092c173e7d89f5b1696540d72f6f656667b00b3717d298f7d113c7f7d4b93e4",
+      "client_task_id": "tsk_d5947d1b1da5",
+      "json_keys": [
+        "image_paths",
+        "model",
+        "n",
+        "prompt",
+        "quality",
+        "size"
+      ],
+      "body": {
+        "prompt": "Generate a 360-degree equirectangular panorama with seamless left and right edges, full horizontal 360° and vertical 180°, including zenith and nadir. 一个俯瞰雪山湖泊的全景场景",
+        "model": "gpt-image-2",
+        "size": "2880x1440",
+        "image_paths": [
+          {
+            "$data_url": true,
+            "prefix": "data:image/png;base64,",
+            "chars": 9754,
+            "sha256": "b77776af5f26737edbadbfd77b0ae82030b3d65cc8794251f0b372f62a818cc9"
+          }
+        ],
+        "quality": "low",
+        "n": 1
+      }
+    },
+    {
+      "sample": "storyboard-3x3-with-reference",
+      "captured_at": "2026-12-17T12:56:24.635",
+      "method": "POST",
+      "path": "/vibe/dag/508770976364388360/run",
+      "request_bytes": 371,
+      "request_sha256": "23dbb75c67328eeafc87e95a2be0d6931b4004d5d7f38a44192604c40c910a51",
+      "client_task_id": "tsk_95a59046165f",
+      "json_keys": [
+        "asset_keys",
+        "inputs"
+      ],
+      "body": {
+        "inputs": {
+          "grid_setting": "{\"rows\":3,\"cols\":3,\"cell_ratio\":\"16:9\"}",
+          "user_prompt": "一只猫在四季中的四个场景：春、夏、秋、冬",
+          "aspect_ratio": "16:9",
+          "reference_image_1": "https://cdn.hailuoai.com/<redacted-path>.png",
+          "reference_image_2": "",
+          "reference_image_3": "",
+          "reference_image_4": ""
+        },
+        "asset_keys": []
+      }
+    },
+    {
+      "sample": "remove-background",
+      "captured_at": "2026-12-17T12:56:41.410",
+      "method": "POST",
+      "path": "/api/v2/image/remove-background/generate",
+      "request_bytes": 9771,
+      "request_sha256": "e1eee6580d64d720a68f1b7eb64e465d55657f64fef017864d2a15d68fa0db15",
+      "client_task_id": "tsk_755d36190c66",
+      "json_keys": [
+        "image_path"
+      ],
+      "body": {
+        "image_path": {
+          "$data_url": true,
+          "prefix": "data:image/png;base64,",
+          "chars": 9754,
+          "sha256": "b77776af5f26737edbadbfd77b0ae82030b3d65cc8794251f0b372f62a818cc9"
+        }
+      }
+    },
+    {
+      "sample": "layer-decompose",
+      "captured_at": "2026-12-17T12:57:18.239",
+      "method": "POST",
+      "path": "/api/v1/image/seedream/layer-decompose",
+      "request_bytes": 255,
+      "request_sha256": "c2286ed29835bc3275366aee9612f3ee41fa4074f4bf8b2efc57160b86d04675",
+      "client_task_id": "tsk_b285fee88e4d",
+      "json_keys": [
+        "image",
+        "optimize_mode",
+        "output_format",
+        "prompt",
+        "size",
+        "watermark"
+      ],
+      "body": {
+        "image": "https://cdn.hailuoai.com/<redacted-path>.png",
+        "prompt": "把图中的前景和背景拆分为独立图层",
+        "size": "auto",
+        "output_format": "png",
+        "optimize_mode": "standard",
+        "watermark": false
+      }
+    },
+    {
+      "sample": "chat-image-edit-h3",
+      "captured_at": "2026-12-17T12:58:32.690",
+      "method": "POST",
+      "path": "/api/v2/image/minimax/generate",
+      "request_bytes": 1439,
+      "request_sha256": "44547c57fe66a170883faed245081b31756f3fe3a137211dc6d7eacab6acf924",
+      "client_task_id": "tsk_7e79e2c39466",
+      "json_keys": [
+        "aspect_ratio",
+        "image_paths",
+        "model",
+        "prompt",
+        "resolution"
+      ],
+      "body": {
+        "prompt": {
+          "$long_prompt": true,
+          "chars": 458,
+          "sha256": "e5d808056fa10a33d62822c8fda9271751e8b771d439a38e31ef23042f215c59",
+          "head": "参照 Picture 1，将这张抽象几何色卡图整体转换为传统透明水彩画风格，只改变绘画材质与笔触，不重新设计画面。\n\n画面：完整保留 Picture 1 的矩形色块网格、中央圆形徽标、黑色圆环、浅米黄色圆底以及圆内文字“SYNTHETIC 01”。各元素的位置、比例、形状和网格结构保持一致，不增加任何图案、文字或装饰。\n色彩：保持 Picture 1 的白平衡、各色色相和整体色彩分布，包括蓝、绿、紫、粉、红、黄等色块；通过透明叠色与自然",
+          "tail": "廓完整。\n构图：维持原来的居中、对称和平铺构图，不裁切，不改变视角与留白。\n参考：Picture 1 是唯一内容依据，保留其全部图形、文字和配色，仅将平滑的数字色块重绘为手绘水彩质感。避免油画、丙烯、厚涂、矢量平涂、3D 渲染或写实景元素。"
+        },
+        "model": "MiniMax-H3-Image",
+        "image_paths": [
+          "https://cdn.hailuoai.com/<redacted-path>.png"
+        ],
+        "resolution": "4k",
+        "aspect_ratio": "4:3"
+      }
+    }
+  ]
+}

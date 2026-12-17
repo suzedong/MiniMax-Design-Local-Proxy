@@ -1,0 +1,17 @@
+# Design 图片协议抓包：环境与配置差异（2026-12-17）
+# 未修改仓库 config.yaml、源码、模板或客户端安装文件；仅通过启动环境变量与本机回环记录代理隔离。
+[launch override]
+- 客户端版本：MiniMax Design 4.0.22.184（current 目录未替换为已下载的 4.0.23 安装包；更新横幅忽略）
+- 启动命令（cwd=...\Programs\MiniMax Design\current）：
+    env -u ELECTRON_RUN_AS_NODE \
+      CLOUD_GATEWAY_BASE_URL=http://127.0.0.1:8899 \
+      HILO_LOCAL_CLOUD_GATEWAY_BASE_URL=http://127.0.0.1:8899 \
+      HILO_VIBE_BASE_URL=http://127.0.0.1:8899 \
+      "./MiniMax Design.exe" --remote-debugging-port=9222
+- 记录代理：record_proxy.py 监听 127.0.0.1:8899
+    * 目标图片/视频/音频生成与 Vibe DAG 请求：只落 raw/ 与 capture.jsonl，返回本地模拟响应，绝不转发官方云端（无生成计费）。
+    * 其余请求（项目/配置/计费查询/文件上传/安全审核/对话代理工具等）：原样透传到 design.minimax.cn（/vibe* 到 hailuoai.com），以维持真实 UI 可操作。
+- 驱动方式：CDP Runtime.evaluate + Input.dispatchMouseEvent/Input.insertText 操作真实画布与工具面板。
+- 测试素材：synthetic-01.png（本地生成的 1024x768 合成色块图，无个人内容）；新建独立项目“图片协议抓包-20261217”（\Users\SZD\Movies\Hub\Projects\图片协议抓包-20261217），关闭“加载用户记忆”；未打开或修改既有项目内容。
+- Mock 响应：目标提交返回本地模拟任务/失败；轮询返回失败文案“协议抓包模拟：未向云端提交生成”，不重试、不回填画布。
+- 环境：Windows，Design 4.0.22.184，记录代理 Python 3.12 + httpx；全程未调用项目代理 8787 或 tela。

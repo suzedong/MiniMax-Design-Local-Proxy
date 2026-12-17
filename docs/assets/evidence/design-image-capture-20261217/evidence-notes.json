@@ -1,0 +1,106 @@
+{
+  "recorded_at": "2026-12-17T13:05:00+08:00",
+  "scope": "从真实 MiniMax Design 4.0.22.184 客户端 GUI 发起图片工具请求，验证 4.0.22 实际出站入口/字段，以及是否出现统一新入口（/api/generate/image/submit、capability_id 等）。全部目标生成请求被本机记录代理拦截未发往云端；本轮不涉及云端生成结果、画质或端到端验收。",
+  "environment": {
+    "client": "MiniMax Design 4.0.22.184（Electron），--remote-debugging-port=9222；启动时指向 127.0.0.1:8899 记录代理",
+    "record_proxy": "docs/assets/evidence/design-image-capture-20261217/record_proxy.py，监听 127.0.0.1:8899；目标生成请求只记录不转发，其余透传官方上游",
+    "project": "新建项目“图片协议抓包-20261217”，关闭“加载用户记忆”；素材为合成图 synthetic-01.png（1024x768）",
+    "version_note": "本机已下载 v4.0.23（com.minimax.hub-4.0.23-hilo-desktop-186-full.nupkg）但本轮未重启升级，抓包版本仍为 4.0.22.184"
+  },
+  "method": [
+    "通过 CDP Input.dispatchMouseEvent 点击“添加节点→图片”，用 Input.setFileInputFiles 上传合成图，弹出图片工具栏。",
+    "文生图：在 H3 Image 节点提示词框输入固定提示词后提交。",
+    "高清：工具栏“高清”打开面板（1K/2K/4K/8K），保持默认 2K 提交。",
+    "重绘：工具栏“重绘”全屏编辑器，在图上拖拽生成选区（155,96-327,234，界面换算为 <bbox>155 96 327 234</bbox>），提示词填 test 后提交。",
+    "更多→擦除：全屏擦除编辑器，在图上涂刷选区（285,397-428,492）后提交（无提示词输入）。",
+    "更多→扩图：画布扩图面板保持 原始比例/1x/2K/通用 提交。",
+    "多角度：面板保持默认（水平 0°、垂直 0°、景别中景 zoom=5）提交。",
+    "重打光：面板保持默认（水平角 0°、垂直角 90°、强度 50、色温 6500K、硬直射、背景默认）提交。",
+    "全景图：工具栏“全景图”对两张图生成全景节点，保持 2:1/2k/低，输入提示词“一个俯瞰雪山湖泊的全景场景”提交（自动带上当前图作参考）。",
+    "更多→多宫格：故事板面板保持单格比例 16:9、3×3，输入提示词后提交（选中图片被自动作为 reference_image_1 上传）。",
+    "更多→去背景：点击后直接提交（无面板/无参数）。",
+    "工具栏“图层拆分”：输入提示词后提交。",
+    "H3 图片编辑：将合成图“添加到对话”，在右侧对话输入“把这张图改成水彩画风格”发送；观察对话代理改写提示词后调用 H3 图片生成。"
+  ],
+  "samples": [
+    {
+      "sample": "text-to-image-h3-node",
+      "endpoint": "POST /api/v2/image/minimax/generate",
+      "body_summary": "prompt(原始用户输入); model=MiniMax-H3-Image; image_paths=[]; resolution=4k; aspect_ratio=1:1"
+    },
+    {
+      "sample": "enhance-2k",
+      "endpoint": "POST /api/v2/image/enhance/generate",
+      "body_summary": "image_url=CDN; tool_version=professional; target_width=2048; target_height=1536（源图 1024x768，2K 档为 2 倍长边 2048）"
+    },
+    {
+      "sample": "redraw-bbox-selection",
+      "endpoint": "POST /api/v2/image/seedream/generate",
+      "body_summary": "prompt='test<bbox>155 96 327 234</bbox>'; image_paths=[CDN]; aspect_ratio=4:3; model=doubao-seedream-5-0-pro-260628; size=2K"
+    },
+    {
+      "sample": "erase-brush",
+      "endpoint": "POST /api/v2/image/seedream/generate",
+      "body_summary": "prompt='请编辑图1，仅擦除 <bbox>285 397 428 492</bbox> 区域，并用周围环境自然补全。区域外内容保持不变。'; image_paths=[CDN]; aspect_ratio=4:3; model=doubao-seedream-5-0-pro-260628; size=2K"
+    },
+    {
+      "sample": "outpaint-default",
+      "endpoint": "POST /api/v1/image/nano_banana/generate",
+      "body_summary": "prompt=1304 字符固定提示词（SHA-256 与 2026-12-12 4.0.22 样本一致 2df5cecd…）; model_name=nano_banana_2; image_paths=[1 张烘焙画布 data:image/png]; org_input=原图 data:image/png; aspect_ratio=4:3; resolution=2K"
+    },
+    {
+      "sample": "multi-angle-default",
+      "endpoint": "POST /vibe/dag/522773312714575872/run",
+      "body_summary": "inputs={image_url:CDN, horizontal_angle:'0', vertical_angle:'0', zoom:'5'}; asset_keys=[]"
+    },
+    {
+      "sample": "relight-default",
+      "endpoint": "POST /vibe/dag/510954878823452675/run",
+      "body_summary": "inputs={input_img:CDN, reference_img:CDN, light1:'{\"lightType\":\"spotlight\",\"lightness\":\"5.0\",\"azimuth\":\"0°\",\"elevation\":\"90°\",\"kelvin\":\"6500K\"}', light2:'', light3:'', background:'default', effect:'default', user_intent:'Relight'}; asset_keys=['relight_image_v4']"
+    },
+    {
+      "sample": "panorama-with-reference",
+      "endpoint": "POST /api/v2/image/openai/generate",
+      "body_summary": "prompt='Generate a 360-degree equirectangular panorama with seamless left and right edges, full horizontal 360° and vertical 180°, including zenith and nadir. ' + 用户输入; model=gpt-image-2; size=2880x1440; image_paths=[1 张 data:image/png 参考图]; quality=low; n=1"
+    },
+    {
+      "sample": "storyboard-3x3-with-reference",
+      "endpoint": "POST /vibe/dag/508770976364388360/run",
+      "body_summary": "inputs={grid_setting:'{\"rows\":3,\"cols\":3,\"cell_ratio\":\"16:9\"}', user_prompt, aspect_ratio:'16:9', reference_image_1:CDN, reference_image_2..4:''}; asset_keys=[]"
+    },
+    {
+      "sample": "remove-background",
+      "endpoint": "POST /api/v2/image/remove-background/generate",
+      "body_summary": "image_path=data:image/png（原图 data URL，9754 字符）"
+    },
+    {
+      "sample": "layer-decompose",
+      "endpoint": "POST /api/v1/image/seedream/layer-decompose",
+      "body_summary": "image=CDN（seedream-layer-input）; prompt=用户输入; size=auto; output_format=png; optimize_mode=standard; watermark=false"
+    },
+    {
+      "sample": "chat-image-edit-h3",
+      "endpoint": "POST /api/v2/image/minimax/generate",
+      "body_summary": "prompt=对话代理改写后的长提示词（458 字符，含 '参照 Picture 1' 自然语言而非 <Picture N> 标签）; model=MiniMax-H3-Image; image_paths=[CDN]; resolution=4k; aspect_ratio=4:3"
+    }
+  ],
+  "key_findings": [
+    "全部 12 个真实图片生成/编辑请求仍走旧路由：/api/v2/image/minimax/generate、/api/v2/image/enhance/generate、/api/v2/image/seedream/generate、/api/v1/image/nano_banana/generate、/api/v2/image/openai/generate、/api/v2/image/remove-background/generate、/api/v1/image/seedream/layer-decompose、/vibe/dag/{522773312714575872|510954878823452675|508770976364388360}/run；未观察到统一新入口 /api/generate/image/submit 或 capability_id 字段。",
+    "重绘/擦除仍由 seedream 同一接口承载，仅靠 prompt 中的 <bbox> 选区与擦除固定前缀区分；选区坐标是界面拖拽后换算出的整数 bbox。模型名为 doubao-seedream-5-0-pro-260628（新于既有文档记录，若文档写旧模型需同步）。",
+    "扩图仍为 nano_banana_2，固定 1304 字符提示词 SHA-256 与 2026-12-12 样本逐字节一致；image_paths 为烘焙后画布 PNG data URL，org_input 为原图 data URL，aspect_ratio 取源图比例 4:3（尽管面板为“原始比例”）。",
+    "多角度 DAG 522773312714575872：inputs 仅 image_url、horizontal_angle、vertical_angle、zoom（均为字符串），asset_keys=[]；重打光 DAG 510954878823452675：新增/确认 reference_img 与 light1..3（JSON 字符串）以及 background/effect/user_intent 字段，asset_keys=['relight_image_v4']。",
+    "全景仍为 /api/v2/image/openai/generate（gpt-image-2/2880x1440/low/n=1），prompt 自动加等距柱状全景前缀并保留用户提示词；本次带 1 张原图 data URL 参考。",
+    "故事板 DAG 508770976364388360：grid_setting 为 JSON 字符串 {\"rows\":3,\"cols\":3,\"cell_ratio\":\"16:9\"}，aspect_ratio='16:9'；从图片节点触发时会先上传该图并作为 reference_image_1 填入（历史样本的 reference_image_1 同样来自上传），其余 2–4 为空字符串。",
+    "去背景为新观察到的独立入口 /api/v2/image/remove-background/generate，仅一个字段 image_path（原图 data URL）；图层拆分为 /api/v1/image/seedream/layer-decompose，字段 image（CDN URL）、prompt、size=auto、output_format=png、optimize_mode=standard、watermark=false。",
+    "H3 图片编辑路径（经对话）：对话代理会先调用工具分析图片并改写提示词，再调用 /api/v2/image/minimax/generate，image_paths 为 CDN URL（非 data URL），prompt 是自然语言描述而非 <Picture N> 文本标签；直连节点文生图 image_paths=[]。",
+    "高清 2K：/api/v2/image/enhance/generate 返回字段 target_width=2048、target_height=1536、tool_version=professional，与代理白名单一致；1K/4K/8K 档未逐一提交。",
+    "未观察到任何工具向官方云端发送生成请求；记录代理仅转发非目标请求（项目/配置/计费/上传/安全审核/对话代理文本），8 次 /api/v1/files/upload 均为合成测试图上传。"
+  ],
+  "limits": [
+    "仅覆盖 MiniMax Design 4.0.22.184 的 Windows 客户端；已下载的 4.0.23 未升级验证，统一入口在 4.0.23 的行为未覆盖。",
+    "每类工具单样本、默认参数（高清仅 2K、多宫格仅 3×3、多角度/重打光仅默认值、扩图仅原始比例/1x/2K）；未覆盖各参数枚举与多参考图/多图分支。",
+    "目标响应均为本地模拟失败，未验证真实云端返回结构、下载回写、画布呈现、计费或端到端生成。",
+    "对话编辑由内置代理生成提示词，仅能代表该提示词与单图输入；未验证不同模型/技能下的分支。",
+    "既有项目与客户端安装未改；新建本地项目“图片协议抓包-20261217”与合成图保留在用户目录。"
+  ]
+}

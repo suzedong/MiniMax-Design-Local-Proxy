@@ -76,7 +76,7 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 - 29 个内置本地条目为 15 个 H3 视频工作流、13 个图片工作流和 1 个 Music3 工作流。H3 部分由轻量/满血、官方超清及扩写、fal realism LoRA 等组合，各含 T2V、首尾帧 I2V、多参考 R2V；图片部分含 SD1.5 测试、8 个 Qwen Image 2.1/Turbo/BF16 条目和 4 个 H3 Image/BF16 条目。**全部为 `installed=false`、`selectable=false`、`readiness=missing`**，只能记为目录出现，不能记为 Design 本地生成已可用。
 - Design 自己的本地 ComfyUI 运行时使用 `127.0.0.1:18188`、独立插件/Python 环境及 `/api/comfyui/*`；本仓库代理使用 `8787` 和外部 ComfyUI 三实例。两者目前没有自动发现、安装或工作流共享关系，上述 `localWorkflow` 的缺失状态也不能用来判断外部三实例的节点和权重。
 
-新版渲染层和网关还可见 `/api/generate/video/submit`、`/api/generate/image/submit`、`/api/generate/music/submit` 等统一生成入口；但网关内 MiniMax H3 adapter 仍向本代理暴露旧版 `/api/v1/video/minimax-v3/generate` 和 `/continuation/generate`。因此不能仅凭新入口名称断定旧路由已失效，也不能把每个能力 ID 直接映射到某个旧 provider URL。本仓库当前实现见 [README 请求接管规则](../README.md#二请求接管规则)。
+新版渲染层和网关还可见 `/api/generate/video/submit`、`/api/generate/image/submit`、`/api/generate/music/submit` 等统一生成入口；但网关内 MiniMax H3 adapter 仍向本代理暴露旧版 `/api/v1/video/minimax-v3/generate` 和 `/continuation/generate`。因此不能仅凭新入口名称断定旧路由已失效，也不能把每个能力 ID 直接映射到某个旧 provider URL。2026-12-17 对 4.0.22.184 真实 GUI 的 12 个图片生成/编辑提交做了出站抓包，全部仍走旧路由，未观察到统一新入口或 `capability_id`（见[全量出站协议复核](#2026-12-17-design-4022-图片工具全量出站协议复核)）。本仓库当前实现见 [README 请求接管规则](../README.md#二请求接管规则)。
 
 #### H3 与 H3 Max 的目录契约
 
@@ -98,7 +98,7 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 | --- | --- |
 | `generate_image:redraw` | 目录声明 `resolution=1k/2k/4k` 和 `aspectRatio`，但已知最终请求把 bbox 写进 `prompt`、尺寸由 `size` 控制，没有顶层 bbox 字段；代理重绘 spec 不读取分辨率，也不套用通用 Edit 的比例裁剪/pad |
 | `generate_image:erase` | 目录把 `bboxes` 列为必填（归一化 0..1000，`x1<x2`、`y1<y2`），已知旧 V2 请求只在固定提示词中写入 `<bbox>`，没有顶层字段；代理按固定前缀识别 |
-| `generate_image:outpaint` | 目录声明 1–2 图和 `aspectRatio`，已知旧 V1 请求实际以烘焙画布图加可选 `org_input` 表达几何，`aspect_ratio` 为最近预设；统一新入口的其他 payload 仍需抓包 |
+| `generate_image:outpaint` | 目录声明 1–2 图和 `aspectRatio`，旧 V1 请求实际以烘焙画布图加 `org_input` 表达几何，`aspect_ratio` 取源图/最近预设比例；2026-12-17 4.0.22 真实 GUI 抓包仍为该 V1 形态，统一新入口的 payload 未被触发 |
 | `generate_image:super_resolution` | 目录只声明 `targetWidth/targetHeight`（1–8192），代理另接受 `multiple` |
 | `generate_image:remove_background` / `layer_decompose` | 各 1 图；分别需要 alpha 抠图和多图层输出协议 |
 | `generate_image:multi_shot` | 目录声明 1 图和水平角、垂直角、`zoom`；已知 DAG 只接收这三个字符串参数，没有自由提示词、预设 ID 或 seed |
@@ -111,6 +111,13 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 | `edit_media:transcribe` | 必需 `mode=lyrics/subtitle`、`language=auto/zh/en/other`，1 个音频或视频；subtitle 返回 SRT 文本，lyrics 返回带时间轴歌词；未接管 |
 
 本次快照没有出现 `generate_image:panorama` 或音乐封面能力 ID，但旧路由扫描仍可见 `/api/v1/audio/music/cover/generate`、`/api/v2/audio/music/cover/generate` 等字符串，匿名动态模型目录也曾出现音乐封面。因此只能写“未出现在本次统一注册表快照”，不能写“入口已删除”。
+
+### 2026-12-17 Design 4.0.22 图片工具全量出站协议复核
+
+- 以 Windows `MiniMax Design 4.0.22.184` 真实 GUI 在记录代理前运行：新建独立项目并导入单张 1024×768 合成图，逐一触发 12 类图片工具；目标生成请求只记录不转发，轮询本地返回失败。请求脱敏样本与证据见[Windows 核验记录](../VERIFICATION-WINDOWS.md#design-4022-图片工具全量出站协议复核2026-12-17)和[归档说明](../docs/assets/evidence/design-image-capture-20261217/evidence-notes.json)。
+- **统一新入口未出现**：12 个提交全部命中本仓库已接管的旧路由，无 `/api/generate/image/submit`、无 `capability_id`、无顶层 `bboxes`/`operation`。
+- 新增/确认的运行时字段：① 重绘/擦除仍共用 `POST /api/v2/image/seedream/generate`，模型 `doubao-seedream-5-0-pro-260628`，分别以 `prompt` 内 `<bbox>` 和固定擦除前缀“请编辑图1，仅擦除 … 区域，并用周围环境自然补全。区域外内容保持不变。”区分；② 扩图为 `nano_banana_2`，固定 1304 字符提示词哈希与 2026-12-12 一致，`image_paths` 为烘焙画布 data URL、`org_input` 为原图 data URL、`aspect_ratio=4:3`、`resolution=2K`；③ 多角度固定 DAG `522773312714575872`，`inputs` 仅 `image_url`、`horizontal_angle`、`vertical_angle`、`zoom`（字符串），`asset_keys=[]`；④ 重打光固定 DAG `510954878823452675` 取得首个真实 GUI 样本，`inputs` 含 `input_img`、`reference_img`、`light1..3`（JSON 字符串）、`background`、`effect`、`user_intent`，`asset_keys=["relight_image_v4"]`；⑤ 故事板固定 DAG `508770976364388360`，`grid_setting` 为 JSON 字符串，选图触发时先上传并填入 `reference_image_1`，其余 `reference_image_2..4` 为空字符串；⑥ 全景 `POST /api/v2/image/openai/generate` 自动在用户提示词前加 360° 等距柱状固定前缀，带 1 张原图 data URL 参考，`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`；⑦ 高清 2K 为 `target_width=2048`、`target_height=1536`（源图 1024×768）；⑧ 去背景为 `POST /api/v2/image/remove-background/generate`，仅 `{image_path: 原图 data URL}`；⑨ 图层拆分为 `POST /api/v1/image/seedream/layer-decompose`，字段 `image`（CDN）、`prompt`、`size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false`；⑩ H3 图片编辑经对话代理时先改写提示词再走 `POST /api/v2/image/minimax/generate`，`image_paths` 为 CDN URL，`prompt` 为自然语言长描述而非 `<Picture N>` 标签。
+- 范围限制：每类仅 1 个默认参数样本；高清仅 2K、多宫格仅 3×3、多角度/重打光仅默认值、扩图仅原始比例 1x 2K；目标响应均为本地模拟失败，无真实云端生成、回写、画质或计费结论。仅覆盖 4.0.22.184；已下载未安装的 4.0.23 是否切换统一新入口仍未验证。
 
 ### 2026-12-12 重绘、擦除与扩图协议及本地边界
 
@@ -174,7 +181,7 @@ Design 静态代码显示的提交链路：
 
 - 核对对象为 Windows Design `4.0.22.184` 的渲染层与 `resources/gateway/dist/main.js`。高清面板按原图比例计算目标宽高，可见 `1K/2K/4K/8K` 选项；宫格切分的“生成高清图片”路径另可见 `multiple=2/4`。提交为 `POST /api/v2/image/enhance/generate`，请求包含单图 `image_url`、`tool_version="professional"`，并可能携带 `target_width`、`target_height` 和 `multiple`；目标宽高与倍数不是互斥字段。
 - 查询复用普通图片任务路径 `GET /api/v2/image/enhance/tasks/{task_id}`，网关 `parseEnhanceResult` 最终读取成功响应中的单数 `image_url`。现有通用图片查询同时返回 `image_url` 和 `image_urls`，因此本地任务只需匹配 kind/provider，无需另设查询响应。
-- 代理采用“完整目标宽高优先、倍数为辅”的归一化，并对缺失或无效缩放参数保留云端兜底；精确字段规则和当前接管范围以 [README](../README.md#二请求接管规则)及[输入与节点绑定](../README.md#四输入与节点绑定)为准。该结论来自静态协议核对和模拟回归，按[验收口径](../AGENTS.md#25-验收口径)即为该项验收依据，GUI 交互不作为验收门槛。
+- 代理采用“完整目标宽高优先、倍数为辅”的归一化，并对缺失或无效缩放参数保留云端兜底；精确字段规则和当前接管范围以 [README](../README.md#二请求接管规则)及[输入与节点绑定](../README.md#四输入与节点绑定)为准。该结论来自静态协议核对和模拟回归，按[验收口径](../AGENTS.md#25-验收口径)即为该项验收依据，GUI 交互不作为验收门槛。2026-12-17 真实 GUI 的 2K 档提交取得与上述一致的 `image_url`/`tool_version`/`target_width=2048`/`target_height=1536` 样本（见[全量出站协议复核](#2026-12-17-design-4022-图片工具全量出站协议复核)）。
 
 ### 2026-12-12 多角度 Multi-Shot 协议与代理链路
 
@@ -219,7 +226,7 @@ POST /vibe/dag/522773312714575872/run
 
 ### 2026-12-12 重打光 Vibe DAG 输入协议静态核对
 
-- 核对对象为 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 与 `out/renderer/v3/assets/CanvasPage-CPjUMVMe.js`（文件哈希见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#重打光-relight-协议静态核对2026-12-12)），并参考 `out/renderer/assets/connector-reference-kgywtqKY.js` 的 Agent 调用。以下是静态调用链，不是运行时抓包；该静态核对阶段未提交真实重打光任务，现有日志中也未找到重打光请求样本。独立 H3 探针的真实生成结果见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#重打光-relight-协议静态核对2026-12-12)。
+- 核对对象为 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 与 `out/renderer/v3/assets/CanvasPage-CPjUMVMe.js`（文件哈希见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#重打光-relight-协议静态核对2026-12-12)），并参考 `out/renderer/assets/connector-reference-kgywtqKY.js` 的 Agent 调用。以下为静态调用链；该静态核对阶段未提交真实重打光任务。2026-12-17 真实 GUI 默认参数提交已取得该 DAG 的真实出站样本，字段与下表一致（见[全量出站协议复核](#2026-12-17-design-4022-图片工具全量出站协议复核)）。独立 H3 探针的真实生成结果见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#重打光-relight-协议静态核对2026-12-12)。
 - 能力为 `generate_image:relight`，网关 backend 为 `vibe_relight`。固定要求 **2 个图片引用**：第 1 个是待编辑原图，`image_paths` 只取它；第 2 个是画布 3D 预览生成的灯光参考 PNG。提交前网关校验引用数量和类型，将第 2 张上传 CDN 后注入 `params.reference_img`；原图由服务上传为 `input_img`。因此不能只按“一张原图 + 一段重打光提示词”理解该协议。
 - 最终提交 `POST /vibe/dag/510954878823452675/run`。以下为默认画布形态的请求结构，URL 仅为占位示例；实际 `user_intent` 来自提交提示词或 `params.user_intent`：
 
@@ -247,7 +254,7 @@ POST /vibe/dag/522773312714575872/run
 
 ### 2026-12-12 多宫格 Storyboard Vibe DAG 协议静态核对
 
-- 核对对象为 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 和 `resources/app.asar` 中的渲染层代码（文件哈希见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多宫格-storyboard-协议静态核对2026-12-12)）。本条目专指 `generate_image:storyboard` / `vibe_storyboard` / `N-Storyboard` 图片生成，不是泛指的剧本拆解、角色场景分镜 Agent Skill 或 storyboard-to-video 流程。本轮只读静态核对，未提交官方或本地生成任务，也未取得运行时请求样本。
+- 核对对象为 Windows Design `4.0.22.184` 的 `resources/gateway/dist/main.js` 和 `resources/app.asar` 中的渲染层代码（文件哈希见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多宫格-storyboard-协议静态核对2026-12-12)）。本条目专指 `generate_image:storyboard` / `vibe_storyboard` / `N-Storyboard` 图片生成，不是泛指的剧本拆解、角色场景分镜 Agent Skill 或 storyboard-to-video 流程。该轮只读静态核对，未提交官方或本地生成任务；2026-12-17 真实 GUI 3×3 提交已取得运行时请求样本，字段与下表一致（见[全量出站协议复核](#2026-12-17-design-4022-图片工具全量出站协议复核)）。
 - 渲染层默认 `rows=3`、`cols=3`、`cell_ratio="16:9"`，提示词上限 5000 字符；图片区允许 1–4 个参考，本次组件把首张图作为锁定主参考。网关要求 prompt 去空白后为 1–5000 字符、`image_paths` 为 1–4 张，并校验 `cell_ratio` 与行列组合。
 - `cell_ratio` 只允许 `16:9`、`4:3`、`1:1`、`3:4`、`9:16`。`grid_setting` 是 JSON 字符串，结构为 `{"rows":3,"cols":3,"cell_ratio":"16:9"}`；其中 `rows`、`cols` 必须为整数，且与 `cell_ratio` 一起命中以下白名单。表中值为 `行,列`，可见并非 1–5 范围内任意组合：
 

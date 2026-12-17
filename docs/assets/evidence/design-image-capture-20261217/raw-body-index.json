@@ -1,0 +1,77 @@
+{
+  "note": "原始请求体未入库；记录代理实际字节的 SHA-256 便于复核。",
+  "bodies": [
+    {
+      "file": "1797482712246-api_v2_image_minimax_generate.body",
+      "sample": "text-to-image-h3-node",
+      "bytes": 162,
+      "sha256": "48550aef8c2bd8ec5abe4956c6ec6861bdb0ffb5c163355298ab12e9a9665a47"
+    },
+    {
+      "file": "1797482810414-api_v2_image_enhance_generate.body",
+      "sample": "enhance-2k",
+      "bytes": 174,
+      "sha256": "e92281c0aee38aee5318cfbfd5a6c70f4f4d9246c9e72968de39afe7d7e130aa"
+    },
+    {
+      "file": "1797483086974-api_v2_image_seedream_generate.body",
+      "sample": "redraw-bbox-selection",
+      "bytes": 224,
+      "sha256": "704442abe30aef972b4a44510f22f6b9e5bc0715bee349ce87dd70c4a43e9857"
+    },
+    {
+      "file": "1797483203185-api_v1_image_nano_banana_generate.body",
+      "sample": "outpaint-default",
+      "bytes": 42825,
+      "sha256": "641d50150ae8c0881c90cdf7b3915de760e62c1c591a8b1dc15e299a2640e066"
+    },
+    {
+      "file": "1797483244936-api_v2_image_seedream_generate.body",
+      "sample": "erase-brush",
+      "bytes": 320,
+      "sha256": "3d7193c9ec48f96dfe247b7db35146edbf6ecf56bc273c83632fc02267fa2bb3"
+    },
+    {
+      "file": "1797483273201-vibe_dag_522773312714575872_run.body",
+      "sample": "multi-angle-default",
+      "bytes": 185,
+      "sha256": "fb4bfd8244b119cacac71dae6a9dd92930b2c673b1f93ac3c2f5a1e74a72a1d1"
+    },
+    {
+      "file": "1797483297322-vibe_dag_510954878823452675_run.body",
+      "sample": "relight-default",
+      "bytes": 471,
+      "sha256": "94f05772cd32ec9547c514855ea8a3d73eee011ae4f7ff3bc8b6a3ce32c65793"
+    },
+    {
+      "file": "1797483349207-api_v2_image_openai_generate.body",
+      "sample": "panorama-with-reference",
+      "bytes": 10041,
+      "sha256": "f092c173e7d89f5b1696540d72f6f656667b00b3717d298f7d113c7f7d4b93e4"
+    },
+    {
+      "file": "1797483384635-vibe_dag_508770976364388360_run.body",
+      "sample": "storyboard-3x3-with-reference",
+      "bytes": 371,
+      "sha256": "23dbb75c67328eeafc87e95a2be0d6931b4004d5d7f38a44192604c40c910a51"
+    },
+    {
+      "file": "1797483401400-api_v2_image_remove-background_generate.body",
+      "sample": "remove-background",
+      "bytes": 9771,
+      "sha256": "e1eee6580d64d720a68f1b7eb64e465d55657f64fef017864d2a15d68fa0db15"
+    },
+    {
+      "file": "1797483438234-api_v1_image_seedream_layer-decompose.body",
+      "sample": "layer-decompose",
+      "bytes": 255,
+      "sha256": "c2286ed29835bc3275366aee9612f3ee41fa4074f4bf8b2efc57160b86d04675"
+    },
+    {
+      "file": "1797483512690-api_v2_image_minimax_generate.body",
+      "sample": "chat-image-edit-h3",
+      "bytes": 1439,
+      "sha256": "44547c57fe66a170883faed245081b31756f3fe3a137211dc6d7eacab6acf924"
+    }
+  ]
+}
