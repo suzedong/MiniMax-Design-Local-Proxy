@@ -1,7 +1,7 @@
 # MiniMax 本地生成代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
-> **核对日期**：2026-12-16。
+> **核对日期**：2026-12-17。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册，Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据见 tela 分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
