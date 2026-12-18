@@ -1,0 +1,116 @@
+INFO:     Started server process [30284]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8787 (Press CTRL+C to quit)
+2026-12-17 22:22:04,897 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:9 method=GET path=/object_info status=- duration_ms=2047 error=ConnectError
+2026-12-17 22:22:04,897 WARNING ComfyUI http://127.0.0.1:9 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:22:10,520 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=404 duration_ms=109
+2026-12-17 22:22:10,521 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:22:10,534 INFO Design 云端转发 method=GET path=/api/v1/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:22:12,368 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:12,377 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=31
+2026-12-17 22:22:12,818 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=219
+2026-12-17 22:22:13,161 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=31
+2026-12-17 22:22:13,175 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:13,201 INFO Design 云端转发 method=GET path=/api/v1/models/config reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:13,215 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:22:13,224 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:13,229 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=93
+2026-12-17 22:22:13,274 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=94
+2026-12-17 22:22:13,286 INFO Design 云端转发 method=GET path=/api/v1/home/quick_start_config reason=no_local_route status=200 duration_ms=110
+2026-12-17 22:22:13,296 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:13,303 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:13,332 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=94
+2026-12-17 22:22:13,423 INFO Design 云端转发 method=GET path=/api/v1/popup reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:22:13,424 INFO Design 云端转发 method=GET path=/api/v1/credit/wallet reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:22:13,434 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:13,504 INFO Design 云端转发 method=GET path=/api/v1/credit/wallet reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:22:13,606 INFO Design 云端转发 method=GET path=/api/v1/promotions/hailuo03-video-trial/status reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:13,612 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=156
+2026-12-17 22:22:13,615 INFO Design 云端转发 method=GET path=/api/v1/account/onboarding reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:22:15,559 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=404 duration_ms=31
+2026-12-17 22:22:16,138 INFO Design 云端转发 method=GET path=/api/v1/connectors/market reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:16,145 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:16,418 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:23,577 INFO Design 云端转发 method=POST path=/api/v1/logs/presign reason=no_local_route status=200 duration_ms=187
+2026-12-17 22:22:25,731 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=15
+2026-12-17 22:22:25,798 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=78
+2026-12-17 22:22:25,926 INFO Design 云端转发 method=GET path=/api/v1/credit/wallet reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:25,943 INFO Design 云端转发 method=GET path=/api/v1/promotions/hailuo03-video-trial/status reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:26,997 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:27,412 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:22:27,773 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:22:27,803 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=31
+2026-12-17 22:22:27,882 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=110
+2026-12-17 22:22:27,885 INFO Design 云端转发 method=GET path=/api/v1/models/config reason=no_local_route status=200 duration_ms=79
+2026-12-17 22:22:27,893 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:22:27,946 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:27,964 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=157
+2026-12-17 22:22:27,974 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=78
+2026-12-17 22:22:28,020 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:28,099 INFO Design 云端转发 method=GET path=/api/v1/billing/pricing reason=no_local_route status=200 duration_ms=93
+2026-12-17 22:22:29,227 INFO Design 云端转发 method=GET path=/api/v1/credit/wallet reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:22:45,643 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=404 duration_ms=94
+2026-12-17 22:22:58,341 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:23:04,446 INFO Design 云端转发 method=POST path=/api/v1/safety/text-check reason=no_local_route status=200 duration_ms=391
+2026-12-17 22:23:04,798 INFO Design 云端转发 method=GET path=/api/v1/credit/wallet reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:23:06,025 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:23:06,301 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=46
+2026-12-17 22:23:06,659 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=203
+2026-12-17 22:23:06,742 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=94
+2026-12-17 22:23:06,751 INFO Design 云端转发 method=GET path=/api/v1/client_config reason=no_local_route status=200 duration_ms=78
+2026-12-17 22:23:06,756 INFO Design 云端转发 method=GET path=/api/v1/skills/market/whitelist reason=no_local_route status=200 duration_ms=110
+2026-12-17 22:23:06,808 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=78
+2026-12-17 22:23:06,834 INFO Design 云端转发 method=GET path=/api/v1/models/config reason=no_local_route status=200 duration_ms=172
+2026-12-17 22:23:06,862 INFO Design 云端转发 method=GET path=/api/v1/billing/pricing reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:23:06,899 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:23:06,951 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:23:07,920 INFO Design 云端转发 method=GET path=/api/v1/skills/market reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:23:13,370 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:23:13,374 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:23:13,655 INFO Design 云端转发 method=GET path=/api/v1/popup reason=no_local_route status=200 duration_ms=140
+2026-12-17 22:23:28,544 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=141
+2026-12-17 22:23:28,669 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:23:38,218 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:23:38,269 INFO Design 云端转发 method=GET path=/api/v1/billing/pricing reason=no_local_route status=200 duration_ms=187
+2026-12-17 22:23:58,825 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=141
+2026-12-17 22:24:06,649 INFO Design 云端转发 method=GET path=/api/v1/credit/balance reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:24:06,751 INFO Design 云端转发 method=POST path=/api/v1/credit/calculate-cost reason=no_local_route status=200 duration_ms=203
+2026-12-17 22:24:06,828 INFO Design 云端转发 method=GET path=/api/v1/models/concurrency/limits reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:24:06,885 INFO Design 云端转发 method=POST path=/api/v1/models/concurrency/usage reason=no_local_route status=200 duration_ms=63
+2026-12-17 22:24:06,968 INFO Design 云端转发 method=GET path=/api/v1/credit/balance reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:24:06,968 INFO Design 云端转发 method=POST path=/api/v1/credit/calculate-cost reason=no_local_route status=200 duration_ms=47
+2026-12-17 22:24:06,980 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_dbfe33630cce43aa96050463003a8efa kind=image provider=minimax
+2026-12-17 22:24:09,211 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:9 method=GET path=/object_info status=- duration_ms=2047 error=ConnectError
+2026-12-17 22:24:09,211 WARNING ComfyUI http://127.0.0.1:9 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:24:09,211 WARNING ComfyUI http://127.0.0.1:9 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:9）：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:24:12,909 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-17 22:24:13,499 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:24:13,507 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:24:13,725 INFO Design 云端转发 method=GET path=/api/v1/popup reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:24:18,837 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 22:24:19,597 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 22:24:19,928 INFO 任务 comfy_dbfe33630cce43aa96050463003a8efa 阶段耗时：task_id=comfy_dbfe33630cce43aa96050463003a8efa prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=12953 outcome=success recovered=false initial_status=-
+2026-12-17 22:24:28,991 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=109
+2026-12-17 22:24:29,097 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:24:59,283 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=156
+2026-12-17 22:25:13,655 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=125
+2026-12-17 22:25:13,666 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=141
+2026-12-17 22:25:13,835 INFO Design 云端转发 method=GET path=/api/v1/popup reason=no_local_route status=200 duration_ms=94
+2026-12-17 22:25:29,498 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=172
+2026-12-17 22:25:29,598 INFO Design 云端转发 method=GET path=/api/v1/billing/promotion reason=no_local_route status=200 duration_ms=62
+2026-12-17 22:25:33,802 INFO 任务 comfy_dbfe33630cce43aa96050463003a8efa 阶段耗时：task_id=comfy_dbfe33630cce43aa96050463003a8efa prompt_id=img_00000009_97979687 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=73875 outcome=success recovered=false initial_status=-
+2026-12-17 22:25:33,810 INFO tela 任务 comfy_dbfe33630cce43aa96050463003a8efa 返回实际尺寸：4000x4000
+2026-12-17 22:25:33,923 INFO 任务 comfy_dbfe33630cce43aa96050463003a8efa 阶段耗时：task_id=comfy_dbfe33630cce43aa96050463003a8efa prompt_id=img_00000009_97979687 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=110 outcome=success recovered=false initial_status=-
+2026-12-17 22:25:34,448 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_dbfe33630cce43aa96050463003a8efa task_id=comfy_dbfe33630cce43aa96050463003a8efa kind=image status=success
+2026-12-17 22:25:34,489 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_dbfe33630cce43aa96050463003a8efa task_id=comfy_dbfe33630cce43aa96050463003a8efa kind=image status=success
+2026-12-17 22:25:34,494 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_51940f847b5a4181a8371c12904039a8 status=200
+2026-12-17 22:25:59,760 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=141
+2026-12-17 22:26:13,932 INFO Design 云端转发 method=GET path=/api/v1/hub/client_config reason=no_local_route status=200 duration_ms=234
+2026-12-17 22:26:13,934 INFO Design 云端转发 method=GET path=/api/v1/apollo/config reason=no_local_route status=200 duration_ms=250
+2026-12-17 22:26:13,976 INFO Design 云端转发 method=GET path=/api/v1/popup reason=no_local_route status=200 duration_ms=109
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-17 22:26:35,134 INFO 停止托管 tela serve：pid=4224
+INFO:     Application shutdown complete.
+INFO:     Finished server process [30284]

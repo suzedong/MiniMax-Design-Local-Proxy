@@ -1,0 +1,32 @@
+INFO:     Started server process [18408]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:28648 (Press CTRL+C to quit)
+2026-12-17 22:19:10,520 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_f310313388484092b13d7b02e3e36e25 kind=image provider=minimax
+2026-12-17 22:19:12,444 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:9 method=GET path=/object_info status=- duration_ms=2031 error=ConnectError
+2026-12-17 22:19:12,444 WARNING ComfyUI http://127.0.0.1:9 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:19:12,444 WARNING ComfyUI http://127.0.0.1:9 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:9）：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:19:15,981 INFO 启动托管 tela serve：D:\Tela-H3-Studio-v0.4.11\bin\tela.exe serve --models D:\Tela_Models --checkpoint minimax-h3-image-int4.safetensors --listen 127.0.0.1:8765
+2026-12-17 22:19:24,925 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 22:19:25,267 INFO 任务 comfy_f310313388484092b13d7b02e3e36e25 阶段耗时：task_id=comfy_f310313388484092b13d7b02e3e36e25 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=14735 outcome=success recovered=false initial_status=-
+2026-12-17 22:19:25,573 INFO 托管 tela serve 已就绪：http://127.0.0.1:8765
+2026-12-17 22:19:45,464 INFO 任务 comfy_f310313388484092b13d7b02e3e36e25 阶段耗时：task_id=comfy_f310313388484092b13d7b02e3e36e25 prompt_id=img_00000010_8198d15e instance_url=http://127.0.0.1:8765 phase=submit duration_ms=20203 outcome=success recovered=false initial_status=-
+2026-12-17 22:19:45,467 INFO tela 任务 comfy_f310313388484092b13d7b02e3e36e25 返回实际尺寸：1984x1984
+2026-12-17 22:19:45,686 INFO 任务 comfy_f310313388484092b13d7b02e3e36e25 阶段耗时：task_id=comfy_f310313388484092b13d7b02e3e36e25 prompt_id=img_00000010_8198d15e instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=218 outcome=success recovered=false initial_status=-
+2026-12-17 22:19:46,783 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_f310313388484092b13d7b02e3e36e25 task_id=comfy_f310313388484092b13d7b02e3e36e25 kind=image status=success
+2026-12-17 22:19:46,784 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_e0b0150f3e87488f815bbe1ec27c17a8 status=200
+2026-12-17 22:19:46,887 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_a48a9dd8d8c943218d16a4dff39c4c01 kind=image provider=minimax
+2026-12-17 22:19:49,131 WARNING ComfyUI API task_id=- instance=http://127.0.0.1:9 method=GET path=/object_info status=- duration_ms=2016 error=ConnectError
+2026-12-17 22:19:49,131 WARNING ComfyUI http://127.0.0.1:9 兼容性预检失败：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:19:49,131 WARNING ComfyUI http://127.0.0.1:9 预检失败，尝试下一个实例：ComfyUI 实例兼容性预检失败（http://127.0.0.1:9）：请求 ComfyUI 失败（http://127.0.0.1:9）：All connection attempts failed
+2026-12-17 22:19:51,123 INFO 任务 comfy_a48a9dd8d8c943218d16a4dff39c4c01 阶段耗时：task_id=comfy_a48a9dd8d8c943218d16a4dff39c4c01 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=4234 outcome=success recovered=false initial_status=-
+2026-12-17 22:21:03,769 INFO 任务 comfy_a48a9dd8d8c943218d16a4dff39c4c01 阶段耗时：task_id=comfy_a48a9dd8d8c943218d16a4dff39c4c01 prompt_id=img_00000016_847a173b instance_url=http://127.0.0.1:8765 phase=submit duration_ms=72656 outcome=success recovered=false initial_status=-
+2026-12-17 22:21:04,220 INFO tela 任务 comfy_a48a9dd8d8c943218d16a4dff39c4c01 返回实际尺寸：4000x4000
+2026-12-17 22:21:05,135 INFO 任务 comfy_a48a9dd8d8c943218d16a4dff39c4c01 阶段耗时：task_id=comfy_a48a9dd8d8c943218d16a4dff39c4c01 prompt_id=img_00000016_847a173b instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=922 outcome=success recovered=false initial_status=-
+2026-12-17 22:21:05,318 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_a48a9dd8d8c943218d16a4dff39c4c01 task_id=comfy_a48a9dd8d8c943218d16a4dff39c4c01 kind=image status=success
+2026-12-17 22:21:05,321 INFO Design 本地文件下载 method=GET path=/__proxy/files/comfy_file_cefd991b14bc4f148a6caa1aeae1ac8b status=200
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-17 22:21:05,882 INFO 停止托管 tela serve：pid=23624
+INFO:     Application shutdown complete.
+INFO:     Finished server process [18408]
