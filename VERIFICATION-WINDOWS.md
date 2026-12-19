@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-17（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节；tela 相关证据见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)）。
+> **核对日期**：2026-12-19（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节；tela 相关证据见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -10,8 +10,9 @@
 以下只列 Windows 专属功能与运行边界；共同回环防护以及效果、性能与组合覆盖边界见[公共记录](VERIFICATION.md#未验证)，本机确实需要继续处理的事项跟踪在 [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。冻结包条目仅在使用该可选运行方式时相关，不作为发布前补证要求。
 
 - **`Fault failed: 2` 根因**：历史故障缺少本机 native traceback，根因仍未确认，不能直接认定为 OOM 或套用上游 Blackwell/WDDM 结论。只有取得新的复现和 native 证据才能继续定性；在此之前不盲目调整超时、重试或显存策略。
-- **冻结包运行边界**：2026-12-17 已补冻结包内 H3 文生图 2K/4K 真实 tela 生成与 Design 客户端 H3 文生图 4K 端到端（见[冻结包真实 tela 图片与 Design 端到端验收（2026-12-17）](#冻结包真实-tela-图片与-design-端到端验收2026-12-17)）；冻结包内其余图片工具、ComfyUI 路径、视频/音频真实生成以及活动生成请求期间退出和排空仍未实测。
-- **网关真机路径（按需）**：4.0.22 的替换和首次档案登记未在本轮 QML 原生确认路径复验；该路径可用当前版本执行，但不设主动待办，仅在修改网关、档案或排查实际故障时复验。真实低版本 Design 的 inspect、启动和恢复拒绝、自然跨 Build 升级及升级并发没有旧版或安装包可供主动安排；未来自动升级时可顺带观察，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
+- **冻结包运行边界**：冻结包内其余图片工具、ComfyUI 路径、视频/音频真实生成以及活动生成请求期间退出和排空仍未实测。
+- **网关真机路径（按需）**：QML 原生确认路径尚未复验；真实低版本 Design 的 inspect、启动和恢复拒绝以及升级并发仍未验证。相关真机操作不设主动待办，仅在修改网关、档案或排查实际故障时按需执行；已取得的证据见[已核验](#已核验)，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
+- **真实客户端零余额计费前置**：未在真实 Design GUI 中以云端余额为 0 的账户端到端验证本地接管任务的提交；按验收口径不主动安排，仅记录协议与模拟证据。
 - **tela 能力域未验证项**：tela 的视频、文生图与调度、请求体边界、参考图编辑与数量、提示引用语义、仅模拟证据分支、本地服务托管及明确排除项已按能力域迁至 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#未验证)；效果问题与通用边界仍见下文。
 - **效果问题与通用边界**：多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景和 4K 的真实样本范围及已暴露效果问题保留下文与[公共历史记录](VERIFICATION.md#已核验)；tela 的对应范围与效果问题见 [tela 分册未验证项](VERIFICATION-WINDOWS-TELA.md#未验证)。画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
 
@@ -42,7 +43,7 @@
 
 - 以提交 `7715ebf8cf932d3405ac6825ebe3332fd14c94d5` 对应的临时 Windows `onedir` 包验收。打包 GUI 自动启动并可重启子代理，健康接口的资源根、实例、启动令牌和隔离数据目录匹配；三台 ComfyUI 地址及输出目录等用户配置跨重启保留，未复用源码 SQLite 或输出目录。
 - 补丁后的真实 MiniMax Design `4.0.20`、Build `4.0.20.178` 完成一次 `1:1`、`1K` 单图 H3 文生图。代理接管 `POST /api/v2/image/minimax/generate` 并由 `8000` 执行，日志未见云端图片生成 POST；任务成功且输出完整，Design 查询同一任务后经 `/__proxy/files/...` 下载并在画布显示。
-- 同一真实 GUI 会话中，`GET /api/v1/credit/balance` 和 `POST /api/v1/credit/calculate-cost` 均按 `no_local_route` 云端透传并返回 200。
+- 同一真实 GUI 会话中，`GET /api/v1/credit/balance` 和 `POST /api/v1/credit/calculate-cost` 均按 `no_local_route` 云端透传并返回 200（4.0.20 当时行为；2026-12-19 起代理在本地把 `POST /api/v1/credit/calculate-cost` 报价归零，见[公共核验记录](VERIFICATION.md#计费报价本地归零与余额透传回归2026-12-19)）。
 - 完成后经打包控制台“恢复客户端”恢复 Design，状态回到 `original_ready`、`profile_source=builtin`、`backup_state=not_needed`，恢复按钮禁用；实际 `main.js` 与原版 SHA-256 `d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d` 一致。停止并退出后 GUI 与代理进程均退出，8787 无监听。
 - 启动前 Design 曾报 `No free port found from 8001 to 8100`；当时无监听进程，而 Windows TCP 动态端口排除范围覆盖该区间。经用户授权临时停止并恢复 WinNAT 后服务保持 `Running`，Design 恢复本地端口监听。该环境处置不是应用代码修复。另一次新 Design 进程未被启动来源记录识别，控制台提示“启动来源未确认”；仅记录该现象，尚未完成根因定性，不影响后续真实请求经过本地代理的日志事实。
 - 最终 health 仅确认 `8000` 的 9 个生产工作流预检全部 `passed`；`8001`、`8002` 仍为 `failed` 且 `specs={}`，不能记为三台实例在生成时均通过完整工作流预检。
@@ -362,6 +363,15 @@
 - 使用已有匹配档案和备份完成真实恢复，退出码 0；显式导出的补丁候选写入 `%TEMP%\minimax-entry-verify-20261213\main-4.0.22.184-patched.js`，回读哈希为 `521ea285…`，真实替换返回 changed 并复核该哈希。随后 `scripts/start_design.ps1 -LaunchSource console` 与 `-LaunchSource command_line` 均实际启动成功、退出码 0，启动记录分别对应 PID `32816`、`1660` 及进程创建时间；两次均经客户端退出对话框正常关闭，最终无残留 Design 根进程。
 - 在空的临时 `H3_PROXY_DATA_DIR` 中，另用生产 `plan_automatic_profile()` 和 `commit_import_plan(confirmed=True)` 完成首次登记：计划唯一动作为 `add`，写出的本地档案只含上述 4.0.22 条目；真实替换生成按原版哈希隔离的新备份和匹配 manifest，检测为 `patched_ready`、`profile_source=local`、`backup_state=available`。随后真实恢复返回 changed、退出码 0，状态回到 `original_ready / not_needed`。本轮这些调用走适配器和生产档案函数，未点击 QML 的登记或替换确认框，也未提交新的生成请求。
 - 收尾时真实网关与 `0b568b7a…` 原版基线一致，Design 进程为空；默认打包数据目录中的既有档案和备份保留，首次登记测试产生的档案与备份仅在上述临时目录。本轮不覆盖实际多版本安装共存、真实跨 Build 自然升级、安装器更新与控制台操作并发或真实低版本客户端。
+
+#### 真实 4.0.24 自然升级、档案登记、替换、启动与恢复（2026-12-19）
+
+- 用户通过 Design 自身自动升级完成 `4.0.22.184 → 4.0.24.187`，本轮没有修改安装版本或启动记录来模拟升级。升级后 `MiniMax Design.exe` 的 FileVersion/ProductVersion 均为 `4.0.24.187`，`current\sq.version` 为 `4.0.24`；`current\resources\gateway\dist\main.js` 为 18,437,227 字节，SHA-256 `ab5cd2d5ce62b067015b9584c22d17f9761518a3ef5b23f49c21a968d6a29a54`，与缓存的 `com.minimax.hub-4.0.24-hilo-desktop-187-full.nupkg` 内同名成员一致。原版特征 1 处、补丁特征 0 处，说明升级已恢复原版网关。
+- 升级后的首次检测为 `version=4.0.24`、`build=4.0.24.187`、`file_state=unsupported_build`、`backup_state=missing`、`profile=None`；`inspect_installation()` 因没有对应档案拒绝识别。当时可用档案仍只有 4.0.18、4.0.19、4.0.20 和 4.0.22。旧 4.0.22 原版备份继续按哈希目录隔离保留，未被覆盖或删除。
+- 升级后、本轮重新启动前，`%TEMP%\minimax_h3_proxy.design.json` 与打包数据目录的 `minimax_h3_proxy.design.json` 均保留 `pending_restore=4.0.22/4.0.22.184`。以生产 `reconcile_launch_record_restore` 和当前 `4.0.24/4.0.24.187` 计算时，返回记录会写入 `restore_state=restore_blocked_upgrade` 及两端版本信息，不删除进程身份或备份，也不会跨 Build 恢复；该纯函数预演未写回记录、未执行恢复。随后本轮源码启动按当前版本重写了 TEMP 启动记录，打包目录中的旧记录未手动修改。
+- 使用当前源码的 `windows_gateway.prepare_patch()` 对真实原版文件完成内存试算：18,437,227 → 18,437,274 字节，候选补丁 SHA-256 `8f8750937122b368a6129a2f64cf42c3f07f9fc7e71a23f162b109f94d9514ad`。经生产 `plan_automatic_profile` 和 `commit_import_plan(confirmed=True)`，将 `win32 / 4.0.24 / 4.0.24.187` 档案分别加入源码数据目录和 `%LOCALAPPDATA%\MiniMaxDesignLocalProxy` 的 `gateway-profiles.user.json`；两处原有 4.0.22 条目均保留。此操作没有经过 QML 原生确认弹窗。
+- 启动源码 `src/proxy.py` 并确认 8787 健康接口的项目/实例身份后，通过 `scripts/start_design.ps1 -LaunchSource command_line` 真实启动 Design，命令退出码为 0。替换后状态为 `patched_ready`，4.0.24 备份清单记录原版哈希 `ab5cd2d5…`、补丁哈希 `8f875093…`，启动记录写入当前 `4.0.24/4.0.24.187`；Design 主窗口可见。本轮没有通过 Design 发起生成、代理请求或计费操作。
+- 通过窗口关闭按钮并选择对话框中的“退出”后，Design 全部进程退出；随后执行 `scripts/start_design.ps1 -Restore`，退出码为 0。最终 `main.js` 恢复为 18,437,227 字节及原版 SHA-256 `ab5cd2d5…`，测试代理经 shutdown 接口停止，8787 释放且无残留 Design 进程。该记录只覆盖一次真实自然升级和当前 Windows 安装的替换/启动/恢复，不覆盖安装器并发、低版本拒绝、QML 确认路径或 4.0.24 GUI 出站协议重抓；静态协议比对结论已同步到[能力调研及代理对照](docs/topic-minimax-design-capability.md#2026-12-17-design-4022-图片工具全量出站协议复核)。
 
 ### 桌面控制台、日志与运行生命周期
 

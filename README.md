@@ -37,7 +37,7 @@
 4. **完全退出 MiniMax Design（Windows 包含托盘进程）**，再点击控制台的“启动 MiniMax Design”。客户端适配需要按版本和哈希匹配；macOS 还可能需要“App 管理”权限，见 [Design 客户端启动与网关适配](#design-客户端启动与网关适配)。
 5. 本地生成结果写入输出目录，任务状态和错误显示在控制台“最近任务”中。
 
-源码模式默认不自动启动代理；也可以使用[无界面运行与命令行诊断](#无界面运行与命令行诊断)。启动器不会修改系统代理或 hosts，普通使用无需配置全局代理。云端登录、额度及未接管功能仍依赖官方服务。
+源码模式默认不自动启动代理；也可以使用[无界面运行与命令行诊断](#无界面运行与命令行诊断)。启动器不会修改系统代理或 hosts，普通使用无需配置全局代理。云端登录、额度及未接管功能仍依赖官方服务；代理仅将计费报价（`POST /api/v1/credit/calculate-cost`）在本地归零，使额度为 0 时仍可使用本地接管能力，余额查询仍返回真实云端数据。
 
 ## 一、程序职责
 
@@ -98,6 +98,7 @@ MiniMax Design
 | `GET /__proxy/health` | 返回配置地址、版本、代理进程信息、持久化/活动任务数、worker 与 HTTP 在途/排空状态、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
 | `POST /__proxy/shutdown` | 内部正常关闭入口，仅允许回环客户端并校验进程启动令牌；停止与回退边界见[代理关闭排空](#设置退出与诊断) |
 | `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
+| `POST /api/v1/credit/calculate-cost` | 本地直接返回 HTTP 200 JSON `{"estimated_credits": 0}`，不转发云端；使云端额度为 0 时，Design 客户端仍能通过余额前置校验并提交命中本地接管规则的生成请求。其他方法或其他路径的报价请求仍透传；`GET /api/v1/credit/balance` 等余额接口保持真实云端透传。 |
 | 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
 当前 `minimax` 图片生成默认进入 H3 Image，默认由空闲健康的 ComfyUI 实例执行；仅当全部 ComfyUI 实例忙或不可用时，符合[可选 tela 资格](#可选-tela-图片与-h3-视频执行器仅总开关控制)的普通文生图或参考图编辑才由 tela 兜底，tela 也不能接或执行失败则任务失败（不排队、不转云端）；`seedream` 只有已知重绘和擦除白名单进入本地 Qwen-Image-Edit-2511 局部重绘工作流；Nano Banana 只有已知 V1 扩图白名单且开关开启时进入本地任务，其中恰好 1 张 `image_paths` 且 `org_input` 非空的任务优先尝试 Qwen-Image-Edit-2511 扩图工作流（几何不可恢复或预检失败时改出 H3 版本，非 H3 分支实例全忙直接失败），其余已放行任务直接使用 H3 Image，按同样“ComfyUI 空闲优先、全忙或不可用才走 tela”规则执行；去背景和图层拆分分别使用 BiRefNet、Qwen-Image-Layered 专用工作流。未识别的 `seedream`、`nano_banana`、`qwen` 等请求继续转发云端，不创建本地任务；`openai` 仅在开启 `desktop.panorama_local` 后，对 2:1 全景白名单创建本地任务，其余仍透传云端。图片模板只按 `provider` 和请求内容（有无参考图、是否命中重绘/擦除/扩图白名单、请求形态）选择，**不读取请求里的 `model` 字段**：界面上的 H3 Image、H3 Image Highspeed、Design Image 2.5/2.6 只要到达 `/api/v2/image/minimax/generate`，都会落到同一套 H3 Image T2I/Edit 模板，没有独立工作流，也没有步数或分辨率差异；`qwen` 等其他模型仍透传云端。
@@ -739,6 +740,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 - 官方云端透传并发由 `cloud.max_concurrent_requests` 独立控制，默认 `4`，`0` 或负数表示不限制。超限请求排队，不因该限制返回 `429`；许可在读取请求体之前取得，直到响应流完整结束、提前关闭或异常才释放。该限制与本地生成的 `server.max_active_tasks` 互不改写。
 - 官方云端透传响应使用 `StreamingResponse` 分块返回，结束、异常或客户端断开时关闭 upstream；流式中途失败不会再伪造成新的 502 响应。
+- 兜底路由对 `POST /api/v1/credit/calculate-cost` 直接在本地返回 HTTP 200 `{"estimated_credits": 0}`，不占用云端透传并发、不读取请求体、不转发上游，并输出 `Design 计费报价本地归零` 日志；该行为不可配置。余额查询 `GET /api/v1/credit/balance` 和其他方法/路径的请求仍按云端透传处理。报价归零只影响客户端提交前的前置校验，本地接管任务的执行仍由 ComfyUI 或 tela 完成，真实云端计费与余额展示不受本代理虚报。
 
 #### 持久化、提交对账与重启恢复
 

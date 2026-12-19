@@ -5442,6 +5442,40 @@ class DesignVibeTests(ProxyStateTestCase):
             forward.await_args.kwargs["reason"], "vibe_cloud_passthrough"
         )
 
+    async def test_credit_calculate_cost_returns_zero_locally_and_other_requests_pass_through(self) -> None:
+        forward = AsyncMock(return_value=Response(status_code=200))
+        with patch.object(proxy, "forward", forward):
+            with self.assertLogs("h3-comfy-proxy", level="INFO") as captured:
+                status, body, _ = await self.asgi_call(
+                    proxy.app,
+                    [b'{"model":"test"}'],
+                    "/api/v1/credit/calculate-cost",
+                    headers=[(b"content-type", b"application/json")],
+                    method="POST",
+                )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"estimated_credits": 0})
+        forward.assert_not_awaited()
+        log_text = "\n".join(captured.output)
+        self.assertIn(
+            "Design 计费报价本地归零 method=POST path=/api/v1/credit/calculate-cost status=200",
+            log_text,
+        )
+
+        for method, path in (
+            ("GET", "/api/v1/credit/balance"),
+            ("GET", "/api/v1/credit/calculate-cost"),
+            ("POST", "/api/v1/credit/calculate-cost/extra"),
+        ):
+            with self.subTest(method=method, path=path):
+                forward = AsyncMock(return_value=Response(status_code=200))
+                with patch.object(proxy, "forward", forward):
+                    status, _, _ = await self.asgi_call(
+                        proxy.app, [b""], path, method=method
+                    )
+                self.assertEqual(status, 200)
+                forward.assert_awaited_once()
+
     def test_target_submit_is_generation_only_when_local_enabled(self) -> None:
         path = f"/vibe/dag/{proxy.design_vibe.DAG_ID}/run"
         with patch.object(proxy, "multi_shot_local_enabled", return_value=True):

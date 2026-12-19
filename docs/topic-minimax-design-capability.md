@@ -54,7 +54,7 @@
 
 ComfyUI 模板索引中的候选仅表示工作流条目存在，不代表符合 [README 设计原则](../README.md#一程序职责)，也不代表节点、权重和输入输出协议已经就绪。详细验收边界见 [VERIFICATION 未验证项](../VERIFICATION.md#未验证)。
 
-Design 积分、开放平台按量价格与本地硬件成本是三套独立计费体系，本地接管不等于 Design 客户端零扣分；界面展示名不等于已取得 API 路径或本地工作流；模板索引收录不等于节点、依赖和权重已安装。
+Design 积分、开放平台按量价格与本地硬件成本是三套独立计费体系，本地接管不等于 Design 云端账户零扣分。Design 客户端会在提交生成任务前调用 `POST /api/v1/credit/calculate-cost` 做余额前置校验，余额为 0 时任务会被官方网关的计费门槛拦在 `waiting_user`，不会进入本地代理；本代理因此在兜底路由本地把该报价请求归零（返回 `{"estimated_credits": 0}`），让已接管的本地生成在额度为 0 时仍可提交。`GET /api/v1/credit/balance` 等余额接口仍真实透传云端，查看余额仍反映真实账户状态；该归零只用于解除客户端前置拦截，不代表云端免费或官方计费被修改。界面展示名不等于已取得 API 路径或本地工作流；模板索引收录不等于节点、依赖和权重已安装。
 
 ## 二、MiniMax Design 端调研
 
@@ -117,7 +117,7 @@ Design 积分、开放平台按量价格与本地硬件成本是三套独立计�
 - 以 Windows `MiniMax Design 4.0.22.184` 真实 GUI 在记录代理前运行：新建独立项目并导入单张 1024×768 合成图，逐一触发 12 类图片工具；目标生成请求只记录不转发，轮询本地返回失败。请求脱敏样本与证据见[Windows 核验记录](../VERIFICATION-WINDOWS.md#design-4022-图片工具全量出站协议复核2026-12-17)和[归档说明](../docs/assets/evidence/design-image-capture-20261217/evidence-notes.json)。
 - **统一新入口未出现**：12 个提交全部命中本仓库已接管的旧路由，无 `/api/generate/image/submit`、无 `capability_id`、无顶层 `bboxes`/`operation`。
 - 新增/确认的运行时字段：① 重绘/擦除仍共用 `POST /api/v2/image/seedream/generate`，模型 `doubao-seedream-5-0-pro-260628`，分别以 `prompt` 内 `<bbox>` 和固定擦除前缀“请编辑图1，仅擦除 … 区域，并用周围环境自然补全。区域外内容保持不变。”区分；② 扩图为 `nano_banana_2`，固定 1304 字符提示词哈希与 2026-12-12 一致，`image_paths` 为烘焙画布 data URL、`org_input` 为原图 data URL、`aspect_ratio=4:3`、`resolution=2K`；③ 多角度固定 DAG `522773312714575872`，`inputs` 仅 `image_url`、`horizontal_angle`、`vertical_angle`、`zoom`（字符串），`asset_keys=[]`；④ 重打光固定 DAG `510954878823452675` 取得首个真实 GUI 样本，`inputs` 含 `input_img`、`reference_img`、`light1..3`（JSON 字符串）、`background`、`effect`、`user_intent`，`asset_keys=["relight_image_v4"]`；⑤ 故事板固定 DAG `508770976364388360`，`grid_setting` 为 JSON 字符串，选图触发时先上传并填入 `reference_image_1`，其余 `reference_image_2..4` 为空字符串；⑥ 全景 `POST /api/v2/image/openai/generate` 自动在用户提示词前加 360° 等距柱状固定前缀，带 1 张原图 data URL 参考，`model=gpt-image-2`、`size=2880x1440`、`quality=low`、`n=1`；⑦ 高清 2K 为 `target_width=2048`、`target_height=1536`（源图 1024×768）；⑧ 去背景为 `POST /api/v2/image/remove-background/generate`，仅 `{image_path: 原图 data URL}`；⑨ 图层拆分为 `POST /api/v1/image/seedream/layer-decompose`，字段 `image`（CDN）、`prompt`、`size=auto`、`output_format=png`、`optimize_mode=standard`、`watermark=false`；⑩ H3 图片编辑经对话代理时先改写提示词再走 `POST /api/v2/image/minimax/generate`，`image_paths` 为 CDN URL，`prompt` 为自然语言长描述而非 `<Picture N>` 标签。
-- 范围限制：每类仅 1 个默认参数样本；高清仅 2K、多宫格仅 3×3、多角度/重打光仅默认值、扩图仅原始比例 1x 2K；目标响应均为本地模拟失败，无真实云端生成、回写、画质或计费结论。仅覆盖 4.0.22.184；已下载未安装的 4.0.23 是否切换统一新入口仍未验证。
+- 范围限制：每类仅 1 个默认参数样本；高清仅 2K、多宫格仅 3×3、多角度/重打光仅默认值、扩图仅原始比例 1x 2K；目标响应均为本地模拟失败，无真实云端生成、回写、画质或计费结论。抓包结论仅覆盖 4.0.22.184。本机随后已自然升级至 4.0.24.187；对 4.0.24 `main.js` 的只读静态比对仍可见 4.0.22 抓包涉及的旧路由端点字面量，并新增 `happywan`/`happywan-prime` 模型条目，但未重跑真实 GUI 全量出站抓包，因此不能据此认定实际入口未变或统一新入口已切换，新增模型也不代表已接入。
 
 ### 2026-12-12 重绘、擦除与扩图协议及本地边界
 

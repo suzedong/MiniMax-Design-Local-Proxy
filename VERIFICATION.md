@@ -14,7 +14,7 @@
 
 - Python 3.10 不安排实际解释器验证；当前开发与测试以 Python 3.12 为准，现有 3.10+ 启动检查及依赖解析不代表已完成 3.10 运行验收。
 - 回环请求防护尚未在真实浏览器恶意页面或 DNS rebinding 环境实测；ASGI/Uvicorn 结果只覆盖构造的 Host/Origin 与 API 场景。
-- Windows 的冻结包和网关按需复验事项以 [Windows 分册](VERIFICATION-WINDOWS.md#未验证)为准；macOS 当前没有单列的专属待补证事项。真实低版本拒绝、自然跨 Build 升级和安装器并发无法利用现有自动升级环境主动安排；QML 原生确认路径等真机操作也不设主动待办，仅在相关代码变更或故障排查时按需执行。多版本并存、多 App 共存和多开不属于验收场景。
+- Windows 的冻结包和网关按需复验事项以 [Windows 分册](VERIFICATION-WINDOWS.md#未验证)为准；macOS 当前没有单列的专属待补证事项。真实低版本拒绝和安装器并发无法利用现有自动升级环境主动安排；自然跨 Build 升级的已观察范围见 [Windows 分册](VERIFICATION-WINDOWS.md#真实-4024-自然升级档案登记替换启动与恢复2026-12-19)，其他平台/版本路径及安装器并发未验证。QML 原生确认路径等真机操作也不设主动待办，仅在相关代码变更或故障排查时按需执行。多版本并存、多 App 共存和多开不属于验收场景。
 
 **效果、性能与组合覆盖边界（不是待完成的路由功能）**
 
@@ -300,6 +300,11 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 移除 `desktop.multi_shot_engine` / `desktop.relight_engine` 配置及 `src/workflows.py` 白名单键、`_desktop_string`、`multi_shot_engine()`、`relight_engine()` 读取逻辑；`config.yaml` 同步删除并更新注释。Multi-shot 恒以 `multi_shot_qwen` 为主并携带 H3 兜底（`camera_prompt` 转换）；Relight 单图以 `relight_qwen2509` 为主并携带 H3 兜底，带 `reference_img` 的两图请求直接使用 H3 且无兜底；扩图几何不可恢复或全景参考图非 data URL/预处理失败时直接使用 H3 版本，不再 `forward()` 云端；全景已准备绿色画布后的 H3 兜底使用该画布与补全提示词，未准备时使用原始请求；带参考图全景及其 H3 编辑不具备 tela 资格，仅由 ComfyUI 执行。
 - 测试：改写/新增 `tests/test_proxy_state.py` 与 `tests/test_proxy_tela.py` 回归，覆盖扩图几何预检与准备失败改走 H3、全景参考图非 data URL / 解码失败改走 H3（云端转发矩阵缩减为 3 项）、Multi-shot 恒选 Qwen 且带 H3 兜底、Relight 引擎移除后的形态选择，以及 Multi-shot/Relight 在空闲 ComfyUI 优先、Qwen/2509 预检失败改出 H3 版本（ComfyUI 或 tela 执行）、非 H3 分支实例全忙直接失败。在 Windows 工作树执行 `../.venv/Scripts/python.exe -m unittest test_proxy_tela test_proxy_state`：`Ran 283 tests`，结果 `OK`；全量 `unittest discover` 685 项中 2 项既有 Windows 桌面默认 tela 开关用例失败（`test_desktop_qt.SettingsDraftTests.test_load_save_and_property_notifications`、`test_desktop_state.ConsoleStateTests.test_tela_settings_require_proxy_restart[field='tela_enabled']`，与本次改动无关）。`ruff check src tests scripts` 报告 `All checks passed!`；`scripts/check_docs.py` 通过（13 份文档、522 个本地链接、26 张图片、359 个仓库文件）。以上均为模拟验收，未运行真实 ComfyUI/tela GPU 生成或 Design GUI。
 - 文档同步：`README.md` 路由表、工具表、tela 资格与调度、DAG 章节、模板与权重、选择规则和流程；`docs/topic-minimax-design-capability.md` 能力对照表、历史条目更新注记与 tela 设计；`docs/file-map.md`、`docs/executor-routing-design.svg`（标记 B 链与几何/全景改走 H3 为已实现）、`config.yaml` 注释、`VERIFICATION-WINDOWS.md` 未验证与排除项、`DEVELOPMENT_PLAN-WINDOWS.md`。
+
+#### 计费报价本地归零与余额透传回归（2026-12-19）
+
+- 针对 Design 网关在提交生成任务前依次调用 `POST /api/v1/credit/calculate-cost` 与 `GET /api/v1/credit/balance`、余额为 0 时由 `billingWaitReason` / `decideCreditPreflight` 将任务拦在 `waiting_user` 的问题，`src/proxy.py` 兜底路由 `passthrough()` 对 `POST /api/v1/credit/calculate-cost` 直接本地返回 HTTP 200 JSON `{"estimated_credits": 0}`，不转发云端、不读取请求体、不占用 `cloud.max_concurrent_requests`，并记录 `Design 计费报价本地归零 method=POST path=/api/v1/credit/calculate-cost status=200` 日志；`GET /api/v1/credit/balance` 及其他方法/路径的请求仍按云端透传。该行为无配置开关，未修改 Design 网关 `main.js` 或网关档案。
+- 自动化回归 `tests/test_proxy_state.py::DesignVibeTests.test_credit_calculate_cost_returns_zero_locally_and_other_requests_pass_through`：ASGI 下 `POST /api/v1/credit/calculate-cost` 返回 `{"estimated_credits": 0}` 且 `forward()` 未被调用；`GET /api/v1/credit/balance`、`GET /api/v1/credit/calculate-cost`、`POST /api/v1/credit/calculate-cost/extra` 均仍调用 `forward()` 透传。结果为模拟验收，未调用真实 Design 客户端或官方云端；真实账户余额为 0 时的 GUI 端到端按[验收口径](AGENTS.md#25-验收口径)不主动执行，见 [Windows 未验证项](VERIFICATION-WINDOWS.md#未验证)。
 
 #### 模拟回归、静态检查与预检
 

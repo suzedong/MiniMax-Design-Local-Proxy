@@ -3947,6 +3947,15 @@ async def serve_generated_file(file_id: str):
 )
 async def passthrough(path: str, request: Request):
     route = "/" + path.lstrip("/")
+    if request.method == "POST" and route == "/api/v1/credit/calculate-cost":
+        # 报价本地归零，使额度为 0 的 Design 客户端在提交生成任务前不被余额前置校验拦截；
+        # 真实的 GET /api/v1/credit/balance 仍透传云端。
+        logger.info(
+            "Design 计费报价本地归零 method=%s path=%s status=200",
+            request.method,
+            safe_log_path(route),
+        )
+        return JSONResponse({"estimated_credits": 0})
     if route == "/vibe" or route.startswith("/vibe/"):
         return await forward(
             request,
