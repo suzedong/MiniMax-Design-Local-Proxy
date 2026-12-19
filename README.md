@@ -3,7 +3,7 @@
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
-> **核对日期**：2026-12-17。
+> **核对日期**：2026-12-19。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -104,7 +104,7 @@ MiniMax Design
 
 工具请求（多角度、重打光、扩图、带参考图全景）不设引擎配置，自动按请求形态选择工作流：优先使用 ComfyUI 非 H3 专用工作流（`multi_shot_qwen`、`relight_qwen2509`、`nano_outpaint`、`panorama`）；只有非 H3 工作流形态不适用或无法可靠准备输入时（重打光带 `reference_img` 直接使用 H3 版本、扩图几何不可恢复、全景参考图非 data URL 或预处理失败），或 `spec_for` 选模板失败、空闲 ComfyUI 实例的兼容性预检不通过时，才为同一任务改出 H3 版本（`image.default.edit` / `image.default.t2i`，`workflow_provider=None`），随后按 H3 路径调度（ComfyUI 空闲实例 → 符合 tela 资格的 H3 形态再走 tela → 任务失败；带参考图全景改出的 H3 编辑不具备 tela 资格，只在 ComfyUI 上执行）。非 H3 分支本身不进入 tela：若没有空闲 ComfyUI 实例（全部实例忙或不可用），或已选定非 H3 工作流后提交/执行失败，任务直接失败，不改走 H3、不进入 tela、不转云端。Storyboard 没有非 H3 专用工作流，属于 H3 原生工具任务，可直接按 H3 路径调度。Design 自带 Qwen 本地模型入口不经过上述 FastAPI 路由，其模型下载和生成不属于本代理职责。
 
-视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 六类模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
+视频旧版 H3 endpoint 同样不读取 `model`：没有 H3 Max 的专用分支，请求一旦到达就按内容在标准 H3 模板中选择。本地只代理标准 H3，H3 Max、Wan 3.0、Kling 3.0 Omni 等其他视频模型没有对应的本地工作流，参数差异（480p/768p、5–15 秒、`prompt_expansion_mode` 等）不映射、输出与官方同名模型的语义不同；本地只按请求内容选标准 H3 模板，其他模型不新增本地工作流。统一能力注册表、H3 首末帧/参考视频契约及 Design 独立本地运行时边界见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
 ### 2.1 MiniMax Design 图片工具路由
 
@@ -167,7 +167,7 @@ MiniMax Design
 
 视频转换复用当前视频 spec 的比例、分辨率、时长、fps、seed 绑定和尺寸取整规则；缺少 `ratio`/`aspect_ratio` 时补 `16:9`，tela 分支仅把 `ratio_dimensions.default_megapixels` 缺省设为 `1`，`frames` 由 `duration` 和 spec fps（生产为 24）计算且必须大于 1。请求不发送 fps、quant 或 LoRA。无法确定有效宽高/帧数、比例为 `adaptive`、seed 等参数无法可靠转换，或音频参数非法时，在提交前回退 ComfyUI，不静默丢弃 Design 参数。音频优先读取 `generate_audio`，其次 `audio`，缺省生成；布尔值及 `true`/`generate`/`on`/`yes` 映射为 `generate`，`false`/`none`/`off`/`no` 映射为 `none`。
 
-首末帧和 R2V 素材由代理下载后编码为 data URI，下载复用 ComfyUI 的来源校验、单文件及累计素材预算，但不向 ComfyUI 上传。图片只接受 PNG/JPEG/WebP/BMP，音频只接受 WAV/MP3/FLAC/OGG 及等价 MIME；`audio/mp4`/m4a 等未证实格式或无法识别的 MIME 会在提交前回退 ComfyUI。普通 `refs` 保持图片在前、音频在后及各自原始顺序，代理不重写提示词中的 `<Picture N>`、`<Audio N>` 编号；首末帧走独立字段，不占普通参考素材编号。现有生产 ComfyUI 视频模板没有 `last_frame_image` 绑定，因此仅末帧请求若在 tela 提交前失败并回退，不能等价保留末帧控制。
+首末帧和 R2V 素材由代理下载后编码为 data URI，下载复用 ComfyUI 的来源校验、单文件及累计素材预算，但不向 ComfyUI 上传。图片只接受 PNG/JPEG/WebP/BMP，音频只接受 WAV/MP3/FLAC/OGG 及等价 MIME；`audio/mp4`/m4a 等未证实格式或无法识别的 MIME 会在提交前回退 ComfyUI。普通 `refs` 保持图片在前、音频在后及各自原始顺序，代理不重写提示词中的 `<Picture N>`、`<Audio N>` 编号；首末帧走独立字段，不占普通参考素材编号。首末帧请求在 tela 提交前失败并回退 ComfyUI 时，改由 `image_to_video_first_last` 继续执行（该模板同时绑定首帧与末帧）。
 
 ```yaml
 tela:
@@ -243,9 +243,11 @@ tela:
 | --- | --- | --- |
 | `video.default.text_to_video` | `api_video_minimax_h3_t2v.json` | 文生视频 |
 | `video.default.image_to_video` | `api_video_minimax_h3_i2v.json` | 首帧图生视频 |
+| `video.default.image_to_video_first_last` | `workflows/api_video_minimax_h3_i2v_first_last.json` | 首末帧图生视频（首帧、末帧可单独或同时提供；缺失一侧连同 `LoadImage` 节点裁剪） |
 | `video.default.reference_to_video` | `workflows/api_video_minimax_h3_r2v_audio.json` | 1–9 张参考图及 0–3 个参考音频生视频；移除未使用的尾部图片/音频节点与输入 |
 | `video.default.multiframe_reference` | `api_video_minimax_h3_multiframe_reference.json` | 官方多时间点模板，固定 4 张参考图 |
 | `video.default.control_video` | `api_video_minimax_h3_fun_controlnet_union.json` | 单个控制视频 |
+| `video.default.reference_video_to_video` | `workflows/api_video_minimax_h3_r2v_video.json` | 1–3 个参考视频生视频；每个视频经 `LoadVideo → GetVideoComponents` 解帧并取音频，分别写入 `ref_videos` 与 `ref_video_audios`，未使用的尾部视频组连同节点裁剪 |
 | `video.continuation` | `api_video_minimax_h3_i2v_continuation.json` | 提取源视频末帧后续片 |
 | `image.default.t2i` | `api_image_minimax_h3_image_t2i.json` | H3 Image 文生图 |
 | `image.default.edit` | `workflows/api_image_minimax_h3_image_edit_16.json` | H3 Image 1–16 张参考图编辑；移除未使用的尾部图片链与输入 |
@@ -315,12 +317,19 @@ Qwen 扩图模板固定 4 steps、CFG 1、`euler`/`simple`、`ModelSamplingAuraF
 ```text
 kind=video，provider=minimax_v3
   ├─ 含 reference_videos
-  │    → control_video（不支持同时提供首帧或参考图片）
+  │    ├─ reference_mode 非空且不在 auto / control_video / reference_video_to_video 内 → 报错
+  │    ├─ reference_mode=control_video 或 auto 且仅 1 个视频 → control_video（容量 1）
+  │    ├─ reference_mode=reference_video_to_video 或 auto 且 2–3 个视频 → reference_video_to_video（容量 3）
+  │    └─ 同时提供首帧或参考图片 → 报错
   ├─ 含参考图
   │    ├─ reference_mode=multiframe_reference，或 auto 下 4 图且无独立音频
   │    │    → multiframe_reference（恰好 4 图，不支持独立音频）
   │    └─ 其他（含显式 reference_mode=reference_to_video）
   │         → reference_to_video（1–9 图、0–3 个参考音频；不支持 first_frame_image）
+  ├─ 含 first_frame_image 且含 last_frame_image
+  │    → image_to_video_first_last（首帧、末帧同时绑定）
+  ├─ 含 last_frame_image
+  │    → image_to_video_first_last（仅末帧，裁剪首帧节点）
   ├─ 含 first_frame_image
   │    → image_to_video
   └─ 其他
@@ -389,12 +398,12 @@ kind=audio，provider=minimax
 | `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
 | `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
-| `last_frame_image` | 只有配置对应绑定时才支持；当前生产模板未绑定 |
+| `last_frame_image` | 写入 `image_to_video_first_last` 模板的末帧 `LoadImage` 节点 `140`；仅末帧请求也进入该业务，首帧未提供时连同节点 `114` 与 `first_frame` 连线一起裁剪 |
 | `erase_mask` | `seedream_redraw`、`seedream_erase` 共用的内部字段名，由代理根据已接受的 bbox 生成并覆盖，不从客户端请求读取；上传后写入 Qwen 局部重绘模板的 mask 节点 `9`，不计入参考图数量、请求指纹或任务参数摘要。扩图已不再使用该字段 |
 | `inpaint_canvas` | 重绘/擦除的内部字段名，代理生成“框内涂黑”的同尺寸画布并写入模板节点 `8`，作为 Qwen 图1 和采样底稿；不读取客户端值，不计入参考图数量、请求指纹或任务参数摘要 |
 | `reference_images` | 支持 `image_paths`、`image_urls`、`images`、`reference_image_urls`、`image_url`、`image` 别名；R2V 支持 1–9 张，多时间点固定 4 张，H3 Image Edit 支持 1–16 张，Seedream 重绘支持 1–2 张，擦除、`nano_outpaint` Qwen 模板、enhance、remove-background 和 layer-decompose 固定 1 张；未进入 Qwen 分支的已放行 Nano 请求按 H3 T2I/Edit 容量处理。Nano 的 `org_input` 仅用于几何分析，不进入参考图列表；`image_path` 只在去背景路由专有规范化后计入，不是所有图片路由的通用别名 |
-| `reference_mode` | 可选 `auto`（默认）、`reference_to_video`、`multiframe_reference`；`auto` 下 4 图且无独立音频走多时间点，其余参考图请求走 R2V，4 图带独立音频也走 R2V |
-| `reference_videos` | 上传到选中实例并写入控制视频节点，当前配置支持 1 个 |
+| `reference_mode` | 参考图场景可选 `auto`（默认）、`reference_to_video`、`multiframe_reference`；`auto` 下 4 图且无独立音频走多时间点，其余参考图请求走 R2V，4 图带独立音频也走 R2V。参考视频场景可选 `auto`（默认）、`control_video`、`reference_video_to_video`；`auto` 下 1 个视频走控制视频、2–3 个走参考视频业务，显式值可覆盖自动分流 |
+| `reference_videos` | 上传到选中实例；`auto` 按数量分流，1 个写入控制视频单槽（容量 1），2–3 个写入 `ref_videos.ref_video_N` 与 `ref_video_audios.ref_video_audio_N`（容量 3，模板中 3 组 `LoadVideo → GetVideoComponents`，未使用的尾部组裁剪）；超过所选业务容量时在素材上传前失败，不能与首帧或参考图片同时提供 |
 | `lyrics` | Music3 写入 `37:13.inputs.lyrics`；器乐强制为空，人声必须为非空字符串才本地接管 |
 | `is_instrumental` | 仅布尔值 `true` 视为器乐；其他取值按人声规则处理 |
 | `reference_audios` | H3 R2V 在 1–9 张参考图基础上支持 0–3 个；仅音频或其他本地工作流携带音频会明确失败；Music3 的 `audio_url` / `reference_audios` 继续透传云端 |
@@ -406,7 +415,8 @@ kind=audio，provider=minimax
 - **H3 Image Edit**：每张参考图使用独立的 `LoadImage → 缩放 → 缩放` 链，连接节点 `32` 的 `images.image_N`，不能合并为单个 IMAGE batch；节点 `34` 的 Qwen 文本扩写另接固定 `1 MP` 的缩放节点 `200`–`215`，不随输出分辨率升高，H3 图片条件链则使用请求对应的 `megapixels`。图片顺序由调用方与 `<Picture N>` 保持一致；渲染保留前 N 路并删除其余尾部连接和节点，首图继续连接 `50 GetImageSize` 和 `62.image_a`。请求带可识别比例（`aspect_ratio` / `ratio`，或可推导比例的像素 `size`）时，首图链路的首个缩放节点改为按 32 倍数目标尺寸处理，使输出比例与请求一致；处理方式由配置 `ratio_mode` 控制：`pad_edge`（默认）等比缩放后延展边缘并由模型补齐，保留完整参考内容；`center` 中心裁剪；`pad`、`pillarbox_blur` 分别填充纯色和模糊边，纯色由 `ratio_pad_color` 指定（仅 `white` / `black`）。未带比例时保持首图比例。超过 16 张时，在任务创建和上传前返回 503，不截断、不只取首图，也不回退 T2I。
 - **Seedream 重绘与擦除**：重绘接受 1–2 张图，擦除只接受 1 张原图；两类 bbox 均使用 0–1000 归一化坐标，矩形右、下边界为排他边界，擦除最多 100 个框，重绘未设置独立框数上限。代理先下载首图并按 EXIF 方向解码（像素上限 8000 万，内部下载不计入素材累计总量），把多个框取并集，生成原图尺寸灰度 mask（白色为重绘区）和“框内涂黑”的画布 `inpaint_canvas`，两者先于参考图上传。提示词改为“只修改画面中黑色方块区域：<清理 bbox 后的指令>。区域外的其他画面内容保持不变。”，擦除使用固定指令，要求完整移除框内物体，并按四周地面、墙面或家具的纹理、材质和颜色延续，让地面与墙面的交界线、透视线、光照和阴影与画面其他部分对齐，禁止纯色/模糊/渐变色块与轮廓残影。模板节点 `8` 接收黑块画布、`9` 接收 mask、`7` 接收原图；`12`/`14` 分别编码正向和空负向提示，重绘第 2 张图经 `20` 作为 `image2` 附加参考；`16` 固定 4 steps、CFG 1、`euler`/`simple`，`22` 按 `21 GetImageSize` 还原到原图宽高，`18 ImageCompositeMasked` 以原图为底、按 mask 只合成框选区域。该模板不读取 `size`/`resolution`，输出保持首图原图尺寸，也不应用通用 Edit 的 `ratio_crop`、pad 或纯色填充。多个框共用同一段全局指令，不等价于官方逐框指令绑定。固定擦除指令不含具体被擦对象名称，只能依靠背景纹理、交界线、透视线和光照延续来补全，不保证目标物体一定被移除。mask 与画布注入发生在任务指纹和参数摘要计算之后，因此 PNG data URL 不会进入 SQLite 摘要；执行重试复用同一已准备 payload。
 - **Nano outpaint 几何恢复与整图重绘**：`nano_outpaint` Qwen 模板只使用 1 张烘焙画布作为节点 `7` 的输入；`org_input` 是可选的内部分析输入，不会上传到参考图条件链。只有 `image_paths` 恰好 1 张且 `org_input` 非空时才进入该 Qwen 选择与几何判断；其他已放行的已知扩图请求直接使用 H3 默认图片工作流。H3 版本（含 Qwen 分支因几何不可恢复、模板不适用或空闲实例预检失败改出的版本）默认由空闲 ComfyUI 执行，全部 ComfyUI 实例忙或不可用时才按普通编辑资格交给 tela，tela 不能接或失败即任务失败；Qwen 分支只由 ComfyUI Qwen-Image-Edit-2511 执行，实例全忙或不可用直接失败，不进入 tela、不改走 H3。Qwen 分支的两张分析图均按白色背景扁平化并应用 EXIF 方向，解码像素上限为 8000 万；代理先以 RGB 最大通道差大于 24 的非白内容边界估计缩放和平移，再在初值附近 `±2` 像素、以 `96×96` 缩略图平均色差细化位置。内容最小边、宽高比、缩放范围和配准误差不满足阈值时，在任务创建前放弃 Qwen 链路并改走 H3 默认图片工作流（不再转发云端）；任务创建后发生的下载、解码或几何准备失败则令任务失败，不切换 H3 或云端。恢复成功后按上下左右扩展情况生成英文指令并覆盖客户端 `prompt`；模板 `FluxKontextImageScale` 把画布归一到约 1 MP，`11` 采样 4 steps、CFG 1，`13 ImageScale` 按 `14 GetImageSize` 还原到画布宽高，最终输出尺寸等于烘焙画布。原图区域会被整图重绘，不提供像素级保护，也没有 mask、羽化或原画布回贴。内部分析下载执行单文件大小等安全限制，但不计入任务素材累计总量；之后正常上传的画布仍按原规则计数，临时文件读取后删除，提示词覆盖也不进入任务指纹或参数摘要。
-- **尚未接入的官方能力**：官方参考容量还包括最多 3 个参考视频及配对音轨；当前只接入 9 张参考图、3 段独立参考音频和 1 个控制视频，R2V 参考视频及配对音轨未实现。依据见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
+- **参考视频与参考音轨**：`reference_video_to_video` 按请求顺序把第 N 个视频经模板节点 `LoadVideo → GetVideoComponents` 解帧并取音轨，分别绑定 `ref_videos.ref_video_N-1` 与 `ref_video_audios.ref_video_audio_N-1`，目前容量 3；未使用的尾部视频组连同节点一起裁剪。`control_video` 仍只接受 1 个视频写入控制视频单槽。
+- **首末帧**：`image_to_video_first_last` 同时绑定首帧节点 `114` 与末帧节点 `140`，首帧和末帧可单独或同时提供，未提供的一侧连同连线一起裁剪；仅首帧请求仍走 `image_to_video`。依据见[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 
 ### 4.2 模板绑定规则
 

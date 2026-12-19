@@ -2,7 +2,7 @@
 
 > **所属平台**：Windows。
 > **能力域**：tela 本地服务托管与图片/视频生成、编辑、调度、视频协议及边界。
-> **核对日期**：2026-12-17。
+> **核对日期**：2026-12-19。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件按能力域归集 Windows 平台 tela 后端的真实服务启停、图片/视频生成与编辑、调度和边界样本及其未验证缺口；未注明平台的代理协议、工作流和故障恢复及双平台网关自动化证据见[公共核验记录](VERIFICATION.md#已核验)，Windows 其他平台专属证据见[Windows 核验记录](VERIFICATION-WINDOWS.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；tela 真实服务样本只证明对应日期、模型、输入和样本范围，不代表普遍画质、性能、容量或长稳结论。
 
@@ -40,7 +40,7 @@
 
 ### 明确排除、不再列为待验证的项
 
-- Ref2VA 局部编辑仅保留两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝的历史探针记录，其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图与采样配方不再列为待验收项；tela 不代理重绘、擦除、带参考画布的 360° 全景及其 H3 版本、Nano Banana 扩图的 Qwen 分支、去背景、图层拆分、Multi-shot 的 Qwen 分支和 Relight 的 Qwen-2509 分支，相关提示词、mask/几何/Alpha/接缝/多层后处理及提交/恢复/取消不再列为待验证事项；Nano Banana 扩图的 H3 形态（未进入 Qwen 分支，含 Qwen 分支改出 H3 版本）按普通参考图编辑进入 tela，Multi-shot 与 Relight 的 H3 版本（带灯光参考图直接使用，或模板不适用 / 预检失败改出）同样按普通参考图编辑进入 tela（见本清单 A 类“改出路径”项，对应 Qwen 分支不进入且非 H3 分支实例全忙直接失败）；固定四关键帧、控制/参考视频和续片不接入 tela，继续使用现有 ComfyUI 路径。
+- Ref2VA 局部编辑仅保留两次 `1024×1024` 单硬框成功请求和一次 HTTP 拒绝的历史探针记录，其他尺寸/比例、灰度或羽化 mask、RGBA Alpha、额外参考图与采样配方不再列为待验收项；tela 不代理重绘、擦除、带参考画布的 360° 全景及其 H3 版本、Nano Banana 扩图的 Qwen 分支、去背景、图层拆分、Multi-shot 的 Qwen 分支和 Relight 的 Qwen-2509 分支，相关提示词、mask/几何/Alpha/接缝/多层后处理及提交/恢复/取消不再列为待验证事项；Nano Banana 扩图的 H3 形态（未进入 Qwen 分支，含 Qwen 分支改出 H3 版本）按普通参考图编辑进入 tela，Multi-shot 与 Relight 的 H3 版本（带灯光参考图直接使用，或模板不适用 / 预检失败改出）同样按普通参考图编辑进入 tela（见本清单 A 类“改出路径”项，对应 Qwen 分支不进入且非 H3 分支实例全忙直接失败）；固定四关键帧、控制/参考视频和续片不接入 tela，继续使用现有 ComfyUI 路径；2026-12-18 的字段白名单探针已确认 tela 0.5.21 HTTP 侧存在 `videos`、`control`+`controlnet`、`extend`、`pins`、`keyframe_until` 等入口，2026-12-19 的真实渲染抽样进一步证实 `extend`、`pins`、`videos` 三条能改变输出（`keyframe_until` 无可见影响、`control`+`controlnet` 受本机 INT4 权重限制未取得样本），但这些仍不等于与 Design 的续片/四关键帧/控制视频协议等价，也不改变代理路由，因此不因入口与效果存在而转为待接入项（见[字段白名单探针](#tela-v1videos-字段白名单探针2026-12-18)与[真实渲染语义抽样](#tela-视频字段真实渲染语义抽样2026-12-19)）。
 
 ## 已核验
 
@@ -411,3 +411,30 @@
 ![run-003 原图与 Ref2VA denoise=1.0 输出对比：盆栽生成但 bbox 内沿残留红边](docs/assets/evidence/tela-ref2va-inpaint-20261213/run-003-comparison.jpg)
 
 - 本样本只证明提高去噪强度后，这一张合成图和固定 seed 可以产生目标内容，同时保持硬边 mask 外像素不变；**不代表擦除、泛化主体、多 bbox、边缘融合或画质已通过**，也不证明 `denoise=1.0` 是其他请求的合适默认值。本轮未接入生产路由、未修改模板或配置。2026-12-14 已明确 tela 不承担重绘或擦除，后续不再安排相关提示词、mask 扩张/羽化、残边优化或更多重绘/擦除样本；这些能力继续使用既有 Qwen/ComfyUI 或云端路径。
+
+### tela `/v1/videos` 字段白名单探针（2026-12-18）
+
+- 目的与方式：为核对[能力调研及代理对照](docs/topic-minimax-design-capability.md)中 tela 视频边界描述，直接启动本机 `tela.exe serve --models D:\Tela_Models --port 8799 --checkpoint minimax-h3-fl2va-int4.safetensors`（`sfumato tela 0.5.21 (abi v5)`，RTX 4060 8GB），不经 Design、不经生产代理、未改代码/模板/`config.yaml`。逐字段提交 `POST /v1/videos`，只判断参数校验与入队结果，**每个任务在创建后立即 `DELETE`，全程未执行真实渲染**，不含画质、语义或性能结论。证据见 [tela-videos-field-probe-20261218](docs/assets/evidence/tela-videos-field-probe-20261218/)（[探测结果](docs/assets/evidence/tela-videos-field-probe-20261218/probe-results.json)）。
+- 被接受并返回 202 `queued`：`first_frame`、`last_frame`、`refs`（图片）、`images`、`audios`、`videos`（1 段与 4 段均接受）、`control` + `controlnet`（含 `:0.8:0.0:0.9` 强度/区间后缀）、`extend`（单段、两段数组、`:9:at=0:no-audio:soft` 后缀均接受）、`pins`、`keyframe_until`、`remake`、`window_frames`、`refmod`、`dub`、`canvas`+`mask`、`upscaler`。注意 `GET /v1/videos/{id}` 的响应只含 `id`/`status`/`frames`/`model`/`progress`/`seconds` 等运行字段，**不回显请求参数**，所以“接受”只等于通过了创建时的参数校验并入队，不能作为字段已生效或语义正确的证据。
+- 被拒绝：`control` 单独提交（不带 `controlnet`）400；`mask` 不带 `canvas` 400；`shots`（`@storyboard.json`）400 `unknown option 'shots'`；顶层 `lora` 与 `options=["lora=none"]` 均 400 `option 'lora' is not allowed over HTTP`；未知顶层键 `bogus_top_key` 400 `unknown_parameter`；`model=minimax_music3_dit_fp16.safetensors` 返回 404，与 `/v1/models` 只列 H3 三档、RelayVSR ×2、SeedVR2 ×2、viggle-remake ×2 一致。
+- 结论与边界：tela 0.5.21 的 HTTP 视频入口在协议层已具备参考视频、ControlNet 控制、长视频扩展、pins/关键帧等字段，因此“tela 侧无对应机制”一类判断不再成立；但本探针只证明字段可被受理，**未证明与 Design 的续片、固定四关键帧、控制视频语义等价**。代理 `src/tela.py` 的 `video_route_key` 仍只放行 T2V、首末帧与普通图音 R2V，其余模式继续走 ComfyUI；本轮未改路由。单实例、单轮、固定占位素材，不覆盖真实素材、其他版本、并发或长稳；结束后已停止该临时 serve 进程，8799 无监听，未影响生产 8765。
+
+### tela 视频字段真实渲染语义抽样（2026-12-19）
+
+- 目的与方式：接续上一节的白名单探针，验证 `extend`、`pins`/`keyframe_until`、`videos` 参考数组、`control`+`controlnet` 是否产生可判定的实际效果。直接启动本机 `tela.exe serve --models D:\Tela_Models --port 8799 --checkpoint minimax-h3-fl2va-int4.safetensors`（`sfumato tela 0.5.21 (abi v5)`，RTX 4060 8GB），不经 Design、不经生产代理，未改代码/模板/`config.yaml`。全部用例为 25 或 49 帧、`512×288`、`steps=6` 的真实渲染，同组内固定 `seed` 做同参数对照；单条 25 帧任务约 15–18 秒，49 帧约 25 秒。证据见 [tela-video-fields-20261219](docs/assets/evidence/tela-video-fields-20261219/)（[指标汇总](docs/assets/evidence/tela-video-fields-20261219/metrics.json)），各用例原始请求/终态见同目录 `results-*.json`。
+- **`extend` 生效已核实**：以 25 帧 T2V 结果作为 `extend` 输入，再请求 49 帧同 prompt、同 seed 的输出；请求 49 帧被上游按 `17k+5` 网格向上取整为 `56` 帧（输入片段 39 帧），输出前 39 帧与输入片段逐帧对齐。把参考片段逐帧在输出中做最近邻匹配，6 个抽样帧的最佳偏移依次为 `0,8,15,23,30,38`（与参考帧号完全一致），平均最小 MAE 为 `1.98`；而同参数无 `extend` 的对照输出匹配偏移为 `0,0,0,0,24,24`，平均最小 MAE 为 `36.53`。即 `extend` 片段被原样放入输出前段并向后继续生成，**不是仅通过参数校验**。见 [results-extend.json](docs/assets/evidence/tela-video-fields-20261219/results-extend.json) 与 `frames/extend_*.png`。
+
+![extend 输入片段末帧](docs/assets/evidence/tela-video-fields-20261219/frames/extend_clip_last.png)
+
+![extend 输出第 39 帧（输入片段末帧之后的下一帧）](docs/assets/evidence/tela-video-fields-20261219/frames/extend_out_39.png)
+- **`pins` 生效已核实，且帧号与参考图按顺序一对一映射**：3 张纯色可区分图作为 `refs`，`pins="0,12,24"` 时输出第 0/12/24 帧与对应图的 MAE 为 `3.53`/`4.27`/`3.78`（最佳匹配帧即 0/12/25）；同样 3 张 `refs` 但不给 `pins` 时，对应帧 MAE 为 `55.7`/`97.5`/`117.0`。把参考数组顺序反转为 C、B、A 后，第 0/12 帧分别贴合 C/B（MAE `2.18`/`6.38`，第 24 帧因尾段收敛弱为 `24.47`），证明帧号与参考图按数组顺序绑定。见 [results-pins.json](docs/assets/evidence/tela-video-fields-20261219/results-pins.json)、[results-pins-control.json](docs/assets/evidence/tela-video-fields-20261219/results-pins-control.json)、[results-pins-order.json](docs/assets/evidence/tela-video-fields-20261219/results-pins-order.json)。
+
+![pins 输出第 0 帧贴合第一张参考图](docs/assets/evidence/tela-video-fields-20261219/frames/pins_f0.png)
+
+![pins 输出第 12 帧贴合第二张参考图](docs/assets/evidence/tela-video-fields-20261219/frames/pins_f12.png)
+
+![pins 输出第 24 帧贴合第三张参考图](docs/assets/evidence/tela-video-fields-20261219/frames/pins_f24.png)
+- **`keyframe_until` 在该路径上无可见影响**：同一 `pins="0,12,24"` 请求分别取默认值、`0.5`、`0.1` 与显式默认值，四条输出 MP4 的 MD5 完全相同（`eb5d73157f71f07584eebb35ef0b2637`），说明该参数在本机这一 H3 路径下未改变输出，不能与 Design 的四关键帧强度语义等同。
+- **`videos` 参考数组生效已核实，但顺序不可区分**：无参考基线首帧均值 RGB 为 `175.7,90.0,58.8`；单段纯红或纯蓝参考时首帧变为 `134.2,114.1,94.5` 与 `127.0,120.8,100.8`；两段参考时首帧变为强黄绿主导 `149.2,214.9,16.1`。可见参考视频改变了输出色调，但红+蓝与蓝+红两种顺序的首/中/末帧均值色几乎相同（首帧 `149.2,214.9,16.1` 对 `151.0,206.7,20.5`），**本样本无法证明多视频顺序被模型区分**。见 [results-videos.json](docs/assets/evidence/tela-video-fields-20261219/results-videos.json)、[results-videos-single.json](docs/assets/evidence/tela-video-fields-20261219/results-videos-single.json)。
+- **`control`+`controlnet` 未取得真实样本**：`control` 单独提交仍为 400；带 `controlnet` 时任务入队后失败，错误为 `controlnet: --controlnet needs --quant dit=int8 or dit=bf16`。本机仅有预量化 INT4 权重，`--quant dit=int8` 启动被拒（`checkpoint is a pre-quantized self-contained INT4 model; pass --quant dit=w4a8 or --quant dit=w4a4`），因此该字段在本机当前权重下不可用，**控制视频语义仍未验证**。见 [results-control.json](docs/assets/evidence/tela-video-fields-20261219/results-control.json)。
+- 结论与边界：`extend`、`pins`、`videos` 三条字段已由真实渲染证明能改变输出，且 `extend` 与 `pins` 的效果可定量复现；`keyframe_until` 无可见影响，`control`+`controlnet` 受本机 INT4 权重限制未验证。以上均为单一 checkpoint、单一分辨率/帧数、固定合成素材、单实例串行样本，**不代表画质、语义泛化、真实素材、并发或长稳结论，也不等于与 Design 续片/四关键帧/控制视频协议等价**。代理 `video_route_key` 与 ComfyUI 回退路径本轮未改动，续片/多帧/控制/参考视频仍走 ComfyUI。临时 serve 已停止，8799 无监听，未影响生产 8765。

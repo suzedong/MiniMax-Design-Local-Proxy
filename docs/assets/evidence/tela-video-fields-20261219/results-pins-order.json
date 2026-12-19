@@ -1,0 +1,157 @@
+{
+  "base_url": "http://127.0.0.1:8799",
+  "spec": "pins-order",
+  "checkpoint": "minimax-h3-fl2va-int4.safetensors",
+  "started_at": "2026-12-19T10:12:49+0800",
+  "health_before": {
+    "status": 200,
+    "body": {
+      "abi_version": 5,
+      "gpu": "RTX 4060",
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "ok": true,
+      "preload_codecs": false,
+      "ready": true,
+      "renders": 17,
+      "residency": {
+        "aux_evictions": 8,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 18,
+        "host_resident_bytes": 5912440832,
+        "preload_requested": true,
+        "spill_bytes": 3699376128
+      },
+      "status": "ok",
+      "version": "0.5.21",
+      "vram_free_mb": 815,
+      "vram_total_mb": 8187
+    }
+  },
+  "cases": [
+    {
+      "case": "pins_reversed",
+      "request": {
+        "prompt": "a smooth color gradient scene",
+        "frames": 25,
+        "size": "512x288",
+        "seed": 5001,
+        "steps": 6,
+        "pins": "0,12,24",
+        "refs": [
+          "<data:image/png;base64>,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEgCAIAAABNXlwGAAAFJUlEQVR4nO3aMYsUdxjA4V1vVRQRsbCyiJhA/ABCCGijlSFFioBJp5AiVewFU6RQJMResLUTSysbbfwGBwEhIBfEixcRc3iJOkEECZcrLJRZ9vc81ey/etnmN+/MTIdhmADQs23sAQAYhwAARAkAQJQAAEQJAEDU7P9HR47dH2MSAD6g5buHN53YAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKJmYw8A79nXX+795qu9f62/Wl8ffvx59eGjF/5i2JIAsFA+P7rri5N7vv1+5fnGcPyz3RfPHzjzw+9jDwVzyiMgFsrZ0/uuXF17vjFMJpM799YfrPwzm03HHgrmlA2AhfLxoR3Lv268/Xnh8uqo48BcswGwUJaW3O/DuxIAFspvD/7+9JOdb66n08ml8wfGngjmlwCwUK7ffHruu/07tr/eA06d2PPmAtiSdwAslFu3n310cPuNawfXnrx8/OfLn375Y+yJYH5Nh+H19xL/deTY/ZGGAeBDWb57eNOJR0AAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFHTYRjGngGAEdgAAKIEACBKAACiBAAgSgAAJk3/AqJmSg/NKC7hAAAAAElFTkSuQmCC",
+          "<data:image/png;base64>,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEgCAIAAABNXlwGAAAE4ElEQVR4nO3ZsatOcRzH8fNc96aUgSwmJcVdDEZlkeH+BxblL/AHGG1KFspGKYvyBxjuJgxSd8NguEkWUUxy3WPH3eg8zvv1Gs/06Vne/b7PYhzHAYCelakHADANAQCIEgCAKAEAiBIAgKjV3z8du39uiiUA/EPbl5/88sULACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIGp16gHwl725tLn18dViWBxcO3Bz6+7mu6d+YvgjAWBuvv/Yufj4yjAM64dP3Dt/XQBgL05AzNbrT293dn9MvQKWlwAwW2ePnrn24tbUK2B5OQExN2v7Vh9u3N6/snb6yPqzDy+dgGAvAsBs/wM4dej4o407U8+B5eUExGx9/vZl++v7qVfA8vICYJ4noHHcHYbh6vMbU8+B5SUAzM3JBxemngD/BycggCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAICoxTiOU28AYAJeAABRAgAQJQAAUQIAECUAAEPTT2YSPxRr7ET/AAAAAElFTkSuQmCC",
+          "<data:image/png;base64>,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEgCAIAAABNXlwGAAAE80lEQVR4nO3XsUqVcRzHYU9q5JGaAocEQb2EBicFLXFu6u4cXb0EQXDwApw0kFaXGjpQwRvRZo3Jezif55le/tOXd/nwmwzDsARAz7OxBwAwDgEAiBIAgCgBAIgSAIColb+f7ra2xlgCwBPaub9/9OICAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAFtCrjx+3b2+XX78eewjMNQFgAU3fvftyejo9PBx7CMw1AWDRTNbWnk2nX8/O1o+Oxt4Cc00AWDTT/f1vFxc/Pn1a2dycrK6OPQfmlwCwaNaPj19++PDm/HxlY+PF3t7Yc2B+rYw9AP6r5eXV7e3PJye/T4GDg/Wjo9nlpV8M/+QCYKGsvX37/ebmz/fs+nq6vz/2IphfAsBCmb5/P7u6+vM9zGY/Hx6e7+6OPQrm1GQYhkdPd1tbI40B4Kns3N8/enEBAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABETYZhGHsDACNwAQBECQBAlAAARAkAQJQAACw1/QKcWzhSW3aXVwAAAABJRU5ErkJggg=="
+        ]
+      },
+      "create_status": 202,
+      "job_id": "vid_00000518_c3577710",
+      "snapshot": {
+        "completed_at": 1797646388,
+        "created_at": 1797646369,
+        "elapsed_s": 19.756,
+        "error": null,
+        "expires_at": 1797649988,
+        "frames": 39,
+        "height": 288,
+        "id": "vid_00000518_c3577710",
+        "model": "minimax-h3-fl2va-int4.safetensors",
+        "object": "video",
+        "progress": 100,
+        "remixed_from_video_id": null,
+        "seconds": "1.62",
+        "size": "512x288",
+        "status": "completed",
+        "tela": {
+          "cache_hit": false,
+          "decode_ms": 3080.3102,
+          "dit_ms": 10156.0245,
+          "encode_ms": 5176.7228,
+          "io_ms": 185.8956,
+          "wall_ms": 19756.1216
+        },
+        "width": 512,
+        "_timeline": [
+          {
+            "t": 0.02,
+            "status": "in_progress",
+            "progress": 1
+          },
+          {
+            "t": 3.02,
+            "status": "in_progress",
+            "progress": 5
+          },
+          {
+            "t": 6.03,
+            "status": "in_progress",
+            "progress": 15
+          },
+          {
+            "t": 9.03,
+            "status": "in_progress",
+            "progress": 35
+          },
+          {
+            "t": 12.03,
+            "status": "in_progress",
+            "progress": 58
+          },
+          {
+            "t": 15.03,
+            "status": "in_progress",
+            "progress": 80
+          },
+          {
+            "t": 18.06,
+            "status": "in_progress",
+            "progress": 86
+          },
+          {
+            "t": 21.08,
+            "status": "completed",
+            "progress": 100
+          }
+        ],
+        "_wall_s": 21.08
+      },
+      "bytes": 177195,
+      "decode": {
+        "exit": 0,
+        "stderr_tail": ""
+      }
+    }
+  ],
+  "health_after": {
+    "status": 200,
+    "body": {
+      "abi_version": 5,
+      "gpu": "RTX 4060",
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "ok": true,
+      "preload_codecs": false,
+      "ready": true,
+      "renders": 18,
+      "residency": {
+        "aux_evictions": 9,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 19,
+        "host_resident_bytes": 5912440832,
+        "preload_requested": true,
+        "spill_bytes": 3699376128
+      },
+      "status": "ok",
+      "version": "0.5.21",
+      "vram_free_mb": 832,
+      "vram_total_mb": 8187
+    }
+  },
+  "finished_at": "2026-12-19T10:13:10+0800"
+}

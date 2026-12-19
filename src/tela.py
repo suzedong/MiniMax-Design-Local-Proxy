@@ -210,7 +210,11 @@ def video_route_key(
         ):
             return None
         return TELA_R2V_ROUTE
-    if workflow_mode not in ("text_to_video", "image_to_video") or reference_count:
+    if workflow_mode not in (
+        "text_to_video",
+        "image_to_video",
+        "image_to_video_first_last",
+    ) or reference_count:
         return None
     has_audio_refs = has_payload_value(payload, "reference_audios")
     has_first_frame = has_payload_value(payload, "first_frame_image")

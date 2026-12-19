@@ -2,7 +2,7 @@
 
 > **定位**：这是从 [AGENTS.md](../AGENTS.md) 拆出的逐文件职责清单，供需要定位"某个职责在哪个文件"时按需查阅。AGENTS.md 只保留入口指针，不在每次对话中加载本表；新增、重命名或删除文件时仍须同步本表与所有反向引用。
 > **文档边界**：本表只描述文件职责，不写当前行为、规则或历史证据。程序职责、路由、工作流、输入、启动和运行边界以 [README.md](../README.md) 为准；开发导航、模板调整和文档治理以 [AGENTS.md](../AGENTS.md) 为准；未完成任务见 [DEVELOPMENT_PLAN.md](../DEVELOPMENT_PLAN.md) 及平台分册；核验证据见 [VERIFICATION.md](../VERIFICATION.md) 及平台分册（含 Windows tela 分册）。
-> **核对日期**：2026-12-17。
+> **核对日期**：2026-12-19。
 
 ## 一、逐文件职责
 
@@ -40,7 +40,7 @@
 | `src/proxy_guards.py` | 全监听模式 Host/Origin 校验、来源规范化及非回环访问令牌校验，不含路由与任务调度 |
 | `src/runtime_paths.py` | 区分源码/打包运行模式，统一只读资源、用户配置覆盖、数据、日志和启动记录路径 |
 | `src/proxy_logging.py` | 桌面托管代理的 stdout/stderr UTF-8 文件流、4 MiB 阈值、单份 `.1` 备份及内部启用环境变量，以及请求 path 和单行错误摘要的安全日志格式化；不负责路由决策、桌面日志读取、诊断脱敏或清除 |
-| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供视频模式选择、参考图/音频来源及 tela 请求的比例/分辨率/时长/seed 与高清目标参数只读解析 |
+| `src/workflows.py` | 读取及深度合并配置、未知固定键来源提醒、选择模板、转换输入并写入节点绑定，统一解析模板资源和相对存储路径；另提供视频模式选择（首末帧、参考视频按数量分流与 `reference_mode` 覆盖、各业务容量校验）、参考图/音频/视频来源及 tela 请求的比例/分辨率/时长/seed 与高清目标参数只读解析 |
 | `src/tela_service.py` | 解析 Tela-H3-Studio 根目录（`auto` 探测或显式路径）及 `studio_config.json` 的模型目录/GPU 设备，生成固定回环端点的 `tela serve` 命令；托管进程生命周期（按需/常驻、空闲超时停止、Studio 端口互斥让出、pid/日志与启动清理）及健康快照；不负责 HTTP 路由、素材下载或 ComfyUI 调度 |
 | `src/tela.py` | tela 普通文生图、openai 无参考全景 T2I/参考图编辑（含精确 Storyboard 转换图）/单图高清/标准 H3 T2V、首末帧和普通图音 R2V 资格判断、节点 URL/API key 校验（兼容旧 `base_urls`，缺省回环端点）、内置模型 ID 缺省、独立活动容量与按 `image`/`upscaler`/`video`/`video_ref` 隔离的预检缓存、OpenAI 风格图片生成/编辑与独立 upscaler 请求、可选 `first_frame`/`last_frame`/`refs` 的视频 job 提交/轮询/内容下载/删除和同源输出下载、提交未知错误；不负责 HTTP 路由、素材下载、SQLite 任务存储、ComfyUI 调度或固定多帧/控制/续片模式 |
 | `src/comfy.py` | 三实例负载选择与活动计数、空闲实例预检失败与实例全忙的错误区分（`ComfyUIPreflightError`，用于非 H3 专用工作流改出 H3 版本）、图片/音频素材 URL 校验、安全下载及 MIME 识别和上传、续片末帧提取、有界错误读取、执行错误分类与异常栈日志、执行与输出下载 |
@@ -66,7 +66,7 @@
 | `_ref_官方模板/Music3/API/` | 当前生产配置直接读取的官方 Music3 API Format JSON，不修改参考件 |
 | `_ref_官方模板/H3/UI/`、`_ref_官方模板/Music3/UI/` | 官方 UI Format 模板基准（H3 10 份、Music3 1 份），供界面查看与格式对照，不直接作为生产执行模板 |
 | [_ref_官方模板/官方模板基准库总览.md](../_ref_官方模板/官方模板基准库总览.md) | 官方模板清单与格式说明、模板接入/调整流程及参考件维护约束；是模板核对的权威入口，不记录代理路由、启动或调度实现 |
-| `workflows/` | 代理派生生产模板：H3 R2V 参考音频版、H3 Image 1–16 图编辑版、Qwen-Image-Edit-2511 局部重绘版（重绘/擦除共用，mask 合成回原图）、Qwen-Image-Edit-2511 扩图版（整图重绘后放回画布尺寸）、Qwen-Image-2.1 全景 outpaint 版（绿色 2:1 画布补全后经 SeedVR2 放大）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图多层拆分版（层数默认 2、可由请求 `layers` 指定 1–16）、Qwen-Image-Edit-2511 多角度版和 Qwen-Image-Edit-2509 重打光版（Relight LoRA + 4-step Lightning） |
+| `workflows/` | 代理派生生产模板，一种业务一个模板：H3 R2V 参考音频版、H3 首末帧 I2V 版（官方 I2V 复制后加末帧 `LoadImage` 并绑定 `last_frame`）、H3 参考视频生视频版（3 组 `LoadVideo → GetVideoComponents` 分别写 `ref_videos` 与 `ref_video_audios`，未用尾部组静态裁剪）、H3 Image 1–16 图编辑版、Qwen-Image-Edit-2511 局部重绘版（重绘/擦除共用，mask 合成回原图）、Qwen-Image-Edit-2511 扩图版（整图重绘后放回画布尺寸）、Qwen-Image-2.1 全景 outpaint 版（绿色 2:1 画布补全后经 SeedVR2 放大）、SeedVR2 单图高清放大版、BiRefNet V2 单图抠图版、Qwen-Image-Layered 单图多层拆分版（层数默认 2、可由请求 `layers` 指定 1–16）、Qwen-Image-Edit-2511 多角度版和 Qwen-Image-Edit-2509 重打光版（Relight LoRA + 4-step Lightning） |
 | `scripts/start_console.ps1` | Windows 默认入口：创建或复用虚拟环境、安装核心与 PySide6 桌面依赖并启动 QML 控制台 |
 | `scripts/start_proxy.ps1` | Windows 无界面入口：创建虚拟环境、安装依赖并启动代理 |
 | `src/proxy_client.py` | QML 桌面应用薄入口：在导入 Qt 前分派内部代理/网关子进程，随后启动桌面应用 |

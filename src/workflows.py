@@ -127,6 +127,8 @@ _WORKFLOW_SPEC_KEYS = frozenset(
         "min_reference_images",
         "max_reference_images",
         "max_reference_audios",
+        "min_reference_videos",
+        "max_reference_videos",
         "bindings",
         "optional_inputs",
         "optional_nodes",
@@ -532,9 +534,21 @@ class WorkflowManager:
         if references is None:
             references = self.reference_sources(payload)
         if payload.get("reference_videos"):
+            videos = self._as_list(payload.get("reference_videos"))
             if references or payload.get("first_frame_image"):
                 raise WorkflowError("控制视频模板不支持同时使用首帧或参考图片")
-            return "control_video"
+            reference_mode = payload.get("reference_mode", "auto")
+            if reference_mode not in {
+                "auto",
+                "control_video",
+                "reference_video_to_video",
+            }:
+                raise WorkflowError(
+                    "reference_mode 仅支持 auto、control_video 或 reference_video_to_video"
+                )
+            if reference_mode == "auto":
+                return "reference_video_to_video" if len(videos) > 1 else "control_video"
+            return reference_mode
         if references:
             if payload.get("first_frame_image"):
                 raise WorkflowError("参考生视频模板不支持同时使用 first_frame_image")
@@ -554,11 +568,14 @@ class WorkflowManager:
                     else "reference_to_video"
                 )
             return reference_mode
-        return (
-            "image_to_video"
-            if payload.get("first_frame_image")
-            else "text_to_video"
+        has_frames = bool(
+            payload.get("first_frame_image") or payload.get("last_frame_image")
         )
+        if not has_frames:
+            return "text_to_video"
+        if payload.get("last_frame_image"):
+            return "image_to_video_first_last"
+        return "image_to_video"
 
     def spec_for(
         self, kind: str, provider: str, payload: dict[str, Any]
@@ -581,7 +598,25 @@ class WorkflowManager:
         selected = copy.deepcopy(spec)
         self._validate_reference_support(selected, references)
         self._validate_audio_support(selected, self.audio_sources(payload))
+        self._validate_video_support(selected, self._as_list(payload.get("reference_videos") or []))
         return selected
+
+    @staticmethod
+    def _validate_video_support(spec: dict[str, Any], videos: list[Any]) -> None:
+        if not videos:
+            return
+        minimum = spec.get("min_reference_videos")
+        maximum = spec.get("max_reference_videos")
+        if minimum is not None and len(videos) < int(minimum):
+            raise WorkflowError(f"所选工作流至少需要 {minimum} 个参考视频，当前为 {len(videos)} 个")
+        if maximum is not None and len(videos) > int(maximum):
+            raise WorkflowError(f"所选工作流最多支持 {maximum} 个参考视频，当前为 {len(videos)} 个")
+        bindings = spec.get("bindings", {})
+        destination = bindings.get("reference_videos") if isinstance(bindings, dict) else None
+        if isinstance(destination, list) and len(videos) > len(destination):
+            raise WorkflowError(
+                f"所选工作流最多支持 {len(destination)} 个控制视频，当前为 {len(videos)} 个"
+            )
 
     @staticmethod
     def _validate_reference_support(spec: dict[str, Any], references: list[Any]) -> None:

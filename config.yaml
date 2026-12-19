@@ -160,6 +160,31 @@ workflows:
           fps: "105:91.inputs.fps"
           first_frame_image: "114.inputs.image"
 
+      # 首末帧业务：首帧与末帧各自独立加载节点，未提供的一侧会连同连线一起移除。
+      image_to_video_first_last:
+        template: "workflows/api_video_minimax_h3_i2v_first_last.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        bindings:
+          prompt: "105:104.inputs.prompt"
+          seed: "105:15.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "105:111.inputs.value"
+          fps: "105:91.inputs.fps"
+          first_frame_image: "114.inputs.image"
+          last_frame_image: "140.inputs.image"
+        optional_inputs:
+          first_frame_image:
+            - "105:104.inputs.first_frame"
+          last_frame_image:
+            - "105:104.inputs.last_frame"
+        optional_nodes:
+          first_frame_image: ["114"]
+          last_frame_image: ["140"]
+
       # 1 至 9 张参考图，0 至 3 段参考音频；未使用的尾部连接和加载节点会被移除。
       reference_to_video:
         template: "workflows/api_video_minimax_h3_r2v_audio.json"
@@ -231,6 +256,37 @@ workflows:
             - "157.inputs.image"
             - "159.inputs.image"
             - "167.inputs.image"
+
+      # 参考视频业务：1 至 3 段参考视频，逐段解帧后送入 ref_videos，音轨同步送入 ref_video_audios。
+      reference_video_to_video:
+        template: "workflows/api_video_minimax_h3_r2v_video.json"
+        fps: 24
+        resolution_megapixels:
+          "768P": 1
+          "2K": 1
+        min_reference_videos: 1
+        max_reference_videos: 3
+        bindings:
+          prompt: "138.inputs.value"
+          seed: "129.inputs.noise_seed"
+          ratio: "115.inputs.aspect_ratio"
+          megapixels: "115.inputs.megapixels"
+          duration: "132.inputs.value"
+          fps: "130.inputs.fps"
+          reference_videos:
+            - "200.inputs.file"
+            - "201.inputs.file"
+            - "202.inputs.file"
+        optional_inputs:
+          reference_videos:
+            - ["136.inputs.ref_videos.ref_video_0", "136.inputs.ref_video_audios.ref_video_audio_0"]
+            - ["136.inputs.ref_videos.ref_video_1", "136.inputs.ref_video_audios.ref_video_audio_1"]
+            - ["136.inputs.ref_videos.ref_video_2", "136.inputs.ref_video_audios.ref_video_audio_2"]
+        optional_nodes:
+          reference_videos:
+            - ["200", "210"]
+            - ["201", "211"]
+            - ["202", "212"]
 
       control_video:
         template: "_ref_官方模板/H3/API/api_video_minimax_h3_fun_controlnet_union.json"

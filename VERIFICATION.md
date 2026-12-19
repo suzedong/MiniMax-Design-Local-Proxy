@@ -1,7 +1,7 @@
 # MiniMax 本地生成代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
-> **核对日期**：2026-12-17。
+> **核对日期**：2026-12-19。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册，Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据见 tela 分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
@@ -53,6 +53,13 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 2026-12-16，通过隔离代理（临时配置 `config.comfyui-verify.yaml`，端口 `8790`，`tela.enabled=false`，ComfyUI `base_urls` 用生产真实地址、存储用绝对路径隔离）直接提交一张标准 H3 Image T2I：任务 `comfy_3e1b5ce8e6344818b1d5c92416e78893` 轮询分配到 `http://10.203.3.52:8000`，ComfyUI prompt `f5eaea35-bc00-4354-961c-e003233111b3`。三实例启动预检均 `passed`、各 17 个工作流兼容；阶段耗时 prepare 93ms → submit 157ms → queue_execute 33828ms → output_download 375ms；输出为 1376×768 PNG、1,453,367 字节，代理 HTTP 下载后 Pillow 校验完整。样本为 1K、16:9、合成提示词，未通过 Design 发起；不代表画质分布、其他尺寸/比例、并发分配或长稳结论。证据见 `docs/assets/evidence/comfyui-real-20261216/`。
 - 同日复核"ComfyUI 连不上"的疑问：生产配置指向的三台 `10.203.3.52:8000/8001/8002` 实测均在线（ping 通、端口返回 200、ComfyUI 0.48.0、`/system_stats` 正常），本机未安装 ComfyUI；此前 tela 隔离验收中三台不可达是把 `base_urls` 改指向本机 `18000-18002` 以迫使任务走 tela 兜底所致，并非服务故障。该次隔离配置因放在证据目录深处、模板路径按 `config_path.parent` 解析而预检全失败，改置项目根后三台预检恢复 `passed`。
 
+#### 首末帧与参考视频单一业务模板（2026-12-19）
+
+- 2026-12-19，使用生产 `WorkflowManager` 渲染并通过 ComfyUI 直连 `http://10.203.3.52:8000` 真实提交两个新建单一业务模板，未经过 Design、未改生产实例队列：
+  - 首末帧：payload 同时带 `first_frame_image`、`last_frame_image`（脚本生成的 64×64 合成 PNG），选中 `workflows/api_video_minimax_h3_i2v_first_last.json`（27 节点），prompt `3f6d3280-cea4-4b42-ad87-1ca6128118ad`；history 绑定确认 `105:104` 的 `first_frame=[114,0]`、`last_frame=[140,0]`，输出 MP4 为 1024×1024、24 fps、73 帧。
+  - 参考视频：payload 带 2 个 `reference_videos`（同一份 ffmpeg 合成的 4 秒带音轨 MP4 的 data URL），`auto` 分流选中 `workflows/api_video_minimax_h3_r2v_video.json`（28 节点），prompt `885525f8-060f-48b1-b1e1-0eaf31d58019`；history 绑定确认 `136` 的 `ref_videos.ref_video_0/1=[210/211,0]`、`ref_video_audios.ref_video_audio_0/1=[210/211,1]`，未使用的第 3 组 `202`/`212` 及对应绑定已从渲染工作流中静态裁剪，输出 MP4 为 1376×768、24 fps、73 帧。
+- 两个用例均为 768P、3 秒、合成素材、单样本，只说明模板可执行、节点与绑定在真实服务上成立；不代表画质、真实视频语义、3 路上限、其他时长/比例或并发结论。模拟渲染、容量与模式选择回归见 `tests/test_proxy_state.py`。
+
 #### SeedVR2 直接代理真实放大（2026-12-12）
 
 - 权重部署后，对 `8000`、`8001`、`8002` 复查 `/object_info`：`UNETLoader` 与 `VAELoader` 均列出 `seedvr2_3b_int8_convrot.safetensors` 和 `seedvr2_ema_vae_fp16.safetensors`，所需 SeedVR2 与 `ResizeImageMaskNode` 节点均存在。使用代表性 enhance payload 调用 `WorkflowManager.spec_for()` 和 `compatibility_errors()`，三个实例均无兼容性错误；提交前各实例队列的 running、pending 均为 0。预检本身不计为真实生成。
@@ -96,6 +103,7 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - **直接 API 真实生成**：器乐任务 `comfy_ea0d7efc60004611a3f807157a67bfe1` 在 `8000` 执行，history 确认 caption、器乐空歌词、固定 seed 及共享 seed 链接；`generated_files/comfy_file_23142bc7bfe4428f945122fac261006f.mp3` 为 44.1 kHz 双声道、约 128 kb/s、26.522 秒，完整解码通过。带歌词女声任务 `comfy_6c6c88e05fb6492796f5295623124af9` 在 `8001` 执行，history 包含中文女声 caption 和完整歌词；MP3 为 44.1 kHz 双声道、54.950023 秒，完整解码通过。后者未做听感、唱词或转写质量验收，两项均不是 Design GUI 验收。
 - **Design 器乐失败修复后通过**：真实 GUI 任务 `comfy_1cdb3e315b9640a6a4afda845fcc6fdf` 已在 `8001` 生成，但代理最初返回相对 `audio_url`，Design 记录 `Invalid download URL` 并停留“生成中”。`query_music_task()` 改为返回基于 `server.public_base_url` 的完整地址后，真实 Tk 控制台重启代理，Design 自动重试原 `provider_task_id`，未再次提交 ComfyUI；Design 任务 `tsk_596744c991b2` 最终 `completed`，画布出现目标音乐节点，播放进度推进且可暂停。`generated_files/comfy_file_680d26f358ce416b912d5b6a844cb57b.mp3` 与 Design 项目文件大小、SHA-256 一致，`MediaPrepare` 记录为 MP3 直通。
 - **Design 人声链路与歌词绑定通过**：任务 `tsk_f789f624becb` 为 `completed`，代理任务 `comfy_cfe49d6744774565af005840688a3c4c` 在 `8002` 成功；history 的 caption 与项目提示词/四句中文歌词一致。文件在初读与收尾复读间由 749,944 变为 932,317 字节，原因未确定，以最终 `generated_files/comfy_file_794f74c6858e4d10851da756923f2bda.mp3` 为准：29.918912 秒、44.1 kHz 双声道，完整解码通过且非静音。人声清晰度和实际唱词仍未人工听辨或转写验收；上述结论仅覆盖歌词绑定、真实生成及媒体有效性。
+- **2026-12-18 Windows 直接代理 API 回归**：三实例 `17` 个工作流预检全部 `passed`（含 `audio:default.music`）。器乐任务 `comfy_4f11eb702f4240cdbd782e59bc91d139` 在 `8000` 执行，history 的 `37:13` 节点 caption 35 字符、`lyrics` 为空、`37:38` seed 为固定数值，输出 `comfy_file_66721680cfaf4d30a238471e40c7e398` 为 59.988753 秒、44.1 kHz 双声道 MP3，完整解码通过。带歌词人声任务 `comfy_e65ced10d1864373b3efdfab2e0e78d3` 在 `8001` 执行，history 确认 71 字符中文歌词写入 `lyrics`，输出 `comfy_file_197410294f7b401a852f22c8e8696cf8` 为 29.953741 秒、44.1 kHz 双声道 MP3，完整解码通过。两条查询均返回完整绝对 `audio_url` 且经 `/__proxy/files/` 下载成功；本轮未做人工听感、唱词转写或 Design GUI 验收，也不覆盖时长/seed 自定义、并发、其他实例与长稳。
 - 2026-12-01 另完成三项真实 Design 云端音频，均完整解码通过，但未做人工听感、音色自然度或转写质量验收：
 
 | 服务 | 客户端 / 云端任务 | 实际输出 |

@@ -3976,6 +3976,170 @@ workflows:
             WorkflowManager(ROOT / "config.yaml")
 
 
+class H3FirstLastFrameTests(ProxyStateTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.manager = WorkflowManager(ROOT / "config.yaml")
+
+    def test_last_frame_selects_first_last_workflow(self) -> None:
+        spec = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            {
+                "first_frame_image": "https://assets.test/first.png",
+                "last_frame_image": "https://assets.test/last.png",
+            },
+        )
+        self.assertIn("i2v_first_last", spec["template"])
+
+    def test_last_frame_only_still_uses_first_last_workflow(self) -> None:
+        spec = self.manager.spec_for(
+            "video", "minimax_v3", {"last_frame_image": "https://assets.test/last.png"}
+        )
+        self.assertIn("i2v_first_last", spec["template"])
+
+    def test_first_frame_only_keeps_existing_i2v_workflow(self) -> None:
+        spec = self.manager.spec_for(
+            "video", "minimax_v3", {"first_frame_image": "https://assets.test/first.png"}
+        )
+        self.assertIn("api_video_minimax_h3_i2v.json", spec["template"])
+
+    async def test_both_frames_bind_and_upload(self) -> None:
+        payload = {
+            "prompt": "从首帧过渡到末帧",
+            "first_frame_image": "https://assets.test/first.png",
+            "last_frame_image": "https://assets.test/last.png",
+            "seed": 3,
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_image = AsyncMock(side_effect=["first.png", "last.png"])
+        workflow = await self.manager.render(spec, payload, upload_image)
+
+        self.assertEqual(workflow["114"]["inputs"]["image"], "first.png")
+        self.assertEqual(workflow["140"]["inputs"]["image"], "last.png")
+        inputs = workflow["105:104"]["inputs"]
+        self.assertEqual(inputs["first_frame"], ["114", 0])
+        self.assertEqual(inputs["last_frame"], ["140", 0])
+        self.assertEqual(inputs["prompt"], "从首帧过渡到末帧")
+        self.assertEqual(workflow["105:15"]["inputs"]["noise_seed"], 3)
+
+    async def test_single_frame_prunes_absent_side(self) -> None:
+        payload = {"last_frame_image": "https://assets.test/last.png"}
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_image = AsyncMock(return_value="last.png")
+        workflow = await self.manager.render(spec, payload, upload_image)
+
+        self.assertNotIn("114", workflow)
+        inputs = workflow["105:104"]["inputs"]
+        self.assertNotIn("first_frame", inputs)
+        self.assertEqual(inputs["last_frame"], ["140", 0])
+        upload_image.assert_awaited_once_with("https://assets.test/last.png")
+
+
+class H3ReferenceVideoTests(ProxyStateTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.manager = WorkflowManager(ROOT / "config.yaml")
+
+    def test_multiple_reference_videos_select_reference_video_workflow(self) -> None:
+        spec = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            {
+                "reference_videos": [
+                    "https://assets.test/one.mp4",
+                    "https://assets.test/two.mp4",
+                ]
+            },
+        )
+        self.assertIn("r2v_video.json", spec["template"])
+
+    def test_reference_mode_overrides_auto_split(self) -> None:
+        videos = ["https://assets.test/one.mp4"]
+        explicit = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            {"reference_videos": videos, "reference_mode": "reference_video_to_video"},
+        )
+        self.assertIn("r2v_video.json", explicit["template"])
+
+        control = self.manager.spec_for(
+            "video",
+            "minimax_v3",
+            {
+                "reference_videos": videos * 2,
+                "reference_mode": "control_video",
+            },
+        )
+        self.assertIn("fun_controlnet_union", control["template"])
+
+    def test_invalid_reference_mode_is_rejected(self) -> None:
+        with self.assertRaisesRegex(WorkflowError, "reference_mode 仅支持"):
+            self.manager.spec_for(
+                "video",
+                "minimax_v3",
+                {
+                    "reference_videos": ["https://assets.test/one.mp4"],
+                    "reference_mode": "unknown",
+                },
+            )
+
+    async def test_three_reference_videos_bind_frames_and_audio(self) -> None:
+        videos = [f"https://assets.test/{index}.mp4" for index in range(3)]
+        payload = {"prompt": "<Video 1> 的运镜", "reference_videos": videos}
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_video = AsyncMock(side_effect=["v0.mp4", "v1.mp4", "v2.mp4"])
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(), upload_video=upload_video
+        )
+
+        inputs = workflow["136"]["inputs"]
+        for index in range(3):
+            loader = str(200 + index)
+            decoder = str(210 + index)
+            self.assertEqual(workflow[loader]["inputs"]["file"], f"v{index}.mp4")
+            self.assertEqual(workflow[decoder]["inputs"]["video"], [loader, 0])
+            self.assertEqual(inputs[f"ref_videos.ref_video_{index}"], [decoder, 0])
+            self.assertEqual(
+                inputs[f"ref_video_audios.ref_video_audio_{index}"], [decoder, 1]
+            )
+        self.assertFalse(any(key.startswith("ref_images.") for key in inputs))
+        self.assertFalse(any(key.startswith("ref_audios.") for key in inputs))
+        self.assertEqual(inputs["prompt"], ["138", 0])
+        self.assertEqual(workflow["138"]["inputs"]["value"], "<Video 1> 的运镜")
+
+    async def test_two_reference_videos_prune_third_branch(self) -> None:
+        videos = ["https://assets.test/one.mp4", "https://assets.test/two.mp4"]
+        payload = {"reference_videos": videos}
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        upload_video = AsyncMock(side_effect=["one.mp4", "two.mp4"])
+        workflow = await self.manager.render(
+            spec, payload, AsyncMock(), upload_video=upload_video
+        )
+
+        self.assertNotIn("202", workflow)
+        self.assertNotIn("212", workflow)
+        inputs = workflow["136"]["inputs"]
+        self.assertNotIn("ref_videos.ref_video_2", inputs)
+        self.assertNotIn("ref_video_audios.ref_video_audio_2", inputs)
+        self.assertIn("ref_videos.ref_video_1", inputs)
+
+    def test_reference_videos_still_reject_images_and_first_frame(self) -> None:
+        for payload in (
+            {
+                "reference_videos": ["https://assets.test/one.mp4"],
+                "reference_images": ["https://assets.test/pic.png"],
+            },
+            {
+                "reference_videos": ["https://assets.test/one.mp4"],
+                "first_frame_image": "https://assets.test/first.png",
+            },
+        ):
+            with self.subTest(payload=payload):
+                with self.assertRaisesRegex(WorkflowError, "控制视频模板不支持"):
+                    self.manager.spec_for("video", "minimax_v3", payload)
+
+
 class ReferenceAudioWorkflowTests(ProxyStateTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -4247,10 +4411,27 @@ class ReferenceAudioWorkflowTests(ProxyStateTestCase):
         upload_audio.assert_awaited_once_with(audio)
         upload_video.assert_not_awaited()
 
-    async def test_control_video_capacity_is_checked_before_asset_upload(self) -> None:
+    async def test_reference_video_capacity_is_checked_before_asset_upload(self) -> None:
+        videos = [
+            "https://assets.test/one.mp4",
+            "https://assets.test/two.mp4",
+            "https://assets.test/three.mp4",
+            "https://assets.test/four.mp4",
+        ]
+        upload_image = AsyncMock(return_value="picture.png")
+        upload_video = AsyncMock(return_value="control.mp4")
+
+        with self.assertRaisesRegex(WorkflowError, "最多支持 3 个参考视频"):
+            self.manager.spec_for("video", "minimax_v3", {"reference_videos": videos})
+        upload_image.assert_not_awaited()
+        upload_video.assert_not_awaited()
+
+    async def test_single_reference_video_keeps_control_video_capacity(self) -> None:
         videos = ["https://assets.test/one.mp4", "https://assets.test/two.mp4"]
         spec = self.manager.spec_for(
-            "video", "minimax_v3", {"reference_videos": videos}
+            "video",
+            "minimax_v3",
+            {"reference_videos": videos, "reference_mode": "control_video"},
         )
         upload_image = AsyncMock(return_value="picture.png")
         upload_video = AsyncMock(return_value="control.mp4")
