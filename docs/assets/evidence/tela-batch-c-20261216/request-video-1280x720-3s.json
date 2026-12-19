@@ -1,9 +1,0 @@
-{
-  "prompt": "一只黄色菱形在浅色桌面上缓慢旋转，柔和顶光，干净背景，无文字无水印。",
-  "model": "minimax-h3",
-  "width": 1280,
-  "height": 720,
-  "duration": 3,
-  "generate_audio": false,
-  "seed": 20261321
-}

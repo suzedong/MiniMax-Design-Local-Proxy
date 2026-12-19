@@ -1,6 +1,0 @@
-{
-  "prompt": "Generate a 360-degree equirectangular panorama with seamless left and right edges, soft daylight, clean sky and distant hills.",
-  "model": "gpt-image-2",
-  "size": "2880x1440",
-  "n": 1
-}

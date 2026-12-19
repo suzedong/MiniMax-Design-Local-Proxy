@@ -1,9 +1,0 @@
-{
-  "prompt": "一只橘猫在窗边缓慢抬头，柔和阳光，镜头轻微推进，无文字无水印。",
-  "model": "minimax-h3",
-  "width": 512,
-  "height": 288,
-  "duration": 2,
-  "generate_audio": false,
-  "seed": 20261260
-}

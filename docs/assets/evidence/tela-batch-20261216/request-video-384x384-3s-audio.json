@@ -1,9 +1,0 @@
-{
-  "prompt": "a calm blue sky with slow drifting clouds, soft wind sound",
-  "model": "minimax-h3",
-  "width": 384,
-  "height": 384,
-  "duration": 3,
-  "generate_audio": true,
-  "seed": 20261242
-}

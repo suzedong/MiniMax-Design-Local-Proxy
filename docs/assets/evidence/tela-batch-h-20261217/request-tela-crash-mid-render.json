@@ -1,9 +1,0 @@
-{
-  "prompt": "一个蓝色球体在米色平面上缓慢滚动，柔和顶光，画面干净，无文字无水印。",
-  "model": "minimax-h3",
-  "width": 512,
-  "height": 288,
-  "duration": 3,
-  "generate_audio": false,
-  "seed": 20261910
-}

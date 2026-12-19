@@ -1,9 +1,0 @@
-{
-  "prompt": "一个紫色五角星在浅色桌面上缓慢左右摆动，柔和顶光，画面干净，无文字无水印。",
-  "model": "minimax-h3",
-  "width": 512,
-  "height": 288,
-  "duration": 15,
-  "generate_audio": true,
-  "seed": 20261502
-}

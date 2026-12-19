@@ -1,9 +1,0 @@
-{
-  "prompt": "a calm blue sky with slow drifting clouds and gentle birds",
-  "model": "minimax-h3",
-  "width": 640,
-  "height": 360,
-  "duration": 2,
-  "generate_audio": false,
-  "seed": 20261241
-}

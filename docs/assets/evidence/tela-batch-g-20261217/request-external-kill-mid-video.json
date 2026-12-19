@@ -1,9 +1,0 @@
-{
-  "prompt": "一个红色圆形在浅色桌面上缓慢移动，柔和顶光，画面干净，无文字无水印。",
-  "model": "minimax-h3",
-  "width": 512,
-  "height": 288,
-  "duration": 1,
-  "generate_audio": false,
-  "seed": 20261820
-}
