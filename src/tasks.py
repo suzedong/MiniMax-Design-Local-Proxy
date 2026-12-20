@@ -31,6 +31,8 @@ class TaskRecord:
     instance_url: str | None = None
     updated_at: float | None = None
     vibe_dag_id: str | None = None
+    executor: str | None = None
+    service: str | None = None
 
 
 @dataclass(slots=True)
@@ -269,7 +271,8 @@ class TaskStore:
                 );
                 CREATE TABLE IF NOT EXISTS task_executors (
                     task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
-                    executor TEXT NOT NULL
+                    executor TEXT NOT NULL,
+                    service TEXT
                 );
                 CREATE TABLE IF NOT EXISTS pending_file_deletions (
                     path TEXT PRIMARY KEY,
@@ -288,6 +291,11 @@ class TaskStore:
                 self._conn.execute("ALTER TABLE tasks ADD COLUMN params TEXT")
             if "vibe_dag_id" not in columns:
                 self._conn.execute("ALTER TABLE tasks ADD COLUMN vibe_dag_id TEXT")
+            executor_columns = {
+                row[1] for row in self._conn.execute("PRAGMA table_info(task_executors)")
+            }
+            if "service" not in executor_columns:
+                self._conn.execute("ALTER TABLE task_executors ADD COLUMN service TEXT")
 
     def close(self) -> None:
         with self._lock:
@@ -347,6 +355,10 @@ class TaskStore:
                     (row["id"],),
                 )
             ]
+        executor_row = conn.execute(
+            "SELECT executor, service FROM task_executors WHERE task_id=?",
+            (row["id"],),
+        ).fetchone()
         return TaskRecord(
             id=row["id"],
             kind=row["kind"],
@@ -361,6 +373,8 @@ class TaskStore:
             instance_url=row["instance_url"],
             updated_at=row["updated_at"],
             vibe_dag_id=row["vibe_dag_id"],
+            executor=executor_row["executor"] if executor_row is not None else None,
+            service=executor_row["service"] if executor_row is not None else None,
         )
 
     def _get(self, task_id: str) -> TaskRecord | None:
@@ -449,8 +463,45 @@ class TaskStore:
     def set_instance(self, task_id: str, instance_url: str) -> None:
         self._set_fields(task_id, instance_url=instance_url)
 
-    def mark_submitting(self, task_id: str) -> None:
-        self._set_fields(task_id, status="submitting", error=None)
+    def mark_submitting(
+        self,
+        task_id: str,
+        *,
+        executor: str | None = None,
+        service: str | None = None,
+    ) -> None:
+        if executor is None:
+            self._set_fields(task_id, status="submitting", error=None)
+            return
+        now = time.time()
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                updated = self._conn.execute(
+                    """
+                    UPDATE tasks
+                    SET status='submitting', error=NULL, updated_at=?
+                    WHERE id=? AND status IN ('pending', 'submitting', 'running', 'unknown')
+                    """,
+                    (now, task_id),
+                )
+                if updated.rowcount == 1:
+                    existing = self._conn.execute(
+                        "SELECT executor FROM task_executors WHERE task_id=?",
+                        (task_id,),
+                    ).fetchone()
+                    if existing is None or existing["executor"] == executor:
+                        self._conn.execute(
+                            "INSERT INTO task_executors(task_id, executor, service) "
+                            "VALUES(?, ?, ?) "
+                            "ON CONFLICT(task_id) DO UPDATE SET "
+                            "executor=excluded.executor, service=excluded.service",
+                            (task_id, executor, service),
+                        )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
 
     def task_executor(self, task_id: str) -> str | None:
         with self._lock:
@@ -459,7 +510,9 @@ class TaskStore:
             ).fetchone()
         return row["executor"] if row is not None else None
 
-    def mark_tela_submitting(self, task_id: str, instance_url: str) -> None:
+    def mark_tela_submitting(
+        self, task_id: str, instance_url: str, *, service: str | None = None
+    ) -> None:
         """原子确认活动任务并记录 tela 执行器，避免取消后仍发出生成请求。"""
         now = time.time()
         with self._lock:
@@ -486,8 +539,11 @@ class TaskStore:
                 if updated.rowcount != 1:
                     raise RuntimeError("任务状态已变化，不能提交到 tela")
                 self._conn.execute(
-                    "INSERT OR IGNORE INTO task_executors(task_id, executor) VALUES(?, 'tela')",
-                    (task_id,),
+                    "INSERT INTO task_executors(task_id, executor, service) "
+                    "VALUES(?, 'tela', ?) "
+                    "ON CONFLICT(task_id) DO UPDATE SET executor='tela', "
+                    "service=COALESCE(excluded.service, task_executors.service)",
+                    (task_id, service),
                 )
                 self._conn.commit()
             except BaseException:

@@ -819,6 +819,49 @@ class TaskPresentationTests(unittest.TestCase):
                 self.assertEqual(row[5], raw_status)
                 self.assertEqual(row[4], "x" * 157 + "...")
 
+    def test_executor_and_service_replace_provider_in_third_column(self) -> None:
+        row = task_row(
+            {
+                "kind": "video",
+                "provider": "minimax_v3",
+                "executor": "comfyui",
+                "service": "h3 t2v",
+                "status": "success",
+                "created_at": 0,
+            }
+        )
+        self.assertEqual(row[2], "comfyui · h3 t2v")
+        row = task_row(
+            {
+                "kind": "image",
+                "provider": "minimax",
+                "executor": "tela",
+                "service": "image.edit",
+                "status": "failed",
+            }
+        )
+        self.assertEqual(row[2], "tela · image.edit")
+        row = task_row(
+            {
+                "kind": "image",
+                "provider": "minimax",
+                "executor": "comfyui",
+                "service": None,
+                "status": "success",
+            }
+        )
+        self.assertEqual(row[2], "comfyui")
+        row = task_row(
+            {
+                "kind": "image",
+                "provider": "minimax",
+                "executor": " ",
+                "service": "h3 t2i",
+                "status": "success",
+            }
+        )
+        self.assertEqual(row[2], "minimax")
+
 
 if __name__ == "__main__":
     unittest.main()

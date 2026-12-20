@@ -155,6 +155,65 @@ _REFERENCE_FIELDS = (
     "image_url",
     "image",
 )
+_ADAPTIVE_RATIO = "adaptive"
+_ADAPTIVE_RATIO_FALLBACK = "16:9"
+_DEFAULT_RATIO_PRESETS = ("1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9")
+
+
+def _is_adaptive_ratio(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() == _ADAPTIVE_RATIO
+
+
+def _ratio_value(value: Any) -> float | None:
+    if value is None:
+        return None
+    match = _RATIO_PATTERN.fullmatch(str(value).strip())
+    if not match:
+        return None
+    try:
+        numerator = float(match.group(1))
+        denominator = float(match.group(2))
+    except ValueError:
+        return None
+    if numerator <= 0 or denominator <= 0:
+        return None
+    return numerator / denominator
+
+
+def _ratio_candidates(value_maps: dict[str, Any]) -> list[tuple[str, float]]:
+    """从 ratio 映射的可解析键中取候选预设；配置缺失时退回内置预设。"""
+    ratio_map = value_maps.get("ratio")
+    candidates: list[tuple[str, float]] = []
+    if isinstance(ratio_map, dict):
+        for key in ratio_map:
+            if _is_adaptive_ratio(key):
+                continue
+            parsed = _ratio_value(key)
+            if parsed is not None:
+                candidates.append((str(key).strip(), parsed))
+    if candidates:
+        return candidates
+    presets: list[tuple[str, float]] = []
+    for key in _DEFAULT_RATIO_PRESETS:
+        parsed = _ratio_value(key)
+        if parsed is not None:
+            presets.append((key, parsed))
+    return presets
+
+
+def _nearest_ratio(candidates: list[tuple[str, float]], target: float | None) -> str:
+    if target is None or not math.isfinite(target) or target <= 0:
+        target = 16 / 9
+    best_key = _ADAPTIVE_RATIO_FALLBACK
+    best_score = math.inf
+    for key, candidate in candidates:
+        if candidate <= 0:
+            continue
+        score = abs(math.log(candidate) - math.log(target))
+        if score < best_score:
+            best_score = score
+            best_key = key
+    return best_key
 
 
 def _payload_dimensions(payload: dict[str, Any]) -> tuple[int, int] | None:
@@ -653,12 +712,21 @@ class WorkflowManager:
         upload_image: Callable[[Any], Awaitable[str]],
         upload_video: Callable[[Any], Awaitable[str]] | None = None,
         upload_audio: Callable[[Any], Awaitable[str]] | None = None,
+        *,
+        probe_image_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None = None,
+        probe_video_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None = None,
     ) -> dict[str, Any]:
         workflow = self.load_template(spec)
 
         bindings = spec.get("bindings", {})
         if not isinstance(bindings, dict):
             raise WorkflowError("工作流配置的 bindings 必须是映射")
+        value_maps = {
+            **self.config.get("value_maps", {}),
+            **spec.get("value_maps", {}),
+        }
         context = self._context(spec, payload, bindings)
 
         references = self.reference_sources(payload)
@@ -670,12 +738,15 @@ class WorkflowManager:
             payload, bindings, context, references, reference_audios
         )
 
-        value_maps = {
-            **self.config.get("value_maps", {}),
-            **spec.get("value_maps", {}),
-        }
-
         self._validate_binding_capacities(bindings, context, value_maps)
+        await self._resolve_adaptive_ratio(
+            spec,
+            payload,
+            context,
+            value_maps,
+            probe_image_dimensions,
+            probe_video_dimensions,
+        )
         await self._upload_images(context, bindings, references, upload_image)
         await self._upload_audios(context, reference_audios, upload_audio)
         await self._upload_videos(
@@ -687,6 +758,84 @@ class WorkflowManager:
         self._prune_optional_inputs(workflow, spec, context)
         self._prune_optional_nodes(workflow, spec, context)
         return workflow
+
+    async def _resolve_adaptive_ratio(
+        self,
+        spec: dict[str, Any],
+        payload: dict[str, Any],
+        context: dict[str, Any],
+        value_maps: dict[str, Any],
+        probe_image_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None,
+        probe_video_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None,
+    ) -> None:
+        """把 adaptive 比例解析为最接近的允许预设，供 ResolutionSelector 使用。"""
+        raw_ratio = context.get("ratio")
+        if raw_ratio in (None, ""):
+            raw_ratio = context.get("aspect_ratio")
+        if not _is_adaptive_ratio(raw_ratio):
+            return
+        target = await self._adaptive_target_ratio(
+            payload, probe_image_dimensions, probe_video_dimensions
+        )
+        resolved = _nearest_ratio(_ratio_candidates(value_maps), target)
+        context["ratio"] = resolved
+        if "aspect_ratio" in context:
+            context["aspect_ratio"] = resolved
+        ratio_dimensions = spec.get("ratio_dimensions")
+        if spec.get("ratio_crop") or isinstance(ratio_dimensions, dict):
+            megapixels = context.get("megapixels")
+            if megapixels is None and isinstance(ratio_dimensions, dict):
+                megapixels = ratio_dimensions.get("default_megapixels")
+            dimensions = _ratio_dimensions(resolved, megapixels)
+            if dimensions:
+                if spec.get("ratio_crop"):
+                    context["image_resize"] = "scale dimensions"
+                context["image_width"], context["image_height"] = dimensions
+
+    @staticmethod
+    async def _adaptive_target_ratio(
+        payload: dict[str, Any],
+        probe_image_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None,
+        probe_video_dimensions: Callable[[Any], Awaitable[tuple[int, int] | None]]
+        | None,
+    ) -> float | None:
+        """优先用显式像素尺寸，其次从首张参考图、首帧、末帧、参考视频末帧探测宽高比。"""
+        try:
+            explicit = _payload_dimensions(payload)
+        except (TypeError, ValueError):
+            explicit = None
+        if explicit and explicit[0] > 0 and explicit[1] > 0:
+            return float(explicit[0]) / float(explicit[1])
+        references = _reference_values(payload)
+        candidates: list[tuple[Any, Callable[..., Any] | None]] = []
+        if references:
+            candidates.append((references[0], probe_image_dimensions))
+        for key in ("first_frame_image", "last_frame_image"):
+            if payload.get(key):
+                candidates.append((payload[key], probe_image_dimensions))
+        videos = payload.get("reference_videos")
+        if videos:
+            video_items = videos if isinstance(videos, list) else [videos]
+            if video_items:
+                candidates.append((video_items[0], probe_video_dimensions))
+        for source, probe in candidates:
+            if probe is None:
+                continue
+            try:
+                dimensions = await probe(source)
+            except Exception as exc:
+                logger.debug("探测参考素材尺寸失败：%s", exc)
+                continue
+            if not dimensions:
+                continue
+            width, height = dimensions
+            if width <= 0 or height <= 0:
+                continue
+            return float(width) / float(height)
+        return None
 
     @staticmethod
     def _apply_direct_ratio_dimensions(

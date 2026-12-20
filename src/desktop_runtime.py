@@ -1969,7 +1969,7 @@ class ProxyWorker:
         )
 
 
-def task_row(task: dict) -> tuple[str, str, str, str, str, str, str]:
+def task_row(task: dict) -> tuple[str, str, str, str, str, str, str, str]:
     status = str(task.get("status") or "")
     labels = {
         "pending": "排队",
@@ -1984,20 +1984,32 @@ def task_row(task: dict) -> tuple[str, str, str, str, str, str, str]:
         time_text = updated.strftime("%m-%d %H:%M:%S")
     except (TypeError, ValueError, OSError):
         time_text = "-"
-    error = " ".join(str(task.get("error") or "").split())
-    prompt = " ".join(str(task.get("prompt") or "").split())
+    raw_error = str(task.get("error") or "").strip()
+    raw_prompt = str(task.get("prompt") or "").strip()
+    error = " ".join(raw_error.split())
+    prompt = " ".join(raw_prompt.split())
     params = " ".join(str(task.get("params") or "").split())
     summary = error or prompt
+    detail = raw_error or raw_prompt
     if len(summary) > 160:
         summary = summary[:157] + "..."
+    executor = str(task.get("executor") or "").strip()
+    service = str(task.get("service") or "").strip()
+    if executor and service:
+        provider_text = f"{executor} · {service}"
+    elif executor:
+        provider_text = executor
+    else:
+        provider_text = str(task.get("provider") or "-")
     return (
         time_text,
         str(task.get("kind") or "-"),
-        str(task.get("provider") or "-"),
+        provider_text,
         labels.get(status, status or "-"),
         summary,
         status,
         params,
+        detail,
     )
 
 

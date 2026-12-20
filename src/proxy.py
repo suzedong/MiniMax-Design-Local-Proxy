@@ -2028,7 +2028,7 @@ async def _process_tela_image(
                 logger.warning("tela 图片请求无法构造，跳过：%s", safe_log_detail(exc))
                 continue
             try:
-                store.mark_tela_submitting(task_id, url)
+                store.mark_tela_submitting(task_id, url, service=route_key)
             except BaseException:
                 raise
             committed = True
@@ -2299,7 +2299,7 @@ async def _process_tela_video(
                     safe_log_detail(exc),
                 )
                 continue
-            store.mark_tela_submitting(task_id, url)
+            store.mark_tela_submitting(task_id, url, service=route_key)
             committed = True
             selected_url = url
             selected = client
@@ -2479,6 +2479,53 @@ def _decode_data_url(value: object) -> bytes | None:
         return None
 
 
+_COMFY_SERVICE_BY_TEMPLATE = {
+    "api_video_minimax_h3_t2v.json": "h3 t2v",
+    "api_video_minimax_h3_i2v.json": "h3 i2v",
+    "api_video_minimax_h3_i2v_first_last.json": "h3 i2v first-last",
+    "api_video_minimax_h3_r2v_audio.json": "h3 r2v",
+    "api_video_minimax_h3_multiframe_reference.json": "h3 multiframe",
+    "api_video_minimax_h3_r2v_video.json": "h3 r2v video",
+    "api_video_minimax_h3_fun_controlnet_union.json": "h3 control",
+    "api_video_minimax_h3_i2v_continuation.json": "h3 continuation",
+    "api_image_minimax_h3_image_t2i.json": "h3 t2i",
+    "api_image_minimax_h3_image_edit_16.json": "h3 edit",
+    "api_image_qwen_edit_2511_multiangle.json": "qwen multi-shot",
+    "api_image_qwen_edit_2509_relight.json": "qwen relight",
+    "api_image_seedvr2_upscale.json": "seedvr2 upscale",
+    "api_image_birefnet_remove_background.json": "birefnet",
+    "api_image_qwen_image_layered.json": "qwen layered",
+    "api_image_qwen_edit_2511_inpaint.json": "qwen inpaint",
+    "api_image_qwen_edit_2511_outpaint.json": "qwen outpaint",
+    "api_image_qwen_2_1_panorama_outpaint.json": "qwen panorama",
+    "api_audio_minimax_music_3.json": "music3",
+}
+
+
+def _comfy_service_label(
+    kind: str,
+    spec: dict[str, Any] | None,
+    provider: str | None = None,
+    *,
+    payload: dict[str, Any] | None = None,
+    workflow_provider: str | None = None,
+) -> str:
+    if isinstance(payload, dict) and isinstance(payload.get("_storyboard"), dict):
+        return "storyboard"
+    template = spec.get("template") if isinstance(spec, dict) else None
+    if isinstance(template, str) and template.strip():
+        name = Path(template.strip()).name
+        label = _COMFY_SERVICE_BY_TEMPLATE.get(name)
+        if label is not None:
+            return label
+        stem = Path(name).stem
+        if stem.startswith("api_"):
+            stem = stem[4:]
+        if stem:
+            return stem
+    return str(workflow_provider or provider or kind)
+
+
 async def process_task(
     task_id: str,
     kind: str,
@@ -2646,6 +2693,8 @@ async def process_task(
                 comfy.upload_image,
                 comfy.upload_video,
                 upload_audio=comfy.upload_audio,
+                probe_image_dimensions=comfy.probe_image_dimensions,
+                probe_video_dimensions=comfy.probe_video_dimensions,
             )
             _apply_unique_output_prefix(workflow, task_id, suffix=output_suffix)
         except BaseException as exc:
@@ -2665,7 +2714,17 @@ async def process_task(
             instance_url=comfy.base_url,
         )
         deadline = time.monotonic() + _max_wait_seconds(kind)
-        store.mark_submitting(task_id)
+        store.mark_submitting(
+            task_id,
+            executor="comfyui",
+            service=_comfy_service_label(
+                kind,
+                spec,
+                provider,
+                payload=payload,
+                workflow_provider=workflow_provider,
+            ),
+        )
         for attempt in range(2):
             submit_started = time.monotonic()
             try:
@@ -3149,6 +3208,8 @@ async def recent_tasks(limit: int = 10) -> dict[str, Any]:
                 "task_id": task.id,
                 "kind": task.kind,
                 "provider": task.provider,
+                "executor": task.executor,
+                "service": task.service,
                 "status": task.status,
                 "error": task.error,
                 "prompt": task.prompt,

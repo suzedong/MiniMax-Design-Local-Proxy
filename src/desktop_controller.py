@@ -223,13 +223,14 @@ class TaskModel(QAbstractListModel):
     SummaryRole = Qt.ItemDataRole.UserRole + 5
     RawStatusRole = Qt.ItemDataRole.UserRole + 6
     ParamsRole = Qt.ItemDataRole.UserRole + 7
+    DetailRole = Qt.ItemDataRole.UserRole + 8
     _ROLE_NAMES = (
-        b"time", b"kind", b"provider", b"status", b"summary", b"rawStatus", b"params",
+        b"time", b"kind", b"provider", b"status", b"summary", b"rawStatus", b"params", b"detail",
     )
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._rows: list[tuple[str, str, str, str, str, str, str]] = []
+        self._rows: list[tuple[str, ...]] = []
         self._snapshot: tuple[tuple[str, ...], ...] | None = None
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -250,15 +251,45 @@ class TaskModel(QAbstractListModel):
             return self._rows[index.row()][3]
         return None
 
-    def replace_tasks(self, rows: list[tuple[str, str, str, str, str, str, str]]) -> None:
-        rows = rows[:8]
-        snapshot = tuple(rows)
+    def replace_tasks(self, rows: list[tuple[str, ...]]) -> None:
+        normalized: list[tuple[str, ...]] = []
+        for row in rows[:8]:
+            values = tuple(row[:8])
+            if len(values) == 7:
+                values = values + (values[4],)
+            if len(values) == 8:
+                normalized.append(values)
+        snapshot = tuple(normalized)
         if snapshot == self._snapshot:
             return
         self._snapshot = snapshot
         self.beginResetModel()
-        self._rows = list(rows)
+        self._rows = normalized
         self.endResetModel()
+
+    @Slot(int, result=bool)
+    def copy_task_to_clipboard(self, row: int) -> bool:
+        if not 0 <= row < len(self._rows):
+            return False
+        text = self._rows[row][7]
+        if not text:
+            return False
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:
+            return False
+        clipboard.setText(text)
+        return True
+
+    @Slot(int, result="QVariantMap")
+    def taskAt(self, row: int) -> dict[str, str]:
+        if not 0 <= row < len(self._rows):
+            return {}
+        keys = (
+            "time", "kind", "provider", "status", "summary", "rawStatus", "params", "detail",
+        )
+        task = dict(zip(keys, self._rows[row], strict=True))
+        task["index"] = row
+        return task
 
 
 class GatewayProfileListModel(QAbstractListModel):

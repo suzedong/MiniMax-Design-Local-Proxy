@@ -127,6 +127,9 @@ value_maps:
     "16:9": "16:9 (Widescreen)"
     "9:16": "9:16 (Portrait Widescreen)"
     "21:9": "21:9 (Ultrawide)"
+    # Design 的 adaptive 比例在 ComfyUI 分支由 proxy 按参考素材推导最接近的预设；
+    # 这里保留 16:9 兜底，确保任何漏网值也不会把 adaptive 直接发给 ComfyUI 节点。
+    "adaptive": "16:9 (Widescreen)"
 
 workflows:
   video:

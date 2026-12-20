@@ -17,7 +17,16 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, QUrl
+from PySide6.QtCore import (
+    Q_ARG,
+    QMetaObject,
+    QObject,
+    QPoint,
+    QPointF,
+    Qt,
+    QTimer,
+    QUrl,
+)
 from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickItem
@@ -158,6 +167,27 @@ class TaskModelTests(QtTestCase):
         self.assertEqual(len(resets), 2)
         self.assertEqual(model.index(0, 0).data(model.SummaryRole), "新的提示词")
         self.assertEqual(model.index(0, 0).data(Qt.ItemDataRole.DisplayRole), "运行中")
+
+    def test_detail_copy_supports_legacy_rows(self) -> None:
+        model = TaskModel()
+        long_error = "第一行\n第二行 " + "x" * 200
+        model.replace_tasks([
+            ("time-0", "video", "h3", "失败", "截断摘要", "failed", "16:9", long_error),
+            ("time-1", "image", "minimax", "成功", "旧摘要", "success", "1:1"),
+            ("time-2", "audio", "minimax", "成功", "", "success", ""),
+        ])
+        self.assertEqual(model.index(0, 0).data(model.DetailRole), long_error)
+        self.assertEqual(model.index(1, 0).data(model.DetailRole), "旧摘要")
+        self.assertEqual(model.index(2, 0).data(model.DetailRole), "")
+        detail = model.taskAt(0)
+        self.assertEqual(detail["detail"], long_error)
+        self.assertEqual(detail["index"], 0)
+        self.assertEqual(model.taskAt(9), {})
+        self.assertFalse(model.copy_task_to_clipboard(2))
+        self.assertFalse(model.copy_task_to_clipboard(9))
+        self.app.clipboard().setText("task-clipboard-sentinel")
+        self.assertTrue(model.copy_task_to_clipboard(0))
+        self.assertEqual(self.app.clipboard().text(), long_error)
 
 
 class SettingsDraftTests(QtTestCase):
@@ -1264,6 +1294,47 @@ class QmlIntegrationTests(QtTestCase):
             [cell.property("text") for cell in cells],
             ["蓝色立方体", "明确错误", "—"],
         )
+
+    def test_task_error_detail_copies_full_error(self) -> None:
+        long_error = "请求失败：HTTP 500\n" + "detail " * 60
+        self.controller.taskModel.replace_tasks([
+            ("time-0", "video", "h3", "失败", "请求失败：HTTP 500 detail...", "failed", "16:9 · 5s", long_error),
+            ("time-1", "image", "minimax", "成功", "蓝色立方体", "success", "1:1 · 2K"),
+        ])
+        self.app.processEvents()
+        table = self.window.findChild(QQuickItem, "taskTable")
+        self.assertIsNotNone(table)
+        self.assertEqual(self.qml_warnings, [])
+
+        QMetaObject.invokeMethod(
+            table, "openTaskDetail", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 0)
+        )
+        self.app.processEvents()
+        dialog = table.findChild(QObject, "taskDetailDialog")
+        self.assertIsNotNone(dialog)
+        self.assertTrue(dialog.property("opened"))
+        detail_text = table.findChild(QQuickItem, "taskDetailText")
+        self.assertIsNotNone(detail_text)
+        self.assertEqual(detail_text.property("text"), long_error)
+        self.assertTrue(detail_text.property("readOnly"))
+        self.assertTrue(detail_text.property("selectByMouse"))
+
+        self.app.clipboard().setText("task-error-sentinel")
+        copy_button = table.findChild(QObject, "taskDetailCopyButton")
+        self.assertIsNotNone(copy_button)
+        self.assertTrue(copy_button.property("enabled"))
+        copy_button.clicked.emit()
+        self.app.processEvents()
+        self.assertEqual(self.app.clipboard().text(), long_error)
+        hint = table.findChild(QObject, "taskDetailCopyHint")
+        self.assertIsNotNone(hint)
+        self.assertTrue(hint.property("visible"))
+
+        close_button = table.findChild(QObject, "taskDetailCloseButton")
+        close_button.clicked.emit()
+        self.app.processEvents()
+        self.assertFalse(dialog.property("opened"))
+        self.assertEqual(self.qml_warnings, [])
 
     def test_invalid_config_opens_editable_defaults_and_save_repairs_file(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-invalid-config-") as directory:

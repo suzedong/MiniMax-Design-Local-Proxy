@@ -1614,7 +1614,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(task.status, "success")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
 
     async def test_idle_comfyui_prefers_comfyui_over_idle_tela(self) -> None:
         with (
@@ -1628,7 +1628,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(result["task_id"])
         self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(FakeTelaClient.generate_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
@@ -1722,6 +1722,8 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(task.provider_task_id, "img-fake")
         self.assertEqual(task.instance_url, "http://tela.test")
         self.assertEqual(proxy.store.task_executor(task_id), "tela")
+        self.assertEqual(task.executor, "tela")
+        self.assertEqual(task.service, "image.t2i")
         self.assertEqual(FakeTelaClient.generate_calls[0]["width"], 992)
         self.assertEqual(FakeTelaClient.generate_calls[0]["height"], 992)
         self.assertEqual(FakeTelaClient.generate_calls[0]["seed"], 0)
@@ -1770,7 +1772,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(result["task_id"])
         self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
@@ -1932,7 +1934,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(result["task_id"])
         self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(FakeComfyUIClient.fetch_image_calls, [])
@@ -2057,7 +2059,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         task = proxy.store.get(run_id)
         self.assertEqual(task.status, "success")
         self.assertEqual(task.vibe_dag_id, proxy.design_vibe.DAG_ID)
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertEqual(modes, ["multi_shot_qwen"])
@@ -2097,7 +2099,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(run_id)
         self.assertEqual(task.status, "success", task.error)
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertEqual(modes.count("multi_shot_qwen"), 2)
@@ -2186,7 +2188,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         task = proxy.store.get(run_id)
         self.assertEqual(task.status, "success")
         self.assertEqual(task.vibe_dag_id, proxy.design_vibe.RELIGHT_DAG_ID)
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.clients, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertEqual(modes, ["relight_qwen2509"])
@@ -2274,7 +2276,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(run_id)
         self.assertEqual(task.status, "success", task.error)
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.edit_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
         self.assertEqual(modes.count("relight_qwen2509"), 2)
@@ -2451,7 +2453,7 @@ class ProxyTelaTests(ProxyStateTestCase):
 
         task = proxy.store.get(result["task_id"])
         self.assertEqual(task.status, "success")
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(FakeTelaClient.upscale_calls, [])
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
@@ -2631,7 +2633,7 @@ class ProxyTelaTests(ProxyStateTestCase):
         task = proxy.store.get(result["task_id"])
         self.assertEqual(task.status, "success")
         self.assertEqual(FakeTelaClient.clients, [])
-        self.assertIsNone(proxy.store.task_executor(task.id))
+        self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
         self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
 
     async def test_invalid_dimensions_fall_back_before_tela_submission(self) -> None:
@@ -2750,6 +2752,8 @@ class ProxyTelaTests(ProxyStateTestCase):
         self.assertEqual(task.provider_task_id, "vid-fake")
         self.assertEqual(task.instance_url, "http://tela.test")
         self.assertEqual(proxy.store.task_executor(task_id), "tela")
+        self.assertEqual(task.executor, "tela")
+        self.assertEqual(task.service, "video.t2v")
         self.assertEqual(FakeTelaClient.preflight_calls, ["video"])
         self.assertEqual(
             FakeTelaClient.create_video_calls[0]["body"],
@@ -2991,7 +2995,7 @@ class ProxyTelaTests(ProxyStateTestCase):
             task = proxy.store.get(result["task_id"])
             self.assertEqual(task.status, "success")
             self.assertEqual(FakeTelaClient.create_video_calls, [])
-            self.assertIsNone(proxy.store.task_executor(task.id))
+            self.assertEqual(proxy.store.task_executor(task.id), "comfyui")
             self.assertEqual(len(FakeComfyUIClient.submit_calls), 1)
             FakeComfyUIClient.submit_calls.clear()
 
@@ -3289,6 +3293,67 @@ class TelaTaskStoreTests(ProxyStateTestCase):
         with self.assertRaisesRegex(RuntimeError, "任务已结束"):
             proxy.store.mark_tela_submitting(task.id, "http://tela.test")
         self.assertIsNone(proxy.store.task_executor(task.id))
+
+    def test_service_is_persisted_with_executor_and_reopen(self) -> None:
+        task, _ = proxy.store.get_or_create(
+            "image", "minimax", "tela-service-record", max_active=10
+        )
+        proxy.store.mark_tela_submitting(
+            task.id, "http://tela.test", service="image.edit"
+        )
+        record = proxy.store.get(task.id)
+        self.assertEqual(record.executor, "tela")
+        self.assertEqual(record.service, "image.edit")
+        db_path = proxy.store.state_db
+        output_dir = proxy.store.output_dir
+        proxy.store.close()
+
+        reopened = type(proxy.store)(output_dir, db_path)
+        try:
+            reopened_record = reopened.get(task.id)
+            self.assertEqual(reopened_record.executor, "tela")
+            self.assertEqual(reopened_record.service, "image.edit")
+        finally:
+            reopened.close()
+        proxy.store = type(proxy.store)(output_dir, db_path)
+
+    def test_legacy_executor_table_gains_service_column(self) -> None:
+        old_task, _ = proxy.store.get_or_create(
+            "video", "minimax_v3", "legacy-executor-service", max_active=10
+        )
+        with proxy.store._lock:
+            proxy.store._conn.execute("DROP TABLE task_executors")
+            proxy.store._conn.execute(
+                "CREATE TABLE task_executors ("
+                "task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, "
+                "executor TEXT NOT NULL)"
+            )
+            proxy.store._conn.execute(
+                "INSERT INTO task_executors(task_id, executor) VALUES(?, 'tela')",
+                (old_task.id,),
+            )
+            proxy.store._conn.commit()
+        db_path = proxy.store.state_db
+        output_dir = proxy.store.output_dir
+        proxy.store.close()
+
+        reopened = type(proxy.store)(output_dir, db_path)
+        try:
+            migrated = reopened.get(old_task.id)
+            self.assertEqual(migrated.executor, "tela")
+            self.assertIsNone(migrated.service)
+            new_task, _ = reopened.get_or_create(
+                "video", "minimax_v3", "legacy-new-task", max_active=10
+            )
+            reopened.mark_submitting(
+                new_task.id, executor="comfyui", service="h3 t2v"
+            )
+            record = reopened.get(new_task.id)
+            self.assertEqual(record.executor, "comfyui")
+            self.assertEqual(record.service, "h3 t2v")
+        finally:
+            reopened.close()
+        proxy.store = type(proxy.store)(output_dir, db_path)
 
 
 if __name__ == "__main__":

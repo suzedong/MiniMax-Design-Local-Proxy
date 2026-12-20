@@ -231,6 +231,60 @@ class ProxyStartupTests(unittest.TestCase):
         server.return_value.run.assert_called_once_with()
 
 
+class ComfyServiceLabelTests(unittest.TestCase):
+    def test_production_templates_map_to_stable_labels(self) -> None:
+        cases = {
+            "_ref_官方模板/H3/API/api_video_minimax_h3_t2v.json": "h3 t2v",
+            "_ref_官方模板/H3/API/api_video_minimax_h3_i2v.json": "h3 i2v",
+            "workflows/api_video_minimax_h3_i2v_first_last.json": "h3 i2v first-last",
+            "workflows/api_video_minimax_h3_r2v_audio.json": "h3 r2v",
+            "_ref_官方模板/H3/API/api_video_minimax_h3_multiframe_reference.json": "h3 multiframe",
+            "workflows/api_video_minimax_h3_r2v_video.json": "h3 r2v video",
+            "_ref_官方模板/H3/API/api_video_minimax_h3_fun_controlnet_union.json": "h3 control",
+            "_ref_官方模板/H3/API/api_video_minimax_h3_i2v_continuation.json": "h3 continuation",
+            "_ref_官方模板/H3/API/api_image_minimax_h3_image_t2i.json": "h3 t2i",
+            "workflows/api_image_minimax_h3_image_edit_16.json": "h3 edit",
+            "workflows/api_image_qwen_edit_2511_multiangle.json": "qwen multi-shot",
+            "workflows/api_image_qwen_edit_2509_relight.json": "qwen relight",
+            "workflows/api_image_seedvr2_upscale.json": "seedvr2 upscale",
+            "workflows/api_image_birefnet_remove_background.json": "birefnet",
+            "workflows/api_image_qwen_image_layered.json": "qwen layered",
+            "workflows/api_image_qwen_edit_2511_inpaint.json": "qwen inpaint",
+            "workflows/api_image_qwen_edit_2511_outpaint.json": "qwen outpaint",
+            "workflows/api_image_qwen_2_1_panorama_outpaint.json": "qwen panorama",
+            "_ref_官方模板/Music3/API/api_audio_minimax_music_3.json": "music3",
+        }
+        for template, expected in cases.items():
+            with self.subTest(template=template):
+                self.assertEqual(
+                    proxy._comfy_service_label("image", {"template": template}, "minimax"),
+                    expected,
+                )
+
+    def test_storyboard_unknown_template_and_missing_fallbacks(self) -> None:
+        self.assertEqual(
+            proxy._comfy_service_label(
+                "image",
+                {"template": "workflows/api_image_minimax_h3_image_edit_16.json"},
+                "minimax",
+                payload={"prompt": "cat", "_storyboard": {"frames": []}},
+            ),
+            "storyboard",
+        )
+        self.assertEqual(
+            proxy._comfy_service_label(
+                "image",
+                {"template": "workflows/api_custom.json"},
+                "minimax",
+            ),
+            "custom",
+        )
+        self.assertEqual(proxy._comfy_service_label("image", {"template": "image.json"}, "minimax"), "image")
+        self.assertEqual(proxy._comfy_service_label("image", {}, "minimax"), "minimax")
+        self.assertEqual(proxy._comfy_service_label("video", None, None), "video")
+        self.assertEqual(proxy._comfy_service_label("image", None, None, workflow_provider="storyboard"), "storyboard")
+
+
 class ProxyStateTests(ProxyStateTestCase):
     async def test_request_guard_applies_to_health_tasks_files_and_passthrough(self) -> None:
         cases = [
@@ -2299,6 +2353,28 @@ class ProxyStateTests(ProxyStateTestCase):
         clamped = await proxy.recent_tasks(0)
         self.assertEqual(len(clamped["tasks"]), 1)
 
+    async def test_recent_tasks_endpoint_returns_executor_and_service(self) -> None:
+        comfy_task = self.new_task("image", "minimax")
+        proxy.store.mark_submitting(
+            comfy_task.id, executor="comfyui", service="h3 t2i"
+        )
+        tela_task = self.new_task("video", "minimax_v3")
+        proxy.store.mark_tela_submitting(
+            tela_task.id, "http://tela.test", service="video.t2v"
+        )
+        legacy_task = self.new_task("image", "minimax_v3")
+
+        data = await proxy.recent_tasks(50)
+        by_id = {item["task_id"]: item for item in data["tasks"]}
+        self.assertEqual(by_id[comfy_task.id]["provider"], "minimax")
+        self.assertEqual(by_id[comfy_task.id]["executor"], "comfyui")
+        self.assertEqual(by_id[comfy_task.id]["service"], "h3 t2i")
+        self.assertEqual(by_id[tela_task.id]["executor"], "tela")
+        self.assertEqual(by_id[tela_task.id]["service"], "video.t2v")
+        self.assertIsNone(by_id[legacy_task.id]["executor"])
+        self.assertIsNone(by_id[legacy_task.id]["service"])
+        self.assertEqual(by_id[legacy_task.id]["provider"], "minimax_v3")
+
     async def test_outputs_accept_only_explicit_output(self) -> None:
         outputs = {
             "9": {"images": [{"filename": "final.png", "type": "output"}]},
@@ -4138,6 +4214,152 @@ class H3ReferenceVideoTests(ProxyStateTestCase):
             with self.subTest(payload=payload):
                 with self.assertRaisesRegex(WorkflowError, "控制视频模板不支持"):
                     self.manager.spec_for("video", "minimax_v3", payload)
+
+
+class H3AdaptiveRatioTests(ProxyStateTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.manager = WorkflowManager(ROOT / "config.yaml")
+
+    @staticmethod
+    def _png_data_url(width: int, height: int) -> str:
+        image = Image.new("RGB", (width, height), (20, 40, 60))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+    async def _render_adaptive(self, payload, *, image=None, video=None):
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        probe_image = AsyncMock(return_value=image)
+        probe_video = AsyncMock(return_value=video)
+        workflow = await self.manager.render(
+            spec,
+            payload,
+            AsyncMock(return_value="input.png"),
+            AsyncMock(return_value="input.mp4"),
+            upload_audio=AsyncMock(return_value="input.mp3"),
+            probe_image_dimensions=probe_image,
+            probe_video_dimensions=probe_video,
+        )
+        return workflow, probe_image, probe_video
+
+    async def test_adaptive_uses_first_reference_image_ratio(self) -> None:
+        workflow, probe_image, probe_video = await self._render_adaptive(
+            {
+                "prompt": "跟随参考图",
+                "ratio": "adaptive",
+                "reference_images": ["https://assets.test/first.png"],
+            },
+            image=(1080, 1920),
+        )
+        self.assertEqual(workflow["115"]["inputs"]["aspect_ratio"], "9:16 (Portrait Widescreen)")
+        probe_image.assert_awaited_once_with("https://assets.test/first.png")
+        probe_video.assert_not_awaited()
+
+    async def test_adaptive_uses_aspect_ratio_field_first_frame(self) -> None:
+        workflow, probe_image, _ = await self._render_adaptive(
+            {
+                "prompt": "首帧运镜",
+                "aspect_ratio": " Adaptive ",
+                "first_frame_image": "https://assets.test/first.png",
+            },
+            image=(1920, 1080),
+        )
+        self.assertEqual(workflow["115"]["inputs"]["aspect_ratio"], "16:9 (Widescreen)")
+        probe_image.assert_awaited_once_with("https://assets.test/first.png")
+
+    async def test_adaptive_probes_reference_video_last_frame(self) -> None:
+        workflow, probe_image, probe_video = await self._render_adaptive(
+            {
+                "prompt": "参考视频",
+                "ratio": "adaptive",
+                "reference_videos": ["https://assets.test/reference.mp4"],
+            },
+            image=(1920, 1080),
+            video=(1080, 1920),
+        )
+        self.assertEqual(workflow["115"]["inputs"]["aspect_ratio"], "9:16 (Portrait Widescreen)")
+        probe_image.assert_not_awaited()
+        probe_video.assert_awaited_once_with("https://assets.test/reference.mp4")
+
+    async def test_adaptive_falls_back_to_16_9_without_probe_result(self) -> None:
+        for payload in (
+            {"prompt": "纯文本", "ratio": "adaptive"},
+            {
+                "prompt": "探测失败",
+                "ratio": "adaptive",
+                "reference_images": ["https://assets.test/broken.png"],
+            },
+        ):
+            with self.subTest(payload=payload):
+                workflow, probe_image, _ = await self._render_adaptive(payload)
+                self.assertEqual(
+                    workflow["115"]["inputs"]["aspect_ratio"], "16:9 (Widescreen)"
+                )
+                if payload.get("reference_images"):
+                    probe_image.assert_awaited_once_with("https://assets.test/broken.png")
+
+    def test_adaptive_value_map_fallback_exists(self) -> None:
+        ratio_map = self.manager.config["value_maps"]["ratio"]
+        self.assertEqual(ratio_map["adaptive"], "16:9 (Widescreen)")
+        self.assertEqual(
+            self.manager._mapped_value({"ratio": ratio_map}, "ratio", "adaptive"),
+            "16:9 (Widescreen)",
+        )
+
+    async def test_adaptive_task_pipeline_probes_reference_image(self) -> None:
+        payload = {
+            "prompt": "参考图竖屏",
+            "ratio": "adaptive",
+            "reference_images": ["https://assets.test/portrait.png"],
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        task = self.new_task("video", "minimax_v3")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        client.upload_image = AsyncMock(return_value="portrait.png")
+        FakeComfyUIClient.image_bytes = base64.b64decode(
+            self._png_data_url(1080, 1920).split(",", 1)[1]
+        )
+        with (
+            patch.object(proxy, "manager", self.manager),
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+        ):
+            await proxy.process_task(task.id, "video", "minimax_v3", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        self.assertEqual(stored.status, "success", stored.error)
+        submitted = FakeComfyUIClient.submit_calls[0][2]
+        self.assertEqual(
+            submitted["115"]["inputs"]["aspect_ratio"], "9:16 (Portrait Widescreen)"
+        )
+        self.assertEqual(FakeComfyUIClient.probe_image_calls, ["https://assets.test/portrait.png"])
+
+    async def test_adaptive_task_pipeline_probes_video_last_frame(self) -> None:
+        payload = {
+            "prompt": "参考视频横屏",
+            "ratio": "adaptive",
+            "reference_videos": ["https://assets.test/reference.mp4"],
+        }
+        spec = self.manager.spec_for("video", "minimax_v3", payload)
+        task = self.new_task("video", "minimax_v3")
+        client = FakeComfyUIClient({"base_url": "http://comfy-0.test"})
+        client.upload_video = AsyncMock(return_value="reference.mp4")
+        FakeComfyUIClient.last_frame_data_url = self._png_data_url(1080, 1920)
+        with (
+            patch.object(proxy, "manager", self.manager),
+            patch.object(proxy, "_select_instance", new=AsyncMock(return_value=client)),
+        ):
+            await proxy.process_task(task.id, "video", "minimax_v3", payload, spec)
+
+        stored = proxy.store.get(task.id)
+        assert stored is not None
+        self.assertEqual(stored.status, "success", stored.error)
+        submitted = FakeComfyUIClient.submit_calls[0][2]
+        self.assertEqual(
+            submitted["115"]["inputs"]["aspect_ratio"], "9:16 (Portrait Widescreen)"
+        )
+        self.assertEqual(FakeComfyUIClient.probe_video_calls, ["https://assets.test/reference.mp4"])
 
 
 class ReferenceAudioWorkflowTests(ProxyStateTestCase):

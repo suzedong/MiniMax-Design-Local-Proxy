@@ -96,7 +96,15 @@ from comfy import (  # noqa: E402
     ComfyUIInstancePool,
     ComfyUISubmissionUnknown,
 )
-from comfy import ComfyUIClient as RealComfyUIClient  # noqa: E402
+from comfy import (  # noqa: E402
+    ComfyUIClient as RealComfyUIClient,
+)
+from comfy import (  # noqa: E402
+    _dimensions_from_data_url as comfy_dimensions_from_data_url,
+)
+from comfy import (  # noqa: E402
+    image_dimensions_from_bytes as comfy_image_dimensions_from_bytes,
+)
 from tasks import (  # noqa: E402
     TaskStore,
     load_clear_journal,
@@ -221,6 +229,9 @@ class FakeComfyUIClient:
     clients: list[FakeComfyUIClient] = []
     close_calls: list[str] = []
     image_bytes = b""
+    last_frame_data_url = "data:image/png;base64,AAAA"
+    probe_image_calls: list[str] = []
+    probe_video_calls: list[str] = []
     _cleanup_paths = staticmethod(RealComfyUIClient._cleanup_paths)
 
     @classmethod
@@ -244,6 +255,9 @@ class FakeComfyUIClient:
         cls.clients = []
         cls.close_calls = []
         cls.image_bytes = _sample_png()
+        cls.last_frame_data_url = "data:image/png;base64,AAAA"
+        cls.probe_image_calls = []
+        cls.probe_video_calls = []
 
     def __init__(self, settings: dict):
         self.base_url = settings["base_url"]
@@ -343,7 +357,7 @@ class FakeComfyUIClient:
 
     async def extract_last_frame(self, source) -> str:
         type(self).upload_calls.append(str(source))
-        return "data:image/png;base64,AAAA"
+        return type(self).last_frame_data_url
 
     async def fetch_image_bytes(self, source) -> bytes:
         return type(self).image_bytes
@@ -353,6 +367,15 @@ class FakeComfyUIClient:
     ) -> tuple[bytes, str]:
         type(self).fetch_image_calls.append(str(source))
         return type(self).image_bytes, type(self).image_media_type
+
+    async def probe_image_dimensions(self, source) -> tuple[int, int] | None:
+        type(self).probe_image_calls.append(str(source))
+        data = await self.fetch_image_bytes(source)
+        return comfy_image_dimensions_from_bytes(data)
+
+    async def probe_video_dimensions(self, source) -> tuple[int, int] | None:
+        type(self).probe_video_calls.append(str(source))
+        return comfy_dimensions_from_data_url(type(self).last_frame_data_url)
 
     async def fetch_audio_with_media_type(
         self, source, *, count_asset=False

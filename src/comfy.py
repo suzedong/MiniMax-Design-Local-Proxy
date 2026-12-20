@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import ipaddress
 import itertools
 import json
@@ -19,6 +20,7 @@ from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 import imageio_ffmpeg
+from PIL import Image
 
 from proxy_logging import safe_log_path
 
@@ -190,6 +192,34 @@ async def extract_last_frame(source_path: Path) -> str:
         detail = stderr.decode("utf-8", errors="replace")[-1000:]
         raise ComfyUIError(f"提取续片视频末帧失败：{detail or 'FFmpeg 未输出图片'}")
     return "data:image/png;base64," + base64.b64encode(stdout).decode("ascii")
+
+
+def image_dimensions_from_bytes(data: bytes) -> tuple[int, int] | None:
+    """读取图片字节的显示宽高（应用 EXIF 方向），无法解析时返回 None。"""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            width, height = image.size
+            orientation = image.getexif().get(0x0112)
+    except Exception:
+        return None
+    if orientation in (5, 6, 7, 8):
+        width, height = height, width
+    if width <= 0 or height <= 0:
+        return None
+    return int(width), int(height)
+
+
+def _dimensions_from_data_url(data_url: str) -> tuple[int, int] | None:
+    if not isinstance(data_url, str) or not data_url.startswith("data:"):
+        return None
+    _, _, payload = data_url.partition(",")
+    if not payload:
+        return None
+    try:
+        data = base64.b64decode(payload)
+    except Exception:
+        return None
+    return image_dimensions_from_bytes(data)
 
 
 class ComfyUIClient:
@@ -743,6 +773,31 @@ class ComfyUIClient:
             return await extract_last_frame(asset.path)
         finally:
             await asyncio.to_thread(self._discard_input, asset.path)
+
+    async def probe_image_dimensions(self, source: Any) -> tuple[int, int] | None:
+        """探测参考图宽高，仅用于推导比例，不重复计入素材累计总量。"""
+        try:
+            data, _ = await self.fetch_image_with_media_type(source, count_asset=False)
+        except Exception as exc:
+            logger.debug("探测图片尺寸失败：%s", exc)
+            return None
+        return await asyncio.to_thread(image_dimensions_from_bytes, data)
+
+    async def probe_video_dimensions(self, source: Any) -> tuple[int, int] | None:
+        """探测参考视频末帧宽高，失败或无法解码时返回 None。"""
+        try:
+            asset = await self._fetch(source, "video", count_asset=False)
+        except Exception as exc:
+            logger.debug("获取参考视频失败：%s", exc)
+            return None
+        try:
+            frame = await extract_last_frame(asset.path)
+        except Exception as exc:
+            logger.debug("提取参考视频末帧失败：%s", exc)
+            return None
+        finally:
+            await asyncio.to_thread(self._discard_input, asset.path)
+        return await asyncio.to_thread(_dimensions_from_data_url, frame)
 
     async def _upload(self, source: Any, asset_kind: str) -> str:
         label, _, _, _ = self._asset_profile(asset_kind)

@@ -97,7 +97,7 @@ MiniMax Design
 | `GET /__proxy/files/{file_id}` | 返回本地文件；文件或持久化文件记录不存在时返回 404 |
 | `GET /__proxy/health` | 返回配置地址、版本、代理进程信息、持久化/活动任务数、worker 与 HTTP 在途/排空状态、指标计数、固定阶段耗时聚合及预检缓存摘要；不主动访问 ComfyUI |
 | `POST /__proxy/shutdown` | 内部正常关闭入口，仅允许回环客户端并校验进程启动令牌；停止与回退边界见[代理关闭排空](#设置退出与诊断) |
-| `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
+| `GET /__proxy/tasks?limit=N` | 只读返回最近任务摘要（含比例、分辨率等参数摘要、实际执行方 `executor` 与具体服务 `service`），默认 10 条、上限 50 条；不触发 ComfyUI 请求 |
 | `POST /api/v1/credit/calculate-cost` | 本地直接返回 HTTP 200 JSON `{"estimated_credits": 0}`，不转发云端；使云端额度为 0 时，Design 客户端仍能通过余额前置校验并提交命中本地接管规则的生成请求。其他方法或其他路径的报价请求仍透传；`GET /api/v1/credit/balance` 等余额接口保持真实云端透传。 |
 | 其他路径 | 普通 Design 请求通过兜底路由转发 `cloud.base_url`；其他 `/vibe/` 请求转发 `cloud.vibe_base_url`。均保留方法、查询参数、请求头和请求体，流式响应按块透传。 |
 
@@ -166,7 +166,7 @@ MiniMax Design
 
 非空 `reference_videos`、`video_url` 或 `videoContinuationPath`，显式或自动选中的 `multiframe_reference`、控制视频、没有参考图的独立参考音频，以及 `reference_images` 与首帧等非法组合均不进入 tela，继续使用原有 ComfyUI 路径。续片使用 `provider=continuation`，即使提取末帧也不进入 tela；其他型号和无法确认的媒体组合同样不进入。固定四关键帧、控制视频和完整续片上下文没有已证实的等价 tela 字段，不能把任意多图、视频参考或源视频简单映射成首末帧/普通 `refs`。
 
-视频转换复用当前视频 spec 的比例、分辨率、时长、fps、seed 绑定和尺寸取整规则；缺少 `ratio`/`aspect_ratio` 时补 `16:9`，tela 分支仅把 `ratio_dimensions.default_megapixels` 缺省设为 `1`，`frames` 由 `duration` 和 spec fps（生产为 24）计算且必须大于 1。请求不发送 fps、quant 或 LoRA。无法确定有效宽高/帧数、比例为 `adaptive`、seed 等参数无法可靠转换，或音频参数非法时，在提交前回退 ComfyUI，不静默丢弃 Design 参数。音频优先读取 `generate_audio`，其次 `audio`，缺省生成；布尔值及 `true`/`generate`/`on`/`yes` 映射为 `generate`，`false`/`none`/`off`/`no` 映射为 `none`。
+视频转换复用当前视频 spec 的比例、分辨率、时长、fps、seed 绑定和尺寸取整规则；缺少 `ratio`/`aspect_ratio` 时补 `16:9`，tela 分支仅把 `ratio_dimensions.default_megapixels` 缺省设为 `1`，`frames` 由 `duration` 和 spec fps（生产为 24）计算且必须大于 1。请求不发送 fps、quant 或 LoRA。无法确定有效宽高/帧数、比例为 `adaptive`、seed 等参数无法可靠转换，或音频参数非法时，在提交前回退 ComfyUI，不静默丢弃 Design 参数；其中 `adaptive` 回退 ComfyUI 后由代理按参考素材推导最接近的预设比例（见[输入与节点绑定](#四输入与节点绑定)），不再原样发送给 ComfyUI 节点。音频优先读取 `generate_audio`，其次 `audio`，缺省生成；布尔值及 `true`/`generate`/`on`/`yes` 映射为 `generate`，`false`/`none`/`off`/`no` 映射为 `none`。
 
 首末帧和 R2V 素材由代理下载后编码为 data URI，下载复用 ComfyUI 的来源校验、单文件及累计素材预算，但不向 ComfyUI 上传。图片只接受 PNG/JPEG/WebP/BMP，音频只接受 WAV/MP3/FLAC/OGG 及等价 MIME；`audio/mp4`/m4a 等未证实格式或无法识别的 MIME 会在提交前回退 ComfyUI。普通 `refs` 保持图片在前、音频在后及各自原始顺序，代理不重写提示词中的 `<Picture N>`、`<Audio N>` 编号；首末帧走独立字段，不占普通参考素材编号。首末帧请求在 tela 提交前失败并回退 ComfyUI 时，改由 `image_to_video_first_last` 继续执行（该模板同时绑定首帧与末帧）。
 
@@ -398,7 +398,7 @@ kind=audio，provider=minimax
 | `target_width`、`target_height`、`multiple` | 仅 enhance 使用。ComfyUI 分支在目标宽高均为非空且可转换为正整数时优先使用 `scale dimensions`，同时携带的 `multiple` 不写入模板；未形成完整目标宽高时，可使用正数 `multiple` 进入 `scale by multiplier`，并移除宽高字段。tela 分支按[可选 tela 执行器](#可选-tela-图片与-h3-视频执行器仅总开关控制)映射为 `size` 或 upscaler 倍数。目标宽高同时存在但无效、`multiple` 无效或缺少可用缩放参数时，请求在创建本地任务前透传云端。代理不按面板的 1K/2K/4K/8K 或倍数另设上限，最终尺寸、显存和执行结果由所选执行器与节点决定；目标宽高还用于最近任务的比例、分辨率和 MP 摘要 |
 | `duration`、`fps` | H3 视频时长直接按秒写入时长节点，默认 `fps=24`，不再使用 Wan 示例的 `4n+1` 帧数换算 |
 | `seed` | 请求未给值时生成 `0` 至 `2^31-1` 的随机整数 |
-| `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
+| `aspect_ratio` / `ratio` | `1:1`、`4:3`、`3:4`、`3:2`、`2:3`、`16:9`、`9:16`、`21:9` 映射到当前 `ResolutionSelector` 的对应预设（如 `4:3 (Standard)`）。Design 的 `adaptive`（不区分大小写、忽略首尾空白）在 ComfyUI 渲染前按素材比例解析为最接近的上述预设：优先取请求中的显式像素尺寸（`size`、`width`/`height`、`target_width`/`target_height`），其次依次探测首张参考图、`first_frame_image`、`last_frame_image`、首个参考视频末帧的宽高（图片按 EXIF 方向解码，探测不计入素材累计总量；续片在代理侧已将 `video_url` 末帧写入 `first_frame_image`）；无参考素材或探测/解码失败时回落 `16:9`。`config.yaml` 的 `value_maps.ratio` 同时保留 `adaptive: 16:9 (Widescreen)` 兜底，确保任何漏网值也不下发到节点 `115`。H3 Image T2I 对未配置预设映射且可解析的 `N:M` 比例（含 `3:1`、`1:3`）按 `megapixels` 计算 32 倍数宽高，缺省为 1 MP，直接写入节点 `23:5` 并移除不再使用的节点 `14`；Image Edit 的比例缩放见 4.1 |
 | `first_frame_image` | 上传后写入首帧节点；续片请求由代理自动生成该值 |
 | `last_frame_image` | 写入 `image_to_video_first_last` 模板的末帧 `LoadImage` 节点 `140`；仅末帧请求也进入该业务，首帧未提供时连同节点 `114` 与 `first_frame` 连线一起裁剪 |
 | `erase_mask` | `seedream_redraw`、`seedream_erase` 共用的内部字段名，由代理根据已接受的 bbox 生成并覆盖，不从客户端请求读取；上传后写入 Qwen 局部重绘模板的 mask 节点 `9`，不计入参考图数量、请求指纹或任务参数摘要。扩图已不再使用该字段 |
@@ -612,7 +612,7 @@ python scripts/probe_storyboard_shots.py shots.json
 #### 状态、任务与日志显示
 
 - **状态卡片**：代理卡显示运行状态、任务与活动指标及地址；环境卡显示 ComfyUI 实例负载和预检、tela 开关与托管服务状态（未启动/启动中/就绪/让出/异常/未配置目录；旧代理回退节点活动/容量与缓存预检状态）、完成、失败、拒绝指标；Design 卡显示运行结论、接管来源或处理建议，以及版本/Build、文件状态、档案来源、转换器和备份状态。空间不足时省略文本，悬停可查看完整内容。旧代理不返回 tela 状态时不显示该段。
-- **最近任务**：显示最近 8 条任务的时间、类型、提供方、参数、状态和错误摘要；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量、多角度水平/垂直/zoom 原始值、重打光灯数/背景以及 seed 或时长/fps，失败标红、成功标绿。
+- **最近任务**：显示最近 8 条任务的时间、类型、执行方 / 服务、参数、状态和错误摘要；“执行方 / 服务”列显示实际执行任务的后端及服务，如 `comfyui · h3 t2i`、`comfyui · h3 edit`、`comfyui · qwen multi-shot`、`tela · image.t2i`、`tela · video.keyframes`，ComfyUI 服务由最终选定模板映射为稳定短标签（H3 视频/图片、Qwen、SeedVR2、BiRefNet、Music3、storyboard 等，未知模板回退模板名去掉 `api_` 前缀），tela 服务为路由键；升级前或尚未记录执行方/服务的旧任务回退显示请求侧提供方（如 `minimax`、`minimax_v3`）；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量、多角度水平/垂直/zoom 原始值、重打光灯数/背景以及 seed 或时长/fps，失败标红、成功标绿。摘要列优先显示非空错误、否则显示提示词，表格内截断到 160 字符；单击摘要单元格可打开任务详情弹窗，查看未截断的完整错误或提示词并在只读可选文本框内拖选、`Ctrl+A`/`Ctrl+C`（macOS 为 `Cmd`）复制，或点击“复制”按钮整段写入系统剪贴板并短暂显示“已复制”。
 - **运行日志**：显示运行事件及指标变化汇总，包括接收、复用、拒绝、请求体超限、完成、失败和实例切换；预检详细错误也进入运行日志。
 - **日志复制**：两个日志面板底部各有“复制”按钮，将当前面板全部日志行按行拼接写入系统剪贴板，按钮可用条件为日志模型非空且有行，成功后底部短暂显示“已复制”。每行仍是可选中文本，支持单行内鼠标拖选与 `Ctrl+A`/`Ctrl+C`（macOS 为 `Cmd`）复制该行；跨行选择不合并，需多行时使用“复制”按钮。
 - **请求分类**：关键日志标注“接收 / 出站 / 取回 / 下载 / 运行 / 错误”，规范 `INFO:` 后的对齐空白。入站行显示客户端来源和监听地址，出站行保留实际目标 URL；ComfyUI `/view` 取回与客户端 `GET /__proxy/files/` 下载分别标注。健康检查、任务轮询和普通 HTTP 请求默认隐藏。
@@ -750,7 +750,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 持久化、提交对账与重启恢复
 
-- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列并创建 `pending_file_deletions`、`task_executors` 表，旧记录的 `prompt` 为空；`task_executors` 以 `task_id` 为主键并外键级联删除，只记录已进入 tela submitting 的任务，无记录即按 ComfyUI 处理，不回填历史任务，也不给 `tasks` 主表增加执行器列；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
+- 任务状态、固定实例、`prompt_id`、请求中的字符串 `prompt`、文件索引及待删除路径保存在任务数据库：源码模式默认为 `data/proxy_state.sqlite3`，打包模式为平台用户数据目录下的 `proxy_state.sqlite3`；WAL/SHM 与主文件同目录，可用 `storage.state_db` 覆盖。既有数据库在打开时自动补充 `prompt` 列、创建 `pending_file_deletions`、`task_executors` 表并为 `task_executors` 补充 `service` 列，旧记录的 `prompt`、`service` 为空；`task_executors` 以 `task_id` 为主键并外键级联删除，进入提交阶段时记录实际执行方 `executor`（`comfyui` 或 `tela`）及具体服务 `service`（ComfyUI 为最终模板对应的稳定短标签，如 `h3 t2v`、`h3 edit`、`qwen multi-shot`、`seedvr2 upscale`、`music3`、`storyboard`，未知模板回退去掉 `api_` 前缀的模板文件名，无模板时回退 `workflow_provider`/`provider`/`kind`；tela 为路由键，如 `image.t2i`、`image.edit`、`video.keyframes`），旧任务无记录时在恢复分流上按 ComfyUI 处理、在最近任务显示上回退请求侧提供方，不回填历史任务，也不给 `tasks` 主表增加执行器列；待删表保存精确路径、登记时间、尝试次数和最后错误。数据库不保存完整请求 payload，避免重复存储大型 data URL。成功任务的文件映射在代理重启后仍可查询和下载。首次启用 SQLite 前的旧内存任务和文件映射不能自动迁移，只有启用后的新记录支持重启恢复。
 - 每个本地任务以 `client_id=task_id` 提交 ComfyUI。`POST /prompt` 超时、响应中断、HTTP 5xx，以及返回无效 JSON、非对象 JSON 或缺少 `prompt_id` 等无效响应时，只通过 `/queue`、`/history` 做限时只读对账，不盲目重投；默认窗口为 `comfyui.submission_reconcile_seconds: 30`。对账结果分三种：已找到 prompt 则继续轮询；所有实例在同一完整轮次均成功查询队列和历史后确认不存在，任务才失败并提示重新生成；查询失败、部分实例失败、轮次不完整或预算耗尽均为“无法确认”，任务保持 `unknown`，不得当成确认不存在。
 - `unknown` 任务按 `comfyui.unknown_retry_seconds`（默认 60 秒）延迟再次只读对账，代理重启后也会恢复；已保存 prompt id 和实例的任务直接在原实例续查。确认不存在不会自动重新 POST，仍在 `pending` 的提交前任务因未保存完整 payload 而明确失败，不自动生成。活动 fingerprint 对应的孤儿记录若没有存活 worker，会在安全条件下重建 pending 执行或安排恢复，避免任务一直占用去重名额。
 - 重启后，已有 `prompt_id` 的 `running/unknown` 任务只在原实例续查 history 并下载结果，续查前先用 `_prompt_exists_with_grace` 确认该 prompt 仍在 `/queue` 或 `/history`；网络类错误在 `comfyui.poll_error_grace_seconds` 内重试，确认不存在才快速失败而不是等待超时；没有 prompt id 的 `submitting/unknown` 任务只读对账，均不会重新 POST。实验性 Storyboard 任务是例外：`submitting/running/unknown` 直接失败并提示重新提交，不续查或下载已有镜头。
@@ -762,7 +762,7 @@ macOS 将解释器路径换成 `.venv/bin/python`。检查范围为 `src/`、`te
 
 #### 任务查询、去重与并发上限
 
-- `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方、状态、提示词、错误、文件数），默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示。“提示 / 错误摘要”列优先显示非空错误，否则显示提示词，两者皆空时显示 `—`；升级前未保存提示词的旧任务仍显示 `—`。按完整任务快照去重，提示词或状态等字段变化时重建，未变化时不重建。
+- `GET /__proxy/tasks?limit=N` 只读返回最近任务摘要（时间、类型、提供方 `provider`、实际执行方 `executor`、具体服务 `service`、状态、提示词、错误、文件数），`executor`/`service` 可能为 `null`，`provider` 保留请求侧语义，默认 10 条、上限 50 条；控制台每次刷新请求 8 条，在“最近任务”表格展示，其“执行方 / 服务”列显示 `executor · service`（如 `comfyui · h3 t2i`、`tela · image.edit`），两者缺失时回退 `provider` 或 `-`。“提示 / 错误摘要”列优先显示非空错误，否则显示提示词，两者皆空时显示 `—`；升级前未保存提示词的旧任务仍显示 `—`。按完整任务快照去重，提示词或状态等字段变化时重建，未变化时不重建。控制台任务行保留未截断的错误或提示词原文供详情弹窗与复制使用，完整快照变化（含原文变化）同样触发重建。
 - 状态为 `pending/submitting/running/unknown` 时，相同规范化请求复用原任务；`success/failed` 后指纹释放，相同提示词可以再次生成。列表顺序、URL、data URL 和显式 seed 均参与指纹，云端透传请求不去重。
 - 活动任务数量受 `server.max_active_tasks`（代码默认 `3`，配置缺失时也按 `3`；随附配置为 `4`，以容纳 Design「生成数量 ×4」拆分出的 4 个并发请求）约束：`get_or_create` 在同一 `BEGIN IMMEDIATE` 事务内先按指纹复用已有活动任务，未命中且活动数已达到上限时立即拒绝、不排队，也不插入任务或占用后台执行；`schedule_generation` 返回 HTTP 503 与 `base_resp.status_code=503`。同指纹活动请求仍可复用，不受上限拒绝；显式设为 `0` 可关闭上限。
 

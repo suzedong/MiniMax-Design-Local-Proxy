@@ -11,9 +11,10 @@ HudPanel {
     property bool compact: false
     property string noticeText: ""
     property string emptyText: "暂无任务记录"
+    property var detailTask: null
 
     titleText: "最近任务"
-    subtitle: noticeText || (compact ? "最近 8 条 · 当前视图 1 行" : "最近 8 条 · 当前视图 5 行")
+    subtitle: noticeText || (compact ? "最近 8 条 · 当前视图 1 行" : "最近 8 条 · 单击摘要查看并复制完整内容")
     padding: 8
     headerHeight: 36
     implicitHeight: compact ? 98 : 186
@@ -21,7 +22,7 @@ HudPanel {
     function columnWidth(index, totalWidth) {
         const timeWidth = Math.max(104, Math.min(140, totalWidth * 0.115))
         const kindWidth = Math.max(58, Math.min(96, totalWidth * 0.07))
-        const providerWidth = Math.max(72, Math.min(116, totalWidth * 0.095))
+        const providerWidth = Math.max(120, Math.min(200, totalWidth * 0.16))
         const statusWidth = Math.max(64, Math.min(96, totalWidth * 0.08))
         const paramsWidth = Math.max(110, Math.min(268, totalWidth * 0.2))
         if (index === 0)
@@ -35,6 +36,24 @@ HudPanel {
         if (index === 4)
             return statusWidth
         return Math.max(60, totalWidth - timeWidth - kindWidth - providerWidth - paramsWidth - statusWidth)
+    }
+
+    function openTaskDetail(index) {
+        if (!root.taskModel || index < 0)
+            return
+        const task = root.taskModel.taskAt(index)
+        if (!task || task.detail === undefined)
+            return
+        root.detailTask = task
+        copiedTimer.stop()
+        detailDialog.open()
+    }
+
+    function copyTaskDetail() {
+        if (!root.taskModel || !root.detailTask || root.detailTask.detail.length === 0)
+            return
+        if (root.taskModel.copy_task_to_clipboard(Number(root.detailTask.index)))
+            copiedTimer.restart()
     }
 
     component CellText: Text {
@@ -81,7 +100,7 @@ HudPanel {
                 }
                 CellText {
                     width: root.columnWidth(2, parent.width)
-                    text: "提供方"
+                    text: "执行方 / 服务"
                     color: Theme.muted
                 }
                 CellText {
@@ -194,13 +213,16 @@ HudPanel {
                             color: taskRow.rawStatus === "failed" ? Theme.danger : Theme.muted
 
                             MouseArea {
-                                id: summaryHover
+                                id: summaryArea
                                 anchors.fill: parent
-                                acceptedButtons: Qt.NoButton
                                 hoverEnabled: true
+                                cursorShape: taskRow.summary.length > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.openTaskDetail(taskRow.index)
                             }
-                            ToolTip.visible: summaryHover.containsMouse && summaryText.truncated
-                            ToolTip.text: taskRow.summary
+                            ToolTip.visible: summaryArea.containsMouse
+                            ToolTip.text: taskRow.summary.length > 0
+                                          ? taskRow.summary + "\n\n单击查看完整内容并复制"
+                                          : ""
                             ToolTip.delay: 450
                         }
                     }
@@ -226,5 +248,156 @@ HudPanel {
                 font.pixelSize: Theme.fontCaption
             }
         }
+    }
+
+    Timer {
+        id: copiedTimer
+        interval: 1500
+        repeat: false
+    }
+
+    Dialog {
+        id: detailDialog
+        objectName: "taskDetailDialog"
+        parent: Overlay.overlay
+        x: parent ? Math.round((parent.width - width) / 2) : 0
+        y: parent ? Math.round((parent.height - height) / 2) : 0
+        width: 680
+        padding: 24
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        standardButtons: Dialog.NoButton
+
+        readonly property var task: root.detailTask || ({})
+        readonly property bool hasDetail: task && task.detail !== undefined && task.detail.length > 0
+
+        background: HudPanel {
+            padding: 0
+            cut: 16
+            accent: detailDialog.task && detailDialog.task.rawStatus === "failed"
+                    ? Theme.danger : Theme.brand
+        }
+
+        contentItem: ColumnLayout {
+            implicitWidth: 632
+            spacing: 12
+
+            Keys.onEscapePressed: function(event) {
+                event.accepted = true
+                detailDialog.close()
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: detailDialog.task && detailDialog.task.rawStatus === "failed"
+                      ? "TASK / ERROR DETAIL" : "TASK / DETAIL"
+                color: detailDialog.task && detailDialog.task.rawStatus === "failed"
+                       ? Theme.danger : Theme.brandText
+                font.family: Theme.monoFamily
+                font.pixelSize: Theme.fontMicro
+                font.weight: Font.Medium
+            }
+            Text {
+                Layout.fillWidth: true
+                text: detailDialog.task && detailDialog.task.rawStatus === "failed"
+                      ? "任务错误详情" : "任务详情"
+                color: Theme.text
+                font.family: Theme.sansFamily
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: {
+                    const task = detailDialog.task
+                    if (!task || task.time === undefined)
+                        return ""
+                    const parts = [task.time, task.kind, task.provider, task.status]
+                    if (task.params && task.params.length > 0)
+                        parts.push(task.params)
+                    return parts.join(" · ")
+                }
+                color: Theme.muted
+                font.family: Theme.monoFamily
+                font.pixelSize: Theme.fontMicro
+                elide: Text.ElideRight
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.divider
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 196
+                color: Theme.inset
+                border.color: Theme.divider
+                border.width: 1
+                radius: 4
+
+                Flickable {
+                    id: detailFlickable
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    contentWidth: width
+                    contentHeight: detailMessage.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    TextEdit {
+                        id: detailMessage
+                        objectName: "taskDetailText"
+                        width: detailFlickable.width
+                        text: detailDialog.hasDetail ? String(detailDialog.task.detail) : "（无错误或提示内容）"
+                        color: detailDialog.hasDetail ? Theme.body : Theme.muted
+                        font.family: Theme.monoFamily
+                        font.pixelSize: Theme.fontCaption
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        readOnly: true
+                        selectByMouse: true
+                        selectByKeyboard: true
+                        persistentSelection: true
+                        selectionColor: Theme.borderBright
+                        selectedTextColor: Theme.text
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 10
+
+                Text {
+                    objectName: "taskDetailCopyHint"
+                    visible: copiedTimer.running
+                    text: "已复制"
+                    color: Theme.success
+                    font.family: Theme.sansFamily
+                    font.pixelSize: Theme.fontMicro
+                }
+                Item { Layout.fillWidth: true }
+
+                HudButton {
+                    objectName: "taskDetailCopyButton"
+                    dense: true
+                    text: "复制"
+                    enabled: detailDialog.hasDetail
+                    Layout.preferredWidth: 88
+                    onClicked: root.copyTaskDetail()
+                }
+                HudButton {
+                    objectName: "taskDetailCloseButton"
+                    dense: true
+                    variant: "primary"
+                    text: "关闭"
+                    Layout.preferredWidth: 88
+                    onClicked: detailDialog.close()
+                }
+            }
+        }
+
+        onOpened: detailMessage.forceActiveFocus()
     }
 }
