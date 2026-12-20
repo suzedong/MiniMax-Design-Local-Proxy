@@ -25,11 +25,17 @@ class DesignGatewayTests(TestCase):
         self.original = (
             b'const before = "original";\n'
             + design_gateway.ORIGINAL.encode("utf-8")
+            + b"\n"
+            + design_gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8")
             + b'\nconst after = "unchanged";\n'
         )
         self.patched = self.original.replace(
             design_gateway.ORIGINAL.encode("utf-8"),
             design_gateway.PATCHED.encode("utf-8"),
+            1,
+        ).replace(
+            design_gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8"),
+            design_gateway.DAG_ESTIMATES_PATCHED.encode("utf-8"),
             1,
         )
         self.original_sha256 = design_gateway.sha256(self.original)
@@ -73,6 +79,10 @@ class DesignGatewayTests(TestCase):
             patched = original.replace(
                 design_gateway.ORIGINAL.encode("utf-8"),
                 design_gateway.PATCHED.encode("utf-8"),
+                1,
+            ).replace(
+                design_gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8"),
+                design_gateway.DAG_ESTIMATES_PATCHED.encode("utf-8"),
                 1,
             )
             profile = gateway_profiles.GatewayProfile(
@@ -449,6 +459,10 @@ class DesignGatewayTests(TestCase):
         patched_b = original_b.replace(
             design_gateway.ORIGINAL.encode("utf-8"),
             design_gateway.PATCHED.encode("utf-8"),
+            1,
+        ).replace(
+            design_gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8"),
+            design_gateway.DAG_ESTIMATES_PATCHED.encode("utf-8"),
             1,
         )
         hash_b = design_gateway.sha256(original_b)

@@ -274,6 +274,25 @@ class TelaClientTests(unittest.IsolatedAsyncioTestCase):
 
         return patch.object(tela.httpx, "AsyncClient", side_effect=factory)
 
+    async def test_client_ignores_system_proxy_environment(self) -> None:
+        captured: list[dict] = []
+        real_client = httpx.AsyncClient
+
+        def factory(**kwargs):
+            captured.append(kwargs)
+            kwargs["transport"] = httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"ok": True})
+            )
+            return real_client(**kwargs)
+
+        with patch.object(tela.httpx, "AsyncClient", side_effect=factory):
+            async with tela.TelaClient(
+                "http://127.0.0.1:8765", self.settings, self.output_dir
+            ) as client:
+                self.assertFalse(client.client._trust_env)
+        self.assertTrue(captured)
+        self.assertIs(captured[0]["trust_env"], False)
+
     async def test_preflight_checks_health_and_exact_model(self) -> None:
         requests = []
 

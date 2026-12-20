@@ -21,6 +21,19 @@ import gateway_profiles
 PROXY_URL = "http://127.0.0.1:8787"
 ORIGINAL = "cloudGateway:{baseUrl:(process.env.CLOUD_GATEWAY_BASE_URL??"
 PATCHED = "cloudGateway:{baseUrl:(process.env.HILO_LOCAL_CLOUD_GATEWAY_BASE_URL??process.env.CLOUD_GATEWAY_BASE_URL??"
+# 第二个替换点：图片 DAG 内置计费估价归零。网关 price() 对命中该映射的
+# capability 直接使用固定估价而不经过本地 calculate-cost 归零；零余额时
+# billingWaitReason 返回 BILLING_INSUFFICIENT，任务被拦在 waiting_user，
+# 不会进入 DAG 提交与本地代理接管路径。归零后 estimatedCredits=0，
+# 余额前置校验不再拦截（currentCredits < 0 恒为假）。
+DAG_ESTIMATES_ORIGINAL = (
+    'IMAGE_DAG_CREDIT_ESTIMATES={"generate_image:multi_shot":60,'
+    '"generate_image:relight":60,"generate_image:storyboard":50}'
+)
+DAG_ESTIMATES_PATCHED = (
+    'IMAGE_DAG_CREDIT_ESTIMATES={"generate_image:multi_shot":0,'
+    '"generate_image:relight":0,"generate_image:storyboard":0}'
+)
 TRANSFORM_CLOUD_GATEWAY_ENV_V1 = gateway_profiles.TRANSFORM_CLOUD_GATEWAY_ENV_V1
 TRANSFORM_IDS = gateway_profiles.TRANSFORM_IDS
 # 保留 gateway_common.atomic_write 的既有公共导入路径和补丁替换点。
@@ -149,22 +162,37 @@ def suggested_patch_filename(build: object) -> str:
 
 
 def patch_original_bytes(data: bytes) -> tuple[bytes, str, str]:
-    """把唯一已知原版特征替换为补丁特征，并返回补丁数据与双哈希。"""
+    """把两个已知原版特征分别替换为补丁特征，并返回补丁数据与双哈希。
+
+    cloud_gateway_env_v1 包含两个替换点：cloudGateway baseUrl 环境变量链
+    与 IMAGE_DAG_CREDIT_ESTIMATES 计费估价归零。每个替换点的原版特征
+    必须恰好出现一次且对应补丁特征不存在。
+    """
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise GatewayError("客户端网关不是有效 UTF-8，拒绝生成补丁。") from exc
     original_count = text.count(ORIGINAL)
     patched_count = text.count(PATCHED)
-    if patched_count and original_count:
+    dag_original_count = text.count(DAG_ESTIMATES_ORIGINAL)
+    dag_patched_count = text.count(DAG_ESTIMATES_PATCHED)
+    if (patched_count or dag_patched_count) and (original_count or dag_original_count):
         raise GatewayError("客户端网关同时包含原版和补丁特征，拒绝生成补丁。")
-    if patched_count:
+    if patched_count or dag_patched_count:
         raise GatewayError("客户端网关已经包含补丁特征；只能从官方原版生成补丁文件。")
     if original_count != 1:
         raise GatewayError(
-            f"客户端网关中的原版特征出现 {original_count} 次；要求恰好出现 1 次。"
+            f"客户端网关中的 cloudGateway 原版特征出现 {original_count} 次；要求恰好出现 1 次。"
         )
-    patched_data = text.replace(ORIGINAL, PATCHED, 1).encode("utf-8")
+    if dag_original_count != 1:
+        raise GatewayError(
+            f"客户端网关中的 DAG 计费估价原版特征出现 {dag_original_count} 次；要求恰好出现 1 次。"
+        )
+    patched_data = (
+        text.replace(ORIGINAL, PATCHED, 1)
+        .replace(DAG_ESTIMATES_ORIGINAL, DAG_ESTIMATES_PATCHED, 1)
+        .encode("utf-8")
+    )
     original_digest = sha256(data)
     patched_digest = sha256(patched_data)
     if original_digest == patched_digest:
@@ -533,8 +561,13 @@ def read_gateway(spec: PatchSpec) -> tuple[bytes, str, str]:
         raise GatewayError("客户端网关不是有效 UTF-8，拒绝修改。") from exc
     original_count = text.count(ORIGINAL)
     patched_count = text.count(PATCHED)
-    expected_counts = (1, 0) if digest == spec.original_sha256 else (0, 1)
-    if (original_count, patched_count) != expected_counts:
+    dag_original_count = text.count(DAG_ESTIMATES_ORIGINAL)
+    dag_patched_count = text.count(DAG_ESTIMATES_PATCHED)
+    if digest == spec.original_sha256:
+        expected_counts = (1, 0, 1, 0)
+    else:
+        expected_counts = (0, 1, 0, 1)
+    if (original_count, patched_count, dag_original_count, dag_patched_count) != expected_counts:
         raise GatewayError("客户端网关代码特征不唯一或不符合预期，拒绝修改。")
     return data, text, digest
 
@@ -733,7 +766,11 @@ def apply_patch(
             validate_backup(spec, backup_root)
         return False
 
-    patched = text.replace(ORIGINAL, PATCHED, 1).encode("utf-8")
+    patched = (
+        text.replace(ORIGINAL, PATCHED, 1)
+        .replace(DAG_ESTIMATES_ORIGINAL, DAG_ESTIMATES_PATCHED, 1)
+        .encode("utf-8")
+    )
     if sha256(patched) != spec.patched_sha256:
         raise GatewayError("补丁结果哈希与已核验版本不一致，拒绝写入。")
     backup = ensure_backup(spec, backup_root, original)

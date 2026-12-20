@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-19（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节；tela 相关证据见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)）。
+> **核对日期**：2026-12-20（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节；tela 相关证据见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -19,6 +19,12 @@
 ## 已核验
 
 ### 真实生成、图片工具与客户端链路
+
+#### DAG 计费估价归零双补丁安装替换（2026-12-20）
+
+- 在确认 MiniMax Design 进程已全部退出后，对 4.0.24 / Build 4.0.24.187 的真实安装文件执行替换：先以备份原版 `ab5cd2d5ce62b067015b9584c22d17f9761518a3ef5b23f49c21a968d6a29a54` 还原已安装 `main.js`，再调用 `windows_gateway.apply_patch` 应用双补丁（cloudGateway 环境变量链 + `IMAGE_DAG_CREDIT_ESTIMATES` 估价归零），得到 `730d6739a4e1ef814990c328499d22c5e6469d786d81ad9ff4c2f6794f108a62`；回读核对文件中 cloud 补丁特征与 DAG 归零特征各出现 1 次。
+- `detect_gateway_state` 随后返回 `file_state=patched_ready`、`backup_state=available`、`can_restore=True`，无错误。备份 manifest 与工作区/运行期 `gateway-profiles.user.json` 的 4.0.22/4.0.24 哈希同步改为双补丁值；单补丁时期的旧文件与旧 manifest 哈希不再匹配，属预期行为。
+- 本轮未启动 Design 或发起生成，只验证安装替换与状态检测闭环；真实 GUI 下归零后任务提交与 DAG 接管仍属未验证。公共模拟验收见 [公共核验记录](VERIFICATION.md#dag-计费估价归零双补丁与-vibe-基址输出补齐2026-12-20)。
 
 #### H3 在真实 MiniMax Design 中的结果
 

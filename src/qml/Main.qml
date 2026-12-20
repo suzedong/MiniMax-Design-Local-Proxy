@@ -245,6 +245,8 @@ ApplicationWindow {
             root.presentSettings()
         }
         function onMessageRequested(title, message, severity) {
+            if (settingsLoader.item && settingsLoader.item.visible)
+                return
             root.showMessage(title, message, severity)
         }
         function onRestartRequested() {

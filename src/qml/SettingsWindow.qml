@@ -984,6 +984,8 @@ ApplicationWindow {
                                             text: "启动服务"
                                             dense: true
                                             enabled: controller.proxyOnline && !controller.telaServiceBusy
+                                                     && controller.telaServiceState !== "starting"
+                                                     && controller.telaServiceState !== "ready"
                                             Layout.preferredWidth: 96
                                             Layout.preferredHeight: 32
                                             onClicked: controller.telaServiceStart()
@@ -2036,6 +2038,12 @@ ApplicationWindow {
         }
     }
 
+    AppDialog {
+        id: controllerMessageDialog
+        objectName: "controllerMessageDialog"
+        kind: "message"
+    }
+
     Connections {
         target: controller
 
@@ -2043,6 +2051,12 @@ ApplicationWindow {
             telaStartRiskDialog.title = title
             telaStartRiskDialog.message = message
             telaStartRiskDialog.open()
+        }
+        function onMessageRequested(title, message, severity) {
+            controllerMessageDialog.title = title
+            controllerMessageDialog.message = message
+            controllerMessageDialog.severity = severity
+            controllerMessageDialog.open()
         }
     }
 

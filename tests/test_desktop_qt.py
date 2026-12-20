@@ -1515,6 +1515,21 @@ class QmlIntegrationTests(QtTestCase):
         self.app.processEvents()
         self.assertEqual(self.app.clipboard().text(), probe)
 
+    def test_log_copy_button_copies_all_lines(self) -> None:
+        self.controller.runtimeLogModel.append_text("copy-all-line-1")
+        self.controller.runtimeLogModel.append_text("copy-all-line-2")
+        QTest.qWait(80)
+        buttons = self.window.findChildren(QObject, "logCopyButton")
+        self.assertTrue(buttons)
+        button = buttons[0]
+        self.assertTrue(button.property("enabled"))
+        self.app.clipboard().setText("qml-clipboard-sentinel")
+        button.clicked.emit()
+        self.app.processEvents()
+        self.assertEqual(
+            self.app.clipboard().text(), "copy-all-line-1\ncopy-all-line-2"
+        )
+
     def test_close_is_intercepted(self) -> None:
         close_requests: list[None] = []
         self.controller.closeRequested.connect(lambda: close_requests.append(None))
@@ -1703,8 +1718,28 @@ class QmlIntegrationTests(QtTestCase):
         self.assertIn("根目录 D:/Tela-H3-Studio", detail.property("text"))
         self.assertIn("PID 4242", detail.property("text"))
         self.assertFalse(offline_hint.property("visible"))
-        for button in (start, stop, restart, check):
+        self.assertFalse(start.isEnabled())
+        for button in (stop, restart, check):
             self.assertTrue(button.isEnabled())
+
+        settings_dialog = settings_window.findChild(QObject, "controllerMessageDialog")
+        main_dialog = self.window.findChild(QObject, "appDialog")
+        self.assertTrue(settings_dialog and main_dialog)
+        self.controller.messageRequested.emit(
+            "tela 服务检查", "tela 服务检查通过：健康", "info"
+        )
+        self.app.processEvents()
+        self.assertTrue(settings_dialog.property("visible"))
+        self.assertFalse(main_dialog.property("visible"))
+        settings_dialog.close()
+        self.app.processEvents()
+
+        apply_health({
+            **ready_service,
+            "state": "stopped",
+            "pid": None,
+        })
+        self.assertTrue(start.isEnabled())
 
         risk = settings_window.findChild(QObject, "telaStartRiskDialog")
         self.assertFalse(risk.property("visible"))

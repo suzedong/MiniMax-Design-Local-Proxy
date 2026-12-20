@@ -1,7 +1,7 @@
 # MiniMax Design、ComfyUI 与 tela 能力调研及代理对照
 
 > **适用范围**：MiniMax Design 端、ComfyUI 端与 tela 运行时的协议调研结论，以及四类模型能力与本地代理的对照结论。第四章保留 tela 静态调研、能力对照和接入设计；tela 的普通 `image.t2i`、无参考全景 T2I、`image.edit`（含精确 Storyboard、Multi-shot / Relight 的 H3 版本转换图、Nano 扩图 H3 形态）、单图高清及标准 H3 `video.t2v`、首末帧 `video.keyframes`、普通图音 `video.r2v` 已接入；各能力不再设单项开关，统一由总开关控制，总开关未配置时按平台取缺省（Windows 默认开启，macOS 等其他平台默认关闭）。当前路由、开关与请求边界以 [README](../README.md) 为准；真实样本范围、效果与未验证项统一见 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文不重复。  
-> **核对日期**：2026-12-19。  
+> **核对日期**：2026-12-20。  
 > **文档边界**：能力对照表只写结论；第二章起保留仍有参考价值的协议、入口和候选模板调研。真实生成、部署验收与未验证项统一维护在 [VERIFICATION](../VERIFICATION.md) 及 Windows/macOS 分册，本文只保留链接。当前路由、工作流和运行行为以 [README](../README.md) 为准；本地官方参考件清单以[官方模板基准库总览](../_ref_官方模板/官方模板基准库总览.md)为准。
 
 
@@ -54,7 +54,7 @@
 
 ComfyUI 模板索引中的候选仅表示工作流条目存在，不代表符合 [README 设计原则](../README.md#一程序职责)，也不代表节点、权重和输入输出协议已经就绪。详细验收边界见 [VERIFICATION 未验证项](../VERIFICATION.md#未验证)。
 
-Design 积分、开放平台按量价格与本地硬件成本是三套独立计费体系，本地接管不等于 Design 云端账户零扣分。Design 客户端会在提交生成任务前调用 `POST /api/v1/credit/calculate-cost` 做余额前置校验，余额为 0 时任务会被官方网关的计费门槛拦在 `waiting_user`，不会进入本地代理；本代理因此在兜底路由本地把该报价请求归零（返回 `{"estimated_credits": 0}`），让已接管的本地生成在额度为 0 时仍可提交。`GET /api/v1/credit/balance` 等余额接口仍真实透传云端，查看余额仍反映真实账户状态；该归零只用于解除客户端前置拦截，不代表云端免费或官方计费被修改。界面展示名不等于已取得 API 路径或本地工作流；模板索引收录不等于节点、依赖和权重已安装。
+Design 积分、开放平台按量价格与本地硬件成本是三套独立计费体系，本地接管不等于 Design 云端账户零扣分。Design 客户端会在提交生成任务前调用 `POST /api/v1/credit/calculate-cost` 做余额前置校验，余额为 0 时任务会被官方网关的计费门槛拦在 `waiting_user`，不会进入本地代理；本代理因此在兜底路由本地把该报价请求归零（返回 `{"estimated_credits": 0}`），让已接管的本地生成在额度为 0 时仍可提交。除该报价接口外，网关 `price()` 对命中内置 `IMAGE_DAG_CREDIT_ESTIMATES` 的 capability（`generate_image:multi_shot` 60、`generate_image:relight` 60、`generate_image:storyboard` 50）直接采用固定估价、不调用本地 `calculate-cost`；零余额时仍会因 `BILLING_INSUFFICIENT` 被拦在 `waiting_user`，不会进入 DAG 提交，因此 `cloud_gateway_env_v1` 补丁同时把该估价表整体归零（详见 [README 网关适配](../README.md#design-客户端启动与网关适配)）。`GET /api/v1/credit/balance` 等余额接口仍真实透传云端，查看余额仍反映真实账户状态；该归零只用于解除客户端前置拦截，不代表云端免费或官方计费被修改。界面展示名不等于已取得 API 路径或本地工作流；模板索引收录不等于节点、依赖和权重已安装。
 
 ## 二、MiniMax Design 端调研
 
@@ -221,7 +221,7 @@ POST /vibe/dag/522773312714575872/run
 四个输入值均为字符串；没有自由提示词、预设 ID、模型 ID 或 seed。非 HTTP(S) 图片先经通用上传取得 URL。
 
 - 提交响应取 `data.run_id`，轮询 `GET /vibe/dag/run/{run_id}`。`data.status="finished"` 后，从 `data.asset_outputs` 中查找 `key="image_1"`，要求该输出 `status="finished"` 且存在 `url`；`sensitive`、`failed` 或缺少结果 URL 均按失败处理。完整原始响应未写入已检查日志，以上结构来自网关静态代码。
-- **接入前该链路绕过 `8787`**：Vibe base 由 `HILO_VIBE_BASE_URL` 或 `HILO_APP_API_BASE_URL` 决定，而接入前的 `cloud_gateway_env_v1` 补丁和启动环境只覆盖 `cloudGateway.baseUrl`。真实日志显示素材上传等请求经过 `8787`，DAG 提交和轮询则直接访问官方 `hailuoai.com`，代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`。因此，仅在 FastAPI 增加 DAG 路由不会自动接管；最小客户端改动也必须同时覆盖提交与查询，或让 `HILO_VIBE_BASE_URL` 指向代理并接受影响其他 Vibe 工具的范围。2026-12-12 已让适配器和控制台启动环境设置 `HILO_VIBE_BASE_URL`，并把目标 DAG 的本地任务状态和输出映射为上述查询协议；当前行为以 [README](../README.md#多角度-vibe-dag) 为准。安装版客户端对 `run_id` 和输出 URL 的具体解析及格式复核证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)；GUI 交互按[验收口径](../AGENTS.md#25-验收口径)不作为验收门槛。
+- **接入前该链路绕过 `8787`**：Vibe base 由 `HILO_VIBE_BASE_URL` 或 `HILO_APP_API_BASE_URL` 决定，而接入前（2026-12-12）的 `cloud_gateway_env_v1` 补丁和启动环境只覆盖 `cloudGateway.baseUrl`。真实日志显示素材上传等请求经过 `8787`，DAG 提交和轮询则直接访问官方 `hailuoai.com`，代理日志没有 `/vibe/dag/` 或 `/api/v3/execute`。因此，仅在 FastAPI 增加 DAG 路由不会自动接管；最小客户端改动也必须同时覆盖提交与查询，或让 `HILO_VIBE_BASE_URL` 指向代理并接受影响其他 Vibe 工具的范围。2026-12-12 已让适配器和控制台启动环境设置 `HILO_VIBE_BASE_URL`，并把目标 DAG 的本地任务状态和输出映射为上述查询协议；2026-12-20 起 `cloud_gateway_env_v1` 转换器同时归零网关内置 DAG 计费估价表，两平台启动成功输出也补齐 `HILO_VIBE_BASE_URL` 行；当前行为以 [README](../README.md#多角度-vibe-dag) 为准。安装版客户端对 `run_id` 和输出 URL 的具体解析及格式复核证据见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)；GUI 交互按[验收口径](../AGENTS.md#25-验收口径)不作为验收门槛。
 - 客户端“单图输入”指用户提交的整张图片（一次真实云端任务的输入为整张 `2560×1440` 四格房间接触表），并不表示代理会自动拆成四个独立场景；该次任务证据和未验证边界见 [Windows 核验记录](../VERIFICATION-WINDOWS.md#多角度-vibe-multi-shot-协议与链路核对2026-12-12)。
 
 ### 2026-12-12 重打光 Vibe DAG 输入协议静态核对

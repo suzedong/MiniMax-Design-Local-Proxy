@@ -111,14 +111,48 @@ HudPanel {
             }
         }
 
-        Text {
+        RowLayout {
             visible: !root.condensed
             Layout.fillWidth: true
-            text: root.footerText
-            color: Theme.muted
-            font.family: Theme.sansFamily
-            font.pixelSize: Theme.fontMicro
-            elide: Text.ElideRight
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: root.footerText
+                color: Theme.muted
+                font.family: Theme.sansFamily
+                font.pixelSize: Theme.fontMicro
+                elide: Text.ElideRight
+            }
+
+            Text {
+                objectName: "logCopyHint"
+                visible: copiedTimer.running
+                text: "已复制"
+                color: Theme.success
+                font.family: Theme.sansFamily
+                font.pixelSize: Theme.fontMicro
+            }
+
+            HudButton {
+                objectName: "logCopyButton"
+                dense: true
+                implicitWidth: 56
+                leftPadding: 8
+                rightPadding: 8
+                text: "复制"
+                enabled: root.logModel !== null && logView.count > 0
+                onClicked: {
+                    if (root.logModel && root.logModel.copy_to_clipboard())
+                        copiedTimer.restart()
+                }
+            }
+        }
+
+        Timer {
+            id: copiedTimer
+            interval: 1500
+            repeat: false
         }
     }
 }

@@ -32,9 +32,15 @@ class WindowsGatewayTests(unittest.TestCase):
         self.original = (
             b"const gateway = {cloudGateway:{baseUrl:(process.env.CLOUD_GATEWAY_BASE_URL??"
             b'"https://cloud.example")}};\n'
+            + gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8")
+            + b"\n"
         )
         self.patched = self.original.replace(
             gateway.ORIGINAL.encode("utf-8"), gateway.PATCHED.encode("utf-8"), 1
+        ).replace(
+            gateway.DAG_ESTIMATES_ORIGINAL.encode("utf-8"),
+            gateway.DAG_ESTIMATES_PATCHED.encode("utf-8"),
+            1,
         )
         self.assertNotEqual(self.original, self.patched)
         self.original_sha256 = gateway.sha256(self.original)

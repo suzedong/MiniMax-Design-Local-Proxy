@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any, Collection
 
 SCHEMA_VERSION = 1
+# 已知转换器注册表。cloud_gateway_env_v1 包含两个替换点：
+# 1) cloudGateway baseUrl 环境变量链（HILO_LOCAL_CLOUD_GATEWAY_BASE_URL 优先）；
+# 2) IMAGE_DAG_CREDIT_ESTIMATES 计费估价归零（multi_shot/relight/storyboard 60/60/50 → 0），
+#    解除零余额下 BILLING_INSUFFICIENT 前置拦截，使任务进入 DAG 提交与本地代理接管路径。
 TRANSFORM_CLOUD_GATEWAY_ENV_V1 = "cloud_gateway_env_v1"
 TRANSFORM_IDS = frozenset({TRANSFORM_CLOUD_GATEWAY_ENV_V1})
 USER_PROFILE_FILENAME = "gateway-profiles.user.json"
@@ -155,48 +159,51 @@ def _builtin(
 
 
 # 已核验记录只增不删；同一 Build 的不同原始文件由 original_sha256 区分。
+# cloud_gateway_env_v1 自 2026-12-20 起包含两个替换点（cloudGateway 环境变量链 +
+# IMAGE_DAG_CREDIT_ESTIMATES 计费估价归零），patched_sha256 为双补丁结果；
+# 单补丁时期的历史 patched_sha256 不再匹配任何文件，旧档案需按新哈希重建。
 BUILTIN_PROFILES: tuple[GatewayProfile, ...] = (
     _builtin(
         "darwin",
         "4.0.18",
         "4.0.18.174",
         "39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c3118f8",
-        "b757be048854e7933dc8cae20794c83ab1ee4a5fd9ee0bbf3355ec3aab9ab00b",
+        "6a3699732e64798c407cf12f8e0817f4f321a338986c1e1622ccba9640e62b31",
     ),
     _builtin(
         "darwin",
         "4.0.19",
         "4.0.19.176",
         "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900",
-        "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008",
+        "4e6ead6b5388226a08518445cae9bb1d0de009d1038daf427375e2d4b3236d20",
     ),
     _builtin(
         "darwin",
         "4.0.20",
         "4.0.20.178",
         "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d",
-        "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1",
+        "02c21966307fd15dffca121699389638b63be82b5e65ef826930ce6e81a81041",
     ),
     _builtin(
         "win32",
         "4.0.18",
         "4.0.18.174",
         "39c21f67579c8aab7e43e585a6fd9e9b402735a6ecaa6db9ef4f1a370c3118f8",
-        "b757be048854e7933dc8cae20794c83ab1ee4a5fd9ee0bbf3355ec3aab9ab00b",
+        "6a3699732e64798c407cf12f8e0817f4f321a338986c1e1622ccba9640e62b31",
     ),
     _builtin(
         "win32",
         "4.0.19",
         "4.0.19.176",
         "e2f8e1b259fdc6c4fe563c5539078ae30443e33b12c84111d4461c02b02c1900",
-        "e0b7a67b7dc0c1837c8bc7ef288d509c32b590deafba59a7f720e5de77d45008",
+        "4e6ead6b5388226a08518445cae9bb1d0de009d1038daf427375e2d4b3236d20",
     ),
     _builtin(
         "win32",
         "4.0.20",
         "4.0.20.178",
         "d4ae9c6620334945e42193b63416b27336465c335922a5c935e29293585dae2d",
-        "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1",
+        "02c21966307fd15dffca121699389638b63be82b5e65ef826930ce6e81a81041",
     ),
 )
 

@@ -100,7 +100,7 @@ class GatewayProfileTests(unittest.TestCase):
         )
         self.assertEqual(
             macos_4020.patched_sha256,
-            "49e0e14c54d300a56ece02a075e735d329c2827d2e8de156643659c034aad9b1",
+            "02c21966307fd15dffca121699389638b63be82b5e65ef826930ce6e81a81041",
         )
         self.assertTrue(all(profile.source == "builtin" for profile in profiles.BUILTIN_PROFILES))
 

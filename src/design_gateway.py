@@ -28,6 +28,8 @@ CONSOLE_LAUNCH_TIMEOUT = LAUNCH_BUDGET + LAUNCH_CLEANUP_GRACE
 PROXY_URL = gateway_common.PROXY_URL
 ORIGINAL = gateway_common.ORIGINAL
 PATCHED = gateway_common.PATCHED
+DAG_ESTIMATES_ORIGINAL = gateway_common.DAG_ESTIMATES_ORIGINAL
+DAG_ESTIMATES_PATCHED = gateway_common.DAG_ESTIMATES_PATCHED
 GatewayError = gateway_common.GatewayError
 PatchSpec = gateway_common.PatchSpec
 sha256 = gateway_common.sha256
@@ -496,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"MiniMax Design 已启动，PID={pid}")
             print(f"CLOUD_GATEWAY_BASE_URL={PROXY_URL}")
             print(f"HILO_LOCAL_CLOUD_GATEWAY_BASE_URL={PROXY_URL}")
+            print(f"HILO_VIBE_BASE_URL={PROXY_URL}")
         return 0
     except Exception as exc:
         print(f"错误：{exc}", file=sys.stderr)

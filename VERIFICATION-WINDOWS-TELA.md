@@ -2,7 +2,7 @@
 
 > **所属平台**：Windows。
 > **能力域**：tela 本地服务托管与图片/视频生成、编辑、调度、视频协议及边界。
-> **核对日期**：2026-12-19。
+> **核对日期**：2026-12-20。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件按能力域归集 Windows 平台 tela 后端的真实服务启停、图片/视频生成与编辑、调度和边界样本及其未验证缺口；未注明平台的代理协议、工作流和故障恢复及双平台网关自动化证据见[公共核验记录](VERIFICATION.md#已核验)，Windows 其他平台专属证据见[Windows 核验记录](VERIFICATION-WINDOWS.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；tela 真实服务样本只证明对应日期、模型、输入和样本范围，不代表普遍画质、性能、容量或长稳结论。
 
@@ -45,6 +45,11 @@
 ## 已核验
 
 ### tela 服务托管与生命周期
+
+#### 启动自动拉起、启动按钮禁用与检查结果弹窗（2026-12-20）
+
+- 代理启动时只要 tela 总开关开启即自动执行一次 `tela serve` 启动（不再限于 `resident` 或无任务时不启动的按需延迟启动），此项在 Windows 工作树通过 `tests/test_proxy_tela.py` 的模拟测试验证；同步在 `SettingsWindow.qml` 中让服务处于 `starting`/`ready` 时禁用“启动服务”按钮，并把“检查服务”结果消息改由设置窗口内独立弹窗显示，避免被设置窗口遮挡。
+- 以上均为模拟、单元与 offscreen QML 证据（定向 `tests.test_tela_service tests.test_proxy_tela tests.test_desktop_qt` 共 137 项通过），未在真实控制台窗口点击或观察自动拉起、按钮禁用与弹窗层级；真实 Windows 控制台显示效果与真实 tela 进程自动启动仍属未验证项（见[未验证 C 类](#c-需长时或人工外部配合)）。公共记录见 [tela 启动自动拉起、启动按钮禁用与检查结果弹窗层级](VERIFICATION.md#tela-启动自动拉起启动按钮禁用与检查结果弹窗层级2026-12-20)。
 
 #### tela 本地服务托管真机抽样（2026-12-16）
 

@@ -3,7 +3,7 @@
 > **文档定位**：本文是使用手册和当前行为契约，说明如何启动、哪些请求由本地接管、输入如何映射，以及运行边界；不是架构设计、调研或验收记录。
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：按本地自用项目维护，不计划发布；下文打包与运行目录说明是可选的本地运行方式，不是公开发布流程。
-> **核对日期**：2026-12-19。
+> **核对日期**：2026-12-20。
 
 | 我想…… | 直接查看 |
 | --- | --- |
@@ -176,16 +176,17 @@ tela:
   enabled: false
   # Tela-H3-Studio 根目录；auto 或留空时自动探测本机安装目录
   root_dir: "auto"
-  # on_demand（默认，任务需要兜底时才启动）或 resident（常驻，启用前需确认显存风险）
+  # on_demand（默认，启动时自动拉起并等待就绪，空闲超时或 Studio 运行时停止）或 resident（常驻，启用前需确认显存风险）
   mode: "on_demand"
 ```
 
 `tela` 默认由代理按本机 Tela-H3-Studio 安装目录托管：`root_dir` 指向 Tela-H3-Studio 根目录（`auto` 时先读取 `H3_TELA_STUDIO_ROOT`，再探测 `D:/`、`C:/` 与用户主目录下的 `Tela-H3-Studio*`）；代理只读该目录的 `bin/tela(.exe)` 与 `studio_config.json`（`models_dir`、可选 `gpu_device`），固定监听 `127.0.0.1:8765`，启动命令为 `tela serve --models <models_dir> --checkpoint <checkpoint> --listen 127.0.0.1:8765`（`gpu_device > 0` 时追加 `--device`）。pid 与日志写入数据目录下的 `tela/tela-serve.pid`、`tela/tela-serve.log`。默认模型 ID 由代理内置：图片 `minimax-h3-image-int4.safetensors`、T2V/首末帧 `video_model` 与普通 R2V `video_ref_model`、`upscaler` 常量；如需覆盖可直接修改配置文件，但桌面设置不再编辑这些键。旧配置中的 `image_edit_enabled`、`enhance_enabled`、`video_enabled` 已移除，桌面保存时还会清理 `base_urls`、`api_key`、`model`、`video_model`、`video_ref_model`、`upscaler`、`quant`、`preflight_cache_seconds` 等已由目录推导或内置缺省取代的残留键；`root_dir` 留空保存时删除用户覆盖，使 `config.yaml` 的 `auto` 生效。`enabled` 未显式配置时按平台取缺省：Windows 默认开启，macOS 等其他平台默认关闭；代理进程、桌面设置缺省与只读诊断使用同一平台缺省。当前 `config.yaml` 未显式写 `enabled`，因此 Windows 部署默认启用 tela，macOS 工作树默认关闭。
 
-- **桌面设置的 tela 标签页**：只维护总开关“允许本代理在兜底时使用 tela”、Tela-H3-Studio 根目录与启动模式（按需启动 / 常驻服务），并提供服务状态、检查、启动、停止、重启按钮；服务操作仅在代理在线且无其它桌面动作时可用。选择常驻模式或在常驻模式下启动/重启服务前会弹出显存风险确认；按需模式不提示。tela 开关、根目录或模式变更保存后需重启代理后生效。
-- **服务生命周期**：默认按需启动，仅当任务真正需要 tela 兜底时由代理拉起 `tela serve` 并等待 `GET /health` 就绪；加载权重期间即使 `/health` 返回 200 与 `ok=true`，只要 `ready=false` 或 `status=loading` 也不算就绪，旧版响应没有 `ready`/`status` 字段时才按 `ok=true` 或 `status=ok/ready` 判断；空闲 300 秒且无活动 tela 任务时自动停止并释放显存（`tela.idle_stop_seconds` 可覆盖）。常驻模式在代理启动后保持就绪；代理不提供对外部 `base_urls` 的桌面配置，但 `TelaPool` 仍兼容配置文件中的旧 `base_urls`、`api_key` 等可选键。代理退出（含正常关闭）时停止托管 `tela serve`；异常残留进程在下次代理启动时按 `tela-serve.pid` 核对进程映像后清理。
+- **桌面设置的 tela 标签页**：只维护总开关“允许本代理在兜底时使用 tela”、Tela-H3-Studio 根目录与启动模式（按需启动 / 常驻服务），并提供服务状态、检查、启动、停止、重启按钮；服务操作仅在代理在线且无其它桌面动作时可用，“启动服务”在服务状态为 `starting` 或 `ready` 时禁用。选择常驻模式或在常驻模式下启动/重启服务前会弹出显存风险确认；按需模式不提示。tela 开关、根目录或模式变更保存后需重启代理后生效。
+- **服务生命周期**：总开关开启时，代理启动（含由控制台“启动代理”拉起）后会自动执行一次 `tela serve` 启动并等待 `GET /health` 就绪，启动失败只记录日志、不阻断代理，等待加载权重期间即使 `/health` 返回 200 与 `ok=true`，只要 `ready=false` 或 `status=loading` 也不算就绪，旧版响应没有 `ready`/`status` 字段时才按 `ok=true` 或 `status=ok/ready` 判断；启动不会因任务尚未触发而跳过，也不区分 `on_demand` 与 `resident`。按需模式在空闲 300 秒且无活动 tela 任务时自动停止并释放显存（`tela.idle_stop_seconds` 可覆盖），空闲停止后仅在任务需要兜底或手动启动时再次拉起；常驻模式在代理启动后保持就绪。代理不提供对外部 `base_urls` 的桌面配置，但 `TelaPool` 仍兼容配置文件中的旧 `base_urls`、`api_key` 等可选键。代理退出（含正常关闭）时停止托管 `tela serve`；异常残留进程在下次代理启动时按 `tela-serve.pid` 核对进程映像后清理。
 - **与 Tela-H3-Studio 互斥**：本机 17860–17889 任一端口监听即视为 Tela-H3-Studio 运行中；代理不拉起、不接单，已运行的托管服务在无活动任务时立即停止让出显存，有活动任务时等待完成再停止并拒绝新接单，Studio 退出后常驻模式自动恢复。Studio 运行期间 tela 对任务视为不可用，按既有规则失败，不排队、不等待 Studio 退出。
 - **管理端点**：`POST /__proxy/tela/action` 仅接受本机回环并校验 `X-Proxy-Process-Token`，body 为 `{"action":"start|stop|restart|check"}`；`check` 依次探测 `/health` 与 `/v1/models` 并返回结果；未配置根目录时返回 409。`GET /__proxy/health` 的 `tela.service` 返回托管服务快照（`state`、`mode`、`studio_active`、`pid`、`endpoint`、`root_dir`、`last_error` 等）。
+- 代理侧 tela 客户端（`src/tela.py` 的 `TelaClient`）使用 `trust_env=False` 的 `httpx.AsyncClient`，对 `127.0.0.1` 托管端点及任意 tela 地址都不继承系统代理或 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量；系统代理开启时回环 `/health`、`/v1/models` 预检不会被转发到代理而返回 502。非回环 tela 节点如需出网代理须直接配置网络层，不由该客户端继承。
 - 代理侧 tela 客户端的预检仍按 `(base_url, capability)` 隔离并缓存 30 秒；图片与图片工具（含高清、无参考全景 T2I、Storyboard、Multi-shot / Relight 的 H3 版本及 Nano 扩图 H3 形态）统一采用 ComfyUI 优先：只有全部 ComfyUI 实例都有活动任务或均未通过预检时，空闲且通过预检的 tela 才成为候选（未配置 ComfyUI 实例时允许 tela）；不设等待队列，也不把任务塞进已有活动的实例。tela 不能接单（服务未就绪、Studio 占用、节点忙、不可用、模型不匹配、URL/API key 校验失败、参数无法可靠构造、参考图准备失败或请求体超限）时图片任务直接失败并写明“本地无可用执行器”，不再回落 ComfyUI；视频在托管服务启动失败时仍回退 ComfyUI。仅 ComfyUI 的专用工作流在全部 ComfyUI 实例忙或不可用时同样直接失败，不进入 tela。提交前依次请求 `GET /health` 和 `GET /v1/models`（`/health` 明确返回 `ready=false`、`ok=false` 或非 `ok`/`ready` 状态时视为尚未就绪并拒绝预检），成功与失败结果按 `(base_url, capability)` 隔离并缓存；`image`、`upscaler`、`video` 与 `video_ref` 四类预检互不污染。非回环 URL 仍必须配置 `api_key`，回环地址可豁免。
 - 文生图请求为 `POST /v1/images/generations`，发送 `model`、`prompt`、`size="<width>x<height>"`、`seed`、`response_format="url"`、`output_format="png"`，`quant` 仅在非 `null` 时发送，不发送图片、mask、frames 或 workflow。
 - 普通编辑、Storyboard、Multi-shot 与 Relight 的 H3 版本请求均为 `POST /v1/images/edits`，以 JSON `images` 数组按 `reference_sources()` 的既有顺序发送各参考图的 data URI，不使用 multipart、`ref`、`refs` 或 mask。参考图通过现有 ComfyUI 素材下载实现获取，复用 URL、重定向、私网和大小校验，但不计入 ComfyUI 上传累计字节。普通编辑复用 H3 Image Edit 的比例、尺寸和 seed 规则：能确定有效宽高时发送 `size="<width>x<height>"`；没有比例、显式宽高或分辨率要求时省略 `size`；只有 `resolution`/`megapixels` 而没有比例或有效尺寸，以及比例、单边尺寸或显式尺寸非法时，tela 无法接单，任务直接失败（不静默忽略分辨率要求，也不回落 ComfyUI）。Storyboard 复用其转换后 payload 的对应参数；Multi-shot 的 H3 版本发送不带 `<sks>` 的视角短语 `prompt` 与单张 `image_url`，Relight 的 H3 版本发送参数式提示词与 1–2 张参考图（源图在前、灯光参考图在后），同样在无尺寸要求时省略 `size`。
@@ -613,6 +614,7 @@ python scripts/probe_storyboard_shots.py shots.json
 - **状态卡片**：代理卡显示运行状态、任务与活动指标及地址；环境卡显示 ComfyUI 实例负载和预检、tela 开关与托管服务状态（未启动/启动中/就绪/让出/异常/未配置目录；旧代理回退节点活动/容量与缓存预检状态）、完成、失败、拒绝指标；Design 卡显示运行结论、接管来源或处理建议，以及版本/Build、文件状态、档案来源、转换器和备份状态。空间不足时省略文本，悬停可查看完整内容。旧代理不返回 tela 状态时不显示该段。
 - **最近任务**：显示最近 8 条任务的时间、类型、提供方、参数、状态和错误摘要；参数列汇总比例、分辨率或像素、请求尺寸、参考图数量、多角度水平/垂直/zoom 原始值、重打光灯数/背景以及 seed 或时长/fps，失败标红、成功标绿。
 - **运行日志**：显示运行事件及指标变化汇总，包括接收、复用、拒绝、请求体超限、完成、失败和实例切换；预检详细错误也进入运行日志。
+- **日志复制**：两个日志面板底部各有“复制”按钮，将当前面板全部日志行按行拼接写入系统剪贴板，按钮可用条件为日志模型非空且有行，成功后底部短暂显示“已复制”。每行仍是可选中文本，支持单行内鼠标拖选与 `Ctrl+A`/`Ctrl+C`（macOS 为 `Cmd`）复制该行；跨行选择不合并，需多行时使用“复制”按钮。
 - **请求分类**：关键日志标注“接收 / 出站 / 取回 / 下载 / 运行 / 错误”，规范 `INFO:` 后的对齐空白。入站行显示客户端来源和监听地址，出站行保留实际目标 URL；ComfyUI `/view` 取回与客户端 `GET /__proxy/files/` 下载分别标注。健康检查、任务轮询和普通 HTTP 请求默认隐藏。
 - **颜色与缓冲**：真实失败标红；“标准错误：”文件标签及成功诊断说明不会被误标为错误。两个日志视图各保留最新 2000 行，UI 每轮最多处理 100 个事件，其余下轮处理，不阻塞写入或丢弃控制事件。
 - **线程与过期结果**：健康、进程/端口、启停和日志读取由 daemon worker 执行，Qt 主线程通过 `QTimer` 更新界面；忙碌时禁止重复操作，过期动作和刷新结果丢弃。六项状态探测共享最多 5 个线程的有界池，单项等待 4 秒；单项异常或超时不阻断其他探测，关闭时不等待卡住线程。
@@ -629,7 +631,7 @@ python scripts/probe_storyboard_shots.py shots.json
 
 #### Design 客户端启动与网关适配
 
-- 两端启动前都请求 `{proxy}/__proxy/health`，代理未就绪直接报错；随后向 Design 及其子进程设置 `CLOUD_GATEWAY_BASE_URL`、`HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 和 `HILO_VIBE_BASE_URL` 为 `http://127.0.0.1:8787`。前两个变量覆盖普通 cloud gateway，最后一个覆盖独立 Vibe 上游；只修改前者不能接管 Multi-Shot。
+- 两端启动前都请求 `{proxy}/__proxy/health`，代理未就绪直接报错；随后向 Design 及其子进程设置 `CLOUD_GATEWAY_BASE_URL`、`HILO_LOCAL_CLOUD_GATEWAY_BASE_URL` 和 `HILO_VIBE_BASE_URL` 为 `http://127.0.0.1:8787`，启动成功后命令行同步输出这三个变量当前取值。前两个变量覆盖普通 cloud gateway，最后一个覆盖独立 Vibe 上游；只修改前者不能接管 Multi-Shot。
 - 普通启动前自动补丁、状态检测和恢复要求 Design 已退出，并重新发现安装、复核版本/Build 和安装路径，再按版本/Build 与当前文件 SHA-256 选择档案、核验代码特征。未知 Build、未知哈希、档案冲突、版本读取失败或安装结构变化都会停止，不猜测替换位置；补丁、显式替换和恢复在备份或备份校验完成后、原子写入前还会再次复核当前安装身份及待替换文件内容。该检查只能阻止复核时已经发现的变化，不是与外部升级安装器之间的原子互斥，不能消除最后一次检查到写入之间的全部并发窗口；设置页显式“生成补丁文件”和“替换当前安装”的独立边界见下文。
 - Windows 使用 `src/windows_gateway.py`，`scripts\start_design.ps1` 仅作开发诊断/恢复入口；控制台启动与独立适配器共用 `windows_gateway.launch`。启动后有界确认进程存活并复核启动时间，提前退出会明确失败并触发安全恢复；启动前从 Design 及其子进程环境移除 `ELECTRON_RUN_AS_NODE`，控制台自身环境不变。macOS 使用 `src/design_gateway.py`，时限和权限见上文。
 - 控制台仅在 `patched_ready + backup available` 时允许恢复，并在确认后再次检查。恢复前核验备份，恢复后复核原始版本与哈希，不直接用 `.bak` 覆盖正在使用的文件。命令行恢复分别使用 `.\scripts\start_design.ps1 -Restore`、`./scripts/start_design.command --restore`。
@@ -637,7 +639,11 @@ python scripts/probe_storyboard_shots.py shots.json
 - Windows 打包模式备份位于用户数据目录的 `design-gateway-backup/`，源码模式位于项目根目录 `design-gateway-backup/`；macOS 无论源码或打包模式，备份根目录均为 `~/Library/Application Support/MiniMaxDesignLocalProxy/`。备份不写入客户端应用目录；目录布局与旧备份兼容规则见[备份目录与兼容规则](#备份目录与兼容规则)。
 - 内置档案以 `platform + build + original_sha256` 为自然键。Windows 和 macOS 当前均保留 `4.0.18.174`、`4.0.19.176`、`4.0.20.178`，每条记录保存补丁 SHA-256 和 `cloud_gateway_env_v1` 转换器。档案存在不证明对应版本兼容，也不保证补丁、启动或恢复成功；实际操作仍受下述文件状态与复核门禁约束。
 
-受支持的 Design 主进程会把网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址，因此适配器会检查已知配置代码，并加入优先级更高的 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；不设置该变量时仍使用原逻辑。客户端升级后若版本、哈希或代码特征不匹配，普通启动和自动补丁会停止并要求重新核对兼容修改；显式补丁工具仅在唯一已知代码特征仍匹配时允许继续，不证明新版本兼容，也不保证启动或恢复成功。
+受支持的 Design 主进程会把网关子进程的 `CLOUD_GATEWAY_BASE_URL` 覆盖为官方地址，因此适配器会检查已知配置代码，并加入优先级更高的 `HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`；不设置该变量时仍使用原逻辑。
+
+`cloud_gateway_env_v1` 转换器包含两个字符串替换点：除上述 `cloudGateway.baseUrl` 环境变量链外，还把网关内置的 `IMAGE_DAG_CREDIT_ESTIMATES`（`generate_image:multi_shot` 60、`generate_image:relight` 60、`generate_image:storyboard` 50）整体归零。网关 `price()` 对命中该表的 capability 直接采用固定估价、不经过本地 `calculate-cost` 归零，零余额时 `billingWaitReason` 会以 `BILLING_INSUFFICIENT` 把任务拦在 `waiting_user`，不进入 DAG 提交；归零后预估积分为 0，余额前缀校验不再拦截，任务才能走到 `/vibe/dag/.../run` 的本地接管路径。两个替换点均要求官方原版特征恰好出现一次且补丁特征不存在，并共同计入补丁 SHA-256；单补丁时期的历史补丁哈希不再匹配，旧本地档案需按新哈希重建。
+
+客户端升级后若版本、哈希或代码特征不匹配，普通启动和自动补丁会停止并要求重新核对兼容修改；显式补丁工具仅在两个已知代码特征仍唯一匹配时允许继续，不证明新版本兼容，也不保证启动或恢复成功。
 
 #### 本地网关档案
 
@@ -658,7 +664,7 @@ python scripts/probe_storyboard_shots.py shots.json
 
 设置页的“生成补丁文件”和“替换当前安装”用于客户端升级后尚未内置档案的场景，只处理平台安装发现的当前原版 `main.js`，不提供任意目标文件选择：
 
-- **生成补丁文件**：在保存对话框中选择 `.js` 产物，默认文件名为 `main-<build>-patched.js`（无法读取 Build 时为 `main-patched.js`），源码模式默认位于项目 `data/`，打包模式位于运行时数据目录。产物是完整、已执行 `cloud_gateway_env_v1` 转换的 `main.js`，不是 unified diff；不会登记档案或修改当前安装。必须通过严格 UTF-8、原版特征恰好一次且补丁特征不存在等检查，输出路径不能等于当前网关。写入采用原子替换，回读核对补丁 SHA-256，成功提示版本/Build 和原版、补丁双哈希。
+- **生成补丁文件**：在保存对话框中选择 `.js` 产物，默认文件名为 `main-<build>-patched.js`（无法读取 Build 时为 `main-patched.js`），源码模式默认位于项目 `data/`，打包模式位于运行时数据目录。产物是完整、已执行 `cloud_gateway_env_v1` 转换（两个替换点）的 `main.js`，不是 unified diff；不会登记档案或修改当前安装。必须通过严格 UTF-8、两个原版特征各恰好一次且补丁特征不存在等检查，输出路径不能等于当前网关。写入采用原子替换，回读核对补丁 SHA-256，成功提示版本/Build 和原版、补丁双哈希。
 - **替换当前安装**：后台重新发现安装并生成候选及本地档案计划，确认面板展示 App、可执行文件、网关路径、版本/Build、双哈希和档案变更。确认后先登记档案，再要求 Design 已退出、重新发现安装并核对版本/Build、路径和当前哈希，随后复用现有备份、原子写入、回读校验及失败回滚流程。取消准备后的确认不会写档案或修改客户端；预览后档案文件或安装发生变化、客户端仍在运行时拒绝执行。
 - 自动登记只允许“新增”或“与现有生效档案完全一致而无需写入”。已有条目更新、覆盖内置、损坏存储、哈希冲突及其他非预期计划均拒绝自动处理，需使用普通档案导入、修复或人工核对；不会自动设置 `override_builtin`。档案登记失败时不修改客户端；登记成功后若替换失败，已登记的有效本地档案会保留，便于核对状态后重试或恢复。
 - 唯一已知代码特征校验只确认可以执行这项字符串转换，不表示官方 `main.js` 的其他部分已经审计，也不证明新版本客户端兼容、可启动或可恢复。该显式入口不放宽普通状态检测、启动前自动补丁和恢复的已知档案哈希门禁。

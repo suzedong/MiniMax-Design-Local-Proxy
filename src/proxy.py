@@ -1856,11 +1856,26 @@ async def _managed_tela_tick() -> None:
             logger.warning("常驻 tela serve 启动失败：%s", safe_log_detail(exc))
 
 
+async def _managed_tela_boot_start() -> None:
+    """代理启动时按总开关自动拉起托管 tela serve；失败只记录，不阻断代理启动。"""
+    if not local_tela.enabled:
+        return
+    snapshot = await asyncio.to_thread(local_tela.snapshot)
+    if snapshot.get("pid"):
+        return
+    try:
+        await asyncio.to_thread(local_tela.start)
+        tela_pool.clear_preflight()
+    except tela_service.TelaServiceError as exc:
+        logger.warning("启动托管 tela serve 失败：%s", safe_log_detail(exc))
+
+
 async def _managed_tela_loop() -> None:
     try:
         await asyncio.to_thread(local_tela.startup_cleanup)
     except Exception:
         logger.warning("清理残留 tela serve 失败", exc_info=True)
+    await _managed_tela_boot_start()
     while not stopping:
         try:
             await _managed_tela_tick()

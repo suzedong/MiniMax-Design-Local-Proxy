@@ -1415,6 +1415,51 @@ class ProxyTelaTests(ProxyStateTestCase):
         fake.stop.assert_not_called()
         pool.clear_preflight.assert_not_called()
 
+    async def test_managed_tela_boot_start_respects_enabled_and_existing_process(self) -> None:
+        fake = SimpleNamespace(
+            enabled=True,
+            snapshot=Mock(return_value={"pid": None, "state": "stopped"}),
+            start=Mock(),
+        )
+        pool = SimpleNamespace(clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_boot_start()
+        fake.start.assert_called_once_with()
+        pool.clear_preflight.assert_called_once()
+
+        fake = SimpleNamespace(
+            enabled=True,
+            snapshot=Mock(return_value={"pid": 77, "state": "ready"}),
+            start=Mock(),
+        )
+        pool = SimpleNamespace(clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_boot_start()
+        fake.start.assert_not_called()
+        pool.clear_preflight.assert_not_called()
+
+        fake = SimpleNamespace(
+            enabled=False,
+            snapshot=Mock(return_value={"pid": None, "state": "stopped"}),
+            start=Mock(),
+        )
+        pool = SimpleNamespace(clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_boot_start()
+        fake.start.assert_not_called()
+        fake.snapshot.assert_not_called()
+
+        fake = SimpleNamespace(
+            enabled=True,
+            snapshot=Mock(return_value={"pid": None, "state": "stopped"}),
+            start=Mock(side_effect=proxy.tela_service.TelaServiceError("boom")),
+        )
+        pool = SimpleNamespace(clear_preflight=Mock())
+        with patch.object(proxy, "local_tela", fake), patch.object(proxy, "tela_pool", pool):
+            await proxy._managed_tela_boot_start()
+        fake.start.assert_called_once_with()
+        pool.clear_preflight.assert_not_called()
+
     async def test_managed_tela_tick_idle_stop_and_resident_restart(self) -> None:
         fake = SimpleNamespace(
             managed=True,

@@ -1,7 +1,7 @@
 # MiniMax 本地生成代理核验记录
 
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及桌面管理器。
-> **核对日期**：2026-12-19。
+> **核对日期**：2026-12-20。
 > **文档边界**：使用说明和当前行为见 [README.md](README.md)，开发与维护规则见 [AGENTS.md](AGENTS.md)；本文只保存历史核验证据，不作为当前行为说明书。
 > **平台分册**：[Windows 核验记录](VERIFICATION-WINDOWS.md) · [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md) · [macOS 核验记录](VERIFICATION-MACOS.md)。本文件保存公共/跨平台证据、双平台共同未验证项和历史 revision 说明；平台专属实机、打包与平台操作证据见对应分册，Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据见 tela 分册。
 > **执行平台**：本文件记录跨平台能力证据；个别条目实际在单一平台执行（条目内已注明 macOS 或 Windows），仅代表该次证据取得环境，不表示另一平台已完成同一验收。早期条目中的 `generated_files/...` 是当次临时产物路径，不代表文件仍保留；需要长期展示的证据图片归档在 `docs/assets/evidence/`。
@@ -238,6 +238,13 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 - 同日修复手动“重新检测”在网关快照未变时不写完成摘要，以及 macOS/Windows 显式准备错误经过已知 Build 门禁的问题：前者以临时 `checking` 状态识别手动重检并始终记录完整结果，后者改用平台安装发现加结构及唯一代码特征校验；普通检测、启动前补丁、实际替换和恢复的门禁不变。更新后桌面状态、macOS 和 Windows 网关定向测试 **132 项通过**，全量 **372 项测试通过**，Ruff 通过。真实 macOS 4.0.22.184 证据见 [macOS 核验记录](VERIFICATION-MACOS.md)。
 - 同日修复源码启动时 Uvicorn 以字符串再次导入 `proxy`、重复初始化并关闭托管日志流的问题，改为传递当前 `app` 对象；新增 `ProxyStartupTests`，断言 `__main__` 启动传给 Uvicorn 的就是已创建的应用对象。最终执行 `.venv/bin/python scripts/check_quality.py`：Ruff 通过，全量 **373 项测试通过**（8.660 秒），`git diff --check` 通过。真实 macOS 源码进程及 QML 控制台复验见 [macOS 核验记录](VERIFICATION-MACOS.md#源码启动日志流修复后的真实进程复验2026-12-09)；该结果不替代“一键清除”中的日志清理、阈值轮转、持续任务轮询或打包入口验收。
 
+#### DAG 计费估价归零双补丁与 Vibe 基址输出补齐（2026-12-20）
+
+- 针对零余额下 `generate_image:multi_shot`(60)、`generate_image:relight`(60)、`generate_image:storyboard`(50) 仍被网关 `billingWaitReason` 以 `BILLING_INSUFFICIENT` 拦在 `waiting_user`、不进入 DAG 提交与 `/vibe/dag/.../run` 本地接管的问题，`src/gateway_common.py` 将 `cloud_gateway_env_v1` 转换器扩展为两个替换点：除原有 `cloudGateway.baseUrl` 环境变量链外，再把 `IMAGE_DAG_CREDIT_ESTIMATES` 完整定义整体归零（三个 capability 估价 60/60/50 → 0/0/0）。`patch_original_bytes`、`read_gateway`、`apply_patch` 同步要求两个原版特征各恰好出现一次且对应补丁特征不存在，补丁 SHA-256 由双替换结果共同决定。`src/gateway_profiles.py` 的 6 条内置档案（darwin/win32 × 4.0.18/4.0.19/4.0.20）`patched_sha256` 更新为双补丁哈希，转换 ID 仍为 `cloud_gateway_env_v1`；单补丁时期的历史补丁哈希与备份 manifest 不再匹配，属预期行为。
+- `src/windows_gateway.py`、`src/design_gateway.py` 的 `main()` 启动成功输出补齐第三行 `HILO_VIBE_BASE_URL=http://127.0.0.1:8787`（`launch()` 注入此前已存在），并导出 `DAG_ESTIMATES_ORIGINAL/PATCHED` 供测试夹具使用。
+- 自动化回归：`tests/test_windows_gateway.py`、`tests/test_design_gateway.py` 夹具文本加入 DAG 双特征并同步变体构造；`tests/test_gateway_profiles.py` 内置 4.0.20 补丁哈希断言改为 `02c21966…1041`。在 Windows 工作树以 `PYTHONPATH=tests` 执行 `python -m unittest discover -s tests`：**730 项全部通过**，均为模拟验收，未通过 Design 发起生成或 GUI 端到端。
+- 真实 Windows 安装文件替换与状态检测证据见 [Windows 核验记录](VERIFICATION-WINDOWS.md#dag-计费估价归零双补丁安装替换2026-12-20)；以上模拟验收只证明转换与状态逻辑，不代表已在 Design GUI 中验证归零后任务提交或 DAG 接管。
+
 ### 桌面控制台、日志与运行生命周期
 
 #### PySide6 + QML 控制台迁移的公共架构调整（2026-12-02）
@@ -285,6 +292,19 @@ H3 图/视频、多角度、重打光、Storyboard、重绘/擦除、扩图、�
 
 - `src/tela.py` 新增 `_is_relight_request()`，`edit_route_key` 对精确 Relight DAG `510954878823452675` 且带 H3 转换产物标记（`relight_light_count` 为整数、`relight_background` 为 `default`/`black`/`white`）的请求豁免自身 `vibe_dag_id` 及这两个标记，仍要求 `provider=minimax`、`workflow_provider=None`、1–16 张参考图、`n` 与 `prompt` 合法且无其他专用排除标记，路由为 `image.edit`；`workflow_provider=relight_qwen2509` 的 Qwen-2509 分支由通用 `workflow_provider` 检查排除，`t2i_route_key` 未开放 Relight，其他 Vibe/DAG 或缺少/非法标记的请求仍被排除，`relight_light_count` 与 `relight_background` 也加入其他请求的专用排除标记。`src/proxy.py` 的 DAG 转换与调度路径未改，带 `reference_img` 固定回落 H3 的请求因转换后 `workflow_provider=None` 同样按该形态进入 tela。
 - 在 macOS 工作树执行 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:src .venv/bin/python -m unittest tests.test_proxy_tela.TelaEligibilityAndParametersTests`（16 项，`OK`）与新增 `ProxyTelaTests.test_relight_h3_engine_and_reference_fallback_use_tela_edit_while_qwen_stays_comfyui`（1 项，`OK`）：通过生产 `run_vibe_dag` 入口验证 H3 引擎（`workflow_provider=None`）单图转换任务进入 tela `image.edit`（参数式提示词与单张参考图且无 `size`），Qwen-2509 引擎带 `reference_img` 的两图请求固定回落 H3 后进入 tela（2 张参考图、提示词含 `<Picture 2>` 且不带 `重新照明,` 触发词），Qwen-2509 引擎单图任务不创建 tela 客户端而由 ComfyUI 提交。`ruff check src tests scripts` 报告 `All checks passed!`，`scripts/check_docs.py` 通过（13 份文档、519 个本地链接、25 张图片、358 个仓库文件）。以上为模拟验收，尚无经生产代理的真实 tela 样本。
+
+#### tela 回环预检忽略系统代理与日志面板复制（2026-12-20）
+
+- tela 无法接单排查：用户环境开启系统代理（`http_proxy=http://192.168.21.100:7890`），`src/tela.py` 的 `TelaClient` 原本使用默认 `httpx.AsyncClient`，会继承代理环境变量，使对回环 `127.0.0.1:8765/health` 的预检请求被转发到系统代理并返回 502，预检失败后 tela 拒单。修复为构造 `httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False)`，与 `proxy.py`、`comfy.py` 的客户端保持一致，不继承系统代理或 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量。新增 `tests/test_tela_client.py::TelaClientTests::test_client_ignores_system_proxy_environment`（patch `tela.httpx.AsyncClient` 断言 `trust_env=False`），定向运行 1 项通过。当前行为见 [README 启动与运行边界](README.md#五启动与运行边界)。
+- 控制台日志复制排查：offscreen QML 实测 `LogPanel.qml` 每行日志为独立只读 `TextEdit`，单行内拖选、`Ctrl+A`、`Ctrl+C` 正常，但跨行拖选得到空串，且面板没有复制全部入口。`src/desktop_controller.py` 的 `LogModel` 新增 `full_text()` 与 `copy_to_clipboard()`，将全部日志行以 `\n` 拼接写入系统剪贴板；`src/qml/components/LogPanel.qml` 底部新增“复制”按钮（`objectName: "logCopyButton"`），日志模型非空且有行时可用，成功后短暂显示“已复制”。新增 `tests/test_desktop_qt.py::QmlIntegrationTests::test_log_copy_button_copies_all_lines`，与既有 `test_log_selection_and_copy` 定向运行 2 项通过；跨行选择不合并，保留单行选择行为，多行复制走按钮。当前行为见 [README 运行日志](README.md#52-任务与产物)。
+- 在 Windows 工作树执行 `.\.venv\Scripts\python.exe scripts\check_quality.py`：Ruff 通过，`Ran 732 tests`，结果 `OK`，`scripts/check_docs.py` 通过。以上为模拟、单元与 offscreen QML 验收，未连接真实 tela 节点、真实 GPU 或 Design GUI；真实系统代理下的 tela 接单未另作实机复验。
+
+#### tela 启动自动拉起、启动按钮禁用与检查结果弹窗层级（2026-12-20）
+
+- 启动自动拉起：`src/proxy.py` 的 `_managed_tela_loop()` 在 `startup_cleanup()` 后调用新增 `_managed_tela_boot_start()`，只要 `local_tela.enabled` 开启且无存活托管进程即调用一次 `local_tela.start()` 并清理预检缓存；失败只记录 warning、不阻断代理。`on_demand` 与 `resident` 均在代理启动即拉起，空闲超时后按原规则停止且不循环重启。新增 `tests/test_proxy_tela.py::TelaLifecycleTests::test_managed_tela_boot_start_respects_enabled_and_existing_process` 覆盖启动、已有进程跳过、总开关关闭跳过与启动失败不清理预检四种情形。
+- 启动按钮禁用：`src/qml/SettingsWindow.qml` 的 `telaServiceStartButton` 在既有 `proxyOnline && !telaServiceBusy` 基础上增加 `telaServiceState` 不为 `starting`/`ready`，服务就绪后不可再次点击启动。`tests/test_desktop_qt.py::QmlIntegrationTests::test_tela_service_tab_controls_and_risk_dialogs` 改为就绪时断言启动按钮禁用、其余三按钮可用，并在 `stopped` 状态下继续验证启动动作。
+- 检查结果弹窗层级：根因是 `desktop_runtime._tela_service_action` 的检查结果经 `controller.messageRequested` 交给主窗口 `Main.qml` 的 `appDialog`，而 `SettingsWindow` 为 `ApplicationModal` 且 `transientParent` 为主窗口，主窗口弹窗被遮挡。现 `SettingsWindow.qml` 新增独立 `controllerMessageDialog`（`objectName: "controllerMessageDialog"`）监听 `controller.messageRequested`，不复用 `settingsMessage`，关闭时不调用 `draft.settings_message_closed()`；`Main.qml` 的 `onMessageRequested` 在设置窗口可见时跳过主窗口弹窗，避免双弹窗。同一 QML 集成测试验证消息到达时设置窗口内弹窗可见、主窗口 `appDialog` 不可见。tela 服务页其它控件与风险确认流程不变。
+- 在 Windows 工作树定向执行 `python -m unittest tests.test_tela_service tests.test_proxy_tela tests.test_desktop_qt`：`Ran 137 tests`，结果 `OK`（offscreen QML）。文档同步更新 `README.md` 的 tela 配置示例、桌面标签页与服务生命周期说明及 `config.yaml` 注释。以上为模拟、单元与 offscreen QML 验收，未在真实控制台窗口观察自动拉起或弹窗层级，也未在真实 Windows 控制台确认弹窗显示于设置窗口之上。
 
 #### 生产部署与启动清理
 

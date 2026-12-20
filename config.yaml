@@ -53,7 +53,8 @@ tela:
   # studio_config.json 的 models_dir 推导启动参数，端口固定 127.0.0.1:8765）；
   # auto 表示自动探测常见安装目录，留空表示不托管、仅按 base_urls 连接外部节点。
   root_dir: "auto"
-  # on_demand：任务需要 tela 兜底时启动，空闲超时或 Tela-H3-Studio 运行时停止让出显存；
+  # 总开关开启时，代理/控制台启动后自动启动 tela serve 并等待就绪。
+  # on_demand：启动后自动拉起，空闲超时或 Tela-H3-Studio 运行时停止让出显存；
   # resident：启动后保持常驻（控制台启用前会提示长期占用显存风险），Studio 运行时让出并在退出后恢复。
   mode: "on_demand"
 

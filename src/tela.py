@@ -576,7 +576,9 @@ class TelaClient:
 
     async def __aenter__(self) -> "TelaClient":
         timeout = httpx.Timeout(DEFAULT_PREFLIGHT_TIMEOUT_SECONDS)
-        self._client = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
+        self._client = httpx.AsyncClient(
+            timeout=timeout, follow_redirects=False, trust_env=False
+        )
         return self
 
     async def __aexit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:

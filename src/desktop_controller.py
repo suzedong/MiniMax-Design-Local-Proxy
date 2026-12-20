@@ -201,6 +201,19 @@ class LogModel(QAbstractListModel):
         self._rows.clear()
         self.endResetModel()
 
+    @Slot(result=str)
+    def full_text(self) -> str:
+        return "\n".join(text for text, _color in self._rows)
+
+    @Slot(result=bool)
+    def copy_to_clipboard(self) -> bool:
+        text = self.full_text()
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:
+            return False
+        clipboard.setText(text)
+        return True
+
 
 class TaskModel(QAbstractListModel):
     TimeRole = Qt.ItemDataRole.UserRole + 1
