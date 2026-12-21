@@ -25,14 +25,14 @@ _spec.loader.exec_module(diagnose)
 class DiagnoseHelperTests(unittest.TestCase):
     def test_redact_nested_sensitive_keys(self):
         config = {
-            "tela": {"api_key": "secret-token", "model": "h3", "base_urls": ["http://n:8765"]},
+            "comfyui": {"api_key": "secret-token", "model": "h3", "base_urls": ["http://c:8188"]},
             "server": {"access_token": "abc", "port": 8787},
             "cloud": {"base_url": "https://api.test/v1?key=leak"},
         }
         cleaned = diagnose.redact(config)
-        self.assertEqual(cleaned["tela"]["api_key"], "<redacted>")
+        self.assertEqual(cleaned["comfyui"]["api_key"], "<redacted>")
         self.assertEqual(cleaned["server"]["access_token"], "<redacted>")
-        self.assertEqual(cleaned["tela"]["model"], "h3")
+        self.assertEqual(cleaned["comfyui"]["model"], "h3")
         self.assertEqual(cleaned["cloud"]["base_url"], "https://api.test/v1")
         self.assertNotIn("leak", json.dumps(cleaned, ensure_ascii=False))
 
@@ -74,13 +74,13 @@ class ConfigTests(unittest.TestCase):
             user = root / "config.user.yaml"
             base.write_text(
                 yaml.safe_dump({"comfyui": {"base_urls": ["http://a"], "max_wait_seconds": 100},
-                                "tela": {"enabled": False}}),
+                                "storage": {"output_dir": "generated_files"}}),
                 encoding="utf-8",
             )
-            user.write_text(yaml.safe_dump({"tela": {"enabled": True}}), encoding="utf-8")
+            user.write_text(yaml.safe_dump({"storage": {"output_dir": "custom"}}), encoding="utf-8")
             config = diagnose.load_config(base, user)
             self.assertEqual(config["comfyui"]["base_urls"], ["http://a"])
-            self.assertTrue(config["tela"]["enabled"])
+            self.assertEqual(config["storage"]["output_dir"], "custom")
 
     def test_load_config_rejects_non_mapping(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,8 +92,7 @@ class ConfigTests(unittest.TestCase):
     def test_config_summary_shape(self):
         summary = diagnose.config_summary(
             {
-                "comfyui": {"base_urls": ["http://c:8000"], "max_wait_seconds": 3600},
-                "tela": {"enabled": True, "api_key": "secret"},
+                "comfyui": {"base_urls": ["http://c:8000"], "max_wait_seconds": 3600, "api_key": "secret"},
                 "server": {"host": "0.0.0.0", "port": 9000, "allow_remote": True},
                 "storage": {"state_db": "data/x.sqlite3"},
             }
@@ -101,9 +100,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(summary["server"]["listen"], "0.0.0.0:9000")
         self.assertTrue(summary["server"]["allow_remote"])
         self.assertEqual(summary["comfyui"]["base_urls"], ["http://c:8000"])
-        self.assertTrue(summary["tela"]["enabled"])
-        self.assertNotIn("api_key", summary["tela"])
-        self.assertNotIn("video_enabled", summary["tela"])
+        self.assertNotIn("api_key", summary["comfyui"])
 
 
 class TaskStatsTests(unittest.TestCase):
@@ -116,8 +113,8 @@ class TaskStatsTests(unittest.TestCase):
         rows = [
             ("s1", "image", "comfyui", "success", 1.0, 1.0, None),
             ("f1", "video", "comfyui", "failed", 2.0, 3.0, "下载失败 HTTP 404"),
-            ("r1", "image", "tela", "running", 4.0, 4.0, None),
-            ("u1", "image", "tela", "unknown", 5.0, 5.0, None),
+            ("r1", "image", "comfyui", "running", 4.0, 4.0, None),
+            ("u1", "image", "comfyui", "unknown", 5.0, 5.0, None),
         ]
         conn.executemany("INSERT INTO tasks VALUES (?,?,?,?,?,?,?)", rows)
         conn.commit()
@@ -199,27 +196,14 @@ class ProbeTests(unittest.TestCase):
         result = diagnose.probe_url("ftp://x", 1)
         self.assertFalse(result["reachable"])
 
-    def test_probe_backends_tela_uses_health_endpoint(self):
-        config = {
-            "comfyui": {"base_urls": ["http://127.0.0.1:8188"]},
-            "tela": {"base_urls": ["http://127.0.0.1:8765"]},
-        }
+    def test_probe_backends_comfyui_root_path(self):
+        config = {"comfyui": {"base_urls": ["http://127.0.0.1:8188"]}}
         with mock.patch.object(
             diagnose, "probe_url", side_effect=lambda url, timeout: {"url": url}
         ) as mocked:
             diagnose.probe_backends(config, timeout=1)
         called = [call.args[0] for call in mocked.call_args_list]
-        self.assertIn("http://127.0.0.1:8188", called)  # ComfyUI 仍探测根路径
-        self.assertIn("http://127.0.0.1:8765/health", called)  # tela 探测健康端点
-        self.assertNotIn("http://127.0.0.1:8765", called)  # 不再探测裸根路径
-
-    def test_probe_backends_tela_trailing_slash_no_double_slash(self):
-        config = {"tela": {"base_urls": ["http://127.0.0.1:8765/"]}}
-        with mock.patch.object(
-            diagnose, "probe_url", side_effect=lambda url, timeout: {"url": url}
-        ) as mocked:
-            diagnose.probe_backends(config, timeout=1)
-        self.assertEqual(mocked.call_args_list[0].args[0], "http://127.0.0.1:8765/health")
+        self.assertEqual(called, ["http://127.0.0.1:8188"])
 
 
 class ReportTests(unittest.TestCase):
@@ -243,13 +227,13 @@ class ReportTests(unittest.TestCase):
             root = Path(tmp)
             (root / "logs").mkdir()
             (root / "config.yaml").write_text(
-                yaml.safe_dump({"tela": {"enabled": True, "api_key": "s3cr3t"},
+                yaml.safe_dump({"storage": {"output_dir": "out"},
                                 "comfyui": {"base_urls": ["http://c:8000"]}}),
                 encoding="utf-8",
             )
             report = diagnose.build_report(self._args(root))
             self.assertNotIn("error", report["config"])
-            self.assertTrue(report["config"]["tela"]["enabled"])
+            self.assertEqual(report["config"]["storage"]["output_dir"], "out")
             self.assertTrue(report["probe"]["skipped"])
             self.assertFalse(report["tasks"]["available"])
             text = diagnose.format_text(report)
@@ -260,7 +244,7 @@ class ReportTests(unittest.TestCase):
     def test_main_json_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "config.yaml").write_text("tela:\n  enabled: false\n", encoding="utf-8")
+            (root / "config.yaml").write_text("comfyui:\n  base_urls: []\n", encoding="utf-8")
             argv = [
                 "--config", str(root / "config.yaml"),
                 "--user-config", str(root / "none.yaml"),

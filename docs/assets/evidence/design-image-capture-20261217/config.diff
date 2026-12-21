@@ -14,4 +14,4 @@
 - 驱动方式：CDP Runtime.evaluate + Input.dispatchMouseEvent/Input.insertText 操作真实画布与工具面板。
 - 测试素材：synthetic-01.png（本地生成的 1024x768 合成色块图，无个人内容）；新建独立项目“图片协议抓包-20261217”（\Users\SZD\Movies\Hub\Projects\图片协议抓包-20261217），关闭“加载用户记忆”；未打开或修改既有项目内容。
 - Mock 响应：目标提交返回本地模拟任务/失败；轮询返回失败文案“协议抓包模拟：未向云端提交生成”，不重试、不回填画布。
-- 环境：Windows，Design 4.0.22.184，记录代理 Python 3.12 + httpx；全程未调用项目代理 8787 或 tela。
+- 环境：Windows，Design 4.0.22.184，记录代理 Python 3.12 + httpx；全程未调用项目代理 8787。

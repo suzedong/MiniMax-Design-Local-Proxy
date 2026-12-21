@@ -835,16 +835,6 @@ class TaskPresentationTests(unittest.TestCase):
             {
                 "kind": "image",
                 "provider": "minimax",
-                "executor": "tela",
-                "service": "image.edit",
-                "status": "failed",
-            }
-        )
-        self.assertEqual(row[2], "tela · image.edit")
-        row = task_row(
-            {
-                "kind": "image",
-                "provider": "minimax",
                 "executor": "comfyui",
                 "service": None,
                 "status": "success",

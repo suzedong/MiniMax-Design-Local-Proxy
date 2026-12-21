@@ -211,9 +211,6 @@ class SettingsDraftTests(QtTestCase):
             settings = replace(
                 default_desktop_settings(False),
                 output_dir=str(root / "generated"),
-                tela_enabled=False,
-                tela_root_dir="",
-                tela_mode="on_demand",
             )
             notifications: list[None] = []
             multi_notifications: list[None] = []
@@ -226,9 +223,6 @@ class SettingsDraftTests(QtTestCase):
             remove_background_notifications: list[None] = []
             panorama_notifications: list[None] = []
             layer_notifications: list[None] = []
-            tela_notifications: list[None] = []
-            tela_root_notifications: list[None] = []
-            tela_mode_notifications: list[None] = []
             self.draft.urlsTextChanged.connect(lambda: notifications.append(None))
             self.draft.multiShotLocalChanged.connect(
                 lambda: multi_notifications.append(None)
@@ -260,15 +254,6 @@ class SettingsDraftTests(QtTestCase):
             self.draft.layerLocalChanged.connect(
                 lambda: layer_notifications.append(None)
             )
-            self.draft.telaEnabledChanged.connect(
-                lambda: tela_notifications.append(None)
-            )
-            self.draft.telaRootDirChanged.connect(
-                lambda: tela_root_notifications.append(None)
-            )
-            self.draft.telaModeChanged.connect(
-                lambda: tela_mode_notifications.append(None)
-            )
             with patch.object(desktop_controller, "USER_CONFIG_PATH", root / "config.user.yaml"):
                 self.draft.load(settings, first_run=True)
                 self.assertTrue(self.draft.firstRun)
@@ -283,9 +268,6 @@ class SettingsDraftTests(QtTestCase):
                 self.assertTrue(self.draft.removeBackgroundLocal)
                 self.assertTrue(self.draft.panoramaLocal)
                 self.assertTrue(self.draft.layerLocal)
-                self.assertFalse(self.draft.telaEnabled)
-                self.assertEqual(self.draft.telaRootDir, "")
-                self.assertEqual(self.draft.telaMode, "on_demand")
                 self.assertTrue(notifications)
 
                 self.draft.urlsText = "http://127.0.0.1:8188\nhttp://127.0.0.1:8189"
@@ -301,9 +283,6 @@ class SettingsDraftTests(QtTestCase):
                 self.draft.removeBackgroundLocal = False
                 self.draft.panoramaLocal = False
                 self.draft.layerLocal = False
-                self.draft.telaEnabled = True
-                self.draft.telaRootDir = "D:/Tela-H3-Studio-draft"
-                self.draft.telaMode = "resident"
                 self.assertTrue(multi_notifications)
                 self.assertTrue(relight_notifications)
                 self.assertTrue(storyboard_notifications)
@@ -314,9 +293,6 @@ class SettingsDraftTests(QtTestCase):
                 self.assertTrue(remove_background_notifications)
                 self.assertTrue(panorama_notifications)
                 self.assertTrue(layer_notifications)
-                self.assertTrue(tela_notifications)
-                self.assertTrue(tela_root_notifications)
-                self.assertTrue(tela_mode_notifications)
                 self.draft.save()
                 self.assertTrue((root / "config.user.yaml").is_file())
 
@@ -333,36 +309,8 @@ class SettingsDraftTests(QtTestCase):
             self.assertFalse(saved.remove_background_local)
             self.assertFalse(saved.panorama_local)
             self.assertFalse(saved.layer_local)
-            self.assertTrue(saved.tela_enabled)
-            self.assertEqual(saved.tela_root_dir, "D:/Tela-H3-Studio-draft")
-            self.assertEqual(saved.tela_mode, "resident")
             self.assertIsNone(self.draft._settings)
             self.assertIsNone(self.draft._first_run)
-
-    def test_request_tela_mode_confirms_resident_risk(self) -> None:
-        risks: list[tuple[str, str]] = []
-        modes: list[None] = []
-        self.draft.telaResidentRiskRequested.connect(
-            lambda title, message: risks.append((title, message))
-        )
-        self.draft.telaModeChanged.connect(lambda: modes.append(None))
-        self.draft.request_tela_mode("resident")
-        self.assertEqual(len(risks), 1)
-        self.assertIn("显存", risks[0][1])
-        self.assertEqual(self.draft.telaMode, "on_demand")
-        self.assertFalse(modes)
-        self.draft.cancel_tela_resident()
-        self.assertEqual(self.draft.telaMode, "on_demand")
-        self.draft.request_tela_mode("resident")
-        self.draft.confirm_tela_resident()
-        self.assertEqual(self.draft.telaMode, "resident")
-        self.assertTrue(modes)
-        self.draft.request_tela_mode("on_demand")
-        self.assertEqual(self.draft.telaMode, "on_demand")
-        self.assertEqual(len(risks), 2)
-        self.draft.request_tela_mode("invalid")
-        self.assertEqual(self.draft.telaMode, "on_demand")
-        self.assertEqual(len(risks), 2)
 
     def test_invalid_yaml_rebuild_confirmation_and_backup_path_ack(self) -> None:
         with tempfile.TemporaryDirectory(prefix="h3-qml-rebuild-") as directory:
@@ -835,13 +783,11 @@ class QmlIntegrationTests(QtTestCase):
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
         comfy_content = settings_window.findChild(QQuickItem, "settingsTabContentComfyui")
-        tela_content = settings_window.findChild(QQuickItem, "settingsTabContentTela")
         proxy_content = settings_window.findChild(QQuickItem, "settingsTabContentProxy")
         gateway_content = settings_window.findChild(QQuickItem, "settingsTabContentGateway")
-        self.assertTrue(all((comfy_content, tela_content, proxy_content, gateway_content)))
+        self.assertTrue(all((comfy_content, proxy_content, gateway_content)))
         self.assertEqual(settings_window.property("currentTab"), "comfy")
         self.assertTrue(comfy_content.isVisible())
-        self.assertFalse(tela_content.isVisible())
         self.assertFalse(proxy_content.isVisible())
         self.assertFalse(gateway_content.isVisible())
 
@@ -915,66 +861,6 @@ class QmlIntegrationTests(QtTestCase):
                 )
         self.assertEqual((output.height(), browse.height(), save.height()), (32, 32, 32))
 
-        settings_window.setProperty("currentTab", "tela")
-        self.app.processEvents()
-        self.assertFalse(proxy_content.isVisible())
-        self.assertTrue(tela_content.isVisible())
-        tela_enabled = settings_window.findChild(QQuickItem, "telaEnabledControl")
-        tela_root = settings_window.findChild(QQuickItem, "telaRootDirField")
-        tela_demand = settings_window.findChild(QQuickItem, "telaModeDemandButton")
-        tela_resident = settings_window.findChild(QQuickItem, "telaModeResidentButton")
-        tela_status = settings_window.findChild(QQuickItem, "telaServiceStatusText")
-        tela_start = settings_window.findChild(QQuickItem, "telaServiceStartButton")
-        tela_stop = settings_window.findChild(QQuickItem, "telaServiceStopButton")
-        tela_restart = settings_window.findChild(QQuickItem, "telaServiceRestartButton")
-        tela_check = settings_window.findChild(QQuickItem, "telaServiceCheckButton")
-        self.assertIsNone(
-            settings_window.findChild(QQuickItem, "telaImageEditControl")
-        )
-        self.assertTrue(all((
-            tela_enabled, tela_root, tela_demand, tela_resident, tela_status,
-            tela_start, tela_stop, tela_restart, tela_check,
-        )))
-        self.assertTrue(tela_enabled.isVisible())
-        self.assertTrue(tela_root.isVisible())
-        self.assertTrue(tela_demand.isVisible())
-        self.assertTrue(tela_resident.isVisible())
-        self.assertTrue(tela_status.isVisible())
-        self.assertTrue(tela_start.isVisible())
-        self.assertTrue(tela_stop.isVisible())
-        self.assertTrue(tela_restart.isVisible())
-        self.assertTrue(tela_check.isVisible())
-        self.assertEqual(
-            tela_enabled.property("checked"),
-            self.controller.settingsDraft.telaEnabled,
-        )
-        self.assertEqual(
-            tela_root.property("text"), self.controller.settingsDraft.telaRootDir
-        )
-        default_tela = self.controller.settingsDraft.telaEnabled
-        tela_click = tela_enabled.mapToItem(
-            settings_window.contentItem(),
-            QPointF(10, tela_enabled.height() / 2),
-        ).toPoint()
-        QTest.mouseClick(
-            settings_window, Qt.LeftButton, Qt.NoModifier, tela_click
-        )
-        self.app.processEvents()
-        self.assertEqual(tela_enabled.property("checked"), not default_tela)
-        self.assertEqual(
-            self.controller.settingsDraft.telaEnabled, not default_tela
-        )
-        self.controller.settingsDraft.telaRootDir = "D:/Tela-H3-Studio"
-        self.app.processEvents()
-        self.assertEqual(
-            tela_root.property("text"), "D:/Tela-H3-Studio"
-        )
-        self.controller.settingsDraft.telaRootDir = ""
-        self.controller.settingsDraft.telaEnabled = False
-        self.app.processEvents()
-        self.assertFalse(tela_enabled.property("checked"))
-        self.assertEqual(tela_root.property("text"), "")
-
         settings_window.setProperty("currentTab", "gateway")
         self.app.processEvents()
         self.assertTrue(gateway_content.isVisible())
@@ -992,14 +878,13 @@ class QmlIntegrationTests(QtTestCase):
         loader = self.window.findChild(QObject, "settingsLoader")
         settings_window = loader.property("item")
         comfy_tab = settings_window.findChild(QQuickItem, "settingsTabComfyui")
-        tela_tab = settings_window.findChild(QQuickItem, "settingsTabTela")
         proxy_tab = settings_window.findChild(QQuickItem, "settingsTabProxy")
         gateway_tab = settings_window.findChild(QQuickItem, "settingsTabGateway")
         hint = settings_window.findChild(QQuickItem, "settingsModeHint")
         dirty_mark = settings_window.findChild(QQuickItem, "settingsDraftDirty")
         save = settings_window.findChild(QQuickItem, "saveSettingsButton")
         cancel = settings_window.findChild(QQuickItem, "cancelSettingsButton")
-        self.assertTrue(all((comfy_tab, tela_tab, proxy_tab, gateway_tab, hint, dirty_mark, save, cancel)))
+        self.assertTrue(all((comfy_tab, proxy_tab, gateway_tab, hint, dirty_mark, save, cancel)))
         self.assertEqual(hint.property("text"), "草稿模式 · 保存后生效")
         self.assertFalse(settings_window.property("anyDirty"))
         self.assertFalse(dirty_mark.isVisible())
@@ -1034,17 +919,10 @@ class QmlIntegrationTests(QtTestCase):
         self.assertFalse(settings_window.property("anyDirty"))
         self.assertFalse(dirty_mark.isVisible())
 
-        click_tab(tela_tab)
-        self.controller.settingsDraft.telaRootDir = "D:/Tela-H3-Studio-draft"
-        self.app.processEvents()
-        self.assertTrue(settings_window.property("telaDirty"))
-        self.assertFalse(settings_window.property("proxyDirty"))
         click_tab(proxy_tab)
-        self.assertTrue(settings_window.property("telaDirty"))
-        self.assertTrue(settings_window.property("anyDirty"))
-        click_tab(tela_tab)
-        root_field = settings_window.findChild(QQuickItem, "telaRootDirField")
-        self.assertEqual(root_field.property("text"), "D:/Tela-H3-Studio-draft")
+        self.assertEqual(settings_window.property("currentTab"), "proxy")
+        self.assertFalse(settings_window.property("proxyDirty"))
+        self.assertFalse(settings_window.property("anyDirty"))
         self.assertEqual(self.qml_warnings, [])
 
     def test_settings_scrolls_when_content_exceeds_window(self) -> None:
@@ -1721,152 +1599,6 @@ class QmlIntegrationTests(QtTestCase):
         primary.clicked.emit()
         self.app.processEvents()
         session.respond_clear_artifacts.assert_called_once_with(True)
-
-    def test_tela_service_tab_controls_and_risk_dialogs(self) -> None:
-        self.controller.openSettings()
-        self.app.processEvents()
-        loader = self.window.findChild(QObject, "settingsLoader")
-        settings_window = loader.property("item")
-        settings_window.setProperty("currentTab", "tela")
-        self.app.processEvents()
-        draft = self.controller.settingsDraft
-        draft.telaEnabled = True
-        draft.telaRootDir = ""
-        draft.telaMode = "on_demand"
-        self.app.processEvents()
-        status = settings_window.findChild(QObject, "telaServiceStatusText")
-        detail = settings_window.findChild(QObject, "telaServiceDetail")
-        resident = settings_window.findChild(QQuickItem, "telaModeResidentButton")
-        demand = settings_window.findChild(QQuickItem, "telaModeDemandButton")
-        start = settings_window.findChild(QQuickItem, "telaServiceStartButton")
-        stop = settings_window.findChild(QQuickItem, "telaServiceStopButton")
-        restart = settings_window.findChild(QQuickItem, "telaServiceRestartButton")
-        check = settings_window.findChild(QQuickItem, "telaServiceCheckButton")
-        offline_hint = settings_window.findChild(QObject, "telaServiceOfflineHint")
-        self.assertTrue(all((
-            status, detail, resident, demand, start, stop, restart, check,
-            offline_hint,
-        )))
-        self.assertEqual(
-            status.property("text"), "代理未运行或尚未返回 tela 服务状态"
-        )
-        self.assertTrue(offline_hint.property("visible"))
-        for button in (start, stop, restart, check):
-            self.assertFalse(button.isEnabled())
-
-        def apply_health(service: dict) -> None:
-            self.controller.session.health_state = replace(
-                self.controller.session.health_state,
-                online=True,
-                health={
-                    "tela": {
-                        "enabled": True,
-                        "instances": {},
-                        "service": service,
-                    }
-                },
-            )
-            self.controller.stateChanged.emit()
-            self.app.processEvents()
-
-        ready_service = {
-            "managed": True,
-            "enabled": True,
-            "mode": "on_demand",
-            "state": "ready",
-            "studio_active": False,
-            "root_dir": "D:/Tela-H3-Studio",
-            "root_setting": "auto",
-            "endpoint": "http://127.0.0.1:8765",
-            "pid": 4242,
-            "log_path": "D:/data/tela/tela-serve.log",
-            "last_error": None,
-        }
-        apply_health(ready_service)
-        self.assertEqual(
-            status.property("text"), "就绪 · 按需启动 · http://127.0.0.1:8765"
-        )
-        self.assertIn("根目录 D:/Tela-H3-Studio", detail.property("text"))
-        self.assertIn("PID 4242", detail.property("text"))
-        self.assertFalse(offline_hint.property("visible"))
-        self.assertFalse(start.isEnabled())
-        for button in (stop, restart, check):
-            self.assertTrue(button.isEnabled())
-
-        settings_dialog = settings_window.findChild(QObject, "controllerMessageDialog")
-        main_dialog = self.window.findChild(QObject, "appDialog")
-        self.assertTrue(settings_dialog and main_dialog)
-        self.controller.messageRequested.emit(
-            "tela 服务检查", "tela 服务检查通过：健康", "info"
-        )
-        self.app.processEvents()
-        self.assertTrue(settings_dialog.property("visible"))
-        self.assertFalse(main_dialog.property("visible"))
-        settings_dialog.close()
-        self.app.processEvents()
-
-        apply_health({
-            **ready_service,
-            "state": "stopped",
-            "pid": None,
-        })
-        self.assertTrue(start.isEnabled())
-
-        risk = settings_window.findChild(QObject, "telaStartRiskDialog")
-        self.assertFalse(risk.property("visible"))
-        with patch.object(self.controller.session, "tela_service_start") as tela_start:
-            start.clicked.emit()
-            self.app.processEvents()
-            tela_start.assert_called_once_with()
-            self.assertFalse(risk.property("visible"))
-
-        resident.clicked.emit()
-        self.app.processEvents()
-        resident_dialog = settings_window.findChild(QObject, "telaResidentRiskDialog")
-        self.assertTrue(resident_dialog.property("visible"))
-        self.assertEqual(resident_dialog.property("kind"), "tela_risk")
-        self.assertEqual(resident_dialog.property("title"), "启用常驻 tela 服务")
-        self.assertIn("显存", resident_dialog.property("message"))
-        self.assertEqual(draft.telaMode, "on_demand")
-        resident_primary = resident_dialog.findChild(QObject, "dialogPrimaryButton")
-        resident_primary.clicked.emit()
-        self.app.processEvents()
-        self.assertFalse(resident_dialog.property("visible"))
-        self.assertEqual(draft.telaMode, "resident")
-
-        demand.clicked.emit()
-        self.app.processEvents()
-        self.assertEqual(draft.telaMode, "on_demand")
-        self.assertFalse(resident_dialog.property("visible"))
-
-        apply_health({
-            **ready_service,
-            "mode": "resident",
-            "state": "stopped",
-            "pid": None,
-        })
-        with patch.object(self.controller.session, "tela_service_start") as tela_start:
-            start.clicked.emit()
-            self.app.processEvents()
-            self.assertTrue(risk.property("visible"))
-            self.assertEqual(risk.property("kind"), "tela_risk")
-            self.assertEqual(risk.property("title"), "启用常驻 tela 服务")
-            tela_start.assert_not_called()
-            start_primary = risk.findChild(QObject, "dialogPrimaryButton")
-            start_primary.clicked.emit()
-            self.app.processEvents()
-            tela_start.assert_called_once_with()
-            self.assertFalse(risk.property("visible"))
-
-        with patch.object(self.controller.session, "tela_service_stop") as tela_stop:
-            stop.clicked.emit()
-            self.app.processEvents()
-            tela_stop.assert_called_once_with()
-        with patch.object(self.controller.session, "tela_service_check") as tela_check:
-            check.clicked.emit()
-            self.app.processEvents()
-            tela_check.assert_called_once_with()
-        self.assertEqual(self.qml_warnings, [])
 
     def test_all_hud_components_instantiate(self) -> None:
         for path in sorted((SRC / "qml" / "components").glob("*.qml")):

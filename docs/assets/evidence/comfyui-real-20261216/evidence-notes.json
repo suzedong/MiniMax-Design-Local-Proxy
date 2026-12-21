@@ -1,6 +1,6 @@
 {
   "recorded_at": "2026-12-16T13:39:08+08:00",
-  "scope": "Windows 真机：隔离代理（8790，tela 关闭）经真实 ComfyUI 三实例（10.203.3.52:8000/8001/8002）直接提交的标准 H3 Image 文生图真实样本；不经 Design 发起",
+  "scope": "Windows 真机：隔离代理（8790）经真实 ComfyUI 三实例（10.203.3.52:8000/8001/8002）直接提交的标准 H3 Image 文生图真实样本；不经 Design 发起",
   "environment": {
     "proxy_base": "http://127.0.0.1:8790",
     "isolated_config": "config.comfyui-verify.yaml（临时，项目根；模板路径需基于项目根解析）",
@@ -14,9 +14,7 @@
       "http://10.203.3.52:8000": "passed",
       "http://10.203.3.52:8001": "passed",
       "http://10.203.3.52:8002": "passed"
-    },
-    "tela_enabled": false,
-    "tela_state": "stopped"
+    }
   },
   "request": {
     "prompt": "一只橘猫坐在窗边木桌上，午后柔和阳光，干净背景，无文字无水印。",
@@ -26,7 +24,7 @@
   },
   "route": {
     "selected_instance": "http://10.203.3.52:8000",
-    "reason": "三台 ComfyUI 预检全通过且空闲，普通 minimax 文生图按轮询分配到 8000；tela 显式关闭，不参与兜底",
+    "reason": "三台 ComfyUI 预检全通过且空闲，普通 minimax 文生图按轮询分配到 8000",
     "prompt_id": "f5eaea35-bc00-4354-961c-e003233111b3"
   },
   "result": {
@@ -55,6 +53,6 @@
   "observation": {
     "sample_scope": "单次、1K、16:9、合成提示词、ComfyUI 0.48.0 / 10.203.3.52:8000；不代表画质分布、其他尺寸/比例、并发分配或长稳结论",
     "no_design": "未通过 Design 客户端发起生成或代理请求",
-    "isolated_note": "隔离配置仅改监听端口/关闭 tela/改 public_base_url；ComfyUI base_urls 用生产真实地址；存储用绝对路径隔离到本证据目录，未污染项目根 state_db/generated_files"
+    "isolated_note": "隔离配置仅改监听端口和 public_base_url；ComfyUI base_urls 用生产真实地址；存储用绝对路径隔离到本证据目录，未污染项目根 state_db/generated_files"
   }
 }

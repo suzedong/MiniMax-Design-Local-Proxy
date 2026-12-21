@@ -29,7 +29,6 @@ import yaml  # noqa: E402
 
 from app_version import APP_VERSION  # noqa: E402
 from runtime_paths import runtime_configuration  # noqa: E402
-from tela import default_tela_enabled  # noqa: E402
 
 logger = logging.getLogger("proxy.diagnose")
 
@@ -104,7 +103,6 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 def config_summary(config: dict[str, Any]) -> dict[str, Any]:
     """抽取与排障相关、且不含凭据的配置摘要。"""
     comfy = config.get("comfyui") or {}
-    tela = config.get("tela") or {}
     server = config.get("server") or {}
     storage = config.get("storage") or {}
     cloud = config.get("cloud") or {}
@@ -120,12 +118,6 @@ def config_summary(config: dict[str, Any]) -> dict[str, Any]:
             "max_wait_seconds": comfy.get("max_wait_seconds"),
             "image_max_wait_seconds": comfy.get("image_max_wait_seconds"),
             "video_max_wait_seconds": comfy.get("video_max_wait_seconds"),
-        },
-        "tela": {
-            "enabled": bool(tela.get("enabled", default_tela_enabled())),
-            "root_dir": tela.get("root_dir", "auto"),
-            "mode": tela.get("mode", "on_demand"),
-            "endpoint": "http://127.0.0.1:8765",
         },
         "cloud": {"base_url": cloud.get("base_url")},
         "storage": {
@@ -255,18 +247,10 @@ def probe_url(url: str, timeout: float) -> dict[str, Any]:
 def probe_backends(
     config: dict[str, Any], *, timeout: float = DEFAULT_PROBE_TIMEOUT
 ) -> dict[str, Any]:
-    """探测后端可达性：ComfyUI 用根路径，tela 用真实健康端点 /health。
-
-    tela serve 不在根路径注册 handler（GET / 返回 404），但 GET /health 返回
-    ok/ready/status；因此 tela 必须探测 /health，否则可达性会被误报成 404。
-    拼接方式与 src/tela.py 的生产预检一致（base_url.rstrip('/') + '/health'）。
-    """
+    """探测后端可达性：ComfyUI 用根路径。"""
     comfy = config.get("comfyui") or {}
-    tela = config.get("tela") or {}
-    tela_urls = tela.get("base_urls") or ["http://127.0.0.1:8765"]
     endpoints: dict[str, list[str]] = {
         "comfyui": [str(url) for url in comfy.get("base_urls") or []],
-        "tela": [str(url).rstrip("/") + "/health" for url in tela_urls],
     }
     result: dict[str, Any] = {}
     for group, urls in endpoints.items():
@@ -360,11 +344,6 @@ def format_text(report: dict[str, Any]) -> str:
         )
         comfy = config.get("comfyui", {})
         lines.append(f"  ComfyUI 实例 {len(comfy.get('base_urls') or [])} 个：{comfy.get('base_urls')}")
-        tela = config.get("tela", {})
-        lines.append(
-            f"  tela 启用={tela.get('enabled')} 模式={tela.get('mode')} "
-            f"根目录={tela.get('root_dir')} 端点={tela.get('endpoint')}"
-        )
 
     lines.append("")
     lines.append("[任务库]")

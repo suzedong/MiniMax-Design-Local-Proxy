@@ -2358,10 +2358,6 @@ class ProxyStateTests(ProxyStateTestCase):
         proxy.store.mark_submitting(
             comfy_task.id, executor="comfyui", service="h3 t2i"
         )
-        tela_task = self.new_task("video", "minimax_v3")
-        proxy.store.mark_tela_submitting(
-            tela_task.id, "http://tela.test", service="video.t2v"
-        )
         legacy_task = self.new_task("image", "minimax_v3")
 
         data = await proxy.recent_tasks(50)
@@ -2369,8 +2365,6 @@ class ProxyStateTests(ProxyStateTestCase):
         self.assertEqual(by_id[comfy_task.id]["provider"], "minimax")
         self.assertEqual(by_id[comfy_task.id]["executor"], "comfyui")
         self.assertEqual(by_id[comfy_task.id]["service"], "h3 t2i")
-        self.assertEqual(by_id[tela_task.id]["executor"], "tela")
-        self.assertEqual(by_id[tela_task.id]["service"], "video.t2v")
         self.assertIsNone(by_id[legacy_task.id]["executor"])
         self.assertIsNone(by_id[legacy_task.id]["service"])
         self.assertEqual(by_id[legacy_task.id]["provider"], "minimax_v3")

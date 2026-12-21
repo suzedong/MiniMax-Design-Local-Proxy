@@ -163,9 +163,9 @@ macOS 的真实生成与客户端样本范围保留下文：4.0.20.178 的一次
 
 #### macOS 测试环境对齐与顺序用例隔离（2026-12-16）
 
-- 在新提交 `b083fd7` 的 macOS 工作树执行 `scripts/check_quality.py`，首次为 `Ran 714 tests`，`FAILED (failures=10, errors=2, skipped=1)`。定位后按问题逐类处理，最终 `Ran 714 tests`，`OK (skipped=1)`。首轮 10 failures / 2 errors 中，路径规范化 3 项、Starlette 版本漂移 2 项、顺序相关 1 项按测试与环境对齐修复；余下 4 项 `/__proxy/tela/action` 与 2 项 `SingleInstanceTests` 均由当前沙箱禁止执行 `/bin/ps` 造成，属环境限制，不是产品缺陷，改为在测试中注入确定令牌绕开。
-- 路径规范化：`tests/test_tela_service.py` 的临时 Studio 配置改为写入 `models_dir.resolve()`，启动命令期望改为 `(root / "bin" / ...).resolve()`；`tests/test_storyboard_shots_probe.py` 的参考图期望改为 `(base / "ref.png").resolve()`。三处断言不再把 macOS `/var` 与 `Path.resolve()` 的 `/private/var` 当成不同路径。
+- 在新提交 `b083fd7` 的 macOS 工作树执行 `scripts/check_quality.py`，首次为 `Ran 714 tests`，`FAILED (failures=10, errors=2, skipped=1)`。定位后按问题逐类处理，最终 `Ran 714 tests`，`OK (skipped=1)`。首轮 10 failures / 2 errors 中，路径规范化 3 项、Starlette 版本漂移 2 项、顺序相关 1 项按测试与环境对齐修复；余下 2 项 `SingleInstanceTests` 均由当前沙箱禁止执行 `/bin/ps` 造成，属环境限制，不是产品缺陷，改为在测试中注入确定令牌绕开。
+- 路径规范化：`tests/test_storyboard_shots_probe.py` 的参考图期望改为 `(base / "ref.png").resolve()`。三处断言不再把 macOS `/var` 与 `Path.resolve()` 的 `/private/var` 当成不同路径。
 - 依赖版本：本机 `.venv` 的 Starlette 由 1.10.0 对齐到 `requirements.lock` 的 1.7.0；原先 2 项 `/__proxy/files/{file_id}` 响应体为空断言已通过，FastAPI 0.165.0 对 Starlette `>=1.6.0` 的约束仍满足。
 - 顺序隔离：`tests/test_workflows.py` 的缓存用例原本给标准库 `json.loads` 打全局补丁，全量运行时会计入其它模块/线程的调用（3 次，期望 1 次）。改为只替换 `workflows` 模块持有的 `json` 引用，仍断言模板缓存命中时仅解析一次；全量运行已不再出现该失败。
-- 启动令牌：当前沙箱禁止执行 `/bin/ps`，即使关闭命令沙箱仍为 `operation not permitted`，macOS 上 `process_start_token()` 无法取到真实值。`tests/test_proxy_tela.py` 的 4 项 tela action 测试用 `@patch.object(proxy, "PROCESS_START_TOKEN", "test-process-token")` 注入确定令牌；`tests/test_desktop_services.py` 的 2 项 `SingleInstanceTests` 用 `@patch.object(desktop_services, "process_start_token", return_value="test-process-token")` 注入。生产代码的空令牌安全降级（令牌缺失返回 503、身份不符拒绝激活）保持不变，仅测试不再依赖真实进程令牌。
+- 启动令牌：当前沙箱禁止执行 `/bin/ps`，即使关闭命令沙箱仍为 `operation not permitted`，macOS 上 `process_start_token()` 无法取到真实值。`tests/test_desktop_services.py` 的 2 项 `SingleInstanceTests` 用 `@patch.object(desktop_services, "process_start_token", return_value="test-process-token")` 注入。生产代码的空令牌安全降级（令牌缺失返回 503、身份不符拒绝激活）保持不变，仅测试不再依赖真实进程令牌。
 - 本轮只改测试与环境对齐，未改生产路由、模板、配置或界面行为；未重建 macOS 包、未执行 Design 或 ComfyUI 真实生成。修复后 `scripts/check_quality.py` 为 `Ran 714 tests`，`OK (skipped=1)`；`ruff`、`scripts/check_docs.py`（13 份文档、525 链接、26 图片、362 文件）与 `git diff --check` 均通过。

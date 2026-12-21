@@ -57,9 +57,7 @@
   <rect class="box" x="300" y="134" width="150" height="24" rx="6"/>
   <text class="t" x="310" y="150">ComfyUI</text>
   <rect class="box" x="300" y="162" width="150" height="24" rx="6"/>
-  <text class="t" x="310" y="178">tela</text>
-  <rect class="box" x="300" y="190" width="150" height="24" rx="6"/>
-  <text class="t" x="310" y="206">官方云端</text>
+  <text class="t" x="310" y="178">官方云端</text>
 
   <line class="thin" x1="480" y1="120" x2="480" y2="214"/>
   <text class="t" x="500" y="140" fill="var(--cor-fg)">按任一维度切分 → 文档数 = 服务 × 后端</text>
@@ -78,7 +76,7 @@
   <text class="h" x="480" y="274" fill="var(--pur-fg)">② 后端主题文档</text>
   <text class="sublabel" x="480" y="294" fill="var(--pur-fg)">topic-minimax-design-capability.md</text>
   <text class="t" x="480" y="320">能力调研、能力—代理对照</text>
-  <text class="t" x="480" y="342">各执行后端（ComfyUI / tela）接入设计结论</text>
+  <text class="t" x="480" y="342">ComfyUI 后端接入设计结论</text>
   <text class="t" x="480" y="364">只写结论与边界，不复制当前行为</text>
 
   <rect class="pur" x="40" y="406" width="400" height="140" rx="12"/>

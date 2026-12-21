@@ -3,17 +3,17 @@
 > **适用范围**：当前目录中的 FastAPI 本地生成代理与任务调度服务，以及 PySide6 + Qt Quick/QML 桌面管理器。
 > **项目定位**：程序按本地自用项目维护，不计划发布；不主动推进公开分发、签名、公证或发布前净机验收。现有打包配置仅作可选的本地运行与开发资产。
 > **Design 实例边界**：Windows 和 macOS 上的 MiniMax Design 不会出现两个版本并存，程序不允许，也不可能多开；不得把多版本安装、多 App 共存或多开列为兼容/验收目标。多版本网关档案仅用于顺序升级、版本哈希识别和备份隔离。Design 通过自动升级更新，没有旧版安装包；真实低版本拒绝、自然跨 Build 升级和安装器并发不能主动安排，不列为待办，只能在未来自动升级时顺带观察，不得用受控修改的启动记录冒充自然升级。
-> **核对日期**：2026-12-20。
+> **核对日期**：2026-12-21。
 > **使用说明**：程序职责、当前路由、工作流、输入、启动和运行边界统一维护在 [README.md](README.md)，本文不重复这些内容。
-> **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)；Windows 平台 tela 后端的真实服务、图片/视频生成、调度与边界证据单独归集在 [VERIFICATION-WINDOWS-TELA.md](VERIFICATION-WINDOWS-TELA.md)。本文不保存核验明细。
-> **调研、对照与设计**：MiniMax Design 端、ComfyUI 端及 tela 运行时调研、能力—代理关系和 tela 接入设计统一维护在[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
+> **核验记录**：公共/跨平台证据及平台索引维护在 [VERIFICATION.md](VERIFICATION.md)，Windows、macOS 专属证据和未验证项分别维护在 [VERIFICATION-WINDOWS.md](VERIFICATION-WINDOWS.md) 与 [VERIFICATION-MACOS.md](VERIFICATION-MACOS.md)。本文不保存核验明细。
+> **调研、对照与设计**：MiniMax Design 端、ComfyUI 端调研与能力—代理关系统一维护在[能力调研及代理对照](docs/topic-minimax-design-capability.md)。
 > **系统架构**：整体组成与连接关系见[可交互架构图](docs/system-architecture.html)，另提供 [README 静态 SVG](docs/system-architecture.svg) 和 [Archify 源文件](docs/system-architecture.json)。
 
 ## 一、文档入口与文件职责
 
 - **当前行为**（程序职责、路由、工作流、输入、启动和运行边界）以 [README.md](README.md) 为准，唯一一份。
 - **开发规则与文档治理**见本文第二节；验收口径见 [2.5](#25-验收口径)。
-- **未完成任务**见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 系列（共同 / Windows / macOS）；**历史核验证据**见 [VERIFICATION.md](VERIFICATION.md) 系列（公共 / Windows / Windows tela / macOS，冷归档，按需检索）。
+- **未完成任务**见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) 系列（共同 / Windows / macOS）；**历史核验证据**见 [VERIFICATION.md](VERIFICATION.md) 系列（公共 / Windows / macOS，冷归档，按需检索）。
 - **能力调研、代理对照与后端接入设计**见[能力调研及代理对照](docs/topic-minimax-design-capability.md)；**官方模板清单、参考件维护与接入流程**见[官方模板基准库总览](_ref_官方模板/官方模板基准库总览.md#四参考件使用与维护约束)；**局域网 Agent 媒体网关**（尚未开发）见[主题文档](docs/topic-lan-agent-media-gateway.md)。四类主文档划分见 [2.2](#22-单一来源与去重)与[文档体系架构图](docs/doc-architecture.svg)。
 - **逐文件职责清单**已拆至 [docs/file-map.md](docs/file-map.md)，按需查阅，不在每次对话中加载。新增、重命名或删除文件时同步更新它；系统架构图的更新约定及"不使用 manifest.json"的边界见 [file-map.md 维护约定](docs/file-map.md#二维护约定)。
 
@@ -54,7 +54,7 @@
 
 ### 2.5 验收口径
 
-- 能模拟的一律用模拟验收：单元测试、ASGI 路由回归、模拟/直连 HTTP、生产配置渲染、Fake ComfyUI/tela、合成指针与截图比对等，覆盖对应行为即为验收证据，模拟通过即记为已验收。
+- 能模拟的一律用模拟验收：单元测试、ASGI 路由回归、模拟/直连 HTTP、生产配置渲染、Fake ComfyUI、合成指针与截图比对等，覆盖对应行为即为验收证据，模拟通过即记为已验收。
 - 不通过 Design 发起生成、代理请求或 GUI 端到端验收；Design 只用于获取必要协议信息（真实请求结构、字段、网关行为）。真实网关安装、替换、启动、恢复不设主动待办，仅在代码变更、排障或用户要求时按需执行，也不借此发起生成测试。Design 图片工具以 bbox 框选为输入、无涂抹画笔，按模拟画框处理。
-- ComfyUI 和 tela 可按需直接提交真实任务，用于验证节点、模板、输出和资源表现；这些真实服务证据须注明样本范围，不得与模拟证据混同。
+- ComfyUI 可按需直接提交真实任务，用于验证节点、模板、输出和资源表现；这些真实服务证据须注明样本范围，不得与模拟证据混同。
 - 模拟须反映当前代码与生产配置，不得用旧模板、过期提示词或手写 payload 冒充；通过只说明对应链路正确，不代表画质分布或泛化能力（按抽样记录描述），也不得描述成真实 GPU 生成或真实云端返回。

@@ -24,8 +24,6 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 
 import design_vibe
 import storyboard
-import tela
-import tela_service
 from app_version import APP_VERSION
 from comfy import (
     ComfyFile,
@@ -143,11 +141,6 @@ store = TaskStore(
     storage_path("state_db", RUNTIME.paths.state_db_default),
 )
 comfy_pool = ComfyUIInstancePool(manager.config.get("comfyui", {}))
-tela_pool = tela.TelaPool(manager.config.get("tela", {}))
-local_tela = tela_service.TelaService(
-    manager.config.get("tela", {}), RUNTIME.paths.data_dir / "tela"
-)
-managed_tela_start_lock = asyncio.Lock()
 cloud_max_concurrent_requests = int(
     manager.config.get("cloud", {}).get("max_concurrent_requests", 4)
 )
@@ -159,7 +152,6 @@ reconcile_timeout = float(
     manager.config.get("comfyui", {}).get("reconcile_timeout_seconds", 10)
 )
 recovery_tasks: set[asyncio.Task[None]] = set()
-tela_lifecycle_task: asyncio.Task[None] | None = None
 worker_tasks: dict[str, asyncio.Task[None]] = {}
 pending_worker_ids: set[str] = set()
 stopping = False
@@ -572,7 +564,7 @@ async def _retention_loop(interval: float, retention_days: float) -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global stopping, tela_lifecycle_task
+    global stopping
     stopping = False
     request_lifecycle.reset()
     retention_days = float(
@@ -640,10 +632,6 @@ async def lifespan(_: FastAPI):
 
     for base_url in comfy_pool.urls:
         preflight.start(base_url)
-    if local_tela.managed:
-        tela_lifecycle_task = asyncio.create_task(
-            _managed_tela_loop(), name="managed-tela-lifecycle"
-        )
 
     app.state.cloud_request_semaphore = (
         asyncio.Semaphore(cloud_max_concurrent_requests)
@@ -688,17 +676,9 @@ async def lifespan(_: FastAPI):
             pending = list(workers) + preflight.tasks()
             if retention_task is not None:
                 pending.append(retention_task)
-            if tela_lifecycle_task is not None:
-                tela_lifecycle_task.cancel()
-                pending.append(tela_lifecycle_task)
-                tela_lifecycle_task = None
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
             pending_worker_ids.clear()
-            try:
-                await asyncio.to_thread(local_tela.stop)
-            except Exception:
-                logger.warning("停止托管 tela serve 失败", exc_info=True)
             app.state.cloud_request_semaphore = None
 
 
@@ -1026,7 +1006,7 @@ def _count_terminal_metric(task_id: str) -> None:
 
 
 def _blend_panorama_outputs(
-    files: list[ComfyFile | tela.TelaOutputFile],
+    files: list[ComfyFile],
 ) -> None:
     """对全景图片输出做接缝镜像混合；单张失败时保留原文件，不影响任务结果。"""
     for item in files:
@@ -1317,20 +1297,7 @@ def _handle_worker_cancellation(task_id: str) -> None:
         task = store.get(task_id)
         if not task or task.status in {"success", "failed"}:
             return
-        if (
-            store.task_executor(task_id) == "tela"
-            and task.status != "pending"
-            and not (task.kind == "video" and task.provider_task_id)
-        ):
-            message = (
-                "tela 视频任务在取得远端任务 ID 前已取消，不进入自动恢复；"
-                "请检查 tela 后重新提交"
-                if task.kind == "video"
-                else "tela 同步生成任务已取消，不进入 ComfyUI 恢复；请检查 tela 后重新提交"
-            )
-            store.fail(task_id, message)
-            should_recover = False
-        elif task.provider_task_id or task.status in {"submitting", "running", "unknown"}:
+        if task.provider_task_id or task.status in {"submitting", "running", "unknown"}:
             reason = "后台 worker 被取消，提交或执行状态待对账"
             store.mark_unknown(task_id, reason)
             should_recover = True
@@ -1446,66 +1413,9 @@ async def _reconcile_recovery_prompt(
     return found
 
 
-async def _recover_tela_video(task_id: str, instance_url: str, video_id: str) -> None:
-    if local_tela.managed:
-        try:
-            await _ensure_managed_tela_ready()
-        except tela_service.TelaServiceError as exc:
-            raise RuntimeError(f"tela 服务不可用，无法恢复任务：{exc}") from exc
-    deadline = time.monotonic() + _max_wait_seconds("video")
-    while not tela_pool.try_acquire(instance_url):
-        if time.monotonic() >= deadline:
-            raise tela.TelaSubmissionUnknown("等待 tela 节点空闲以恢复视频任务超时")
-        await asyncio.sleep(1)
-    client: tela.TelaClient | None = None
-    try:
-        settings = _instance_settings(instance_url, "video")
-        settings.update(tela_pool.settings)
-        client = tela.TelaClient(instance_url, settings, store.output_dir)
-        await client.__aenter__()
-        store.mark_running(task_id, video_id, instance_url)
-        await client.wait_video(video_id, deadline)
-        video_file = await client.download_video(video_id, deadline)
-        await asyncio.to_thread(store.complete, task_id, [video_file], video_id)
-        try:
-            await client.delete_video(video_id, time.monotonic() + 30)
-        except Exception:
-            logger.warning("删除已恢复并下载的 tela 远端视频失败：%s", video_id)
-    finally:
-        if client is not None:
-            await client.__aexit__(None, None, None)
-        tela_pool.release(instance_url)
-
-
 async def recover_task(task_id: str) -> None:
     task = store.get(task_id)
     if not task or task.status not in {"submitting", "running", "unknown"}:
-        return
-    if store.task_executor(task_id) == "tela":
-        if (
-            task.kind == "video"
-            and task.provider_task_id
-            and task.instance_url
-        ):
-            try:
-                await _recover_tela_video(
-                    task_id, task.instance_url, task.provider_task_id
-                )
-            except tela.TelaSubmissionUnknown as exc:
-                store.mark_unknown(task_id, str(exc))
-                logger.warning("恢复 tela 视频 %s 仍未知：%s", task_id, exc)
-            except asyncio.CancelledError:
-                _handle_worker_cancellation(task_id)
-                raise
-            except Exception as exc:
-                store.fail(task_id, str(exc))
-                logger.exception("恢复 tela 视频任务 %s 失败", task_id)
-        else:
-            store.fail(
-                task_id,
-                "tela 同步图片任务或缺少远端任务 ID 的记录不可自动恢复；请检查 tela 节点并重新提交",
-            )
-        _count_terminal_metric(task_id)
         return
     if task.vibe_dag_id == storyboard.DAG_ID:
         store.fail(task_id, "实验性 Storyboard 任务不支持重启续跑，请重新提交")
@@ -1673,742 +1583,6 @@ async def _select_instance(
     raise ComfyUIError("所有 ComfyUI 实例均未通过兼容性预检：" + "；".join(errors))
 
 
-def _idle_tela_candidate_urls() -> list[str]:
-    """ComfyUI 无可接实例时的 tela 兜底候选：已开启且当前没有活动任务的节点。"""
-    if not tela_pool.enabled:
-        return []
-    tela_counts = tela_pool.active_counts()
-    return [
-        url for url in tela_pool.candidates() if tela_counts.get(url, 0) < 1
-    ]
-
-
-def _tela_candidate_urls(*, prefer_comfy_on_tie: bool = False) -> list[str]:
-    """按活动负载选择空闲 tela；全景同负载时仍优先现有 ComfyUI 实例。"""
-    if not tela_pool.enabled:
-        return []
-    comfy_counts = comfy_pool.active_counts()
-    comfy_min = min(comfy_counts.values(), default=None)
-    tela_counts = tela_pool.active_counts()
-    result: list[str] = []
-    for url in tela_pool.candidates():
-        active = tela_counts.get(url, 0)
-        if active >= 1:
-            continue
-        if comfy_min is not None:
-            if active > comfy_min:
-                continue
-            if prefer_comfy_on_tie and active == comfy_min:
-                continue
-        result.append(url)
-    return result
-
-
-async def _probe_tela_health(url: str, timeout: float = 2.0) -> tuple[bool, str | None]:
-    try:
-        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-            response = await client.get(url.rstrip("/") + "/health")
-    except httpx.HTTPError as exc:
-        return False, str(exc) or exc.__class__.__name__
-    if response.status_code != 200:
-        return False, f"HTTP {response.status_code}"
-    try:
-        payload = response.json()
-    except ValueError:
-        return False, "/health 返回非 JSON"
-    if isinstance(payload, dict):
-        # tela 0.5.21 起加载权重期间已返回 HTTP 200 与 ok=true，但 ready=false、
-        # status=loading；必须先看 ready/status，不能把 ok 当成就绪。
-        if "ready" in payload:
-            if payload.get("ready") is True:
-                return True, None
-            return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
-        if "status" in payload:
-            if payload.get("status") in ("ok", "ready"):
-                return True, None
-            return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
-        if payload.get("ok") is True:
-            return True, None
-        return False, f"/health 尚未就绪：{safe_log_detail(payload)}"
-    return False, "/health 响应格式异常"
-
-
-async def _yield_tela_for_studio() -> None:
-    """检测到 Tela-H3-Studio 时让出显存；有活动任务时等其自然结束，由生命周期循环停止。"""
-    if not local_tela.managed:
-        return
-    await asyncio.to_thread(local_tela.note_studio_conflict)
-    snapshot = await asyncio.to_thread(local_tela.snapshot)
-    if not snapshot.get("pid"):
-        return
-    active = sum(tela_pool.active_counts().values())
-    if active == 0:
-        await asyncio.to_thread(
-            local_tela.stop,
-            clear_wanted=False,
-            next_state="conflict",
-            error=None,
-        )
-        tela_pool.clear_preflight()
-        logger.warning(
-            "检测到 Tela-H3-Studio 运行，已停止代理托管 tela serve 并让出显存"
-        )
-    else:
-        logger.warning(
-            "检测到 Tela-H3-Studio 运行；tela 仍有 %d 个活动任务，"
-            "完成后停止托管服务并暂停接单",
-            active,
-        )
-
-
-async def _ensure_managed_tela_ready() -> bool:
-    """托管模式下按需启动并等待 tela serve 就绪；失败抛出 TelaServiceError。"""
-    if not local_tela.managed:
-        return False
-    if not local_tela.enabled:
-        raise tela_service.TelaServiceError("tela 总开关未开启")
-    if await asyncio.to_thread(local_tela.studio_running):
-        await _yield_tela_for_studio()
-        raise tela_service.TelaServiceError(tela_service.STUDIO_CONFLICT_MESSAGE)
-    async with managed_tela_start_lock:
-        snapshot = await asyncio.to_thread(local_tela.snapshot)
-        if snapshot.get("state") == "ready" and snapshot.get("pid"):
-            await asyncio.to_thread(local_tela.touch)
-            return True
-        if not snapshot.get("pid"):
-            try:
-                await asyncio.to_thread(local_tela.start)
-            except tela_service.TelaServiceError as exc:
-                raise tela_service.TelaServiceError(str(exc)) from exc
-            tela_pool.clear_preflight()
-        deadline = time.monotonic() + float(local_tela.start_timeout_seconds)
-        last_detail: str | None = None
-        while True:
-            snap = await asyncio.to_thread(local_tela.snapshot)
-            if not snap.get("pid"):
-                error = str(snap.get("last_error") or "tela serve 启动后退出")
-                await asyncio.to_thread(local_tela.mark_start_failed, error)
-                raise tela_service.TelaServiceError(error)
-            if await asyncio.to_thread(local_tela.studio_running):
-                await _yield_tela_for_studio()
-                raise tela_service.TelaServiceError(
-                    tela_service.STUDIO_CONFLICT_MESSAGE
-                )
-            ready, detail = await _probe_tela_health(local_tela.endpoint)
-            if ready:
-                await asyncio.to_thread(local_tela.mark_ready)
-                tela_pool.clear_preflight()
-                await asyncio.to_thread(local_tela.touch)
-                logger.info("托管 tela serve 已就绪：%s", local_tela.endpoint)
-                return True
-            last_detail = detail
-            if time.monotonic() >= deadline:
-                message = f"tela serve 启动超时：{last_detail or '健康检查未通过'}"
-                await asyncio.to_thread(
-                    local_tela.stop,
-                    clear_wanted=False,
-                    next_state="error",
-                    error=message,
-                )
-                raise tela_service.TelaServiceError(message)
-            await asyncio.sleep(0.5)
-
-
-async def _managed_tela_tick() -> None:
-    snapshot = await asyncio.to_thread(local_tela.snapshot)
-    studio_active = await asyncio.to_thread(local_tela.studio_running)
-    active = sum(tela_pool.active_counts().values())
-    if studio_active:
-        if snapshot.get("pid"):
-            await _yield_tela_for_studio()
-        else:
-            await asyncio.to_thread(local_tela.note_studio_conflict)
-        return
-    if snapshot.get("state") == "conflict" and not snapshot.get("pid"):
-        await asyncio.to_thread(local_tela.clear_conflict)
-        snapshot = await asyncio.to_thread(local_tela.snapshot)
-    if snapshot.get("pid"):
-        state = snapshot.get("state")
-        if state == "starting":
-            ready, _ = await _probe_tela_health(local_tela.endpoint)
-            if ready:
-                await asyncio.to_thread(local_tela.mark_ready)
-                tela_pool.clear_preflight()
-                logger.info("托管 tela serve 已就绪：%s", local_tela.endpoint)
-        elif state == "ready":
-            if active > 0:
-                await asyncio.to_thread(local_tela.touch)
-            elif await asyncio.to_thread(local_tela.idle_expired, active_tasks=active):
-                await asyncio.to_thread(local_tela.stop)
-                tela_pool.clear_preflight()
-                logger.info("按需托管的 tela serve 空闲超时，已停止")
-        return
-    if (
-        local_tela.enabled
-        and local_tela.mode == "resident"
-        and local_tela.wanted
-        and snapshot.get("state") in ("stopped", "conflict")
-    ):
-        try:
-            await asyncio.to_thread(local_tela.start)
-            tela_pool.clear_preflight()
-        except tela_service.TelaServiceError as exc:
-            logger.warning("常驻 tela serve 启动失败：%s", safe_log_detail(exc))
-
-
-async def _managed_tela_boot_start() -> None:
-    """代理启动时按总开关自动拉起托管 tela serve；失败只记录，不阻断代理启动。"""
-    if not local_tela.enabled:
-        return
-    snapshot = await asyncio.to_thread(local_tela.snapshot)
-    if snapshot.get("pid"):
-        return
-    try:
-        await asyncio.to_thread(local_tela.start)
-        tela_pool.clear_preflight()
-    except tela_service.TelaServiceError as exc:
-        logger.warning("启动托管 tela serve 失败：%s", safe_log_detail(exc))
-
-
-async def _managed_tela_loop() -> None:
-    try:
-        await asyncio.to_thread(local_tela.startup_cleanup)
-    except Exception:
-        logger.warning("清理残留 tela serve 失败", exc_info=True)
-    await _managed_tela_boot_start()
-    while not stopping:
-        try:
-            await _managed_tela_tick()
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning("tela 生命周期检查失败", exc_info=True)
-        await asyncio.sleep(2.0)
-
-
-async def _prepare_tela_edit_images(payload: dict[str, Any]) -> list[str]:
-    sources = manager.reference_sources(payload)
-    if not 1 <= len(sources) <= tela.TELA_MAX_EDIT_REFERENCES:
-        raise tela.TelaError("tela 图片编辑参考图数量必须为 1–16")
-    settings = _instance_settings(comfy_pool.urls[0], "image")
-    deadline = time.monotonic() + _max_wait_seconds("image")
-    data_urls: list[str] = []
-    total_bytes = 0
-    async with ComfyUIClient(settings) as client:
-        for source in sources:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise asyncio.TimeoutError("下载 tela 参考图超过总等待预算")
-            data, media_type = await asyncio.wait_for(
-                client.fetch_image_with_media_type(source), timeout=remaining
-            )
-            total_bytes += len(data)
-            if total_bytes > tela.TELA_MAX_EDIT_REFERENCE_BYTES:
-                raise tela.TelaError("参考图原始总大小超过 48 MiB，无法装入 64 MiB JSON 请求")
-            encoded = base64.b64encode(data).decode("ascii")
-            data_urls.append(f"data:{media_type};base64,{encoded}")
-    return data_urls
-
-
-async def _process_tela_image(
-    task_id: str,
-    payload: dict[str, Any],
-    spec: dict[str, Any],
-    prepare_started: float,
-    route_key: str,
-    *,
-    panorama_seam: bool = False,
-) -> bool:
-    """在 ComfyUI 无空闲实例时由 tela 接管图片任务。
-
-    ComfyUI 是默认执行器，tela 只在 ComfyUI 全忙或不可用时进入；因此 tela 在
-    提交前无法接单也直接让任务失败（写明“本地无可用执行器”），不再回落 ComfyUI。
-    """
-    if not tela_pool.enabled:
-        raise ComfyUIError("本地无可用执行器：tela 未开启")
-    if local_tela.managed:
-        try:
-            await _ensure_managed_tela_ready()
-        except tela_service.TelaServiceError as exc:
-            raise ComfyUIError(f"本地无可用执行器：{safe_log_detail(exc)}") from exc
-    prompt = payload.get("prompt")
-    is_edit = route_key == tela.TELA_EDIT_ROUTE
-    is_enhance = route_key == tela.TELA_ENHANCE_ROUTE
-    if not is_enhance and (
-        not isinstance(prompt, str) or not prompt.strip()
-    ):
-        raise ComfyUIError("本地无可用执行器：tela 无法接单（提示词为空）")
-    multiple: float | None = None
-    seed = 0
-    try:
-        if is_enhance:
-            width, height, multiple = manager.tela_enhance_parameters(payload)
-        elif is_edit:
-            parameters = manager.tela_edit_parameters(spec, payload)
-        else:
-            parameters = manager.tela_t2i_parameters(spec, payload)
-        if not is_enhance:
-            if parameters is None:
-                raise ValueError("尺寸或参数不受支持")
-            width, height, seed = parameters
-    except (WorkflowError, TypeError, ValueError) as exc:
-        logger.warning("tela 图片参数无法构造，任务失败：%s", safe_log_detail(exc))
-        raise ComfyUIError(
-            f"本地无可用执行器：tela 无法接单（参数无法构造：{safe_log_detail(exc)}）"
-        ) from exc
-    if is_enhance and width is None and multiple is None:
-        raise ComfyUIError("本地无可用执行器：tela 无法接单（缺少有效缩放参数）")
-
-    candidate_urls = _idle_tela_candidate_urls()
-    if not candidate_urls:
-        raise ComfyUIError("本地无可用执行器：tela 节点全部忙或未配置")
-    reference_images: list[str] | None = None
-    if is_edit or is_enhance:
-        try:
-            reference_images = await _prepare_tela_edit_images(payload)
-        except (ComfyUIError, tela.TelaError, OSError, asyncio.TimeoutError) as exc:
-            logger.warning("tela 参考图准备失败，任务失败：%s", safe_log_detail(exc))
-            raise ComfyUIError(
-                f"本地无可用执行器：tela 无法接单（参考图准备失败：{safe_log_detail(exc)}）"
-            ) from exc
-
-    selected_url: str | None = None
-    selected: tela.TelaClient | None = None
-    request_body: dict[str, Any] | None = None
-    capability = "upscaler" if is_enhance else "image"
-    tela_errors: list[str] = []
-    for url in candidate_urls:
-        if not tela_pool.try_acquire(url):
-            continue
-        client: tela.TelaClient | None = None
-        committed = False
-        try:
-            settings = _instance_settings(url, "image")
-            settings.update(tela_pool.settings)
-            try:
-                url = tela.validate_node_url(url, settings.get("api_key"))
-                cached, cached_error = tela_pool.cached_preflight(url, capability)
-                if cached and cached_error is not None:
-                    tela_errors.append(f"{url}: {cached_error}")
-                    logger.warning("tela %s 预检缓存失败，跳过：%s", url, cached_error)
-                    continue
-                client = tela.TelaClient(url, settings, store.output_dir)
-                await client.__aenter__()
-                if not cached:
-                    await client.preflight(capability)
-                    tela_pool.cache_preflight(url, None, capability)
-            except tela.TelaError as exc:
-                if isinstance(exc, tela.TelaPreflightError):
-                    tela_pool.cache_preflight(url, str(exc), capability)
-                tela_errors.append(f"{url}: {safe_log_detail(exc)}")
-                logger.warning("tela %s 不可用，跳过：%s", url, safe_log_detail(exc))
-                continue
-            try:
-                if is_edit:
-                    request_body = tela.build_edit_body(
-                        model=client.model,
-                        quant=settings.get("quant"),
-                        prompt=prompt,
-                        images=reference_images or [],
-                        width=width,
-                        height=height,
-                        seed=seed,
-                    )
-                elif is_enhance:
-                    assert reference_images is not None and len(reference_images) == 1
-                    request_body = tela.build_upscale_body(
-                        upscaler=client.upscaler,
-                        image=reference_images[0],
-                        width=width,
-                        height=height,
-                        multiple=multiple,
-                    )
-            except tela.TelaError as exc:
-                tela_errors.append(f"{url}: {safe_log_detail(exc)}")
-                logger.warning("tela 图片请求无法构造，跳过：%s", safe_log_detail(exc))
-                continue
-            try:
-                store.mark_tela_submitting(task_id, url, service=route_key)
-            except BaseException:
-                raise
-            committed = True
-            selected_url = url
-            selected = client
-            break
-        finally:
-            if not committed:
-                if client is not None:
-                    await client.__aexit__(None, None, None)
-                tela_pool.release(url)
-
-    if selected is None or selected_url is None:
-        detail = "；".join(tela_errors) if tela_errors else "无可用节点"
-        raise ComfyUIError(f"本地无可用执行器：tela 无法接单（{detail}）")
-
-    _record_timing(
-        task_id,
-        "prepare",
-        time.monotonic() - prepare_started,
-        "success",
-        instance_url=selected_url,
-    )
-    try:
-        deadline = time.monotonic() + _max_wait_seconds("image")
-        submit_started = time.monotonic()
-        try:
-            if is_enhance:
-                assert request_body is not None
-                image = await selected.upscale(body=request_body, deadline=deadline)
-            elif is_edit:
-                assert request_body is not None
-                image = await selected.edit(body=request_body, deadline=deadline)
-            else:
-                assert isinstance(prompt, str)
-                image = await selected.generate(
-                    prompt=prompt,
-                    width=width,
-                    height=height,
-                    seed=seed,
-                    deadline=deadline,
-                )
-        except BaseException as exc:
-            _record_timing(
-                task_id,
-                "submit",
-                time.monotonic() - submit_started,
-                "cancelled"
-                if isinstance(exc, asyncio.CancelledError)
-                else "unknown"
-                if isinstance(exc, tela.TelaSubmissionUnknown)
-                else "failed",
-                instance_url=selected_url,
-            )
-            raise
-        _record_timing(
-            task_id,
-            "submit",
-            time.monotonic() - submit_started,
-            "success",
-            instance_url=selected_url,
-            prompt_id=image.image_id,
-        )
-        store.mark_running(task_id, image.image_id, selected_url)
-        if image.actual_size:
-            logger.info(
-                "tela 任务 %s 返回实际尺寸：%s", task_id, image.actual_size
-            )
-        download_started = time.monotonic()
-        try:
-            files = [await selected.download(image, deadline)]
-        except BaseException as exc:
-            _record_timing(
-                task_id,
-                "output_download",
-                time.monotonic() - download_started,
-                "cancelled"
-                if isinstance(exc, asyncio.CancelledError)
-                else "failed",
-                instance_url=selected_url,
-                prompt_id=image.image_id,
-            )
-            raise
-        _record_timing(
-            task_id,
-            "output_download",
-            time.monotonic() - download_started,
-            "success",
-            instance_url=selected_url,
-            prompt_id=image.image_id,
-        )
-        if panorama_seam:
-            await asyncio.to_thread(_blend_panorama_outputs, files)
-        await asyncio.to_thread(store.complete, task_id, files, image.image_id)
-        return True
-    finally:
-        await selected.__aexit__(None, None, None)
-        tela_pool.release(selected_url)
-
-
-def _tela_audio_mode(payload: dict[str, Any]) -> str | None:
-    raw = payload.get("generate_audio")
-    if raw is None:
-        raw = payload.get("audio", True)
-    if isinstance(raw, bool):
-        return "generate" if raw else "none"
-    if isinstance(raw, str):
-        normalized = raw.strip().lower()
-        if normalized in ("true", "generate", "on", "yes"):
-            return "generate"
-        if normalized in ("false", "none", "off", "no"):
-            return "none"
-    return None
-
-
-def _tela_video_data_uri(data: bytes, media_type: str, *, audio: bool) -> str:
-    normalized = media_type.split(";", 1)[0].strip().lower()
-    if not audio and normalized == "image/jpg":
-        normalized = "image/jpeg"
-    supported = (
-        tela.TELA_VIDEO_AUDIO_MEDIA_TYPES
-        if audio
-        else tela.TELA_VIDEO_IMAGE_MEDIA_TYPES
-    )
-    if normalized not in supported:
-        kind = "音频" if audio else "图片"
-        raise ComfyUIError(f"tela 不支持该视频参考{kind}格式：{normalized or '未知'}")
-    encoded = base64.b64encode(data).decode("ascii")
-    return f"data:{normalized};base64,{encoded}"
-
-
-async def _prepare_tela_video_media(
-    payload: dict[str, Any], route_key: str
-) -> dict[str, Any]:
-    if route_key == tela.TELA_T2V_ROUTE:
-        return {}
-    settings = _instance_settings(comfy_pool.urls[0], "video")
-    async with ComfyUIClient(settings) as client:
-        if route_key == tela.TELA_KEYFRAME_ROUTE:
-            media: dict[str, Any] = {}
-            for payload_key, body_key in (
-                ("first_frame_image", "first_frame"),
-                ("last_frame_image", "last_frame"),
-            ):
-                if not tela.has_payload_value(payload, payload_key):
-                    continue
-                data, media_type = await client.fetch_image_with_media_type(
-                    payload[payload_key], count_asset=True
-                )
-                media[body_key] = _tela_video_data_uri(data, media_type, audio=False)
-            return media
-        if route_key == tela.TELA_R2V_ROUTE:
-            refs: list[str] = []
-            for source in manager.reference_sources(payload):
-                data, media_type = await client.fetch_image_with_media_type(
-                    source, count_asset=True
-                )
-                refs.append(_tela_video_data_uri(data, media_type, audio=False))
-            for source in manager.audio_sources(payload):
-                data, media_type = await client.fetch_audio_with_media_type(
-                    source, count_asset=True
-                )
-                refs.append(_tela_video_data_uri(data, media_type, audio=True))
-            if not refs:
-                raise ComfyUIError("tela R2V 没有可转换的参考素材")
-            return {"refs": refs}
-    raise ComfyUIError(f"未知 tela 视频路由：{route_key}")
-
-
-async def _process_tela_video(
-    task_id: str,
-    payload: dict[str, Any],
-    spec: dict[str, Any],
-    prepare_started: float,
-    route_key: str,
-) -> bool:
-    """返回 False 仅表示尚未写入 tela 提交记录，可继续原 ComfyUI 路径。"""
-    if not tela_pool.enabled:
-        return False
-    if local_tela.managed:
-        try:
-            await _ensure_managed_tela_ready()
-        except tela_service.TelaServiceError as exc:
-            logger.warning(
-                "tela 托管服务不可用，回退 ComfyUI：%s", safe_log_detail(exc)
-            )
-            return False
-    parameters = manager.tela_video_parameters(spec, payload)
-    if parameters is None:
-        logger.warning("tela 视频参数无法构造，回退 ComfyUI")
-        return False
-    width, height, frames, seed = parameters
-    audio = _tela_audio_mode(payload)
-    if audio is None:
-        logger.warning("tela 视频音频参数无法识别，回退 ComfyUI")
-        return False
-    prompt = payload.get("prompt")
-    if not isinstance(prompt, str) or not prompt.strip():
-        return False
-    candidate_urls = _tela_candidate_urls()
-    if not candidate_urls:
-        return False
-    try:
-        media = await _prepare_tela_video_media(payload, route_key)
-    except (
-        ComfyUIError,
-        WorkflowError,
-        tela.TelaError,
-        OSError,
-        asyncio.TimeoutError,
-    ) as exc:
-        logger.warning("tela 视频参考素材准备失败，回退 ComfyUI：%s", safe_log_detail(exc))
-        return False
-
-    selected_url: str | None = None
-    selected: tela.TelaClient | None = None
-    body: dict[str, Any] | None = None
-    capability = "video_ref" if route_key == tela.TELA_R2V_ROUTE else "video"
-    for url in candidate_urls:
-        if not tela_pool.try_acquire(url):
-            continue
-        client: tela.TelaClient | None = None
-        committed = False
-        try:
-            settings = _instance_settings(url, "video")
-            settings.update(tela_pool.settings)
-            try:
-                url = tela.validate_node_url(url, settings.get("api_key"))
-                cached, cached_error = tela_pool.cached_preflight(url, capability)
-                if cached and cached_error is not None:
-                    logger.warning(
-                        "tela %s 视频预检缓存失败，回退 ComfyUI：%s",
-                        url,
-                        cached_error,
-                    )
-                    continue
-                client = tela.TelaClient(url, settings, store.output_dir)
-                await client.__aenter__()
-                if not cached:
-                    await client.preflight(capability)
-                    tela_pool.cache_preflight(url, None, capability)
-            except tela.TelaPreflightError as exc:
-                tela_pool.cache_preflight(url, str(exc), capability)
-                logger.warning(
-                    "tela %s 不可用于视频，回退 ComfyUI：%s",
-                    url,
-                    safe_log_detail(exc),
-                )
-                continue
-            try:
-                body = tela.build_video_body(
-                    model=(
-                        client.video_ref_model
-                        if capability == "video_ref"
-                        else client.video_model
-                    ),
-                    prompt=prompt,
-                    width=width,
-                    height=height,
-                    frames=frames,
-                    seed=seed,
-                    audio=audio,
-                    **media,
-                )
-            except tela.TelaError as exc:
-                logger.warning(
-                    "tela 视频请求无法构造，回退 ComfyUI：%s",
-                    safe_log_detail(exc),
-                )
-                continue
-            store.mark_tela_submitting(task_id, url, service=route_key)
-            committed = True
-            selected_url = url
-            selected = client
-            break
-        finally:
-            if not committed:
-                if client is not None:
-                    await client.__aexit__(None, None, None)
-                tela_pool.release(url)
-
-    if selected is None or selected_url is None or body is None:
-        return False
-
-    _record_timing(
-        task_id,
-        "prepare",
-        time.monotonic() - prepare_started,
-        "success",
-        instance_url=selected_url,
-    )
-    video_id = ""
-    try:
-        deadline = time.monotonic() + _max_wait_seconds("video")
-        submit_started = time.monotonic()
-        try:
-            video_id = await selected.create_video(body, deadline)
-        except BaseException as exc:
-            _record_timing(
-                task_id,
-                "submit",
-                time.monotonic() - submit_started,
-                "cancelled"
-                if isinstance(exc, asyncio.CancelledError)
-                else "unknown"
-                if isinstance(exc, tela.TelaSubmissionUnknown)
-                else "failed",
-                instance_url=selected_url,
-            )
-            raise
-        _record_timing(
-            task_id,
-            "submit",
-            time.monotonic() - submit_started,
-            "success",
-            instance_url=selected_url,
-            prompt_id=video_id,
-        )
-        store.mark_running(task_id, video_id, selected_url)
-
-        execute_started = time.monotonic()
-        try:
-            await selected.wait_video(video_id, deadline)
-        except BaseException as exc:
-            _record_timing(
-                task_id,
-                "queue_execute",
-                time.monotonic() - execute_started,
-                "cancelled"
-                if isinstance(exc, asyncio.CancelledError)
-                else "unknown"
-                if isinstance(exc, tela.TelaSubmissionUnknown)
-                else "failed",
-                instance_url=selected_url,
-                prompt_id=video_id,
-            )
-            raise
-        _record_timing(
-            task_id,
-            "queue_execute",
-            time.monotonic() - execute_started,
-            "success",
-            instance_url=selected_url,
-            prompt_id=video_id,
-        )
-
-        download_started = time.monotonic()
-        try:
-            video_file = await selected.download_video(video_id, deadline)
-        except BaseException as exc:
-            _record_timing(
-                task_id,
-                "output_download",
-                time.monotonic() - download_started,
-                "cancelled"
-                if isinstance(exc, asyncio.CancelledError)
-                else "failed",
-                instance_url=selected_url,
-                prompt_id=video_id,
-            )
-            raise
-        _record_timing(
-            task_id,
-            "output_download",
-            time.monotonic() - download_started,
-            "success",
-            instance_url=selected_url,
-            prompt_id=video_id,
-        )
-        await asyncio.to_thread(store.complete, task_id, [video_file], video_id)
-        try:
-            await selected.delete_video(video_id, time.monotonic() + 30)
-        except Exception:
-            logger.warning("删除已下载的 tela 远端视频失败：%s", video_id, exc_info=True)
-        return True
-    finally:
-        await selected.__aexit__(None, None, None)
-        tela_pool.release(selected_url)
-
-
 def _apply_unique_output_prefix(
     workflow: dict[str, Any], task_id: str, *, suffix: str = ""
 ) -> None:
@@ -2532,7 +1706,6 @@ async def process_task(
     provider: str,
     payload: dict[str, Any],
     spec: dict[str, Any],
-    route_key: str | None = None,
     *,
     workflow_provider: str | None = None,
     fallback_plan: dict[str, Any] | None = None,
@@ -2546,28 +1719,24 @@ async def process_task(
     try:
         try:
             if kind == "image":
-                # 图片与图片工具（含高清）：H3 路径先找 ComfyUI 空闲健康实例，全部忙
-                # 或不可用才按固定白名单交给 tela；B 类非 H3 专用工作流只在预检
-                # 不适用时改出 H3 版本，实例全忙直接失败（不进入 tela）。
+                # 图片与图片工具（含高清）与 B 类非 H3 专用工作流：找 ComfyUI 空闲
+                # 健康实例；非 H3 专用工作流预检不适用时改出 H3 版本，实例全忙直接失败。
                 plans: list[dict[str, Any]] = [
                     {
                         "payload": payload,
                         "spec": spec,
                         "workflow_provider": workflow_provider,
-                        "route_key": route_key,
                     }
                 ]
                 if fallback_plan is not None:
                     plans.append(fallback_plan)
                 comfy: ComfyUIClient | None = None
-                last_exc: ComfyUIError | None = None
                 for index, plan in enumerate(plans):
                     try:
                         comfy = await _select_instance(
                             task_id, kind, plan["spec"], idle_only=True
                         )
                     except ComfyUIError as exc:
-                        last_exc = exc
                         if index + 1 < len(plans):
                             if isinstance(exc, ComfyUIPreflightError):
                                 logger.warning(
@@ -2576,50 +1745,17 @@ async def process_task(
                                 )
                                 continue
                             raise ComfyUIError(
-                                f"{exc}；非 H3 工作流不进入 tela"
+                                f"{exc}；非 H3 工作流不切换 H3 版本"
                             ) from exc
-                        plan_route = plan["route_key"]
-                        if plan_route in (
-                            tela.TELA_T2I_ROUTE,
-                            tela.TELA_EDIT_ROUTE,
-                            tela.TELA_ENHANCE_ROUTE,
-                        ):
-                            if await _process_tela_image(
-                                task_id,
-                                plan["payload"],
-                                plan["spec"],
-                                prepare_started,
-                                plan_route,
-                                panorama_seam=panorama_seam,
-                            ):
-                                return
-                        raise ComfyUIError(
-                            f"{exc}；tela 未开启或不支持该能力"
-                        ) from exc
+                        raise
                     else:
                         payload = plan["payload"]
                         spec = plan["spec"]
                         workflow_provider = plan["workflow_provider"]
-                        route_key = plan["route_key"]
                         selected = comfy
                         break
-                else:
-                    assert last_exc is not None
-                    raise ComfyUIError(
-                        f"{last_exc}；tela 未开启或不支持该能力"
-                    ) from last_exc
                 selected = comfy
             else:
-                # 视频与 Music-3.0 的调度规则后续单独分析，暂保持原执行顺序。
-                if route_key in (
-                    tela.TELA_T2V_ROUTE,
-                    tela.TELA_KEYFRAME_ROUTE,
-                    tela.TELA_R2V_ROUTE,
-                ):
-                    if await _process_tela_video(
-                        task_id, payload, spec, prepare_started, route_key
-                    ):
-                        return
                 comfy = await _select_instance(task_id, kind, spec)
                 selected = comfy
             if provider == "continuation":
@@ -2815,25 +1951,6 @@ async def process_task(
     except asyncio.CancelledError:
         _handle_worker_cancellation(task_id)
         raise
-    except tela.TelaSubmissionUnknown as exc:
-        current = store.get(task_id)
-        if kind == "video" and current is not None and current.provider_task_id:
-            message = f"tela 视频结果未知，保留远端任务待恢复：{exc}"
-            store.mark_unknown(task_id, message)
-            logger.warning("任务 %s 已保留 tela 视频恢复状态：%s", task_id, exc)
-            if not stopping:
-                _schedule_recovery(
-                    task_id,
-                    float(
-                        manager.config.get("comfyui", {}).get(
-                            "unknown_retry_seconds", 60
-                        )
-                    ),
-                    force=True,
-                )
-        else:
-            store.fail(task_id, str(exc))
-            logger.exception("任务 %s 失败", task_id)
     except Exception as exc:
         store.fail(task_id, str(exc))
         logger.exception("任务 %s 失败", task_id)
@@ -2854,7 +1971,6 @@ async def _run_scheduled_process(
     provider: str,
     payload: dict[str, Any],
     spec: dict[str, Any],
-    route_key: str | None = None,
     *,
     workflow_provider: str | None = None,
     fallback_plan: dict[str, Any] | None = None,
@@ -2874,7 +1990,6 @@ async def _run_scheduled_process(
             provider,
             payload,
             spec,
-            route_key,
             workflow_provider=workflow_provider,
             fallback_plan=fallback_plan,
         )
@@ -2909,66 +2024,6 @@ async def _run_scheduled_recovery(task_id: str) -> None:
         if current is not None and worker_tasks.get(task_id) is current:
             worker_tasks.pop(task_id, None)
         pending_worker_ids.discard(task_id)
-
-
-def _tela_route_key_for(
-    kind: str,
-    provider: str,
-    payload: dict[str, Any],
-    *,
-    vibe_dag_id: str | None,
-    workflow_provider: str | None,
-) -> str | None:
-    if not tela_pool.enabled:
-        return None
-    is_t2i = manager.is_text_to_image(payload)
-    route_key = tela.t2i_route_key(
-        enabled=True,
-        kind=kind,
-        provider=provider,
-        payload=payload,
-        vibe_dag_id=vibe_dag_id,
-        workflow_provider=workflow_provider,
-        is_t2i=is_t2i,
-    )
-    if route_key is None:
-        route_key = tela.edit_route_key(
-            enabled=True,
-            kind=kind,
-            provider=provider,
-            payload=payload,
-            vibe_dag_id=vibe_dag_id,
-            workflow_provider=workflow_provider,
-            is_t2i=is_t2i,
-            reference_count=len(manager.reference_sources(payload)),
-        )
-    if route_key is None:
-        route_key = tela.enhance_route_key(
-            enabled=True,
-            kind=kind,
-            provider=provider,
-            workflow_provider=workflow_provider,
-            is_t2i=is_t2i,
-            reference_count=len(manager.reference_sources(payload)),
-            payload=payload,
-        )
-    if route_key is None:
-        video_mode = "unsupported"
-        if kind == "video":
-            try:
-                video_mode = manager.video_workflow_mode(payload)
-            except WorkflowError:
-                pass
-        route_key = tela.video_route_key(
-            enabled=True,
-            kind=kind,
-            provider=provider,
-            payload=payload,
-            workflow_provider=workflow_provider,
-            workflow_mode=video_mode,
-            reference_count=len(manager.reference_sources(payload)),
-        )
-    return route_key
 
 
 def schedule_generation(
@@ -3022,13 +2077,6 @@ def schedule_generation(
         return JSONResponse(
             status_code=503, content={"base_resp": base_resp(503, str(spec_error))}
         )
-    route_key = _tela_route_key_for(
-        kind,
-        provider,
-        payload,
-        vibe_dag_id=vibe_dag_id,
-        workflow_provider=workflow_provider,
-    )
     fallback_plan: dict[str, Any] | None = None
     if h3_fallback is not None:
         fallback_provider = h3_fallback.get("workflow_provider")
@@ -3047,13 +2095,6 @@ def schedule_generation(
                 "payload": fallback_payload,
                 "spec": fallback_spec,
                 "workflow_provider": fallback_provider,
-                "route_key": _tela_route_key_for(
-                    kind,
-                    provider,
-                    fallback_payload,
-                    vibe_dag_id=vibe_dag_id,
-                    workflow_provider=fallback_provider,
-                ),
             }
     fingerprint_payload = (
         {**payload, "vibe_dag_id": vibe_dag_id} if vibe_dag_id else payload
@@ -3122,7 +2163,6 @@ def schedule_generation(
             provider,
             payload,
             spec,
-            route_key=route_key,
             workflow_provider=workflow_provider,
             fallback_plan=fallback_plan,
         )
@@ -3229,23 +2269,6 @@ async def recent_tasks(limit: int = 10) -> dict[str, Any]:
 @app.get("/__proxy/health")
 async def health() -> dict[str, Any]:
     comfy = manager.config.get("comfyui", {})
-    tela_active = tela_pool.active_counts()
-    tela_instances: dict[str, dict[str, Any]] = {}
-    for url in tela_pool.urls:
-        cached, error = tela_pool.cached_preflight(url)
-        if not cached:
-            status = "unknown"
-            error = None
-        elif error:
-            status = "failed"
-        else:
-            status = "passed"
-        tela_instances[url] = {
-            "active": tela_active.get(url, 0),
-            "capacity": 1,
-            "preflight": status,
-            "error": error,
-        }
     return {
         "status": "ok",
         "pid": os.getpid(),
@@ -3289,94 +2312,9 @@ async def health() -> dict[str, Any]:
         },
         "instances": comfy_pool.active_counts(),
         "preflight": preflight.summary(),
-        "tela": {
-            "enabled": tela_pool.enabled,
-            "instances": tela_instances,
-            "service": local_tela.snapshot(),
-        },
         "metrics": dict(metrics),
         "timings": {phase: dict(values) for phase, values in timing_metrics.items()},
     }
-
-
-async def _probe_tela_models(url: str) -> tuple[bool, str]:
-    try:
-        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
-            response = await client.get(url.rstrip("/") + "/v1/models")
-    except httpx.HTTPError as exc:
-        return False, f"/v1/models 请求失败：{exc}"
-    if response.status_code != 200:
-        return False, f"/v1/models HTTP {response.status_code}"
-    try:
-        body = response.json()
-    except ValueError:
-        return False, "/v1/models 返回非 JSON"
-    entries = body.get("data") if isinstance(body, dict) else None
-    models = {
-        item["id"]
-        for item in entries
-        if isinstance(item, dict) and isinstance(item.get("id"), str)
-    } if isinstance(entries, list) else set()
-    if tela.DEFAULT_TELA_MODEL not in models:
-        return False, f"/v1/models 未列出 {tela.DEFAULT_TELA_MODEL}"
-    return True, f"服务健康，模型 {tela.DEFAULT_TELA_MODEL} 可见"
-
-
-@app.post("/__proxy/tela/action")
-async def tela_service_action(request: Request) -> JSONResponse:
-    failure = _local_admin_error(request)
-    if failure is not None:
-        return failure
-    try:
-        body = await request.json()
-    except (ValueError, UnicodeDecodeError):
-        return JSONResponse({"error": "请求体必须是 JSON 对象"}, status_code=400)
-    action = body.get("action") if isinstance(body, dict) else None
-    if action not in {"start", "stop", "restart", "check"}:
-        return JSONResponse({"error": "未知 tela 服务操作"}, status_code=400)
-    if not local_tela.managed:
-        return JSONResponse(
-            {"error": "未配置 Tela-H3-Studio 根目录", "tela": local_tela.snapshot()},
-            status_code=409,
-        )
-    if action == "check":
-        ready, detail = await _probe_tela_health(local_tela.endpoint)
-        if ready:
-            model_ok, model_detail = await _probe_tela_models(local_tela.endpoint)
-            return JSONResponse(
-                {
-                    "ok": bool(model_ok),
-                    "detail": model_detail,
-                    "health": True,
-                    "tela": local_tela.snapshot(),
-                }
-            )
-        return JSONResponse(
-            {
-                "ok": False,
-                "detail": f"tela serve 未就绪：{detail or '健康检查未通过'}",
-                "health": False,
-                "tela": local_tela.snapshot(),
-            }
-        )
-    try:
-        if action == "start":
-            await asyncio.to_thread(local_tela.start)
-            tela_pool.clear_preflight()
-        elif action == "stop":
-            await asyncio.to_thread(local_tela.stop)
-            tela_pool.clear_preflight()
-        else:
-            await asyncio.to_thread(local_tela.stop)
-            tela_pool.clear_preflight()
-            await asyncio.to_thread(local_tela.start)
-            tela_pool.clear_preflight()
-    except tela_service.TelaServiceError as exc:
-        return JSONResponse(
-            {"error": safe_log_detail(exc), "tela": local_tela.snapshot()},
-            status_code=409,
-        )
-    return JSONResponse({"ok": True, "tela": local_tela.snapshot()})
 
 
 @app.post("/api/v1/video/minimax-v3/generate")

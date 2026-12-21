@@ -1,7 +1,7 @@
 # Windows 核验记录
 
 > **所属平台**：Windows。
-> **核对日期**：2026-12-20（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节；tela 相关证据见 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)）。
+> **核对日期**：2026-12-21（历史逐日核对明细见[本文「已核验」](#已核验)及各带日期章节）。
 > **返回入口**：[公共/跨平台核验记录](VERIFICATION.md) · [Windows 开发计划](DEVELOPMENT_PLAN-WINDOWS.md)。
 > **证据边界**：本文件只保存 Windows 专属的真实客户端、桌面控制台、打包、诊断和平台测试记录；未注明平台的代理协议、工作流、故障恢复及双平台网关自动化证据见 [公共核验记录](VERIFICATION.md#已核验)。静态检查、mock、临时目录、离屏测试和合成指针模拟按[验收口径](AGENTS.md#25-验收口径)均可作为验收证据；Windows 真实客户端操作只用于获取平台专属协议、安装信息或执行网关安装/替换/启动/恢复，不通过 Design 发起生成或代理请求作为功能验收。历史真实生成记录只证明对应日期、模板和样本范围，不代表当前全部模型链路或画质分布。
 
@@ -13,8 +13,7 @@
 - **冻结包运行边界**：冻结包内其余图片工具、ComfyUI 路径、视频/音频真实生成以及活动生成请求期间退出和排空仍未实测。
 - **网关真机路径（按需）**：QML 原生确认路径尚未复验；真实低版本 Design 的 inspect、启动和恢复拒绝以及升级并发仍未验证。相关真机操作不设主动待办，仅在修改网关、档案或排查实际故障时按需执行；已取得的证据见[已核验](#已核验)，不能用受控修改的版本或启动记录冒充真实升级。多版本并存、多 App 共存和多开不属于验收场景。
 - **真实客户端零余额计费前置**：未在真实 Design GUI 中以云端余额为 0 的账户端到端验证本地接管任务的提交；按验收口径不主动安排，仅记录协议与模拟证据。
-- **tela 能力域未验证项**：tela 的视频、文生图与调度、请求体边界、参考图编辑与数量、提示引用语义、仅模拟证据分支、本地服务托管及明确排除项已按能力域迁至 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#未验证)；效果问题与通用边界仍见下文。
-- **效果问题与通用边界**：多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景和 4K 的真实样本范围及已暴露效果问题保留下文与[公共历史记录](VERIFICATION.md#已核验)；tela 的对应范围与效果问题见 [tela 分册未验证项](VERIFICATION-WINDOWS-TELA.md#未验证)。画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
+- **效果问题与通用边界**：多角度、重打光、Storyboard、重绘/擦除、扩图、高清、去背景、图层、全景和 4K 的真实样本范围及已暴露效果问题保留下文与[公共历史记录](VERIFICATION.md#已核验)。画质、成功率、输入与尺寸组合、其他实例、并发、资源占用、耗时和长稳统一适用[公共非普遍保证](VERIFICATION.md#未验证)，不再逐项列为待办。
 
 ## 已核验
 
@@ -288,17 +287,6 @@
 - 请求转发核对：记录日志共 314 个请求，其中 22 个被本地拦截（12 个生成/提交 POST 与对应轮询），292 个透传（项目/配置/计费查询、8 次 `/api/v1/files/upload` 均为合成测试图上传、安全审核、对话代理的 `analyze_media` 等）；无任何生成类请求被透传。对话侧代理文本推理调用了官方云端（非图片生成）。
 - 证据边界：每类工具 1 个默认参数样本，未覆盖高清 1K/4K/8K、多宫格 2×2 等其他网格、多角度/重打光非默认参数、扩图其他比例/倍数、多参考图/多图分支、无参考全景；目标响应均为本地模拟失败，未取得真实云端响应、任务成功回写、画质或计费结果。仅验证 `4.0.22.184`，已下载未升级的 `4.0.23` 是否切换统一新入口未验证。新建的本地项目“图片协议抓包-20261217”和合成图保留在 `C://Users//SZD//Movies//Hub//Projects`，未删除或同步清理。
 
-#### 冻结包真实 tela 图片与 Design 端到端验收（2026-12-17）
-
-- 目的与范围：按用户明确要求补两项真实验证：① Windows 冻结包内实际运行图片生成（含 4K）与 tela 真实生成；② Design 客户端经本地代理到 tela 的图片端到端。该次为一次性用户要求，未改变 [AGENTS.md](AGENTS.md#25-验收口径) 默认不通过 Design 发起生成的验收口径；未修改源码、模板、生产配置或 `config.user.yaml`，未升级 Design。
-- 冻结包构建与标准冒烟：在 Windows 工作树执行 `.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/MiniMaxDesignLocalProxy.spec`（退出码 0，PyInstaller 6.22.3），生成 `dist/MiniMaxDesignLocalProxy/MiniMaxDesignLocalProxy.exe`（7,832,356 B，SHA-256 `6053582f…60dd7bc7`）；随后执行 `.\.venv\Scripts\python.exe scripts\smoke_frozen.py` 通过：代理子进程健康/版本、临时配置与数据目录、打包资源、正常关闭与离屏 QML。运行用临时目录已清理，新构建的 `build/`、`dist/` 暂保留；冒烟输出见 [smoke-frozen.log](docs/assets/evidence/frozen-tela-e2e-20261217/smoke-frozen.log)。
-- 冻结包真实 tela 生成：以冻结 exe `--proxy-child` 启动隔离实例（临时配置内模板改绝对路径、`comfyui.base_urls=["http://127.0.0.1:9"]`、`cloud.base_url`/`vibe_base_url` 同为死端点，`tela.enabled=true`、`root_dir=auto`、`mode=on_demand`，随机回环端口，临时输出与任务库），直接向代理提交 `POST /api/v2/image/minimax/generate` 两次（提示词“一只戴眼镜的橘猫，坐在窗台上晒太阳，写实摄影”，`MiniMax-H3-Image`、`image_paths=[]`、比例 1:1；对照生产配置仅上述隔离项不同）。两个任务均 `success`、`executor=tela`（SQLite `task_executors` 均为 `tela`，`instance_url=http://127.0.0.1:8765`；托管日志为 `Tela-H3-Studio v0.4.11` 的 `tela v0.5.21`，RTX 4060 8 GiB）：
-  - `2K`：任务 `comfy_f310313388484092b13d7b02e3e36e25`，`provider_task_id=img_00000010_8198d15e`；输出 **1984×1984** PNG 6,069,806 B，SHA-256 `e7a619c2…3f42f66b`，任务创建至查询成功 36.27 秒（代理 prepare 14.735 秒、submit 20.203 秒、下载 0.218 秒；tela 日志 `still at 3.75 MP · 20.2 s`、`peak_vram=7.64GiB`）。
-  - `4K`：任务 `comfy_a48a9dd8d8c943218d16a4dff39c4c01`，`provider_task_id=img_00000016_847a173b`；输出 **4000×4000** PNG 28,745,540 B，SHA-256 `e8b680f7…8163f630`，任务创建至查询成功 78.44 秒（submit 72.656 秒；tela 日志 `still at 15.26 MP · 72.5 s`、`peak_vram=7.58GiB`）。
-  - 两次生成阶段均只经本地 tela；代理收到 `POST /__proxy/shutdown` 正常退出（HTTP 200、退出码 0），`8765` 与进程无残留。tela 启动日志仍报告 `host_ram_insufficient` 并降级磁盘，不能据此保证长稳或并发。归档预览 `preview-frozen-t2i-2k.jpg`/`preview-frozen-t2i-4k.jpg`（1600w），完整字节与哈希见 [evidence-notes.json](docs/assets/evidence/frozen-tela-e2e-20261217/evidence-notes.json)，任务轮询见 [frozen-real-result.json](docs/assets/evidence/frozen-tela-e2e-20261217/frozen-real-result.json)，日志见 [proxy-frozen-real.log](docs/assets/evidence/frozen-tela-e2e-20261217/proxy-frozen-real.log)、[tela-serve-frozen-real.log](docs/assets/evidence/frozen-tela-e2e-20261217/tela-serve-frozen-real.log)。
-- Design 客户端端到端：Design 仍为 `4.0.22.184`（网关检查 `file_state=patched_ready`；启动期间下载 `v4.0.22 → v4.0.24` 更新但未重启升级）；以 `--remote-debugging-port=9222` 和 `CLOUD_GATEWAY_BASE_URL`/`HILO_LOCAL_CLOUD_GATEWAY_BASE_URL`/`HILO_VIBE_BASE_URL=http://127.0.0.1:8787` 启动真实 GUI（不修改安装文件），前置同一冻结 exe 代理（隔离配置/数据目录；ComfyUI 指向 `127.0.0.1:9`，控制面非生成请求按生产配置透传官方云端以维持 UI，tela on-demand）。通过 CDP `Input.dispatchMouseEvent` / `Input.insertText` 新建本地项目“Design端到端-20261217”（关闭“加载用户记忆”）、双击空画布添加 H3 图片节点（默认 `1:1 · 4K`）、输入同上提示词并点击生成。代理日志记录 `Design 接管 method=POST path=/api/v2/image/minimax/generate` 任务 `comfy_dbfe33630cce43aa96050463003a8efa`（`params=1:1 · 4K`），按需拉起 tela 就绪后 `submit=73.875 秒` 返回实际尺寸 4000×4000、`provider_task_id=img_00000009_97979687`；任务 `pending→success`，Design 轮询 `/api/v2/image/minimax/tasks/{task_id}` 成功并 `GET /__proxy/files/comfy_file_51940f847b5a4181a8371c12904039a8` 下载（任务创建至 updated 86.95 秒）。代理输出与 Design 项目资产 `C:\Users\SZD\Movies\Hub\Projects\Design端到端-20261217\assets\ver_92b1dca61093.png` 均为 28,636,726 B、4000×4000 PNG、SHA-256 `7fe3f2ed…59ee661a` 完全一致；截图 [design-01-new-project.png](docs/assets/evidence/frozen-tela-e2e-20261217/design-01-new-project.png)、[design-02-prompt.png](docs/assets/evidence/frozen-tela-e2e-20261217/design-02-prompt.png)、[design-03-generating.png](docs/assets/evidence/frozen-tela-e2e-20261217/design-03-generating.png)、[design-04-result.png](docs/assets/evidence/frozen-tela-e2e-20261217/design-04-result.png) 与预览 [preview-design-t2i-4k.jpg](docs/assets/evidence/frozen-tela-e2e-20261217/preview-design-t2i-4k.jpg) 显示真实生成图已回填画布并保存为项目资产；日志见 [proxy-design-e2e.log](docs/assets/evidence/frozen-tela-e2e-20261217/proxy-design-e2e.log)、[tela-serve-design.log](docs/assets/evidence/frozen-tela-e2e-20261217/tela-serve-design.log)。
-- 边界：仅各 1 个固定提示词/默认参数样本，不代表画质、成功率、提示遵循或性能分布；Design 结果中“戴眼镜”未清晰呈现。Design 端到端只覆盖 H3 文生图，未覆盖参考图编辑、重绘/擦除、扩图、高清、多角度、重打光、Storyboard、全景、去背景、图层拆分等；冻结包真实生成未覆盖 ComfyUI 路径、其他图片工具、视频/音频、活动生成期间退出排空、故障注入或重启恢复；控制面请求透传云端不代表离线可用或计费验收。Design 测试项目与新构建的 `build/`、`dist/` 暂保留。
-
 #### 扩图真实 GPU 验收（2026-12-12）
 
 - 2026-12-12 后续确定采用 Qwen 路径，`nano_outpaint` 切换为当前生产模板 [workflows/api_image_qwen_edit_2511_outpaint.json](workflows/api_image_qwen_edit_2511_outpaint.json)。同日同一 1680×720 画布的真实 `/prompt` 抽验中，输出还原为 1680×720，白边填满、接缝自然，原图区重采样差值均值 `10.13`、整图 `54.51`。原生 2.1 MP 直采会在画布外画出“相框”，因此当时模板保留 `FluxKontextImageScale` 的约 1 MP 归一。
@@ -475,7 +463,6 @@
 - 使用 PyInstaller 重新完成隔离 Windows `onedir` 构建。先以源码 `pythonw.exe src/proxy_client.py --proxy-child`、再以打包 `MiniMaxDesignLocalProxy.exe --proxy-child` 和独立数据目录、配置及端口 `18787` 启动；两者 `/__proxy/health` 均返回 `status=ok`，打包健康 PID 与启动 EXE 一致、数据目录匹配。打包 stdout 记录健康请求 200，stderr 记录 Uvicorn 启动完成；停止测试进程后端口释放。
 - 本轮未通过真实代理写满生产 4 MiB 日志，也未在打包 GUI 中点击诊断导出或一键清除；这些边界由上述阈值测试和自动化状态回归覆盖，不记为原生 GUI 操作或长期高写入验收。未访问真实 ComfyUI、MiniMax Design 或云端，未执行真实生成，也未做 macOS 日志轮转实机验证。
 
-> 本节原有 tela 服务托管与生命周期样本（真机启停/就绪/空闲停止、真实任务触发按需启停、Tela-H3-Studio 让出与恢复）已按能力域迁至 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#tela-服务托管与生命周期)，此处不再重复。
 
 ### 代理协议、任务存储与故障恢复
 
@@ -614,4 +601,3 @@
 - 使用 PyInstaller 6.22.3 和当前 `packaging/MiniMaxDesignLocalProxy.spec` 完成干净 `onedir` 构建，退出码为 0。随后以该隔离环境执行 `scripts/smoke_frozen.py --executable <临时包>\MiniMaxDesignLocalProxy.exe`，退出码为 0，输出 `Frozen smoke passed: proxy health/version, temporary data/config, bundled resources, proxy shutdown, and offscreen QML.`。本次覆盖临时配置/数据、健康与版本、资源完整性、空闲代理正常关闭及 offscreen QML，未访问真实 ComfyUI、MiniMax Design、原生窗口或 GPU 生成。
 - 构建仍出现既有的可选 QML 插件 `qmlassetdownloaderprivateplugin.dll` 不存在及 `Hidden import "tzdata" not found!` 警告；本次使用的 QML 模块和冒烟路径通过，但不证明警告涉及的可选功能。该临时环境验证不等于其他 Windows 版本、净机环境或公开发布验收。
 
-> 本节原有 tela 服务启动与模型预检、真实出图/性能画质、4MP/16MP 与并发边界、双图编辑，以及 T2V/FL2VA/R2V 视频协议与调度/边界、参考图编辑 1–16 图、256 MiB 请求体、降级切换成本、单节点容量与多 base URL 回落等记录已按能力域迁至 [Windows tela 核验记录](VERIFICATION-WINDOWS-TELA.md#已核验)，此处不再重复。

@@ -1054,59 +1054,8 @@ class ConsoleStateTests(TestCase):
         self.assertIn("完成 2", console.detail_secondary_text)
         self.assertIn("失败 0", console.detail_secondary_text)
         self.assertIn("拒绝 0", console.detail_secondary_text)
-        self.assertNotIn("tela", console.detail_secondary_text)
         self.assertTrue(any("指标：接收 2" in line for line in logs))
         self.assertEqual(console.last_metrics, (2, 0, 0, 0, 2, 0, 1))
-
-    def test_show_health_formats_tela_nodes(self) -> None:
-        console = self.console()
-        health = {
-            "tasks": 0,
-            "active_tasks": 0,
-            "comfyui": [],
-            "instances": {},
-            "preflight": {},
-            "tela": {
-                "enabled": True,
-                "instances": {
-                    "http://127.0.0.1:8765": {
-                        "active": 1,
-                        "capacity": 1,
-                        "preflight": "passed",
-                    },
-                    "http://127.0.0.1:8766": {
-                        "active": 0,
-                        "capacity": 1,
-                        "preflight": "failed",
-                        "error": "model missing",
-                    },
-                    "http://127.0.0.1:8767": {
-                        "active": 0,
-                        "capacity": 1,
-                        "preflight": "unknown",
-                    },
-                },
-            },
-        }
-        desktop_runtime.ConsoleSession._show_health(
-            console, health, desktop_runtime.HealthState(online=True)
-        )
-        self.assertIn(
-            "tela 127.0.0.1:8765 1/1·通过", console.detail_secondary_text
-        )
-        self.assertIn(
-            "127.0.0.1:8766 0/1·失败", console.detail_secondary_text
-        )
-        self.assertIn(
-            "127.0.0.1:8767 0/1·未知", console.detail_secondary_text
-        )
-
-        health["tela"]["enabled"] = False
-        desktop_runtime.ConsoleSession._show_health(
-            console, health, desktop_runtime.HealthState(online=True)
-        )
-        self.assertIn("tela 关闭", console.detail_secondary_text)
-        self.assertNotIn("8765", console.detail_secondary_text)
 
     def test_task_row_and_render_dedupes_unchanged(self) -> None:
         row = desktop_runtime.task_row(
@@ -1246,12 +1195,11 @@ class ConsoleStateTests(TestCase):
             )
             current = changed
 
-    def test_tela_settings_require_proxy_restart(self) -> None:
+    def test_comfyui_settings_require_proxy_restart(self) -> None:
         previous = desktop_runtime.default_desktop_settings(False)
         for field, value in (
-            ("tela_enabled", not previous.tela_enabled),
-            ("tela_root_dir", "D:/Tela-H3-Studio"),
-            ("tela_mode", "resident"),
+            ("comfyui_urls", ("http://comfy.test:8188",)),
+            ("output_dir", "generated_files_custom"),
         ):
             with self.subTest(field=field):
                 console = self.console()
@@ -1271,7 +1219,7 @@ class ConsoleStateTests(TestCase):
                 self.assertTrue(console.restart_pending)
                 console.stop_proxy.assert_not_called()
                 console.log_event.assert_called_with(
-                    "桌面设置已保存；ComfyUI、生成目录或 tela 设置变更需要重启代理后生效。"
+                    "桌面设置已保存；ComfyUI 或生成目录变更需要重启代理后生效。"
                 )
 
     def test_cancelled_first_run_allows_later_settings_without_auto_start(self) -> None:
@@ -1968,9 +1916,6 @@ class DesktopRuntimePathTests(TestCase):
                 comfyui_urls=("http://comfy.test:8188",),
                 output_dir=str(output_dir),
                 auto_start=False,
-                tela_enabled=True,
-                tela_root_dir="D:/Tela-H3-Studio",
-                tela_mode="resident",
             )
             save_desktop_settings(user_path, settings)
 
@@ -1985,11 +1930,6 @@ class DesktopRuntimePathTests(TestCase):
             self.assertEqual(
                 manager.storage_path("output_dir", "generated_files"), output_dir
             )
-            self.assertIs(manager.config["tela"]["enabled"], True)
-            self.assertEqual(
-                manager.config["tela"]["root_dir"], "D:/Tela-H3-Studio"
-            )
-            self.assertEqual(manager.config["tela"]["mode"], "resident")
             self.assertEqual(runtime.user_config_path, data_dir / "config.user.yaml")
 
     def test_design_launch_record_uses_shared_runtime_path(self) -> None:

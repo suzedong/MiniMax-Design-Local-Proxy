@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 _TOP_LEVEL_CONFIG_KEYS = frozenset(
     {
         "comfyui",
-        "tela",
         "cloud",
         "server",
         "storage",
@@ -27,24 +26,6 @@ _TOP_LEVEL_CONFIG_KEYS = frozenset(
     }
 )
 _CONFIG_SECTION_KEYS = {
-    "tela": frozenset(
-        {
-            "enabled",
-            "root_dir",
-            "mode",
-            "port",
-            "idle_stop_seconds",
-            "start_timeout_seconds",
-            "base_urls",
-            "api_key",
-            "model",
-            "video_model",
-            "video_ref_model",
-            "upscaler",
-            "quant",
-            "preflight_cache_seconds",
-        }
-    ),
     "comfyui": frozenset(
         {
             "base_url",
@@ -1159,143 +1140,6 @@ class WorkflowManager:
         if "seed" in bindings and context.get("seed") is None:
             context["seed"] = secrets.randbelow(2**31)
         return context
-
-    def is_text_to_image(self, payload: dict[str, Any]) -> bool:
-        return not self.reference_sources(payload)
-
-    def tela_t2i_parameters(
-        self, spec: dict[str, Any], payload: dict[str, Any]
-    ) -> tuple[int, int, int] | None:
-        """只读复用 H3 的尺寸与 seed 规则，为 tela 构造独立参数。"""
-        context_payload = dict(payload)
-        ratio = payload.get("ratio")
-        if ratio is None:
-            ratio = payload.get("aspect_ratio")
-        if ratio is None or ratio == "":
-            if _payload_dimensions(payload) is None and any(
-                payload.get(key) not in (None, "")
-                for key in ("size", "width", "height", "target_width", "target_height")
-            ):
-                return None
-            if _payload_dimensions(payload) is None:
-                context_payload["ratio"] = "16:9"
-                if context_payload.get("megapixels") is None:
-                    context_payload["megapixels"] = 4
-
-        bindings = spec.get("bindings")
-        if not isinstance(bindings, dict):
-            return None
-        context = self._context(spec, context_payload, bindings)
-        width = context.get("image_width")
-        height = context.get("image_height")
-        if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
-            return None
-        seed = context.get("seed")
-        if seed is None:
-            seed = secrets.randbelow(2**31)
-        try:
-            seed = int(seed)
-        except (TypeError, ValueError):
-            return None
-        return width, height, seed
-
-    def tela_enhance_parameters(
-        self, payload: dict[str, Any]
-    ) -> tuple[int | None, int | None, float | None]:
-        target_width = payload.get("target_width")
-        target_height = payload.get("target_height")
-        if target_width is not None and target_height is not None:
-            return int(target_width), int(target_height), None
-        multiple = payload.get("multiple")
-        if multiple is not None:
-            return None, None, float(multiple)
-        return None, None, None
-
-    def tela_edit_parameters(
-        self, spec: dict[str, Any], payload: dict[str, Any]
-    ) -> tuple[int | None, int | None, int] | None:
-        """复用 H3 尺寸和 seed；无法确定目标尺寸时不向 tela 发送 size。"""
-        context_payload = dict(payload)
-        ratio = payload.get("ratio")
-        if ratio is None:
-            ratio = payload.get("aspect_ratio")
-        has_ratio = ratio not in (None, "")
-        dimensions = _payload_dimensions(payload)
-        if not has_ratio and dimensions is None:
-            if any(
-                payload.get(key) not in (None, "")
-                for key in ("size", "width", "height", "target_width", "target_height")
-            ):
-                return None
-            if any(
-                payload.get(key) not in (None, "")
-                for key in ("resolution", "megapixels")
-            ):
-                return None
-
-        bindings = spec.get("bindings")
-        if not isinstance(bindings, dict):
-            return None
-        context = self._context(spec, context_payload, bindings)
-        width = context.get("image_width")
-        height = context.get("image_height")
-        if width is None and height is None and not has_ratio and dimensions is None:
-            target_width = target_height = None
-        else:
-            if (
-                type(width) is not int
-                or type(height) is not int
-                or width <= 0
-                or height <= 0
-            ):
-                return None
-            target_width, target_height = width, height
-        seed = context.get("seed")
-        if seed is None:
-            seed = secrets.randbelow(2**31)
-        try:
-            seed = int(seed)
-        except (TypeError, ValueError):
-            return None
-        return target_width, target_height, seed
-
-    def tela_video_parameters(
-        self, spec: dict[str, Any], payload: dict[str, Any]
-    ) -> tuple[int, int, int, int] | None:
-        """把 Design 的比例、分辨率、时长和 seed 转为 tela 视频参数。"""
-        context_payload = dict(payload)
-        if context_payload.get("ratio") in (None, "") and context_payload.get(
-            "aspect_ratio"
-        ) in (None, ""):
-            context_payload["ratio"] = "16:9"
-        video_spec = dict(spec)
-        ratio_dimensions = dict(spec.get("ratio_dimensions") or {})
-        ratio_dimensions.setdefault("default_megapixels", 1)
-        video_spec["ratio_dimensions"] = ratio_dimensions
-        bindings = spec.get("bindings")
-        if not isinstance(bindings, dict):
-            return None
-        context = self._context(video_spec, context_payload, bindings)
-        width = context.get("image_width")
-        height = context.get("image_height")
-        frames = context.get("frames")
-        if (
-            type(width) is not int
-            or type(height) is not int
-            or width <= 0
-            or height <= 0
-            or type(frames) is not int
-            or frames <= 1
-        ):
-            return None
-        seed = context.get("seed")
-        if seed is None:
-            seed = secrets.randbelow(2**31)
-        try:
-            seed = int(seed)
-        except (TypeError, ValueError):
-            return None
-        return width, height, frames, seed
 
     @staticmethod
     def reference_sources(payload: dict[str, Any]) -> list[Any]:

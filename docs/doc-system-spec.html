@@ -425,7 +425,7 @@ details.m-toc a:last-child{border-bottom:none}
         </div>
         <div class="layer mid">
           <div class="l-name">② 后端主题文档<small>例：docs/topic-design-capability.md</small></div>
-          <div class="l-desc">对各类执行后端（本仓库为 ComfyUI / tela / 官方云端）的调研、能力对照与接入设计结论；只写结论与边界，不复制行为说明。</div>
+          <div class="l-desc">对各类执行后端（本仓库为 ComfyUI / 官方云端）的调研、能力对照与接入设计结论；只写结论与边界，不复制行为说明。</div>
           <div class="l-load">按需 · 设计/调研时</div>
         </div>
         <div class="layer mid">
@@ -470,9 +470,7 @@ details.m-toc a:last-child{border-bottom:none}
           <rect class="da-box" x="300" y="134" width="150" height="24" rx="6"/>
           <text class="da-t" x="310" y="150">ComfyUI</text>
           <rect class="da-box" x="300" y="162" width="150" height="24" rx="6"/>
-          <text class="da-t" x="310" y="178">tela</text>
-          <rect class="da-box" x="300" y="190" width="150" height="24" rx="6"/>
-          <text class="da-t" x="310" y="206">官方云端</text>
+          <text class="da-t" x="310" y="178">官方云端</text>
 
           <line class="da-line" x1="480" y1="120" x2="480" y2="214"/>
           <text class="da-t" x="500" y="140" fill="var(--rose)">按任一维度切分 → 文档数 = 服务 × 后端</text>
@@ -491,7 +489,7 @@ details.m-toc a:last-child{border-bottom:none}
           <text class="da-h" x="480" y="274" fill="var(--blue)">② 后端主题文档</text>
           <text class="da-sm" x="480" y="294" fill="var(--blue)">topic-minimax-design-capability.md</text>
           <text class="da-t" x="480" y="320">能力调研、能力—代理对照</text>
-          <text class="da-t" x="480" y="342">各执行后端（ComfyUI / tela）接入设计结论</text>
+          <text class="da-t" x="480" y="342">ComfyUI 后端接入设计结论</text>
           <text class="da-t" x="480" y="364">只写结论与边界，不复制当前行为</text>
 
           <rect class="da-blu" x="40" y="406" width="400" height="140" rx="12"/>
@@ -571,7 +569,7 @@ details.m-toc a:last-child{border-bottom:none}
           </div>
           <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2)">
             <div style="font-size:12px;font-weight:680;color:var(--blue);margin-bottom:6px">执行后端（谁来生成）</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px"><span class="tag cold">ComfyUI</span><span class="tag cold">tela</span><span class="tag cold">官方云端</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px"><span class="tag cold">ComfyUI</span><span class="tag cold">官方云端</span></div>
           </div>
         </div>
         <p style="margin-bottom:0;font-size:13.8px;color:var(--ink-2)">正确的做法：所有「服务 × 后端」组合下的<strong>当前行为</strong>在行为主文档（①）里按章节归并；<strong>后端接入设计</strong>作为后端主题（②）增章；<strong>新增服务对象</strong>才开独立主题（③）。</p>
@@ -755,8 +753,8 @@ python -m unittest discover -s tests  <span class="c"># 单元测试</span></pre
         <table>
           <thead><tr><th>文件</th><th>类别</th><th>实际承担的职责</th></tr></thead>
           <tbody>
-            <tr><td><code>README.md</code></td><td>① 当前行为</td><td>三条网关环境变量指向本地代理、路由与白名单、本地能力清单（视频/图片/音乐/Vibe DAG/可选 tela）、桌面控制台、启动方式、安全与限额</td></tr>
-            <tr><td><code>docs/topic-minimax-design-capability.md</code></td><td>② 后端主题</td><td>Design 客户端、ComfyUI、tela 运行时调研与能力—代理对照、tela 接入的设计结论与边界</td></tr>
+            <tr><td><code>README.md</code></td><td>① 当前行为</td><td>三条网关环境变量指向本地代理、路由与白名单、本地能力清单（视频/图片/音乐/Vibe DAG）、桌面控制台、启动方式、安全与限额</td></tr>
+            <tr><td><code>docs/topic-minimax-design-capability.md</code></td><td>② 后端主题</td><td>Design 客户端与 ComfyUI 协议调研、能力—代理对照、ComfyUI 接入的设计结论与边界</td></tr>
             <tr><td><code>docs/topic-lan-agent-media-gateway.md</code></td><td>③ 新服务对象主题</td><td>尚未开发的「局域网 Agent 媒体网关」需求、公共 <code>/v1</code> API、MCP/Skill 方案与实施计划</td></tr>
             <tr><td><code>AGENTS.md</code></td><td>④ 状态 · 规则</td><td>开发导航、入口指针、文档治理规则、验收口径</td></tr>
             <tr><td><code>DEVELOPMENT_PLAN*.md</code>（共同 / Windows / macOS）</td><td>④ 状态 · 计划</td><td>只列未完成任务；macOS 分册一行写明「当前无专属未完成任务」也是合法形态</td></tr>
@@ -846,7 +844,7 @@ python -m unittest discover -s tests  <span class="c"># 单元测试</span></pre
           <ul>
             <li>把逐文件职责、配置默认值表、测试明细全塞进 <code>AGENTS.md</code>，几百行还每年加长。</li>
             <li>在主题文档里再抄一份当前路由/默认值，改代码时漏改一处，两份打架。</li>
-            <li>按「Design × ComfyUI」「Design × tela」「Agent × ComfyUI」……排列组合建文档。</li>
+            <li>按「Design × ComfyUI」「Agent × ComfyUI」……排列组合建文档。</li>
             <li>把每次测试的样本数、任务 ID、耗时写进行为主文档或开发计划。</li>
             <li>计划完成后不删，变成一份只增不减的「成果回顾」。</li>
             <li>删掉旧结论却不标原因和替代链接，或新旧结论并存不加区分。</li>

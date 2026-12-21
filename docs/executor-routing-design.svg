@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1500" width="1200" height="1500" role="img" font-family="system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
-  <title>生成任务调度规则：ComfyUI / tela / 云端</title>
-  <desc>调度规则：B 类工具请求优先走 ComfyUI 非 H3 专用工作流（Qwen 多角度 / Qwen-2509 重打光 / Qwen 扩图 / Qwen 全景），仅当形态不支持、模板不适用或预检不通过时才改出 H3 版本，再进入 H3 执行器调度；ComfyUI H3 忙或不可用时由 tela 作为 H3 补充节点接管；非 H3 分支不进入 tela，实例全忙直接任务失败；A 类非工具 H3 与 C 高清同样 ComfyUI 优先、tela 兜底；D 类仅 ComfyUI 专用工作流；Storyboard 无专用非 H3 工作流直接走 H3。扩图几何不可恢复、全景参考图非 data URL / 预处理失败改走本地 H3，不再转云端。十项工具级接管开关覆盖工具形态；只有不属于接管范围的请求才转云端。A/B/C/D 已按图实现；视频与 Music-3.0 规则后续单独分析。</desc>
+  <title>生成任务调度规则：ComfyUI / 云端</title>
+  <desc>调度规则：B 类工具请求优先走 ComfyUI 非 H3 专用工作流（Qwen 多角度 / Qwen-2509 重打光 / Qwen 扩图 / Qwen 全景），仅当形态不支持、模板不适用或预检不通过时才改出 H3 版本，再进入 H3 执行器调度；非 H3 分支与实例全忙情形均直接任务失败；A 类非工具 H3 与 C 高清同样只由 ComfyUI 空闲健康实例执行，实例全忙或不可用时任务失败；D 类仅 ComfyUI 专用工作流；Storyboard 无专用非 H3 工作流直接走 H3。扩图几何不可恢复、全景参考图非 data URL / 预处理失败改走本地 H3，不再转云端。十项工具级接管开关覆盖工具形态；只有不属于接管范围的请求才转云端。A/B/C/D 已按图实现；视频与 Music-3.0 规则后续单独分析。</desc>
   <style>
     :root {
       --bg: #ffffff; --fg: #1f2328; --muted: #59636e;
@@ -46,7 +46,7 @@
   </defs>
 
   <rect x="0" y="0" width="1200" height="1500" fill="var(--bg)"/>
-  <text class="title" x="40" y="40">生成任务调度规则：ComfyUI / tela / 云端</text>
+  <text class="title" x="40" y="40">生成任务调度规则：ComfyUI / 云端</text>
   <text class="sub" x="40" y="62">A / B / C / D 图片与图片工具已按图实现；视频与 Music-3.0 后续分析</text>
 
   <!-- legend -->
@@ -81,7 +81,7 @@
   <text class="h" x="844" y="162" fill="var(--gry-fg)">云端透传 forward()</text>
   <text class="tm" x="844" y="182">未接入 · 开关关闭 · 参数无效 · provider 不支持</text>
   <text class="tm" x="844" y="199">音乐参考不兼容等入口不可处理情况</text>
-  <text class="tm" x="828" y="238" fill="var(--cor-fg)">属于 A/B/C/D 但执行器不能接：本地拒绝，不再透传公网（见 ④、D 类）</text>
+  <text class="tm" x="828" y="238" fill="var(--cor-fg)">属于 A/B/C/D 但无空闲健康 ComfyUI 实例：本地拒绝，不再透传公网（见 ④、D 类）</text>
 
   <path class="trunk" d="M 470 216 V 272"/>
   <text class="tm" x="480" y="244">是（进入本地接管）</text>
@@ -99,7 +99,7 @@
   <text class="t" x="56" y="334">· minimax 文生图 / 参考图编辑</text>
   <text class="t" x="56" y="354" fill="var(--amb-fg)">· 视频 T2V/首尾帧/R2V（后续分析）</text>
   <text class="t" x="56" y="374">· 不带专用工具参数</text>
-  <text class="t" x="56" y="394">· tela H3 镜像与 ComfyUI 等价</text>
+  <text class="t" x="56" y="394">· 实例全忙或不可用即任务失败</text>
   <text class="t" x="56" y="414">· 无工具开关（不在十项内）</text>
   <text class="tm" x="56" y="462">执行器：④ H3 路径调度</text>
 
@@ -115,11 +115,11 @@
   <rect class="teal" x="600" y="284" width="270" height="196" rx="12"/>
   <text class="h" x="616" y="310" fill="var(--teal-fg)">C · 高清 enhance（特殊）</text>
   <text class="t" x="616" y="334">· ComfyUI：SeedVR2 放大</text>
-  <text class="t" x="616" y="354">· tela：独立 upscaler 模型</text>
-  <text class="t" x="616" y="374">· 单参考图、n=1</text>
-  <text class="t" x="616" y="394">· 需有效 target 宽高或 multiple</text>
+  <text class="t" x="616" y="354">· 单参考图、n=1</text>
+  <text class="t" x="616" y="374">· 需有效 target 宽高或 multiple</text>
+  <text class="t" x="616" y="394">· 实例全忙或不可用即任务失败</text>
   <text class="t" x="616" y="414">· 开关：高清（enhance_local）</text>
-  <text class="tm" x="616" y="462">执行器：④ H3 路径调度，ComfyUI 优先</text>
+  <text class="tm" x="616" y="462">执行器：④ H3 路径调度</text>
 
   <rect class="box" x="880" y="284" width="280" height="196" rx="12"/>
   <text class="h" x="896" y="310" fill="var(--fg)">D · 仅 ComfyUI 专用工作流</text>
@@ -152,24 +152,22 @@
   <text class="tm" x="716" y="578">是（优先）</text>
   <rect class="teal" x="780" y="558" width="360" height="66" rx="10"/>
   <text class="h" x="796" y="582" fill="var(--teal-fg)">ComfyUI 非 H3 专用工作流执行</text>
-  <text class="sm" x="796" y="604">tela 不承接非 H3；实例全忙 → 直接标 failed，不改走 H3</text>
+  <text class="sm" x="796" y="604">不改走 H3；实例全忙 → 直接标 failed</text>
 
   <line class="line" x1="545" y1="624" x2="545" y2="646"/>
   <text class="tm" x="555" y="639">否（形态不支持 / 模板不适用 / 预检失败）</text>
   <rect class="teal" x="380" y="650" width="330" height="64" rx="10"/>
   <text class="h" x="396" y="674" fill="var(--teal-fg)">改出 H3 版本 → 进入 ④ H3 路径调度</text>
-  <text class="sm" x="396" y="696">ComfyUI H3 优先；忙/不可用 → tela（H3 补充节点）</text>
-  <text class="tm" x="820" y="674">注：带参考图全景改出的 H3 编辑</text>
-  <text class="tm" x="820" y="692">不具备 tela 资格，仅在 ComfyUI 执行</text>
+  <text class="sm" x="396" y="696">ComfyUI 空闲实例执行；全忙/不可用 → 标 failed</text>
 
   <text class="sm" x="60" y="738">· 扩图几何不可恢复、全景参考图非 data URL / 预处理失败：不再转云端，直接改走 ComfyUI H3 版本。</text>
-  <text class="sm" x="60" y="756">· 非 H3 工作流一旦选定，提交执行后失败不换工作流、不改投、不进 tela；只有提交前的模板/预检失败才降级 H3。</text>
-  <text class="sm" x="60" y="774">· tela 只是 ComfyUI H3 的补充节点：只在 H3 路径上成为候选，不替代任何 Qwen 专用工作流。</text>
+  <text class="sm" x="60" y="756">· 非 H3 工作流一旦选定，提交执行后失败不换工作流、不改投；只有提交前的模板/预检失败才降级 H3。</text>
+  <text class="sm" x="60" y="774">· Storyboard 没有非 H3 专用工作流，按 H3 原生工具任务直接进入 ④。</text>
 
   <!-- ===== Section 4: scheduler ===== -->
-  <rect class="box" x="40" y="818" width="790" height="382" rx="12"/>
+  <rect class="box" x="40" y="818" width="790" height="300" rx="12"/>
   <text class="sec" x="60" y="848">④ 执行器调度（H3 路径：A / B 的 H3 版本 / C 共用）</text>
-  <text class="sub" x="60" y="870">顺序：ComfyUI 空闲健康实例 → tela（H3 补充节点 / C upscaler）→ 标 failed；不排队、不转云端</text>
+  <text class="sub" x="60" y="870">顺序：ComfyUI 空闲健康实例 → 标 failed；不排队、不转云端</text>
 
   <rect class="box" x="70" y="886" width="350" height="62" rx="10"/>
   <text class="h" x="86" y="910" fill="var(--fg)">① ComfyUI 有健康且空闲的实例？</text>
@@ -183,40 +181,23 @@
   <text class="tm" x="504" y="970">↳ 分配后执行失败即任务失败，不改投、不重试</text>
 
   <line class="line" x1="245" y1="948" x2="245" y2="986"/>
-  <text class="tm" x="255" y="970">否（忙或不可用）</text>
+  <text class="tm" x="255" y="970">否（全忙或不可用）</text>
 
-  <rect class="box" x="70" y="990" width="350" height="64" rx="10"/>
-  <text class="h" x="86" y="1014" fill="var(--fg)">② tela 能干且节点空闲？</text>
-  <text class="sm" x="86" y="1036">开启 · 能力/模型支持 · 预检通过 · 容量空闲</text>
+  <rect class="box" x="70" y="990" width="430" height="66" rx="10"/>
+  <text class="h" x="86" y="1014" fill="var(--fg)">无空闲健康实例 → 任务标 failed</text>
+  <text class="sm" x="86" y="1033">不排队、不转云端、代理不自动重试</text>
+  <text class="sm" x="86" y="1049">原因写明“本地无可用执行器”，受理仍返回 task_id</text>
 
-  <line class="line" x1="420" y1="1022" x2="500" y2="1022"/>
-  <text class="tm" x="440" y="1013">是</text>
-  <rect class="teal" x="504" y="990" width="296" height="64" rx="10"/>
-  <text class="h" x="520" y="1014" fill="var(--teal-fg)">tela 执行（H3 补充节点）</text>
-  <text class="sm" x="520" y="1036">A / B(H3) → H3 镜像　C → upscaler</text>
-
-  <line class="line" x1="245" y1="1054" x2="245" y2="1086"/>
-  <text class="tm" x="255" y="1078">否（也忙 / 不可用 / 不支持）</text>
-  <rect class="box" x="70" y="1090" width="430" height="66" rx="10"/>
-  <text class="h" x="86" y="1112" fill="var(--fg)">都接不了 → 受理后任务立即标 failed</text>
-  <text class="sm" x="86" y="1129">不排队、不转云端、代理不自动重试</text>
-  <text class="sm" x="86" y="1145">原因写明“本地无可用执行器”，受理仍返回 task_id</text>
-
-  <line class="line" x1="652" y1="1054" x2="652" y2="1086"/>
-  <rect class="box" x="520" y="1090" width="280" height="66" rx="10"/>
-  <text class="h" x="536" y="1112" fill="var(--fg)">tela 提交 / 执行失败</text>
-  <text class="sm" x="536" y="1130">即任务失败：不回落、不重试、不改投</text>
-
-  <rect class="cor" x="60" y="1162" width="750" height="30" rx="8"/>
-  <text class="sm" x="72" y="1181" fill="var(--cor-fg)">已实现：A / B(H3) / C 均由 ComfyUI 空闲实例优先，tela 仅兜底；B 非 H3 与 D 类不进入此调度</text>
+  <rect class="cor" x="60" y="1072" width="750" height="30" rx="8"/>
+  <text class="sm" x="72" y="1091" fill="var(--cor-fg)">已实现：A / B(H3) / C 均由 ComfyUI 空闲实例执行；B 非 H3 与 D 类不进入此调度</text>
 
   <!-- ===== D route and boundaries ===== -->
   <rect class="box" x="860" y="818" width="300" height="190" rx="12"/>
   <text class="sec" x="876" y="848">D 类：仅 ComfyUI 专用工作流</text>
-  <text class="sm" x="876" y="870">不进入 tela，也不参与 ③ / ④ 调度</text>
+  <text class="sm" x="876" y="870">不参与 ③ / ④ 调度</text>
   <rect class="teal" x="876" y="882" width="268" height="38" rx="8"/>
   <text class="h" x="890" y="906" fill="var(--teal-fg)">ComfyUI 专用工作流实例</text>
-  <text class="sm" x="876" y="940">· 无 tela 兜底；执行失败即失败</text>
+  <text class="sm" x="876" y="940">· 执行失败即失败</text>
   <text class="sm" x="876" y="958">· 全忙 / 不可用 → 标 failed，不转云端</text>
   <text class="sm" x="876" y="976">· 入口开关关闭 / 形态不匹配 → 云端</text>
   <text class="sm" x="876" y="994">· 工作流 spec 缺失直接 503，不转云端</text>
@@ -228,21 +209,21 @@
   <text class="sm" x="876" y="1112">· 音乐参考音频 / 模型不兼容</text>
   <text class="sm" x="876" y="1130">· 扩图几何 / 全景参考预处理失败 →</text>
   <text class="sm" x="876" y="1148">  改走本地 H3（B），不再转云端</text>
-  <text class="sm" x="876" y="1166">· 属于 A/B/C/D 但执行器都不能接：</text>
+  <text class="sm" x="876" y="1166">· 属于 A/B/C/D 但无空闲健康实例：</text>
   <text class="sm" x="876" y="1184">  本地拒绝，不排队、不透传公网</text>
 
   <!-- ===== switch semantics ===== -->
   <rect class="box" x="40" y="1216" width="1120" height="92" rx="12"/>
   <text class="sec" x="60" y="1242">⑤ 接管开关（“本代理”页十项工具开关：多角度/重打光/故事板/重绘/擦除/扩图/高清/去背景/图层拆分/全景）</text>
-  <text class="sm" x="60" y="1263">· 开关语义为“该工具的新提交是否本地接管”，在入口闸门判定：关闭 → 直接转云端；对 ComfyUI 与 tela 一视同仁（关掉 = 不接管，不是改由 tela 执行）</text>
+  <text class="sm" x="60" y="1263">· 开关语义为“该工具的新提交是否本地接管”，在入口闸门判定：关闭 → 直接转云端</text>
   <text class="sm" x="60" y="1280">· 覆盖 B/C/D 中属于工具的形态；同一工具跨非 H3 专用工作流与 H3 形态时，开关管整个工具（如“多角度”关闭后两种形态都转云端）</text>
   <text class="sm" x="60" y="1297">· A 类无工具开关；无开关的 D 项（续片/固定四帧/控制视频/参考视频、Music-3.0）及视频规则后续再分析</text>
 
   <!-- ===== bottom status strip ===== -->
   <rect class="box" x="40" y="1324" width="1120" height="142" rx="12"/>
   <text class="sec" x="60" y="1350">⑥ 实现状态与后续</text>
-  <text class="sm" x="60" y="1376">1. 已实现：A 类图片与 C 高清由 ComfyUI 空闲实例优先；全忙或不可用时按固定白名单由 tela 兜底，tela 不能接或失败即标 failed。</text>
+  <text class="sm" x="60" y="1376">1. 已实现：A 类图片与 C 高清只由 ComfyUI 空闲实例执行；全忙或不可用时标 failed。</text>
   <text class="sm" x="60" y="1402">2. 已实现：B 类非 H3 专用工作流优先，仅形态不支持、模板不适用或预检失败才改出 H3 版本并进入 ④；已移除 multi_shot_engine / relight_engine 配置。</text>
-  <text class="sm" x="60" y="1428">3. 已实现：扩图几何不可恢复、全景参考图异常改走 ComfyUI H3；非 H3 分支不进入 tela，实例全忙直接标 failed。</text>
-  <text class="sm" x="60" y="1454">4. 已实现：D 类仅 ComfyUI，全忙或不可用标 failed、不进入 tela；入口开关关闭或不属于接管范围才转云端；视频与 Music-3.0 后续分析。</text>
+  <text class="sm" x="60" y="1428">3. 已实现：扩图几何不可恢复、全景参考图异常改走 ComfyUI H3；非 H3 分支实例全忙直接标 failed。</text>
+  <text class="sm" x="60" y="1454">4. 已实现：D 类仅 ComfyUI，全忙或不可用标 failed；入口开关关闭或不属于接管范围才转云端；视频与 Music-3.0 后续分析。</text>
 </svg>

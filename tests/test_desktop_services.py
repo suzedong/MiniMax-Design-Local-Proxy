@@ -32,12 +32,6 @@ from runtime_paths import RuntimePaths
 
 
 class DesktopSettingsTests(unittest.TestCase):
-    def test_tela_enabled_default_follows_platform(self) -> None:
-        with patch.object(sys, "platform", "win32"):
-            self.assertTrue(default_desktop_settings(False).tela_enabled)
-        with patch.object(sys, "platform", "darwin"):
-            self.assertFalse(default_desktop_settings(False).tela_enabled)
-
     def test_defaults_and_round_trip_preserve_advanced_values(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.user.yaml"
@@ -53,27 +47,10 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertTrue(default_desktop_settings(False).remove_background_local)
             self.assertTrue(default_desktop_settings(False).panorama_local)
             self.assertTrue(default_desktop_settings(False).layer_local)
-            self.assertEqual(
-                default_desktop_settings(False).tela_enabled,
-                sys.platform == "win32",
-            )
-            self.assertEqual(default_desktop_settings(False).tela_root_dir, "")
-            self.assertEqual(default_desktop_settings(False).tela_mode, "on_demand")
             path.write_text(
                 yaml.safe_dump({
                     "cloud": {"max_concurrent_requests": 2},
                     "comfyui": {"poll_interval_seconds": 0.2},
-                    "tela": {
-                        "enabled": True,
-                        "root_dir": "D:/Tela-H3-Studio",
-                        "mode": "resident",
-                        "image_edit_enabled": True,
-                        "enhance_enabled": False,
-                        "video_enabled": True,
-                        "base_urls": ["http://127.0.0.1:8765"],
-                        "api_key": "remove-me",
-                        "model": "h3-image",
-                    },
                 }),
                 encoding="utf-8",
             )
@@ -91,23 +68,12 @@ class DesktopSettingsTests(unittest.TestCase):
                 False,
                 False,
                 False,
-                tela_enabled=True,
-                tela_root_dir="D:/Tela-H3-Studio",
-                tela_mode="resident",
             )
             save_desktop_settings(path, settings)
             self.assertEqual(load_desktop_settings(path, True), settings)
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
             self.assertEqual(data["cloud"]["max_concurrent_requests"], 2)
             self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
-            self.assertEqual(
-                data["tela"],
-                {
-                    "enabled": True,
-                    "root_dir": "D:/Tela-H3-Studio",
-                    "mode": "resident",
-                },
-            )
             self.assertFalse(data["desktop"]["multi_shot_local"])
             self.assertFalse(data["desktop"]["relight_local"])
             self.assertTrue(data["desktop"]["storyboard_local"])
@@ -152,16 +118,6 @@ class DesktopSettingsTests(unittest.TestCase):
             "top_level": b"- not-a-mapping\n",
             "urls": yaml.safe_dump(
                 {"comfyui": {"base_urls": ["file:///tmp/comfy"]}}
-            ).encode("utf-8"),
-            "tela_section": yaml.safe_dump({"tela": []}).encode("utf-8"),
-            "tela_root_dir": yaml.safe_dump(
-                {"tela": {"root_dir": ["file:///tmp/tela"]}}
-            ).encode("utf-8"),
-            "tela_enabled": yaml.safe_dump(
-                {"tela": {"enabled": "yes"}}
-            ).encode("utf-8"),
-            "tela_mode": yaml.safe_dump(
-                {"tela": {"mode": "always"}}
             ).encode("utf-8"),
             "output_dir": yaml.safe_dump(
                 {"storage": {"output_dir": ["not", "a", "path"]}}
@@ -224,15 +180,6 @@ class DesktopSettingsTests(unittest.TestCase):
                         "cleanup_orphan_files": True,
                     },
                     "desktop": {"auto_start": "yes", "custom_value": 7},
-                    "tela": {
-                        "enabled": True,
-                        "root_dir": "D:/Tela-H3-Studio",
-                        "mode": "on_demand",
-                        "image_edit_enabled": True,
-                        "base_urls": ["http://127.0.0.1:8765"],
-                        "api_key": "remove-me",
-                        "model": "h3-image",
-                    },
                 }
             ).encode("utf-8")
             path.write_bytes(original)
@@ -240,9 +187,6 @@ class DesktopSettingsTests(unittest.TestCase):
                 ("https://comfy.example/prefix",),
                 "recovered-output",
                 False,
-                tela_enabled=True,
-                tela_root_dir="D:/Tela-H3-Studio",
-                tela_mode="resident",
             )
 
             backup = save_desktop_settings(path, replacement)
@@ -257,14 +201,6 @@ class DesktopSettingsTests(unittest.TestCase):
             self.assertEqual(data["comfyui"]["poll_interval_seconds"], 0.2)
             self.assertTrue(data["storage"]["cleanup_orphan_files"])
             self.assertEqual(data["desktop"]["custom_value"], 7)
-            self.assertEqual(
-                data["tela"],
-                {
-                    "enabled": True,
-                    "root_dir": "D:/Tela-H3-Studio",
-                    "mode": "resident",
-                },
-            )
 
     def test_repair_invalid_yaml_starts_from_empty_overlay(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -30,12 +30,12 @@ class HelperTests(unittest.TestCase):
     def test_slugify_matches_chinese_anchors(self):
         self.assertEqual(check_docs.slugify("4.5 代理接入设计"), "45-代理接入设计")
         self.assertEqual(
-            check_docs.slugify("tela 参考图编辑 1 至 16 图经生产代理的真实样本（2026-12-15）"),
-            "tela-参考图编辑-1-至-16-图经生产代理的真实样本2026-12-15",
+            check_docs.slugify("代理 参考图编辑 1 至 16 图经生产代理的真实样本（2026-12-15）"),
+            "代理-参考图编辑-1-至-16-图经生产代理的真实样本2026-12-15",
         )
         self.assertEqual(
-            check_docs.slugify("tela 标准 T2V 经生产代理的真实样本（2026-12-15）"),
-            "tela-标准-t2v-经生产代理的真实样本2026-12-15",
+            check_docs.slugify("ComfyUI 标准 T2V 经生产代理的真实样本（2026-12-15）"),
+            "comfyui-标准-t2v-经生产代理的真实样本2026-12-15",
         )
 
     def test_collect_anchors_ignores_code_fences(self):

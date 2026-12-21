@@ -197,40 +197,6 @@ def request_proxy_shutdown(
         response.read()
 
 
-def request_proxy_tela_action(
-    process_start_token: int | str,
-    action: str,
-    *,
-    base_url: str = PROXY_URL,
-) -> dict:
-    request = urllib.request.Request(
-        f"{base_url}/__proxy/tela/action",
-        data=json.dumps({"action": action}).encode("utf-8"),
-        method="POST",
-        headers={
-            "X-Proxy-Process-Token": str(process_start_token),
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with _LOOPBACK_OPENER.open(request, timeout=10.0) as response:
-            data = json.load(response)
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            payload = json.load(exc)
-        except (ValueError, OSError):
-            payload = None
-        if isinstance(payload, dict) and payload.get("error"):
-            detail = str(payload["error"])
-        raise RuntimeError(detail or f"代理返回 HTTP {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise RuntimeError(str(exc) or exc.__class__.__name__) from exc
-    if not isinstance(data, dict):
-        raise RuntimeError("tela 服务接口返回值不是对象")
-    return data
-
-
 def _recent_tasks(limit: int = 8) -> list[dict]:
     with _LOOPBACK_OPENER.open(
         f"{PROXY_URL}/__proxy/tasks?limit={limit}", timeout=1.5

@@ -23,7 +23,6 @@ STALE_TERMS: tuple[str, ...] = (
     "minimax-design-capability-analysis",
     "minimax-design-capability-proxy-map",
     "lan-agent-image-gateway",
-    "tela-node-integration-plan",
     "desktop-app-plan",
     "gateway-version-compatibility-design",
     "能力分析",
