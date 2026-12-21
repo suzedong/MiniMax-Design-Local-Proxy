@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/suzedong/MiniMax-Design-Local-Proxy.git",
-      "revision": "4e9d8609490c6eef5f663402198c512e31f37e1a",
+      "revision": "10bd0d4c5da1f2c41e5280f405d876d7eb56fdff",
       "provider": "github"
     }
   },
@@ -37,7 +37,7 @@
       "sources": [
         { "path": "src/proxy_client.py", "line": 28, "end_line": 92 },
         { "path": "src/qml/Main.qml", "line": 7, "end_line": 171 },
-        { "path": "src/desktop_controller.py", "line": 1298, "end_line": 1455 }
+        { "path": "src/desktop_controller.py", "line": 1295, "end_line": 1369 }
       ]
     },
     {
@@ -64,8 +64,8 @@
       "size": [190, 84],
       "sources": [
         { "path": "src/proxy_guards.py", "line": 39, "end_line": 147 },
-        { "path": "src/proxy.py", "line": 1483, "end_line": 1615 },
-        { "path": "src/proxy.py", "line": 2543, "end_line": 2719 }
+        { "path": "src/proxy.py", "line": 1416, "end_line": 1583 },
+        { "path": "src/proxy.py", "line": 1703, "end_line": 1965 }
       ]
     },
     {
@@ -79,7 +79,7 @@
       "sources": [
         { "path": "config.yaml", "line": 2, "end_line": 6 },
         { "path": "src/comfy.py", "line": 73, "end_line": 125 },
-        { "path": "src/comfy.py", "line": 772, "end_line": 983 }
+        { "path": "src/comfy.py", "line": 770, "end_line": 1052 }
       ]
     },
     {
@@ -90,9 +90,9 @@
       "pos": [760, 90],
       "size": [180, 76],
       "sources": [
-        { "path": "config.yaml", "line": 69, "end_line": 76 },
-        { "path": "src/proxy.py", "line": 896, "end_line": 987 },
-        { "path": "src/proxy.py", "line": 3480, "end_line": 3496 }
+        { "path": "config.yaml", "line": 46, "end_line": 52 },
+        { "path": "src/proxy.py", "line": 868, "end_line": 994 },
+        { "path": "src/proxy.py", "line": 2405, "end_line": 2454 }
       ]
     },
     {
@@ -103,9 +103,9 @@
       "pos": [60, 490],
       "size": [200, 76],
       "sources": [
-        { "path": "src/workflows.py", "line": 529, "end_line": 584 },
-        { "path": "src/workflows.py", "line": 614, "end_line": 654 },
-        { "path": "src/workflows.py", "line": 982, "end_line": 1114 }
+        { "path": "src/workflows.py", "line": 501, "end_line": 569 },
+        { "path": "src/workflows.py", "line": 571, "end_line": 642 },
+        { "path": "src/workflows.py", "line": 960, "end_line": 1142 }
       ]
     },
     {
@@ -116,9 +116,9 @@
       "pos": [365, 490],
       "size": [220, 84],
       "sources": [
-        { "path": "src/tasks.py", "line": 395, "end_line": 447 },
-        { "path": "src/tasks.py", "line": 596, "end_line": 640 },
-        { "path": "src/tasks.py", "line": 642, "end_line": 732 }
+        { "path": "src/tasks.py", "line": 388, "end_line": 461 },
+        { "path": "src/tasks.py", "line": 556, "end_line": 610 },
+        { "path": "src/tasks.py", "line": 612, "end_line": 695 }
       ]
     }
   ],
@@ -205,7 +205,7 @@
       "items": [
         "所有 HTTP 模式校验 Host，携带 Origin 时校验来源；非回环监听必须 allow_remote=true 且配置独立访问令牌",
         "网关负责档案哈希匹配、显式补丁/导出/替换、备份恢复与启动，不在每次 HTTP 请求链路中；控制台不执行 GPU 工作流",
-        "该图为 2026-12-21 工作树的静态快照（基线 4e9d860），未展开全部内部模块；当前行为以 README 为准。一键清除只删除受信任输出根内的清单路径，不递归清空目录"
+        "该图为 2026-12-21 工作树的静态快照（基线 10bd0d4），未展开全部内部模块；当前行为以 README 为准。一键清除只删除受信任输出根内的清单路径，不递归清空目录"
       ]
     }
   ]

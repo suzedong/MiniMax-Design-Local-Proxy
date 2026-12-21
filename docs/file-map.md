@@ -21,12 +21,12 @@
 | `docs/topic-minimax-design-capability-map.svg` | 能力调研及代理对照文档引用的关系图 |
 | [docs/project-memory.md](project-memory.md) | TRAE 项目记忆的单向只读镜像，供跨机器同步；源文件由 TRAE 维护在本机记忆目录，修改须回到 TRAE 记忆后再运行 `scripts/sync_project_memory.py`；可能包含经验和行为结论，但不替代 README 当前行为说明 |
 | `docs/assets/evidence/` | 从 `generated_files/` 迁出的文档引用证据，按原证据目录结构存放；只收 README、VERIFICATION 系列点名的证据图片、必要音视频样本及摘要、指标 JSON，其余运行产物仍留在 `generated_files/` |
-| `docs/system-architecture.html` | 2026-12-21 工作树（基线 `4e9d860`）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
+| `docs/system-architecture.html` | 2026-12-21 工作树（基线 `10bd0d4`）的可交互系统架构图，展示客户端、控制台、网关、代理、ComfyUI、云端、工作流和存储关系及源码定位；未展开全部内部模块，不替代当前行为说明 |
 | `docs/system-architecture.svg` | README 引用的同一工作树静态系统架构图 |
 | `docs/system-architecture.json` | Archify 可编辑源文件，记录同一工作树的组件、连接和说明卡片 |
 | `docs/doc-architecture.svg` | 文档体系架构图：四类主文档（当前行为、后端主题、新服务对象主题、状态类）的职责与关系，服务对象与执行后端两个正交维度的说明，以及四类之外辅助资料（索引与流程、镜像与快照、专题图）的定位；表达的是文档治理结构，与系统运行架构图无关 |
 | [docs/doc-system-spec.html](doc-system-spec.html) | 文档体系规范（单文件 HTML 方法论，2026-12-15 成文）：分层模型、归位规则、单一来源与冷归档、写作与同步规则、链接图片索引约定、check_docs 门禁与新项目落地模板；以本仓库为参考实现，供其他项目复用，不描述本项目当前行为 |
-| [docs/code-architecture-analysis.html](code-architecture-analysis.html) | Archify 代码架构诊断快照（2026-12-21 工作树，基线 `4e9d860` 重新生成）：`src` 下 23 个 Python 文件、23 个模块、49 条模块依赖，含复杂度热点及目标分层检查，当前 0 error、8 warning（3 项文件集中度 + 5 项函数复杂度）与 41 info；仅作该工作树的静态维护参考，不替代当前行为说明 |
+| [docs/code-architecture-analysis.html](code-architecture-analysis.html) | Archify 代码架构诊断快照（工作树快照，记录基线 `4e9d860`，模块与依赖已按 `10bd0d4` 复核一致）：`src` 下 23 个 Python 文件、23 个模块、49 条模块依赖，含复杂度热点及目标分层检查，当前 0 error、8 warning（3 项文件集中度 + 5 项函数复杂度）与 41 info；仅作该工作树的静态维护参考，不替代当前行为说明 |
 | `docs/executor-routing-design.svg` | 生成任务执行器调度规则（2026-12-21）：A 非工具类 H3、B 工具类（非 H3 专用工作流优先，仅形态不支持、模板不适用或空闲实例预检失败才改出 H3 版本）与 C 高清均由 ComfyUI 空闲健康实例执行，全忙或不可用时任务受理后立即标 failed，不排队、不转云端、不自动重试；D 类仅 ComfyUI 专用工作流；入口判定“不属于接管范围”才转云端；十项工具级接管开关覆盖 B/C/D 的工具形态。图中标记 A/B/C/D 已实现，视频与 Music-3.0 规则后续单独分析 |
 | `docs/h3-console-visual-design.svg` | 截至 `0d2a56c` 及 2026-12-10 工作树改动的主控制台 QML 界面静态设计基线，展示网关管理入口、四列状态区（运行状态与本地健康监测并列）、含参数列的最近任务及日志区域；演示数据不代表运行状态 |
 | `docs/h3-console-settings-design.svg` | 截至 2026-12-21 工作树的设置窗口 QML 静态设计基线（三标签页，默认打开 ComfyUI）：自上而下三幅 1120 宽画面分别展示 ComfyUI、本代理、Design 网关三个标签页；前两页为草稿模式（底部固定取消/保存设置，未保存时显示提示与标签圆点），Design 网关为即时生效（不参与保存，操作按钮位于页内）；前两幅高 900，Design 网关采用 `1120×1080` 加高画布同时展示展开的档案目录与导入预览，默认 900 高度下该页内容在标签页内部滚动；本代理页展示宽窗 10 列一行的十项本地接管开关；演示数据不代表运行状态 |
