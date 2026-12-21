@@ -1,6 +1,0 @@
-[video-poll-503-unknown-recover-success] done status=None elapsed=82.06s
-[video-download-truncated-failed] done status=None elapsed=13.3s
-[video-download-oversize-failed] done status=None elapsed=12.38s
-[video-download-empty-failed] done status=None elapsed=12.38s
-[image-download-404-failed] done status=None elapsed=20.56s
-batch-g main done

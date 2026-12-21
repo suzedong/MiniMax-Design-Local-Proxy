@@ -1,7 +1,0 @@
-[edit-17refs-over-limit] http=503 body={'base_resp': {'status_code': 503, 'status_msg': '所选工作流最多支持 16 张参考图片，当前为 17 张'}}
-[r2v-10images-over-limit] http=503 body={'base_resp': {'status_code': 503, 'status_msg': '所选工作流最多支持 9 张参考图片，当前为 10 张'}}
-[r2v-4audios-over-limit] http=503 body={'base_resp': {'status_code': 503, 'status_msg': '所选工作流最多支持 3 个参考音频，当前为 4 个'}}
-[video-poll-503-retry-success] done status=None elapsed=21.91s
-[video-download-500-failed] done status=None elapsed=16.88s
-[image-download-500-failed] done status=None elapsed=20.91s
-batch-f done

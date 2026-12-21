@@ -1,6 +1,0 @@
-2026-12-15 08:25:32,870 INFO Design 接管 method=POST path=/api/v2/image/minimax/generate task_id=comfy_7de29af6158247baab4f434533506be6 kind=image provider=minimax
-2026-12-15 08:25:33,392 INFO 任务 comfy_7de29af6158247baab4f434533506be6 阶段耗时：task_id=comfy_7de29af6158247baab4f434533506be6 prompt_id=- instance_url=http://127.0.0.1:8765 phase=prepare duration_ms=515 outcome=success recovered=false initial_status=-
-2026-12-15 08:26:36,832 INFO 任务 comfy_7de29af6158247baab4f434533506be6 阶段耗时：task_id=comfy_7de29af6158247baab4f434533506be6 prompt_id=img_00001744_3fa362f7 instance_url=http://127.0.0.1:8765 phase=submit duration_ms=63438 outcome=success recovered=false initial_status=-
-2026-12-15 08:26:36,834 INFO tela 任务 comfy_7de29af6158247baab4f434533506be6 返回实际尺寸：1536x864
-2026-12-15 08:26:36,887 INFO 任务 comfy_7de29af6158247baab4f434533506be6 阶段耗时：task_id=comfy_7de29af6158247baab4f434533506be6 prompt_id=img_00001744_3fa362f7 instance_url=http://127.0.0.1:8765 phase=output_download duration_ms=46 outcome=success recovered=false initial_status=-
-2026-12-15 08:26:37,530 INFO Design 本地查询 method=GET path=/api/v2/image/minimax/tasks/comfy_7de29af6158247baab4f434533506be6 task_id=comfy_7de29af6158247baab4f434533506be6 kind=image status=success

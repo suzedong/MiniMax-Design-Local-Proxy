@@ -1,8 +1,0 @@
-{
-  "model": "minimax-h3-fl2va-int4.safetensors",
-  "prompt": "A quiet coastal road at dawn, steady forward camera movement, gentle waves and seabirds, natural ambient sound, no text.",
-  "size": "512x288",
-  "frames": 72,
-  "seed": 20261214,
-  "audio": "generate"
-}
